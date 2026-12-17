@@ -15,6 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2 # match local; coverage line counts differ across Bun versions
       - run: bun install --frozen-lockfile
       - run: bun run test:types
       # Runs the full suite (with the runtime-idle checks from the preload)
@@ -29,6 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2 # match local; coverage line counts differ across Bun versions
       - run: bun install --frozen-lockfile
       # A fresh seed every run explores new cases; a failure prints the case
       # seed and an exact replay command.
@@ -36,7 +40,8 @@ jobs:
         run: |
           seed=$(( (RANDOM << 15) | RANDOM ))
           echo "FIA_FUZZ_SEED=$seed" | tee -a "$GITHUB_STEP_SUMMARY"
-          FIA_FUZZ_SEED=$seed FIA_FUZZ_SCALE=50 bun test src/core --test-name-pattern property
+          # ×50 cases run past bun's default 5s per-test limit.
+          FIA_FUZZ_SEED=$seed FIA_FUZZ_SCALE=50 bun test src/core --test-name-pattern property --timeout 120000
 
   bench:
     name: Benchmarks (informational)
@@ -46,6 +51,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2 # match local; coverage line counts differ across Bun versions
       - run: bun install --frozen-lockfile
       # Shared runners are noisy: this reports, it doesn't gate. Run
       # `bun run bench --against <ref> --fail-on-regression` locally to gate.
