@@ -31,7 +31,7 @@ export function Hero() {
         },
       });
 
-      p("The 2KB framework for modern web apps. No JSX. No VDOM. Just JavaScript.", {
+      p("The type-safe framework for modern web apps. No JSX. No VDOM. Just JavaScript.", {
         style: {
           fontSize: "1.25rem",
           color: "#666",

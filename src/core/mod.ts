@@ -1,7 +1,7 @@
 /**
  * @module @fia/core
  *
- * Fia - A 2KB framework for building reactive UIs with signals and plain functions.
+ * Fia - A zero-dependency, type-safe framework for building reactive UIs with signals and plain functions.
  *
  * @example
  * ```typescript
