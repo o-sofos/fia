@@ -483,9 +483,24 @@ export type IsPlainObject<T> =
  * - Arrays: readonly [1, 3, 4] → number[]
  * - Objects: { readonly name: "evan"; age: 30 } → { name: string; age: number }
  */
-export type Widen<T> =
-  T extends string ? string :
-  T extends number ? number :
+export type Widen<T> = WidenWithin<T, T>;
+
+/** True when `U` (already non-never) has two or more members. */
+type IsUnion<U> = [U] extends [UnionToIntersection<U>] ? false : true;
+type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never;
+
+/** A primitive carrying a brand (`string & { __brand }`) has keys its base type lacks. */
+type IsBranded<T, Base> = [Exclude<keyof T, keyof Base>] extends [never] ? false : true;
+
+/**
+ * - A single inferred literal widens: `Mut("pen")` → `string`, `Mut(0)` → `number`.
+ * - A literal union is a declared domain and is kept: `Mut<"pen" | "eraser">("pen")`
+ *   stays `"pen" | "eraser"`, so writing `"pencil"` is a type error.
+ * - Branded primitives are kept: `Mut<UserId>(id)` stays `UserId`.
+ */
+type WidenWithin<T, All> =
+  T extends string ? (IsBranded<T, string> extends true ? T : string extends T ? string : IsUnion<Extract<All, string>> extends true ? T : string) :
+  T extends number ? (IsBranded<T, number> extends true ? T : number extends T ? number : IsUnion<Extract<All, number>> extends true ? T : number) :
   T extends boolean ? boolean :
   T extends readonly [] ? unknown[] :
   T extends readonly (infer U)[] ? Widen<U>[] :
