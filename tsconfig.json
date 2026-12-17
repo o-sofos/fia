@@ -30,6 +30,6 @@
       "fia/svg": ["./src/core/svg/svg.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "drawing"],
   "exclude": ["node_modules", "dist", "benchmark_repo", "**/*.test.ts"]
 }
