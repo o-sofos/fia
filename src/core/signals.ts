@@ -6,7 +6,7 @@
  *
  * @example
  * ```typescript
- * import { $, $e, batch } from "fia/signals";
+ * import { $, $e, batch } from "@fia/core/signals";
  *
  * const count = $(0);
  * const double = $(() => count.value * 2);

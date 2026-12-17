@@ -6,7 +6,7 @@
  *
  * @example
  * ```typescript
- * import { $, Show, Each } from "fia/control";
+ * import { $, Show, Each } from "@fia/core/control";
  *
  * const items = $([1, 2, 3]);
  * const isVisible = $(true);

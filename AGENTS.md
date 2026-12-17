@@ -29,7 +29,7 @@ CI (`.github/workflows/ci.yml`, every push/PR): types, tests+coverage, size, che
 
 ## Publishing
 
-Push a `v*` tag → GitHub Actions (`.github/workflows/publish.yml`) runs `tsc --noEmit`, `bun test`, then `bunx jsr publish`. **The published version lives in `jsr.json`** — bump it there (package.json's `version` is not what JSR publishes and has drifted). `jsr.json` only exposes `.` and `./svg` and excludes `benchmark_repo`, `bench`, `src/examples`, `src/playground`, `src/testing`. `.claude/skills/release/SKILL.md` walks through it.
+Push a `v*` tag → GitHub Actions (`.github/workflows/publish.yml`) runs `tsc --noEmit`, `bun test`, then `bunx jsr publish`. **The published version lives in `jsr.json`** — bump it there (package.json's `version` is not what JSR publishes and has drifted). `jsr.json` exposes the same entry points as package.json (`.`, `./signals`, `./elements`, `./control`, `./svg`); keep the two in sync. It excludes `benchmark_repo`, `bench`, `src/examples`, `src/playground`, `src/testing`, `drawing`. `.claude/skills/release/SKILL.md` walks through it.
 
 ## Architecture
 

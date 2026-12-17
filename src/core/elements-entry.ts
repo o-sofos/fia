@@ -6,7 +6,7 @@
  *
  * @example
  * ```typescript
- * import { $, div, button, p } from "fia/elements";
+ * import { $, div, button, p } from "@fia/core/elements";
  *
  * const count = $(0);
  *
