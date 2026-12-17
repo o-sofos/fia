@@ -18,7 +18,7 @@ Most frameworks add layers of abstraction between you and the DOM. Fia gives you
 
 - ✨ **Reactive values** - `$()` creates signals for primitives, reactive stores for objects
 - 🎯 **Direct DOM** - No virtual DOM, no diffing, just native browser APIs
-- 📦 **~4KB gzipped** - Lightweight Hello World (1.5KB signals-only, 8KB full)
+- 📦 **~5KB gzipped** - Hello World (2.3KB signals-only, 10KB full)
 - 📘 **Fully typed** - Complete TypeScript support with autocomplete
 - ⚡ **Event delegation** - Single listener per event type, automatic cleanup
 - 🚀 **No build required** - Import from JSR and start building
@@ -37,11 +37,11 @@ Fia is designed to be lightweight with excellent tree-shaking support. Import on
 
 | Entry Point | Bundle Size (gzip) | Bundle Size (brotli) | Use Case |
 |-------------|:------------------:|:--------------------:|----------|
-| `fia/signals` | **1.46 KB** | **1.28 KB** | Reactive state without DOM |
-| `fia/control` | **2.16 KB** | **1.90 KB** | Control flow (Show, Each) |
-| `fia/elements` | **4.05 KB** | **3.58 KB** | UI with 3 elements |
-| `fia/svg` | **~4 KB** | **~3.5 KB** | SVG graphics |
-| `fia` (full) | **8.21 KB** | **7.25 KB** | Complete library |
+| `fia/signals` | **2.28 KB** | **2.11 KB** | Reactive state without DOM |
+| `fia/control` | **3.54 KB** | **3.25 KB** | Control flow (Show, Each) |
+| `fia/elements` | **5.34 KB** | **4.80 KB** | UI with 3 elements |
+| `fia/svg` | **1.51 KB** | **1.34 KB** | SVG graphics (3 elements) |
+| `fia` (full) | **10.03 KB** | **8.96 KB** | Complete library |
 
 </div>
 
@@ -53,7 +53,7 @@ How Fia compares to other popular frameworks:
 
 | Framework | Minimal | Hello World | Notes |
 |-----------|:-------:|:-----------:|-------|
-| **Fia** | **1.46 KB** | **~4 KB** | Zero dependencies |
+| **Fia** | **2.28 KB** | **5.32 KB** | Zero dependencies |
 | Preact | ~3 KB | ~3.5 KB | Lightweight champion |
 | Svelte | ~2-3 KB | ~4 KB | Compiler magic |
 | Solid | ~6-7 KB | ~6.5 KB | Fine-grained reactivity |
@@ -64,6 +64,7 @@ How Fia compares to other popular frameworks:
 </div>
 
 > 💡 **All sizes are minified + gzipped.** Fia's tree-shaking ensures you only bundle what you use.
+> Fia's numbers are measured with Bun 1.4.2 (`bun run size` checks them in CI); other frameworks' are approximate.
 
 ## 📚 Table of Contents
 
@@ -178,19 +179,19 @@ That's it. No build step, no configuration, no boilerplate.
 Fia provides multiple entry points for different use cases:
 
 ```typescript
-// Full library (default) - 8.21 KB gzip
+// Full library (default) - 10.03 KB gzip
 import { $, div, Show } from "fia";
 
-// Signals only - 1.46 KB gzip
+// Signals only - 2.28 KB gzip
 import { $, $e, batch } from "fia/signals";
 
-// Elements with signals - 4.05 KB gzip
+// Elements with signals - 5.34 KB gzip
 import { $, div, button } from "fia/elements";
 
-// Control flow - 2.16 KB gzip
+// Control flow - 3.54 KB gzip
 import { $, Show, Each } from "fia/control";
 
-// SVG elements
+// SVG elements - 1.51 KB gzip
 import { svg, circle, path } from "fia/svg";
 ```
 
