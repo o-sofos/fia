@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { Each, Match, Show } from "./control";
-import { $, $e, batch, Mut } from "../reactivity/reactivity";
+import { Each, Match, Show, type MatchCases } from "./control";
+import { $, $e, batch, Mut, type Signal } from "../reactivity/reactivity";
 import { div, li, p, span, ul } from "../elements/elements";
+import { expectNoLeaks, render } from "../../testing/mod";
 
 describe("Show", () => {
     test("swaps branches on condition change", () => {
@@ -163,6 +164,26 @@ describe("Each", () => {
 });
 
 describe("Match", () => {
+    /**
+     * Holds a discriminated union reactively. A store would merge the members'
+     * types (ReactiveStore doesn't split unions yet), so the value is kept
+     * outside and a version signal is bumped on every write.
+     */
+    function unionState<T>(initial: T): { state: T } {
+        let current = initial;
+        const version = $(Mut(0));
+        return {
+            get state() {
+                void version.value;
+                return current;
+            },
+            set state(next: T) {
+                current = next;
+                version.value++;
+            },
+        };
+    }
+
     test("disposes bindings of the previous arm", () => {
         const status = $(Mut<"a" | "b">("a"));
         const count = $(Mut(0));
@@ -216,10 +237,145 @@ describe("Match", () => {
                 renders++;
                 span(name.value);
             },
+            _: () => {},
         });
 
         name.value = "y";
         expect(renders).toBe(1);
+    });
+
+    test("result is the selected case's return value", () => {
+        const status = $(Mut<"idle" | "busy" | "done">("idle"));
+        const label = Match(() => status.value, {
+            idle: () => "ready",
+            busy: () => 1,
+            done: () => true,
+        });
+        expect(label.value).toBe("ready");
+        status.value = "busy";
+        expect(label.value).toBe(1);
+        status.value = "done";
+        expect(label.value).toBe(true);
+    });
+
+    test("a case's signal follows the value while the case stays selected", () => {
+        const age = $(Mut(20));
+        let renders = 0;
+        Match(age, {
+            "[18..65)": (a) => {
+                renders++;
+                span($(() => `adult ${a.value}`));
+            },
+            _: (a) => span($(() => `other ${a.value}`)),
+        });
+
+        expect(document.body.textContent).toBe("adult 20");
+        age.value = 30;
+        expect(document.body.textContent).toBe("adult 30");
+        expect(renders).toBe(1);
+        age.value = 70;
+        expect(document.body.textContent).toBe("other 70");
+    });
+
+    test("matches a discriminated union by its tag", () => {
+        type Load =
+            | { status: "loading" }
+            | { status: "ready"; items: string[] }
+            | { status: "error"; message: string };
+        const load = unionState<Load>({ status: "loading" });
+        let readyRenders = 0;
+
+        Match(() => load.state, "status", {
+            loading: () => span("loading"),
+            ready: (s) => {
+                readyRenders++;
+                span($(() => s.value.items.join(",")));
+            },
+            error: (s) => span($(() => `error: ${s.value.message}`)),
+        });
+
+        expect(document.body.textContent).toBe("loading");
+        load.state = { status: "ready", items: ["a"] };
+        expect(document.body.textContent).toBe("a");
+        // Same case, new value: updates through the signal, no re-render
+        load.state = { status: "ready", items: ["a", "b"] };
+        expect(document.body.textContent).toBe("a,b");
+        expect(readyRenders).toBe(1);
+        load.state = { status: "error", message: "boom" };
+        expect(document.body.textContent).toBe("error: boom");
+    });
+
+    test("a case's signal never holds another case's value", () => {
+        type Ready = { status: "ready"; items: string[] };
+        type Load = Ready | { status: "error"; message: string };
+        const load = unionState<Load>({ status: "ready", items: ["a"] });
+        let kept: Signal<Ready> | undefined;
+
+        Match(() => load.state, "status", {
+            ready: (s) => {
+                kept = s;
+            },
+            error: () => {},
+        });
+
+        load.state = { status: "ready", items: ["b"] };
+        load.state = { status: "error", message: "x" };
+        // Read after its case was replaced: still the last "ready" value
+        expect(kept!.value).toEqual({ status: "ready", items: ["b"] });
+    });
+
+    test("names of Object.prototype members fall through to _", () => {
+        const key = $(Mut("constructor"));
+        const label = Match(key, { a: () => "a", _: () => "default" });
+        expect(label.value).toBe("default");
+        key.value = "toString";
+        expect(label.value).toBe("default");
+        key.value = "__proto__";
+        expect(label.value).toBe("default");
+    });
+
+    test("number patterns accept negatives, decimals and exact values", () => {
+        const n = $(Mut(-10));
+        const label = Match(n, {
+            "10": () => "ten",
+            "<-5": () => "very negative",
+            "[-1.5..1.5]": () => "near zero",
+            ">=100": () => "large",
+            _: () => "other",
+        });
+        expect(label.value).toBe("very negative");
+        n.value = 1.5;
+        expect(label.value).toBe("near zero");
+        n.value = 10;
+        expect(label.value).toBe("ten");
+        n.value = 100;
+        expect(label.value).toBe("large");
+        n.value = 50;
+        expect(label.value).toBe("other");
+    });
+
+    test("a value with no case and no _ throws a descriptive error", () => {
+        const status = $(Mut<string>("unexpected"));
+        const cases = { a: () => "a" } as unknown as MatchCases<string, null, { _: string }>;
+        expect(() => Match(status, cases)).toThrow(/\[Fia\] Match has no case for "unexpected" and no "_" default/);
+    });
+
+    test("switching cases leaves no subscribed effects or computeds behind", () => {
+        type Load = { status: "ready"; items: string[] } | { status: "error"; message: string };
+        const load = unionState<Load>({ status: "ready", items: ["a"] });
+
+        expectNoLeaks(() => {
+            const view = render(() =>
+                Match(() => load.state, "status", {
+                    ready: (s) => span($(() => s.value.items.join(","))),
+                    error: (s) => span($(() => s.value.message)),
+                }),
+            );
+            load.state = { status: "error", message: "x" };
+            load.state = { status: "ready", items: ["b"] };
+            expect(view.text()).toBe("b");
+            view.dispose();
+        });
     });
 });
 
@@ -273,6 +429,7 @@ describe("Nested blocks at the top level of a branch or item", () => {
             Match(() => k.value, {
                 a: () => Show(() => on.value, () => span("A!")),
                 b: () => span("B"),
+                _: () => {},
             }),
         );
         on.value = true;

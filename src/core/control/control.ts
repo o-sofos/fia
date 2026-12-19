@@ -378,186 +378,254 @@ export function Each<T>(
   });
 }
 
-/**
- * Reactive pattern matching.
- * Switches rendering based on a derived key from a signal.
- * Returns a Computed Signal of the result of the evaluated arm.
- *
- * Supports range-based comparisons for numbers:
- * - <N, >N, <=N, >=N - comparison operators
- * - N..M, [N..M], (N..M), [N..M), (N..M] - range notation
- *
- * @example
- * // Exact string matching
- * Match(() => status.value, {
- *   loading: () => p("Loading..."),
- *   success: () => p("Success!"),
- *   error: () => p("Error!"),
- *   _: () => p("Idle"), // Default case
- * });
- *
- * // Range-based number matching
- * Match(age, {
- *   "<18": () => "Minor",
- *   "[18..65)": () => "Adult",  // 18 <= age < 65
- *   ">=65": () => "Senior",
- *   _: () => "Unknown"
- * });
- *
- * const message = Match(() => status.value, {
- *   loading: () => "Wait...",
- *   success: () => "Done!",
- *   _: () => "Unknown",
- * });
- */
+// =============================================================================
+// Match
+// =============================================================================
+
+/** Values Match can switch on: each is looked up by `String(value)`. */
+type MatchPrimitive = string | number | boolean | bigint | null | undefined;
+
+/** The case name a value is matched under. */
+type CaseName<T> = T extends MatchPrimitive ? `${T}` : never;
+
+/** Range and comparison patterns, allowed when the matched type includes `number`. */
+type NumberPattern =
+  | `<${number}` | `<=${number}` | `>${number}` | `>=${number}`
+  | `${number}..${number}`
+  | `[${number}..${number}]` | `[${number}..${number})`
+  | `(${number}..${number}]` | `(${number}..${number})`;
+
+/** What a case is chosen by: the value itself, or its `D` field for a discriminated union. */
+type TagOf<T, D> = T extends unknown ? ([D] extends [null] ? T : D extends keyof T ? T[D] : never) : never;
+
+/** True for open types (`string`, `number`, template literals) whose cases can't all be listed. */
+type HasOpenMember<Tag> = Tag extends unknown ? ({} extends Record<CaseName<Tag>, 1> ? true : false) : never;
+type IsFinite<Tag> = true extends HasOpenMember<Tag> ? false : true;
+
+type ValidCase<Tag> =
+  | CaseName<Tag>
+  | ([Extract<Tag, number>] extends [never] ? never : number extends Extract<Tag, number> ? NumberPattern : never);
+
+/** The members of `T` that case `K` can receive. */
+type Narrowed<T, D, K> = T extends unknown
+  ? K extends CaseName<TagOf<T, D>> ? T
+  : K extends NumberPattern ? (number extends TagOf<T, D> ? T : never)
+  : never
+  : never;
+
+type CaseFn<T, D, K, R> = K extends "_"
+  ? (value: Signal<T>) => R
+  : (value: Signal<Narrowed<T, D, K>>) => R;
+
+/** Every listed case: a valid name gets its typed function, any other name is an error. */
+type CheckedCases<T, D, Rs> = {
+  [K in keyof Rs]: K extends ValidCase<TagOf<T, D>> | "_"
+    ? CaseFn<T, D, K, Rs[K]>
+    : `Match has no case "${K & string}": it is not a value of the matched type`;
+};
+
+/** A finite union must list every case unless `_` is given; an open type always needs `_`. */
+type Coverage<T, D> = IsFinite<TagOf<T, D>> extends true
+  ? { _: unknown } | { [K in ValidCase<TagOf<T, D>>]: unknown }
+  : { _: unknown };
 
 /**
- * Check if a value matches a comparison pattern.
- * Supports: <N, >N, <=N, >=N, N..M, [N..M], (N..M), [N..M), (N..M]
+ * The cases object of {@link Match}. `Rs` maps each case name to what its
+ * function returns, so the result type is the union of every case's result.
+ */
+export type MatchCases<T, D, Rs> = CheckedCases<T, D, Rs> & Coverage<T, D>;
+
+/** Keys of `T` whose value is a primitive in every member: usable as a discriminant. */
+export type MatchDiscriminant<T> = keyof T extends infer K
+  ? K extends keyof T ? ([T[K]] extends [MatchPrimitive] ? K : never) : never
+  : never;
+
+type CaseFunction = (value: Signal<unknown>) => unknown;
+
+const hasOwn = Object.prototype.hasOwnProperty;
+
+/** `s` as a number, if the whole string is one (e.g. "18", "-2.5"). */
+function parseNumber(s: string): number | undefined {
+  if (s === "" || s.trim() !== s) return undefined;
+  const n = Number(s);
+  return Number.isNaN(n) ? undefined : n;
+}
+
+/**
+ * Check if a number matches a pattern:
+ * - exact: "18", "-2.5"
+ * - comparison: "<N", ">N", "<=N", ">=N"
+ * - range: "N..M" (inclusive), "[N..M]", "(N..M)", "[N..M)", "(N..M]"
  *
  * @example
- * matchesPattern(25, "<18")       // false
  * matchesPattern(25, ">=18")      // true
- * matchesPattern(25, "[18..65]")  // true
  * matchesPattern(18, "(18..65)")  // false (exclusive start)
- * matchesPattern(18, "[18..65)")  // true (inclusive start)
+ * matchesPattern(-3, "<0")        // true
  */
-function matchesPattern(value: unknown, pattern: string): boolean {
-  // Only works for numeric values
-  if (typeof value !== "number") return false;
+function matchesPattern(value: number, pattern: string): boolean {
+  const exact = parseNumber(pattern);
+  if (exact !== undefined) return value === exact;
 
-  // Range pattern with optional brackets/parentheses: "[18..65]", "(18..65)", etc.
-  const rangeMatch = pattern.match(
-    /^([\[\(])?(\d+(?:\.\d+)?)\.\.(\d+(?:\.\d+)?)([\]\)])?$/,
-  );
-  if (rangeMatch) {
-    const [, startBracket, minStr, maxStr, endBracket] = rangeMatch;
-    const min = Number(minStr);
-    const max = Number(maxStr);
-
-    // Determine inclusivity from brackets (default is inclusive)
-    const startInclusive = startBracket !== "("; // [ or nothing = inclusive
-    const endInclusive = endBracket !== ")"; // ] or nothing = inclusive
-
-    const aboveMin = startInclusive ? value >= min : value > min;
-    const belowMax = endInclusive ? value <= max : value < max;
-
+  const range = pattern.match(/^([[(])?(.+?)\.\.(.+?)([\])])?$/);
+  if (range) {
+    const [, open, minStr, maxStr, close] = range;
+    const min = parseNumber(minStr!);
+    const max = parseNumber(maxStr!);
+    if (min === undefined || max === undefined) return false;
+    const aboveMin = open === "(" ? value > min : value >= min;
+    const belowMax = close === ")" ? value < max : value <= max;
     return aboveMin && belowMax;
   }
 
-  // Comparison patterns: <, >, <=, >=
-  const compMatch = pattern.match(/^(<=?|>=?)(\d+(?:\.\d+)?)$/);
-  if (compMatch) {
-    const [, op, numStr] = compMatch;
-    const n = Number(numStr);
-
-    if (op === "<") return value < n;
-    if (op === ">") return value > n;
-    if (op === "<=") return value <= n;
-    if (op === ">=") return value >= n;
+  const comparison = pattern.match(/^(<=?|>=?)(.+)$/);
+  if (comparison) {
+    const n = parseNumber(comparison[2]!);
+    if (n === undefined) return false;
+    switch (comparison[1]) {
+      case "<": return value < n;
+      case "<=": return value <= n;
+      case ">": return value > n;
+      case ">=": return value >= n;
+    }
   }
-
   return false;
 }
 
 /**
- * Helper type that suggests patterns based on the matched value type.
- * - For numbers: suggests concrete range pattern examples
- * - For strings/other: allows any string key
+ * The case for `tag`: an exact name first, then (for numbers) the first
+ * pattern that matches in declaration order, then `_`. Only the object's own
+ * keys count, so a value like "constructor" never reaches Object.prototype.
  */
-type MatchPattern<T> = T extends number
-  ?
-      | string
-      // Comparison patterns (examples)
-      | "<18"
-      | ">18"
-      | "<=18"
-      | ">=18"
-      | "<65"
-      | ">65"
-      | "<=65"
-      | ">=65"
-      // Range patterns (examples)
-      | "0..17"
-      | "18..64"
-      | "65..120"
-      | "[0..17]"
-      | "[18..64]"
-      | "[65..120]"
-      | "(0..17)"
-      | "(18..64)"
-      | "(65..120)"
-      | "[0..17)"
-      | "[18..64)"
-      | "[65..120)"
-      | "(0..17]"
-      | "(18..64]"
-      | "(65..120]"
-  : string;
-
-// Overload: When '_' is provided, result is never undefined
-export function Match<T, R>(
-  when: Signal<T> | (() => T),
-  cases: Partial<Record<MatchPattern<T>, () => R>> & { _: () => R },
-): Signal<R>;
-
-// Overload: Without '_', result can be undefined
-export function Match<T, R = void>(
-  when: Signal<T> | (() => T),
-  cases: Partial<Record<MatchPattern<T>, () => R>> & { _?: () => R },
-): Signal<R | undefined>;
-
-export function Match<T, R = void>(
-  when: Signal<T> | (() => T),
-  cases: Partial<Record<string, () => R>> & { _?: () => R },
-): Signal<R | undefined> {
-  const region = createRegion("Match");
-
-  // Use a mutable store for internal state
-  const state = $(Mut({ result: undefined as R | undefined }));
-
-  // Normalize the input to a getter function
-  const getter =
-    typeof when === "function" ? when : () => (when as Signal<T>).value;
-
-  // Select the arm in a computed so the view only re-renders when the
-  // matched arm changes, not on every new value within the same arm
-  const selected = $(() => {
-    const value = getter();
-
-    // Find matching handler:
-    // 1. Try exact string match first (backward compatible)
-    let handler = cases[String(value)];
-
-    // 2. If no exact match and value is numeric, try pattern matching
-    if (!handler && typeof value === "number") {
-      for (const pattern in cases) {
-        if (pattern !== "_" && matchesPattern(value, pattern)) {
-          handler = cases[pattern];
-          break;
-        }
+function selectCase(cases: Record<string, CaseFunction>, tag: unknown): CaseFunction {
+  const name = String(tag);
+  if (hasOwn.call(cases, name)) return cases[name]!;
+  if (typeof tag === "number") {
+    for (const pattern in cases) {
+      if (pattern !== "_" && hasOwn.call(cases, pattern) && matchesPattern(tag, pattern)) {
+        return cases[pattern]!;
       }
     }
+  }
+  if (hasOwn.call(cases, "_")) return cases._!;
+  throw new TypeError(
+    `[Fia] Match has no case for "${name}" and no "_" default. ` +
+    `List every value of the matched type, or add _: () => ... for the rest.`,
+  );
+}
 
-    // 3. Fall back to default case
-    return handler ?? cases._;
+/**
+ * Reactive pattern matching: renders the case that matches the current value
+ * and returns a signal of that case's result.
+ *
+ * Type-checked like a `switch` over a union:
+ * - case names must be values of the matched type (a misspelled case is an error);
+ * - a finite union (`"a" | "b"`, `boolean`, `0 | 1`) must list every value unless
+ *   `_` handles the rest; an open type (`string`, `number`) always needs `_`;
+ * - the result type is the union of what the cases return.
+ *
+ * Each case receives a signal of the matched value, narrowed to that case
+ * (`_` receives the full type). A case re-renders only when the matched case
+ * changes; read the signal inside a binding to follow changes within a case.
+ *
+ * For numbers, besides exact values, case names can be comparisons
+ * (`"<18"`, `">=65"`) or ranges (`"18..64"` inclusive; `"[18..65)"` with
+ * `[`/`]` inclusive and `(`/`)` exclusive ends). Exact names are tried first,
+ * then patterns in the order they are written.
+ *
+ * Pass a field name to match a discriminated union by its tag; each case then
+ * receives a signal of that union member.
+ *
+ * @example
+ * // Every status must be handled: leaving one out is a compile error
+ * Match(() => status.value, {
+ *   idle: () => p("Ready"),
+ *   loading: () => p("Loading..."),
+ *   error: () => p("Something went wrong"),
+ * });
+ *
+ * @example
+ * // Open types need a default; the result type is inferred
+ * const label = Match(age, {             // Signal<string>
+ *   "<18": () => "Minor",
+ *   "[18..65)": () => "Adult",
+ *   _: () => "Senior",
+ * });
+ *
+ * @example
+ * // Discriminated union: each case sees its own member
+ * type Load =
+ *   | { status: "loading" }
+ *   | { status: "ready"; items: string[] }
+ *   | { status: "error"; message: string };
+ *
+ * Match(load, "status", {
+ *   loading: () => p("Loading..."),
+ *   ready: (s) => p($(() => `${s.value.items.length} items`)),
+ *   error: (s) => p(s.value.message),
+ * });
+ */
+export function Match<T extends object, D extends MatchDiscriminant<T>, Rs>(
+  when: Signal<T> | (() => T),
+  discriminant: D,
+  cases: MatchCases<T, D, Rs>,
+): Signal<Rs[keyof Rs]>;
+export function Match<T, Rs>(
+  when: Signal<T> | (() => T),
+  cases: MatchCases<T, null, Rs>,
+): Signal<Rs[keyof Rs]>;
+export function Match(
+  when: Signal<unknown> | (() => unknown),
+  discriminantOrCases: PropertyKey | object,
+  maybeCases?: object,
+): Signal<unknown> {
+  const region = createRegion("Match");
+  const discriminated = maybeCases !== undefined;
+  const cases = (discriminated ? maybeCases : discriminantOrCases) as Record<string, CaseFunction>;
+  const discriminant = discriminantOrCases as PropertyKey;
+
+  // Use a mutable store for internal state
+  const state = $(Mut({ result: undefined as unknown }));
+
+  // Normalize the input to a getter function
+  const getter: () => unknown =
+    typeof when === "function" ? when : () => (when as Signal<unknown>).value;
+
+  // The rendered case and the last value it matched
+  let active: { handler: CaseFunction; last: unknown } | undefined;
+
+  // Select the case in a computed so the view only re-renders when the
+  // matched case changes, not on every new value within the same case.
+  // It re-evaluates on every new value, so it also records the value the
+  // rendered case last matched.
+  const selected = $(() => {
+    const value = getter();
+    const tag = discriminated && value != null
+      ? (value as Record<PropertyKey, unknown>)[discriminant]
+      : value;
+    const handler = selectCase(cases, tag);
+    if (active?.handler === handler) active.last = value;
+    return handler;
   });
 
   $e(() => {
     const handler = selected.value;
     clearRegion(region);
 
-    if (handler) {
-      const { frag, result } = renderFragment(handler);
-      // Update internal state (cast needed due to reactive store type complexity)
-      state.result = result as unknown as typeof state.result;
-      region.end.parentNode?.insertBefore(frag, region.end);
-    } else {
-      // No handler matched
-      state.result = undefined as unknown as typeof state.result;
-    }
+    // The case's view of the value: the current value while this case is
+    // selected, and the last value it matched after that, so it never
+    // holds another case's value (its type is narrowed to this case)
+    const arm = { handler, last: untrack(getter) };
+    active = arm;
+    const value = $(() => {
+      const current = getter();
+      return selected.value === handler ? current : arm.last;
+    });
+
+    const { frag, result } = renderFragment(() => handler(value));
+    state.result = result;
+    region.end.parentNode?.insertBefore(frag, region.end);
   });
 
   // Return a computed signal that reads from the state
-  return $(() => state.result) as Signal<R | undefined>;
+  return $(() => state.result);
 }

@@ -880,48 +880,69 @@ div(() => {
 
 ### Match
 
-Reactive pattern matching for strict switch/case logic or simple routing. Automatically updates rendering when the matched value changes. Match accepts signals or getter functions, and returns `Signal<R>` with `_` default or `Signal<R | undefined>` without.
+Reactive pattern matching: renders the case that matches the current value, and returns a signal of that case's result. Match accepts a signal or a getter function, and is type-checked like a `switch` over a union:
+
+- **Case names must be values of the matched type.** A misspelled case is a compile error.
+- **A finite union must handle every value** (`"a" | "b"`, `boolean`, `0 | 1 | 2`, `T | null`), unless `_` handles the rest. Leaving a case out is a compile error that names the missing case.
+- **Open types (`string`, `number`) always need `_`**, since their values can't all be listed.
+- **The result type is inferred** as the union of what the cases return.
+
+#### Unions
+
+```typescript
+type Status = "idle" | "loading" | "error";
+const status = $(Mut<Status>("idle"));
+
+Match(status, {
+  idle: () => p("Ready"),
+  loading: () => p("Loading..."),
+  error: () => p("Something went wrong"),
+});
+
+// Compile errors:
+Match(status, { idle: () => p("Ready"), loading: () => p("…") });     // Property 'error' is missing
+Match(status, { idle: () => 1, loadng: () => 2, error: () => 3 });    // Match has no case "loadng"
+```
 
 #### Strings
 
-Match exact string values:
+A plain `string` is open, so `_` is required:
 
 ```typescript
-const status = $(Mut("active"));
+const route = $(Mut("#home"));
 
-Match(status, {
-  "active": () => span({ class: "success" }, () => "Active"),
-  "inactive": () => span({ class: "danger" }, () => "Inactive"),
-  "pending": () => span({ class: "warning" }, () => "Pending"),
-  _: () => span("Unknown")
+Match(route, {
+  "#home": () => Home(),
+  "#docs": () => Docs(),
+  _: () => NotFound(),
 });
 ```
 
 #### Booleans
 
-Boolean values are automatically converted to string keys ("true" / "false"):
+Boolean values are matched by their string names ("true" / "false"):
 
 ```typescript
 const isActive = $(Mut(true));
 
 Match(isActive, {
-  "true": () => "✅ Active",
-  "false": () => "❌ Inactive"
+  true: () => "✅ Active",
+  false: () => "❌ Inactive",
 });
 ```
 
 #### Numbers & Ranges
 
-Numbers support exact matching and **range-based comparisons** using operators and interval notation:
+Numbers support exact matching and **range-based comparisons** using operators and interval notation. Exact values are tried first, then patterns in the order they are written. Negative and decimal bounds work (`"<-5"`, `"[-1.5..1.5]"`), and a malformed pattern is a compile error.
 
 ```typescript
 const age = $(Mut(25));
 
-// Comparison operators
+// Comparison operators (first matching pattern wins)
 Match(age, {
   "<18": () => "Minor",
+  ">=65": () => "Senior",
   ">=18": () => "Adult",
-  ">65": () => "Senior",
   _: () => "Invalid"
 });
 
@@ -943,21 +964,47 @@ Match(age, {
 });
 ```
 
-> **Note:** Range patterns only work with numeric values. Exact string matches are checked before range patterns.
+#### Discriminated Unions
+
+Pass the name of the tag field to match a union of objects. Each case receives a signal of its own member, so its fields are typed without casts:
+
+```typescript
+type Load =
+  | { status: "loading" }
+  | { status: "ready"; items: string[] }
+  | { status: "error"; message: string };
+
+Match(() => load.value, "status", {
+  loading: () => p("Loading..."),
+  ready: (s) => ul(() => s.value.items.forEach((item) => li(item))),
+  error: (s) => p(s.value.message),
+});
+```
+
+#### The Case's Value
+
+Every case receives a signal of the matched value, narrowed to that case (`_` receives the full type). A case is re-rendered only when the matched case changes, so read the signal inside a binding to follow changes within the same case:
+
+```typescript
+Match(age, {
+  "[18..65)": (a) => p($(() => `Adult, ${a.value}`)), // updates as age changes within 18..64
+  _: (a) => p(a),
+});
+```
 
 ### Derived Values with Match
 
 `Match` returns a signal, so you can use it directly in properties:
 
 ```typescript
-const status = $(Mut(10));
+const score = $(Mut(10));
 
 p({
-  // Returns Signal<string | undefined>
-  textContent: Match(() => status.value, {
+  // Signal<string>
+  textContent: Match(score, {
     10: () => "Perfect Score!",
     0: () => "Maybe next time...",
-    _: () => `Score: ${status.value}`
+    _: (s) => `Score: ${s.value}`
   })
 });
 ```

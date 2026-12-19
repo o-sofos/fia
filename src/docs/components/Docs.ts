@@ -397,9 +397,12 @@ const sections = [
         id: "control-flow-match",
         title: "Match",
         children: [
+          { id: "match-unions", title: "Unions" },
           { id: "match-strings", title: "Strings" },
           { id: "match-booleans", title: "Booleans" },
           { id: "match-numbers", title: "Numbers" },
+          { id: "match-discriminated", title: "Discriminated Unions" },
+          { id: "match-case-value", title: "The Case's Value" },
         ],
       },
     ],
@@ -2176,59 +2179,62 @@ div(() => {
               });
               SubSection("Match", "control-flow-match", () => {
                 Paragraph(
-                  "Reactive pattern matching for switch/case logic. Automatically updates rendering when the matched value changes.",
+                  "Reactive pattern matching: renders the case that matches the current value, and returns a signal of that case's result. Match accepts a signal or a getter function, and is type-checked like a switch over a union:",
                 );
+                List([
+                  "Case names must be values of the matched type. A misspelled case is a compile error.",
+                  "A finite union (\"a\" | \"b\", boolean, 0 | 1 | 2, T | null) must handle every value, unless _ handles the rest. Leaving a case out is a compile error that names the missing case.",
+                  "Open types (string, number) always need _, since their values can't all be listed.",
+                  "The result type is inferred as the union of what the cases return.",
+                ]);
 
-                Paragraph(
-                  "Match accepts signals or getter functions, and returns Signal<R> with '_' default or Signal<R | undefined> without.",
-                );
-
-                SubSubSection("Strings", "match-strings", () => {
-                  Paragraph("Match exact string values:");
-                  CodeBlock(`const status = $(Mut("active"));
+                SubSubSection("Unions", "match-unions", () => {
+                  CodeBlock(`type Status = "idle" | "loading" | "error";
+const status = $(Mut<Status>("idle"));
 
 Match(status, {
-  "active": () => span({ class: "success" }, () => text("Active")),
-  "inactive": () => span({ class: "danger" }, () => text("Inactive")),
-  "pending": () => span({ class: "warning" }, () => text("Pending")),
-  _: () => span("Unknown")
+  idle: () => p("Ready"),
+  loading: () => p("Loading..."),
+  error: () => p("Something went wrong"),
+});
+
+// Compile errors:
+Match(status, { idle: () => p("Ready"), loading: () => p("…") });     // Property 'error' is missing
+Match(status, { idle: () => 1, loadng: () => 2, error: () => 3 });    // Match has no case "loadng"`);
+                });
+
+                SubSubSection("Strings", "match-strings", () => {
+                  Paragraph("A plain string is open, so _ is required:");
+                  CodeBlock(`const route = $(Mut("#home"));
+
+Match(route, {
+  "#home": () => Home(),
+  "#docs": () => Docs(),
+  _: () => NotFound(),
 });`);
                 });
 
                 SubSubSection("Booleans", "match-booleans", () => {
-                  Paragraph(
-                    "Boolean values are automatically converted to string keys:",
-                  );
+                  Paragraph('Boolean values are matched by their string names ("true" / "false"):');
                   CodeBlock(`const isActive = $(Mut(true));
 
 Match(isActive, {
-  "true": () => "✅ Active",
-  "false": () => "❌ Inactive"
+  true: () => "✅ Active",
+  false: () => "❌ Inactive",
 });`);
                 });
 
                 SubSubSection("Numbers", "match-numbers", () => {
-                  Paragraph("Numbers support exact matching:");
-                  CodeBlock(`const count = $(Mut(2));
-
-Match(count, {
-  "0": () => "None",
-  "1": () => "One",
-  "2": () => "Two",
-  _: () => "Many"
-});`);
-
                   Paragraph(
-                    "For numeric values, Match also supports range-based comparisons using operators and interval notation:",
+                    "Numbers support exact matching and range-based comparisons using operators and interval notation. Exact values are tried first, then patterns in the order they are written. Negative and decimal bounds work (\"<-5\", \"[-1.5..1.5]\"), and a malformed pattern is a compile error.",
                   );
-
                   CodeBlock(`const age = $(Mut(25));
 
-// Comparison operators
+// Comparison operators (first matching pattern wins)
 Match(age, {
   "<18": () => "Minor",
+  ">=65": () => "Senior",
   ">=18": () => "Adult",
-  ">65": () => "Senior",
   _: () => "Invalid"
 });
 
@@ -2247,21 +2253,33 @@ Match(age, {
   "[18..65)": () => "Adult",    // 18 <= age < 65
   "[65..120]": () => "Senior",  // 65 <= age <= 120
   _: () => "Unknown"
-});
-
-// Mix comparison and range patterns
-Match(age, {
-  "<18": () => "Minor",
-  "[18..21)": () => "Young Adult",
-  "[21..65)": () => "Adult",
-  ">=65": () => "Senior",
-  _: () => "Unknown"
 });`);
+                });
 
-                  Note(
-                    "Range patterns only work with numeric values. Exact string matches are checked before range patterns.",
-                    "info",
+                SubSubSection("Discriminated Unions", "match-discriminated", () => {
+                  Paragraph(
+                    "Pass the name of the tag field to match a union of objects. Each case receives a signal of its own member, so its fields are typed without casts:",
                   );
+                  CodeBlock(`type Load =
+  | { status: "loading" }
+  | { status: "ready"; items: string[] }
+  | { status: "error"; message: string };
+
+Match(() => load.value, "status", {
+  loading: () => p("Loading..."),
+  ready: (s) => ul(() => s.value.items.forEach((item) => li(item))),
+  error: (s) => p(s.value.message),
+});`);
+                });
+
+                SubSubSection("The Case's Value", "match-case-value", () => {
+                  Paragraph(
+                    "Every case receives a signal of the matched value, narrowed to that case (_ receives the full type). A case is re-rendered only when the matched case changes, so read the signal inside a binding to follow changes within the same case:",
+                  );
+                  CodeBlock(`Match(age, {
+  "[18..65)": (a) => p($(() => \`Adult, \${a.value}\`)), // updates as age changes within 18..64
+  _: (a) => p(a),
+});`);
                 });
               });
             },
