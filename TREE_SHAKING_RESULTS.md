@@ -4,12 +4,24 @@ This document summarizes the tree-shaking improvements made to Fia.
 
 ## Final Bundle Sizes
 
-| Bundle | Raw Size | Gzip | Brotli |
+Measured on 2026-12-19 with Bun 1.4.2: each bundle is built with `Bun.build` (`target: "browser"`, `minify: true`), then compressed with gzip level 9 and brotli. The signals, elements, Hello World and full-library rows are the same bundles `bun run size` checks in CI against `size-limits.json`.
+
+| Bundle | Minified | Gzip | Brotli |
 |--------|----------|------|--------|
-| **Signals only** | 3.76 KB | 1.46 KB | 1.28 KB |
-| **Elements (3 elements)** | 11.18 KB | 4.05 KB | 3.58 KB |
-| **Control flow** | 5.44 KB | 2.16 KB | 1.90 KB |
-| **Full library** | 17.24 KB | 8.21 KB | 7.25 KB |
+| **Signals only** | 6.05 KB | 2.28 KB | 2.11 KB |
+| **Elements (3 elements)** | 14.73 KB | 5.34 KB | 4.80 KB |
+| **Hello World** | 14.68 KB | 5.32 KB | 4.79 KB |
+| **Control flow** | 9.21 KB | 3.54 KB | 3.25 KB |
+| **SVG (3 elements)** | 3.41 KB | 1.51 KB | 1.34 KB |
+| **Full library** | 27.56 KB | 10.03 KB | 8.96 KB |
+
+What each bundle contains:
+- **Signals only**: `$` and `$e` ([scripts/test-bundles/signals-only.ts](scripts/test-bundles/signals-only.ts))
+- **Elements**: `div`, `span`, `button` with signals and a click handler ([scripts/test-bundles/elements-only.ts](scripts/test-bundles/elements-only.ts))
+- **Hello World**: a counter with `div`, `h1`, `p`, `button` ([scripts/test-bundles/hello-world.ts](scripts/test-bundles/hello-world.ts))
+- **Control flow**: `Show` and `Each` from `fia/control`, with no element factories
+- **SVG**: `svg`, `circle`, `path` from `fia/svg`
+- **Full library**: everything exported by `src/core/mod.ts`, with nothing tree-shaken
 
 ## Improvements Made
 
@@ -21,12 +33,12 @@ Added `/*#__PURE__*/` annotations to all element factory exports:
 export const div = /*#__PURE__*/ createTextElement("div") as TextElementFactory<"div">;
 ```
 
-**Result:** 20-24% reduction in elements bundle
+**Result:** 20-24% reduction in elements bundle (measured when the annotations were added; today's sizes are in the table above)
 - Before: 13.89 KB / 4.99 KB gzip
 - After: 10.97 KB / 3.98 KB gzip
 - **Savings: 2.92 KB raw / 1.01 KB gzip**
 
-Script: [scripts/add-pure-annotations.sh](scripts/add-pure-annotations.sh)
+`bun run check:pure` checks in CI that the annotations stay in place.
 
 ---
 
@@ -40,42 +52,41 @@ Created granular entry points for different use cases:
 ```typescript
 import { $, $e, batch, Mut } from "fia/signals";
 ```
-- Bundle: 1.46 KB gzip
+- Bundle: 2.28 KB gzip
 - Use case: Server-side reactivity, reactive data models
 
 **`fia/elements`** - HTML element factories
 ```typescript
 import { $, div, button, p } from "fia/elements";
 ```
-- Bundle: 4.05 KB gzip (with 3 elements)
+- Bundle: 5.34 KB gzip (with 3 elements)
 - Use case: Most UI applications
 
 **`fia/control`** - Control flow components
 ```typescript
 import { $, Show, Each, Match } from "fia/control";
 ```
-- Bundle: 2.16 KB gzip
+- Bundle: 3.54 KB gzip (`Show` + `Each`)
 - Use case: Conditional/list rendering without element factories
 
 **`fia/svg`** - SVG elements (existing)
 ```typescript
 import { svg, circle, path } from "fia/svg";
 ```
-- Bundle: ~4 KB gzip
+- Bundle: 1.51 KB gzip (with 3 elements)
 - Use case: SVG graphics and visualizations
 
 **`fia`** - Full library (default, backward compatible)
 ```typescript
 import { $, div, Show } from "fia";
 ```
-- Bundle: 8.21 KB gzip
+- Bundle: 10.03 KB gzip if everything is used; tree-shaking leaves only what you import (a Hello World is 5.32 KB)
 - Use case: Full-featured applications
 
 #### Files Created
 - [src/core/signals.ts](src/core/signals.ts) - Signals-only entry
 - [src/core/elements-entry.ts](src/core/elements-entry.ts) - Elements entry
 - [src/core/control-entry.ts](src/core/control-entry.ts) - Control flow entry
-- [IMPORTS.md](IMPORTS.md) - Import patterns guide
 
 #### package.json Exports
 ```json
@@ -94,12 +105,13 @@ import { $, div, Show } from "fia";
 
 ### 🔍 Granular Import Testing
 
-Compared barrel exports vs. granular imports:
+Compared barrel exports vs. granular imports (the same app imported from `fia` and from the matching entry point):
 
-| Import Type | Barrel Export | Granular Import | Difference |
+| Import Type | Barrel Export (`fia`) | Granular Import | Difference |
 |-------------|---------------|-----------------|------------|
-| Signals | 1.46 KB gzip | 1.46 KB gzip | **0 bytes** |
-| Elements | 4.08 KB gzip | 4.05 KB gzip | **-32 bytes** |
+| Signals (`fia/signals`) | 2.28 KB gzip | 2.28 KB gzip | **+2 bytes** |
+| Elements (`fia/elements`) | 5.34 KB gzip | 5.34 KB gzip | **0 bytes** |
+| Hello World (`fia/elements`) | 5.32 KB gzip | 5.32 KB gzip | **+1 byte** |
 
 **Conclusion:** The PURE annotations already enabled effective tree-shaking. Separate entry points provide **semantic value** without significant bundle size changes.
 
@@ -109,7 +121,7 @@ Compared barrel exports vs. granular imports:
 
 | Framework | Minimal Bundle | Hello World | Notes |
 |-----------|----------------|-------------|-------|
-| **Fia** | 1.46 KB | ~4 KB | Signals-only to starter app |
+| **Fia** | 2.28 KB | 5.32 KB | Signals-only to starter app |
 | Preact | ~3 KB | ~3.5 KB | Lightweight champion |
 | Svelte | ~2-3 KB | ~4 KB | Compiler magic |
 | Solid | ~6-7 KB | ~6.5 KB | Fine-grained reactivity |
@@ -117,10 +129,12 @@ Compared barrel exports vs. granular imports:
 | React | ~7 KB | ~42 KB | Standard + VDOM |
 | Angular | N/A | ~85 KB | Full framework |
 
+Fia's numbers are measured (see above); other frameworks' are approximate.
+
 **Fia's strengths:**
-- ✅ Smallest signals-only bundle (1.46 KB)
-- ✅ Competitive Hello World (4 KB) - tied with Svelte!
-- ✅ Full library only 8.21 KB (control flow, SVG, everything)
+- ✅ Small signals-only bundle (2.28 KB)
+- ✅ Hello World in 5.32 KB, smaller than Solid, React or Vue
+- ✅ Full library 10.03 KB (control flow, SVG, everything)
 - ✅ Zero dependencies
 - ✅ No build required
 - ✅ Full TypeScript support
@@ -129,34 +143,34 @@ Compared barrel exports vs. granular imports:
 
 ## Infrastructure Breakdown
 
-The ~4KB for elements includes necessary infrastructure:
+The 5.34 KB elements bundle is mostly shared infrastructure that any element needs (the parts are not measured separately):
 
-1. **Prop handling** (~0.5 KB)
+1. **Prop handling**
    - Attribute vs property mapping
    - Style object handling
    - Class name handling
 
-2. **Event delegation** (~0.5 KB)
+2. **Event delegation**
    - Single listener per event type
    - Automatic cleanup
    - Bubbling logic
 
-3. **Context management** (~0.8 KB)
+3. **Context management**
    - Execution context stack
    - Parent-child relationships
    - Fragment batching
 
-4. **Reactivity integration** (~1.5 KB)
+4. **Reactivity integration** (the signals-only bundle alone is 2.28 KB)
    - Signal system
    - Effect tracking
    - Batch updates
 
-5. **Element creation** (~0.7 KB)
+5. **Element creation**
    - Factory wrapper logic
    - Type narrowing
    - Mount logic
 
-**Total: ~4 KB for infrastructure + minimal per-element cost**
+**Total: ~5.3 KB, mostly infrastructure, plus a small cost per element used**
 
 ---
 
@@ -194,35 +208,31 @@ Separate entry points enable:
 
 ## Scripts and Tools
 
-### Bundle Analysis
-```bash
-# Build all test bundles
-bun run bundle:all
-
-# Build granular import tests
-bun run bundle:granular
-
-# Compare barrel vs granular
-bun run bundle:compare
-
-# Full size report
-bun run bundle:report
-```
-
 ### Size Checking
 ```bash
-# Check individual file size
-bash scripts/check-size.sh dist/signals-only.js
+# Minified, gzip and brotli size of each test bundle, checked against size-limits.json
+bun run size
 
-# Full analysis with dependency tree
+# Fail if an element export loses its /*#__PURE__*/ annotation
+bun run check:pure
+```
+
+### Bundle Analysis
+```bash
+# Write individual bundles to dist/
+bun run bundle:signals
+bun run bundle:elements
+bun run bundle:hello
+bun run bundle:full
+
+# Full library analysis
 bun run bundle:analyze
 ```
 
 ### Files
-- [scripts/analyze-bundles.sh](scripts/analyze-bundles.sh) - Multi-bundle analysis
-- [scripts/compare-imports.sh](scripts/compare-imports.sh) - Barrel vs granular comparison
-- [scripts/check-size.sh](scripts/check-size.sh) - Individual file size checker
-- [scripts/add-pure-annotations.sh](scripts/add-pure-annotations.sh) - PURE annotation script
+- [scripts/size.ts](scripts/size.ts) - Size budgets (CI gate)
+- [scripts/check-pure.ts](scripts/check-pure.ts) - Tree-shaking guard (CI gate)
+- [scripts/test-bundles/](scripts/test-bundles/) - Test bundle entries
 
 ---
 
@@ -262,8 +272,8 @@ Expected savings: Unknown, needs profiling
 - ✅ Competitive with other frameworks
 
 **Bundle sizes are production-ready:**
-- 1.46 KB gzip for signals-only use cases
-- 4.05 KB gzip for typical UI applications
-- 8.21 KB gzip for full library usage
+- 2.28 KB gzip for signals-only use cases
+- 5.32 KB gzip for a typical starter app
+- 10.03 KB gzip for full library usage
 
 **No further optimization needed** unless specific use cases require smaller bundles. The current implementation provides excellent size/performance balance.
