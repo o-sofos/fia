@@ -2,7 +2,7 @@
   {
     "name": "full",
     "entry": "src/core/mod.ts",
-    "gzip": 10582
+    "gzip": 10914
   },
   {
     "name": "signals-only",

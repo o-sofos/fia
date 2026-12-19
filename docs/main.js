@@ -414,7 +414,7 @@ Match(age, {
   "[18..65)": () => "Adult",    // 18 <= age < 65
   "[65..120]": () => "Senior",  // 65 <= age <= 120
   _: () => "Unknown"
-});`)}),v("Discriminated Unions","match-discriminated",()=>{c("Pass the name of the tag field to match a union of objects. Each case receives a signal of its own member, so its fields are typed without casts:"),m(`type Load =
+});`)}),v("Discriminated Unions","match-discriminated",()=>{c("Pass the name of the tag field to match a union of objects. Each case receives a signal of its own member, so its fields are typed without casts. To change the tag, replace the whole value; don't assign the tag in place on a mutable store object, because a case's signal holds that object and would show the new tag before the case is replaced."),m(`type Load =
   | { status: "loading" }
   | { status: "ready"; items: string[] }
   | { status: "error"; message: string };

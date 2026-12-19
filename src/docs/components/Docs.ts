@@ -2258,7 +2258,7 @@ Match(age, {
 
                 SubSubSection("Discriminated Unions", "match-discriminated", () => {
                   Paragraph(
-                    "Pass the name of the tag field to match a union of objects. Each case receives a signal of its own member, so its fields are typed without casts:",
+                    "Pass the name of the tag field to match a union of objects. Each case receives a signal of its own member, so its fields are typed without casts. To change the tag, replace the whole value; don't assign the tag in place on a mutable store object, because a case's signal holds that object and would show the new tag before the case is replaced.",
                   );
                   CodeBlock(`type Load =
   | { status: "loading" }

@@ -38,10 +38,10 @@ Fia is designed to be lightweight with excellent tree-shaking support. Import on
 | Entry Point | Bundle Size (gzip) | Bundle Size (brotli) | Use Case |
 |-------------|:------------------:|:--------------------:|----------|
 | `fia/signals` | **2.28 KB** | **2.11 KB** | Reactive state without DOM |
-| `fia/control` | **3.54 KB** | **3.25 KB** | Control flow (Show, Each) |
+| `fia/control` | **3.55 KB** | **3.25 KB** | Control flow (Show, Each) |
 | `fia/elements` | **5.34 KB** | **4.80 KB** | UI with 3 elements |
 | `fia/svg` | **1.51 KB** | **1.34 KB** | SVG graphics (3 elements) |
-| `fia` (full) | **10.03 KB** | **8.96 KB** | Complete library |
+| `fia` (full) | **10.35 KB** | **9.25 KB** | Complete library |
 
 </div>
 
@@ -179,7 +179,7 @@ That's it. No build step, no configuration, no boilerplate.
 Fia provides multiple entry points for different use cases:
 
 ```typescript
-// Full library (default) - 10.03 KB gzip
+// Full library (default) - 10.35 KB gzip
 import { $, div, Show } from "fia";
 
 // Signals only - 2.28 KB gzip
@@ -188,7 +188,7 @@ import { $, $e, batch } from "fia/signals";
 // Elements with signals - 5.34 KB gzip
 import { $, div, button } from "fia/elements";
 
-// Control flow - 3.54 KB gzip
+// Control flow - 3.55 KB gzip
 import { $, Show, Each } from "fia/control";
 
 // SVG elements - 1.51 KB gzip
@@ -966,7 +966,7 @@ Match(age, {
 
 #### Discriminated Unions
 
-Pass the name of the tag field to match a union of objects. Each case receives a signal of its own member, so its fields are typed without casts:
+Pass the name of the tag field to match a union of objects. Each case receives a signal of its own member, so its fields are typed without casts. To change the tag, replace the whole value; don't assign the tag in place on a mutable store object, because a case's signal holds that object and would show the new tag before the case is replaced.
 
 ```typescript
 type Load =

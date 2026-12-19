@@ -377,6 +377,49 @@ describe("Match", () => {
             view.dispose();
         });
     });
+
+    test("a case signal kept and read after its case is gone doesn't resubscribe", () => {
+        const x = $(Mut<"a" | "b">("a"));
+        let kept: Signal<"a"> | undefined;
+
+        expectNoLeaks(() => {
+            const view = render(() => Match(x, { a: (s) => { kept = s; }, b: () => {} }));
+            const stop = $e(() => {
+                void kept!.value;
+            });
+            x.value = "b";
+            stop();
+            view.dispose();
+            // A read after disposal must not attach anything to x again
+            expect(kept!.peek()).toBe("a");
+        });
+    });
+
+    test("a retired case signal stays at its last value when its case comes back", () => {
+        const x = $(Mut(1));
+        let first: Signal<number> | undefined;
+        Match(x, { "<10": (s) => { first ??= s; }, _: () => {} });
+
+        x.value = 50; // first's case is replaced
+        x.value = 2; // the same case is selected again, rendered by a new arm
+        x.value = 3;
+        expect(first!.value).toBe(1);
+    });
+
+    test("an unmatched value during an update throws and clears the old case", () => {
+        const x = $(Mut<string>("a"));
+        const cases = { a: () => span("A"), b: () => span("B") } as unknown as MatchCases<string, null, { _: void }>;
+        const view = render(() => Match(x, cases));
+        expect(view.text()).toBe("A");
+
+        expect(() => (x.value = "zzz")).toThrow(/\[Fia\] Match has no case for "zzz"/);
+        // The old case's bindings are disposed, so its DOM must not stay behind
+        expect(view.text()).toBe("");
+
+        x.value = "b";
+        expect(view.text()).toBe("B");
+        view.dispose();
+    });
 });
 
 describe("Nested blocks at the top level of a branch or item", () => {

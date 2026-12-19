@@ -444,73 +444,72 @@ type CaseFunction = (value: Signal<unknown>) => unknown;
 
 const hasOwn = Object.prototype.hasOwnProperty;
 
-/** `s` as a number, if the whole string is one (e.g. "18", "-2.5"). */
+/** `s` as a number, if it is one (e.g. "18", "-2.5"). */
 function parseNumber(s: string): number | undefined {
-  if (s === "" || s.trim() !== s) return undefined;
-  const n = Number(s);
+  const n = s === "" ? NaN : Number(s);
   return Number.isNaN(n) ? undefined : n;
 }
 
+/** A number pattern as an interval: lower and upper bound, and whether each is open. */
+type Interval = [low: number, high: number, openLow: boolean, openHigh: boolean];
+
 /**
- * Check if a number matches a pattern:
+ * Parse a case name into an interval, or undefined if it isn't a number pattern:
  * - exact: "18", "-2.5"
  * - comparison: "<N", ">N", "<=N", ">=N"
  * - range: "N..M" (inclusive), "[N..M]", "(N..M)", "[N..M)", "(N..M]"
  *
  * @example
- * matchesPattern(25, ">=18")      // true
- * matchesPattern(18, "(18..65)")  // false (exclusive start)
- * matchesPattern(-3, "<0")        // true
+ * toInterval("<=18")      // [-Infinity, 18, false, false]
+ * toInterval("(18..65]")  // [18, 65, true, false]
  */
-function matchesPattern(value: number, pattern: string): boolean {
+function toInterval(pattern: string): Interval | undefined {
   const exact = parseNumber(pattern);
-  if (exact !== undefined) return value === exact;
-
-  const range = pattern.match(/^([[(])?(.+?)\.\.(.+?)([\])])?$/);
-  if (range) {
-    const [, open, minStr, maxStr, close] = range;
-    const min = parseNumber(minStr!);
-    const max = parseNumber(maxStr!);
-    if (min === undefined || max === undefined) return false;
-    const aboveMin = open === "(" ? value > min : value >= min;
-    const belowMax = close === ")" ? value < max : value <= max;
-    return aboveMin && belowMax;
+  if (exact !== undefined) return [exact, exact, false, false];
+  const m = pattern.match(/^(?:([[(])?(.+?)\.\.(.+?)([\])])?|([<>])(=?)(.+))$/);
+  if (!m) return undefined;
+  if (m[5]) {
+    const bound = parseNumber(m[7]!);
+    if (bound === undefined) return undefined;
+    const open = !m[6];
+    return m[5] === "<" ? [-Infinity, bound, false, open] : [bound, Infinity, open, false];
   }
-
-  const comparison = pattern.match(/^(<=?|>=?)(.+)$/);
-  if (comparison) {
-    const n = parseNumber(comparison[2]!);
-    if (n === undefined) return false;
-    switch (comparison[1]) {
-      case "<": return value < n;
-      case "<=": return value <= n;
-      case ">": return value > n;
-      case ">=": return value >= n;
-    }
-  }
-  return false;
+  const low = parseNumber(m[2]!);
+  const high = parseNumber(m[3]!);
+  return low === undefined || high === undefined ? undefined : [low, high, m[1] === "(", m[4] === ")"];
 }
 
 /**
- * The case for `tag`: an exact name first, then (for numbers) the first
- * pattern that matches in declaration order, then `_`. Only the object's own
- * keys count, so a value like "constructor" never reaches Object.prototype.
+ * Returns the function picking the case for a tag: an exact name first, then
+ * (for numbers) the first pattern that matches in declaration order, then
+ * `_`. Only the object's own keys count, so a value like "constructor" never
+ * reaches Object.prototype. Patterns are compiled on the first number.
  */
-function selectCase(cases: Record<string, CaseFunction>, tag: unknown): CaseFunction {
-  const name = String(tag);
-  if (hasOwn.call(cases, name)) return cases[name]!;
-  if (typeof tag === "number") {
-    for (const pattern in cases) {
-      if (pattern !== "_" && hasOwn.call(cases, pattern) && matchesPattern(tag, pattern)) {
-        return cases[pattern]!;
+function caseSelector(cases: Record<string, CaseFunction>): (tag: unknown) => CaseFunction {
+  let patterns: [Interval, CaseFunction][] | undefined;
+  const fallback = hasOwn.call(cases, "_") ? cases._ : undefined;
+  return (tag) => {
+    const name = String(tag);
+    if (hasOwn.call(cases, name)) return cases[name]!;
+    if (typeof tag === "number") {
+      if (!patterns) {
+        patterns = [];
+        for (const key in cases) {
+          const interval = key !== "_" && hasOwn.call(cases, key) ? toInterval(key) : undefined;
+          if (interval) patterns.push([interval, cases[key]!]);
+        }
+      }
+      for (let i = 0; i < patterns.length; i++) {
+        const [low, high, openLow, openHigh] = patterns[i]![0];
+        if ((openLow ? tag > low : tag >= low) && (openHigh ? tag < high : tag <= high)) return patterns[i]![1];
       }
     }
-  }
-  if (hasOwn.call(cases, "_")) return cases._!;
-  throw new TypeError(
-    `[Fia] Match has no case for "${name}" and no "_" default. ` +
-    `List every value of the matched type, or add _: () => ... for the rest.`,
-  );
+    if (fallback) return fallback;
+    throw new TypeError(
+      `[Fia] Match has no case for "${name}" and no "_" default. ` +
+      `List every value of the matched type, or add _: () => ... for the rest.`,
+    );
+  };
 }
 
 /**
@@ -533,7 +532,10 @@ function selectCase(cases: Record<string, CaseFunction>, tag: unknown): CaseFunc
  * then patterns in the order they are written.
  *
  * Pass a field name to match a discriminated union by its tag; each case then
- * receives a signal of that union member.
+ * receives a signal of that union member. Replace the union value to change
+ * its tag rather than assigning the tag in place on a mutable store object:
+ * a case's signal holds the object itself, so an in-place change is visible
+ * through it before the case is replaced.
  *
  * @example
  * // Every status must be handled: leaving one out is a compile error
@@ -582,6 +584,7 @@ export function Match(
   const discriminated = maybeCases !== undefined;
   const cases = (discriminated ? maybeCases : discriminantOrCases) as Record<string, CaseFunction>;
   const discriminant = discriminantOrCases as PropertyKey;
+  const selectCase = caseSelector(cases);
 
   // Use a mutable store for internal state
   const state = $(Mut({ result: undefined as unknown }));
@@ -590,8 +593,10 @@ export function Match(
   const getter: () => unknown =
     typeof when === "function" ? when : () => (when as Signal<unknown>).value;
 
-  // The rendered case and the last value it matched
-  let active: { handler: CaseFunction; last: unknown } | undefined;
+  // The value the selection last saw, and the rendered case with the last
+  // value it matched
+  let latest: unknown;
+  let active: { handler: CaseFunction; last: unknown; retired: boolean } | undefined;
 
   // Select the case in a computed so the view only re-renders when the
   // matched case changes, not on every new value within the same case.
@@ -599,26 +604,36 @@ export function Match(
   // rendered case last matched.
   const selected = $(() => {
     const value = getter();
+    latest = value;
     const tag = discriminated && value != null
       ? (value as Record<PropertyKey, unknown>)[discriminant]
       : value;
-    const handler = selectCase(cases, tag);
+    const handler = selectCase(tag);
     if (active?.handler === handler) active.last = value;
     return handler;
   });
 
   $e(() => {
-    const handler = selected.value;
+    // The previous case is already disposed: remove its DOM before selecting,
+    // so a value with no case doesn't leave a view with dead bindings behind
     clearRegion(region);
+    const handler = selected.value;
 
     // The case's view of the value: the current value while this case is
-    // selected, and the last value it matched after that, so it never
-    // holds another case's value (its type is narrowed to this case)
-    const arm = { handler, last: untrack(getter) };
+    // rendered, and the last value it matched after that, so it never holds
+    // another case's value (its type is narrowed to this case). Once the case
+    // is gone it tracks nothing, so a signal kept elsewhere doesn't subscribe.
+    const arm = { handler, last: latest, retired: false };
     active = arm;
+    onCleanup(() => {
+      arm.retired = true;
+    });
     const value = $(() => {
-      const current = getter();
-      return selected.value === handler ? current : arm.last;
+      if (arm.retired) return arm.last;
+      // Calls the getter itself (the selection's computed only memoizes the
+      // case), so only a case that reads its signal pays a second call
+      const now = getter();
+      return selected.value === handler ? now : arm.last;
     });
 
     const { frag, result } = renderFragment(() => handler(value));
