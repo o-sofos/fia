@@ -31,5 +31,8 @@
     }
   },
   "include": ["src", "drawing"],
-  "exclude": ["node_modules", "dist", "benchmark_repo", "**/*.test.ts"]
+  // No Bun types here ("types": []). src/testing (the bun:test harness) and
+  // src/examples (which use Bun's import.meta.main) are checked with Bun types
+  // by tsconfig.tests.json instead.
+  "exclude": ["node_modules", "dist", "benchmark_repo", "**/*.test.ts", "src/testing", "src/examples"]
 }

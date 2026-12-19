@@ -1,4 +1,3 @@
-import { env } from "bun";
 import { $, div, canvas, input, button, label, h2, Mut } from "../core/mod";
 
 /**
@@ -10,7 +9,6 @@ import { $, div, canvas, input, button, label, h2, Mut } from "../core/mod";
 export default function Whiteboard() {
     // Reactive tool state
     const tools = $(Mut({
-        allowedToBeUsed: env.FIA_WHITEBOARD_ALLOWED_TO_BE_USED === "true",
         color: "#000000",
         lineWidth: 5,
         isDrawing: false

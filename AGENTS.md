@@ -23,7 +23,7 @@ Fia (`@fia/core` on JSR) is a zero-dependency, type-safe reactive UI library: fi
 | Build docs site | `bun run build:docs` (src/docs/main.ts → docs/) |
 | js-framework-benchmark (real browser) | `bun run benchmark` (requires the gitignored `benchmark_repo/` clone; see benchmark_repo/INSTALL_DEPS.md) |
 
-Note: `**/*.test.ts` is excluded in tsconfig.json; `tsconfig.tests.json` type-checks them (this is what makes `@ts-expect-error` in `*.types.test.ts` a gate — `bun test` strips types), and `tsconfig.tools.json` covers `bench/`, `scripts/` gates and `.claude/hooks/`. `test:types` runs all three.
+Note: tsconfig.json loads no Bun types (`"types": []`), so library and browser code can't use Bun APIs by accident. It excludes `**/*.test.ts`, `src/testing` and `src/examples`; `tsconfig.tests.json` type-checks those with Bun types (this is what makes `@ts-expect-error` in `*.types.test.ts` a gate — `bun test` strips types), and `tsconfig.tools.json` covers `bench/`, `scripts/` gates and `.claude/hooks/`. `test:types` runs all three.
 
 CI (`.github/workflows/ci.yml`, every push/PR): types, tests+coverage, size, check:pure; a deep-fuzz job with a random seed (printed in the job summary); an informational A/B bench vs the base ref.
 
