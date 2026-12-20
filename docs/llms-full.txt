@@ -2219,7 +2219,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1222)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1246)
 
 
 ### `$e` {#$e}
@@ -2288,7 +2288,7 @@ Checks if a value is a Signal.
 
 **Returns** True if the value is a Signal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1294)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1318)
 
 
 ### `Mut` {#Mut}
@@ -2308,7 +2308,7 @@ const fixed = $(0);
 fixed.value++; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L782)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L790)
 
 
 ### `onCleanup` {#onCleanup}
@@ -2397,7 +2397,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1222)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1246)
 
 
 ### `untrack` {#untrack}
@@ -2424,7 +2424,7 @@ Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](ht
 ### `Each` {#Each}
 
 ```ts
-function Each<T>(items: T[] | (() => T[]), render: (item: T, index: number) => void, keyFn?: (item: T, index: number) => string | number): void;
+function Each<T>(items: readonly T[] | (() => readonly T[]), render: (item: T, index: number) => void, keyFn?: (item: T, index: number) => string | number): void;
 ```
 
 High-performance keyed list rendering with efficient reconciliation.
@@ -2666,7 +2666,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1277)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1301)
 
 
 ### `Child` {#Child}
@@ -3018,7 +3018,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1271)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1295)
 
 
 ### `Mutable` {#Mutable}
@@ -3029,7 +3029,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L767)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L775)
 
 
 ### `OnMountCallback` {#OnMountCallback}
@@ -3089,7 +3089,7 @@ count.value = 5;
 double.value; // 10
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L541)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L549)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -3343,7 +3343,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L567)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L575)
 
 
 ### SVG attribute types {#svg-attribute-types}

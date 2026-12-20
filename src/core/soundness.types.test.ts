@@ -117,3 +117,48 @@ test("narrowed element properties are exactly what the DOM returns", () => {
   const h = button({ onclick: () => {} });
   h.onclick = null;
 });
+
+// =============================================================================
+// Stores: arrays under read-only keys are frozen, so the types say readonly
+// =============================================================================
+
+test("arrays under read-only store keys are readonly, elements included", () => {
+  type Task = { id: number; done: boolean };
+  const state = $({ items: [] as number[], tasks: [{ id: 1, done: false }] as Task[] });
+
+  // @ts-expect-error a read-only key's array has no push
+  expect(() => state.items.push(1)).toThrow("[Fia]");
+  // @ts-expect-error its elements are read-only stores
+  expect(() => (state.tasks[0]!.done = true)).toThrow("[Fia]");
+  // @ts-expect-error no index writes
+  expect(() => (state.items[0] = 1)).toThrow();
+
+  // Reading is unchanged
+  const ids: number[] = state.tasks.map((t) => t.id);
+  expect(ids).toEqual([1]);
+  assertType<Equal<typeof state.items, readonly number[]>>(true);
+
+  // Opted-in keys and Mut() stores stay writable, the same as at runtime
+  const open = $({ items: [] as number[] }, "items");
+  open.items.push(1);
+  open.items = [2];
+  const all = $(Mut({ tasks: [{ id: 1, done: false }] as Task[] }));
+  all.tasks[0]!.done = true;
+  all.tasks.push({ id: 2, done: false });
+  expect(all.tasks.map((t) => t.done)).toEqual([true, false]);
+});
+
+test("a signal holding an element, date or map reads as that instance", () => {
+  const el = $(() => span("hi"));
+  assertType<Equal<typeof el.value, HTMLSpanElement>>(true);
+  const when = $(() => new Date(0));
+  assertType<Equal<typeof when.value, Date>>(true);
+  const index = $(() => new Map<string, number>());
+  assertType<Equal<typeof index.value, Map<string, number>>>(true);
+  // Plain objects still read with their literals and without readonly
+  const point = $(() => ({ x: 1 as const }));
+  assertType<Equal<typeof point.value, { x: 1 }>>(true);
+
+  expect(el.value.getAttribute("id")).toBeNull();
+  expect(index.value.size).toBe(0);
+});

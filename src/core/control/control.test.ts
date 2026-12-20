@@ -258,6 +258,24 @@ describe("Match", () => {
         expect(label.value).toBe(true);
     });
 
+    test("an element or object result comes back as the case returned it", () => {
+        const on = $(Mut(true));
+        const config = { theme: "dark" };
+        let made: HTMLSpanElement | undefined;
+        const { dispose } = render(() => {
+            const result = Match(on, {
+                true: () => (made = span("on")),
+                false: () => config,
+            });
+            // Not wrapped in a store proxy: DOM methods work on it
+            expect(result.value).toBe(made!);
+            expect((result.value as HTMLSpanElement).getAttribute("id")).toBeNull();
+            on.value = false;
+            expect(result.value).toBe(config);
+        });
+        dispose();
+    });
+
     test("a case's signal follows the value while the case stays selected", () => {
         const age = $(Mut(20));
         let renders = 0;

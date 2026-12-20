@@ -230,7 +230,7 @@ function getItemKey<T>(
  * }, (todo) => todo.id);
  */
 export function Each<T>(
-  items: T[] | (() => T[]),
+  items: readonly T[] | (() => readonly T[]),
   render: (item: T, index: number) => void,
   keyFn?: (item: T, index: number) => string | number,
 ): void {
@@ -586,8 +586,10 @@ export function Match(
   const discriminant = discriminantOrCases as PropertyKey;
   const selectCase = caseSelector(cases);
 
-  // Use a mutable store for internal state
-  const state = $(Mut({ result: undefined as unknown }));
+  // The current case's result, kept as the case returned it (a store would
+  // wrap objects and elements in proxies); `version` makes reads reactive
+  let result: unknown;
+  const version = $(Mut(0));
 
   // Normalize the input to a getter function
   const getter: () => unknown =
@@ -636,11 +638,11 @@ export function Match(
       return selected.value === handler ? now : arm.last;
     });
 
-    const { frag, result } = renderFragment(() => handler(value));
-    state.result = result;
-    region.end.parentNode?.insertBefore(frag, region.end);
+    const rendered = renderFragment(() => handler(value));
+    result = rendered.result;
+    version.value = version.peek() + 1;
+    region.end.parentNode?.insertBefore(rendered.frag, region.end);
   });
 
-  // Return a computed signal that reads from the state
-  return $(() => state.result);
+  return $(() => (version.value, result));
 }

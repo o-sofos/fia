@@ -508,14 +508,22 @@ type WidenWithin<T, All> =
   IsPlainObject<T> extends true ? { -readonly [K in keyof T]: Widen<T[K]> } :
   T;
 
+/** Class instances that signals hand back untouched (rebuilding them as plain object types would lose their identity). */
+type BuiltinInstance =
+  | Node | Event | Date | RegExp | Error | Promise<unknown>
+  | Map<any, any> | Set<any> | WeakMap<any, any> | WeakSet<any>;
+
 /**
  * Makes the getter type readable (mutable but with preserved literals for intellisense).
  * - Primitives: preserved ("1rem" stays "1rem", branded types preserved)
  * - Arrays: readonly [1, 3, 4] → (1 | 3 | 4)[]
  * - Objects: { readonly name: "evan" } → { name: "evan" } (mutable, literals preserved)
+ * - Built-in instances (DOM nodes, events, dates, maps, ...): kept as they are, so
+ *   a signal holding an element reads as that element
  */
 export type Readable<T> =
   T extends string | number | boolean | symbol | bigint | null | undefined ? T :  // Preserve primitives (including branded)
+  T extends BuiltinInstance ? T :
   T extends readonly (infer U)[] ? U[] :
   IsPlainObject<T> extends true ? { -readonly [K in keyof T]: Readable<T[K]> } :
   T;
@@ -870,7 +878,7 @@ type ReactiveStoreImpl<T extends object, M extends keyof T> = {
   // Immutable Keys: Keep readonly, Keep literal type, Recursive Wrap
   readonly [K in Exclude<keyof T, M>]: T[K] extends object
   ? T[K] extends Function ? T[K]
-  : T[K] extends readonly any[] ? T[K]
+  : T[K] extends readonly any[] ? ReadonlyStoreArray<T[K]> // Frozen at runtime: no push, elements read-only
   : T[K] extends Mutable<infer U> ? (U extends object ? ReactiveStore<U, keyof U> : Widen<U>) // Unwrap AND make mutable!
   : T[K] extends { $raw: any } ? T[K]
   : ReactiveStore<T[K]> // Children inherit immutability by default
@@ -879,6 +887,22 @@ type ReactiveStoreImpl<T extends object, M extends keyof T> = {
   /** Access the raw unwrapped object (escape hatch) */
   readonly $raw: T;
 };
+
+/**
+ * An array read from a read-only store key. The runtime freezes it, so it is
+ * readonly (no `push`, no index writes) and its elements are read the way the
+ * store reads values: objects as read-only stores, `Mut()` slots unwrapped.
+ * Mapped over the array type, so tuples stay tuples.
+ */
+type ReadonlyStoreArray<A> = { readonly [I in keyof A]: ReadonlyStoreValue<A[I]> };
+
+type ReadonlyStoreValue<V> = V extends object
+  ? V extends Function ? V
+  : V extends readonly any[] ? ReadonlyStoreArray<V>
+  : V extends Mutable<infer U> ? (U extends object ? ReactiveStore<U, keyof U> : Widen<U>)
+  : V extends { $raw: any } ? V
+  : ReactiveStore<V>
+  : V;
 
 /**
  * Utility type to mark specific keys as mutable in a ReactiveStore.
