@@ -115,7 +115,7 @@ Without `mount`, elements created at the top level append to `document.body`. Th
 | Import | Contains | Use it for |
 |---|---|---|
 | `fia` | Everything | Apps |
-| `fia/signals` | `$`, `$e`, `batch`, `Mut`, `untrack`, `onCleanup`, `root`, context and `resource` | Reactive state without the DOM |
+| `fia/signals` | `$`, `$e`, `batch`, `Mut`, `untrack`, `onCleanup`, `root`, `selector`, context and `resource` | Reactive state without the DOM |
 | `fia/elements` | Signals, HTML elements and `mount` | UI code that doesn't need control flow |
 | `fia/control` | Signals and `Show`, `Each`, `Match`, `Catch`, `Portal` | Control-flow helpers |
 | `fia/svg` | SVG elements, under their tag names (`svgTitle`, `svgMask`, `svgFilter`, `svgSwitch`, `svgSet` keep a prefix) | Graphics |

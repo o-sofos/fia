@@ -100,6 +100,8 @@ const tags = ["new", "sale", "new"]; // duplicate primitive values
 Each(tags, (tag) => span(tag), (tag, index) => `${tag}-${index}`);
 ```
 
+The key function isn't tracked: `Each` re-runs when the array changes, not when a field the key reads changes. Key by something that stays the same for the item's lifetime, such as an id.
+
 With a key function, an item whose key matches but whose object changed is re-rendered, so rows never show stale data. This means a key function doesn't keep rows for refetched data: objects recreated from a server response re-render even when their ids match. To keep those rows, keep the objects that didn't change (reuse the previous object for an id whose fields are the same).
 
 > [!NOTE]
@@ -112,6 +114,8 @@ With a key function, an item whose key matches but whose object changed is re-re
 | `(item) => item.category + "/" + item.slug` | `(item) => item.category` (collides) |
 
 Reconciliation moves the fewest nodes it can (it keeps the longest run of items already in order). Adding or removing one item among thousands touches one row.
+
+To highlight the selected row of a long list, use [`selector`](reactivity.md#selection-one-value-many-keys): a selection change then updates two rows, not every row.
 
 ## Match
 

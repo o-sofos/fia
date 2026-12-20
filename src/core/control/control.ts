@@ -6,13 +6,15 @@
 
 import {
   $,
-  $e,
+  effect,
   Mut,
   ERROR_HANDLER,
   createOwner,
+  getOwner,
   disposeOwner,
   onCleanup,
   runWithOwner,
+  trackItems,
   untracked,
   readsSignals,
   type Owner,
@@ -178,7 +180,7 @@ export function Show(
     return passes(value);
   });
 
-  $e(() => {
+  effect(() => {
     const shown = condition.value;
     clearRegion(region);
     if (!shown) {
@@ -244,7 +246,7 @@ export function Catch(render: () => void, fallback: (error: unknown, reset: () =
     attempt.value = attempt.peek() + 1;
   };
 
-  $e(() => {
+  effect(() => {
     attempt.value;
     clearRegion(region);
     if (!failed) {
@@ -367,6 +369,9 @@ function getItemKey<T>(
  * - ⚠️ Same object reference multiple times ([obj, obj] - duplicate keys)
  * - 🎯 Explicit control needed (database IDs, debugging)
  *
+ * The key function isn't tracked: the list re-renders when the array
+ * changes, not when a field the key reads changes, so key by something stable.
+ *
  * Performance:
  * - Add 1 item to 1000: O(1) - creates 1 node (~0.5ms)
  * - Remove 1 item from 1000: O(1) - removes 1 node (~0.3ms)
@@ -405,15 +410,14 @@ export function Each<T>(
 ): void {
   const region = createRegion("Each");
 
-  interface ItemNode {
+  /** An item's DOM and, as its owner, the effects created while rendering it (one object per item) */
+  interface ItemNode extends Owner {
     key: string | number | symbol;
     item: T;
     /** First node the item rendered (stable: an element or a nested block's start marker) */
     first: Node | null;
     /** Freshly rendered content waiting to be inserted (its only node, or a fragment) */
     pending: Node | null;
-    /** Owns the effects created while rendering this item */
-    owner: Owner;
   }
 
   let prevItemNodes: ItemNode[] = [];
@@ -422,22 +426,23 @@ export function Each<T>(
   // Items are owned individually (not by the list effect below), so a list
   // update only disposes the items that actually left.
   onCleanup(() => {
-    for (const itemNode of prevItemNodes) disposeOwner(itemNode.owner);
+    for (const itemNode of prevItemNodes) disposeOwner(itemNode);
   });
 
   const renderItem = (item: T, index: number, key: string | number | symbol): ItemNode => {
-    const owner = createOwner();
+    const itemNode: ItemNode = { owned: undefined, parent: getOwner(), context: undefined, key, item, first: null, pending: null };
     const frag = document.createDocumentFragment();
     pushExecutionContext(frag);
     try {
-      runWithOwner(owner, () => untracked(() => render(item, index)));
+      runWithOwner(itemNode, () => untracked(() => render(item, index)));
     } finally {
       popExecutionContext();
     }
     const first = frag.firstChild;
+    itemNode.first = first;
     // A single node is inserted directly: moving it out of a fragment again costs a second DOM move
-    const pending = first !== null && first === frag.lastChild ? first : frag;
-    return { key, item, first, pending, owner };
+    itemNode.pending = first !== null && first === frag.lastChild ? first : frag;
+    return itemNode;
   };
 
   // A store array tracks when it's iterated, so the probe reads its length too
@@ -445,18 +450,25 @@ export function Each<T>(
     diagnoseHook("W107", "Each");
   }
 
-  $e(() => {
+  effect(() => {
     const list =
       typeof items === "function" && !Array.isArray(items)
         ? (items as () => T[])()
         : items;
+    // One subscription for the whole array store, then read items and keys
+    // untracked: per-index (and per-key-field) nodes would cost two nodes a
+    // row, and any change re-reconciles the whole list anyway
+    trackItems(list);
+    untracked(() => reconcile(list));
+  });
 
+  function reconcile(list: readonly T[]): void {
     const newItemNodes: ItemNode[] = new Array(list.length);
     const reused = new Set<ItemNode>();
     const usedKeys = new Set<string | number>();
 
     for (let i = 0; i < list.length; i++) {
-      const item = list[i];
+      const item = list[i]!; // i < length
       const key = getItemKey(item, i, keyFn);
 
       if (usedKeys.has(key)) {
@@ -505,12 +517,12 @@ export function Each<T>(
 
     // Remove items that left
     if (reused.size === 0 && prevItemNodes.length > 0) {
-      for (const n of prevItemNodes) disposeOwner(n.owner);
+      for (const n of prevItemNodes) disposeOwner(n);
       clearRegion(region);
     } else {
       for (const n of prevItemNodes) {
         if (reused.has(n)) continue;
-        disposeOwner(n.owner);
+        disposeOwner(n);
         for (const node of extents.get(n) ?? []) node.parentNode?.removeChild(node);
       }
     }
@@ -555,7 +567,7 @@ export function Each<T>(
     prevItemNodes = newItemNodes;
     nodeMap.clear();
     for (const n of newItemNodes) nodeMap.set(n.key, n);
-  });
+  }
 }
 
 // =============================================================================
@@ -799,7 +811,7 @@ export function Match(
     return handler;
   });
 
-  $e(() => {
+  effect(() => {
     // The previous case is already disposed: remove its DOM before selecting,
     // so a value with no case doesn't leave a view with dead bindings behind
     clearRegion(region);

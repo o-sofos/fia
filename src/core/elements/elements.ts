@@ -18,7 +18,7 @@
  */
 
 import {
-  $e,
+  effect,
   type Signal,
   type MaybeSignal,
   type Bindable,
@@ -460,7 +460,7 @@ export function applyProps<K extends keyof HTMLElementTagNameMap>(
       // Use event delegation for better performance
       registerEventHandler(element, eventName, value as EventListener);
     } else if (isSignal(value)) {
-      $e(() => assignProp(element, key, value.value));
+      effect(() => assignProp(element, key, value.value));
     } else {
       assignProp(element, key, value);
     }
@@ -500,7 +500,7 @@ export function applyClass(element: HTMLElement, value: unknown): void {
     };
 
     if (hasSignal) {
-      $e(updateClasses);
+      effect(updateClasses);
     } else {
       updateClasses();
     }
@@ -772,7 +772,7 @@ export function applyStyle(element: HTMLElement, value: unknown): void {
 
     if (hasAnySignal) {
       // Create a reactive effect that updates all properties
-      $e(() => {
+      effect(() => {
         for (const prop in value) {
           const val = (value as Record<string, unknown>)[prop];
           const resolvedValue = isSignal(val) ? val.value : val;
@@ -806,7 +806,7 @@ export function applyTextContent(
   text: TextContent,
 ): void {
   if (isSignal(text)) {
-    $e(() => {
+    effect(() => {
       element.textContent = String(text.value);
     });
   } else {

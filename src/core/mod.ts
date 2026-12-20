@@ -21,7 +21,7 @@
 // REACTIVITY
 // =============================================================================
 
-export { $, signal, $e, batch, Mut, onCleanup, untrack, root, createContext, provide, useContext } from "./reactivity/reactivity";
+export { $, signal, $e, batch, Mut, onCleanup, untrack, root, selector, createContext, provide, useContext } from "./reactivity/reactivity";
 export type { Signal, WritableSignal, Mutable, ContextKey } from "./reactivity/reactivity";
 export { resource } from "./reactivity/resource";
 export type { Resource, ResourceState } from "./reactivity/resource";

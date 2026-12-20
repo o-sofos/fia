@@ -37,6 +37,26 @@ console.log(total.value); // 300
 
 Computed values can read other computed values; Fia recomputes in the right order and skips work when an intermediate result didn't change.
 
+## Selection: one value, many keys
+
+A selected row, an active tab, a hovered item: one value, and many places asking "is it me?". Written as `$(() => selected.value === row.id)` in every row, each change re-checks every row. `selector(source)` answers the same question at O(1) per change: it returns `is(key)`, and a binding that calls `is(key)` depends on that key alone, so only the rows that gain or lose the selection update.
+
+```ts
+interface Row { id: number; label: string } // @hide
+const state = $({ rows: [] as Row[], selected: 0 }, "rows", "selected"); // @hide
+const isSelected = selector(() => state.selected);
+
+tbody(() => {
+  Each(() => state.rows, (row) => {
+    tr({ class: $(() => (isSelected(row.id) ? "danger" : "")) }, () => {
+      td({ textContent: row.label, onclick: () => { state.selected = row.id; } });
+    });
+  }, (row) => row.id);
+});
+```
+
+`source` is a signal or a function that reads signals; keys compare with `Object.is`. The selector belongs to the scope it's created in and stops with it.
+
 ## Effects
 
 `$e(fn)` runs `fn` immediately and again whenever a signal it read changes. It returns a function that stops it.

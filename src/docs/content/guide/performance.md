@@ -65,7 +65,9 @@ Common bubbling events (`click`, `dblclick`, `input`, `change`, `submit`, `keydo
 
 4. **Use plain loops for static structure.** `Each` and `Show` have bookkeeping that a list rendered once doesn't need.
 
-5. **Keep bindings narrow.** Bind the property that changes (`textContent`, one `style` property) rather than rebuilding an element in an effect.
+5. **Select with `selector`.** In a long list, `$(() => selected.value === row.id)` in every row re-checks every row on each change; [`selector`](reactivity.md#selection-one-value-many-keys) updates only the two rows that changed.
+
+6. **Keep bindings narrow.** Bind the property that changes (`textContent`, one `style` property) rather than rebuilding an element in an effect.
 
 ## Measuring
 

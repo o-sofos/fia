@@ -29,6 +29,8 @@ interface ReactiveNode {
   trackedAt: number;
   /** Computed nodes only: bring the cached value up to date (may bump version). */
   refresh?: () => void;
+  /** Selector nodes only: called when the last subscriber leaves (see `selector`). */
+  release?: (node: ReactiveNode) => void;
 }
 
 /**
@@ -58,12 +60,17 @@ interface Subscriber {
 let trackClock = 0;
 
 /**
- * Shared placeholders for a node nobody has subscribed to yet: most signals
- * never get a subscriber, so their lists are allocated on first `track`.
- * Never mutated (trackIn swaps in real arrays before pushing).
+ * Shared placeholders for empty dependency lists: most signals never get a
+ * subscriber, and most bindings read one source. The real arrays are created
+ * on first `track` as one-element literals, which V8 sizes exactly; a push
+ * onto an empty array would reserve 17 slots. Never mutated (trackIn swaps in
+ * real arrays before pushing, cleanupSubscriber swaps these back in).
  */
 const NO_SUBS: Subscriber[] = [];
 const NO_SLOTS: number[] = [];
+const NO_DEPS: ReactiveNode[] = [];
+const NO_VERSIONS: number[] = [];
+const NO_DEP_SLOTS: number[] = [];
 
 /** Current tracking context */
 let activeSubscriber: Subscriber | undefined = undefined;
@@ -75,7 +82,7 @@ let globalVersion = 0;
 let batchDepth = 0;
 
 /** Effects waiting to re-validate and possibly re-run */
-const effectQueue: (() => void)[] = [];
+const effectQueue: { validate(): void }[] = [];
 let flushing = false;
 
 // =============================================================================
@@ -163,11 +170,27 @@ export function inspectRuntime(): {
  * @internal
  */
 export interface Owner {
-  owned: (() => void)[] | undefined;
+  owned: Cleanup[] | undefined;
   /** The owner this one was created under: context lookups walk up through it (disposal doesn't) */
   parent: Owner | undefined;
   /** Values provided at this owner with `provide`, by context id */
   context: Record<symbol, unknown> | undefined;
+}
+
+/**
+ * What an owner disposes: a cleanup function, or an effect or computed (which
+ * register themselves rather than a closure, to save one allocation each).
+ * @internal
+ */
+export type Cleanup = (() => void) | { dispose(): void };
+
+/** Register `item` with the current owner, if any. */
+function own(item: Cleanup): void {
+  const owner = currentOwner;
+  if (owner !== undefined) {
+    if (owner.owned === undefined) owner.owned = [item];
+    else owner.owned.push(item);
+  }
 }
 
 /**
@@ -198,9 +221,7 @@ let currentOwner: Owner | undefined = undefined;
  * ```
  */
 export function onCleanup(fn: () => void): void {
-  if (currentOwner) {
-    (currentOwner.owned ??= []).push(fn);
-  }
+  own(fn);
 }
 
 /**
@@ -255,7 +276,9 @@ export function disposeOwner(owner: Owner): void {
   if (!owned) return;
   owner.owned = undefined;
   for (let i = owned.length - 1; i >= 0; i--) {
-    owned[i]!();
+    const item = owned[i]!;
+    if (typeof item === "function") item();
+    else item.dispose();
   }
 }
 
@@ -473,16 +496,26 @@ function trackIn(sub: Subscriber, node: ReactiveNode): void {
       return;
     }
   }
-  if (node.subs === NO_SUBS) {
-    node.subs = [];
-    node.subSlots = [];
-  }
+  // A list emptied by cleanupSubscriber keeps its array (and capacity) for the
+  // next run; only a first-ever entry replaces the shared placeholder
   const n = sub.deps.length;
-  sub.deps.push(node);
-  sub.depVersions.push(node.version);
-  sub.depSlots.push(node.subs.length);
-  node.subs.push(sub);
-  node.subSlots.push(n);
+  const slot = node.subs.length;
+  if (sub.deps === NO_DEPS) {
+    sub.deps = [node];
+    sub.depVersions = [node.version];
+    sub.depSlots = [slot];
+  } else {
+    sub.deps.push(node);
+    sub.depVersions.push(node.version);
+    sub.depSlots.push(slot);
+  }
+  if (node.subs === NO_SUBS) {
+    node.subs = [sub];
+    node.subSlots = [n];
+  } else {
+    node.subs.push(sub);
+    node.subSlots.push(n);
+  }
   node.tracker = sub;
   node.trackedAt = ++trackClock;
 }
@@ -522,7 +555,7 @@ function flush(): void {
   let failed = false;
   for (let i = 0; i < effectQueue.length; i++) {
     try {
-      effectQueue[i]!();
+      effectQueue[i]!.validate();
     } catch (e) {
       if (!failed) {
         failed = true;
@@ -558,6 +591,9 @@ function depsChanged(sub: Subscriber): boolean {
  */
 function cleanupSubscriber(sub: Subscriber): void {
   const deps = sub.deps;
+  // Nothing tracked yet (every new effect's first run): don't write the
+  // shared empty placeholders' lengths, which is slow in JavaScriptCore
+  if (deps.length === 0) return;
   const slots = sub.depSlots;
   for (let i = 0; i < deps.length; i++) {
     // Swap-remove `sub` from the dep's subscriber list, fixing the slot of
@@ -573,6 +609,8 @@ function cleanupSubscriber(sub: Subscriber): void {
       subs[slot] = last;
       subSlots[slot] = lastSlot;
       last.depSlots[lastSlot] = slot;
+    } else if (slot === 0 && dep.release !== undefined) {
+      dep.release(dep);
     }
   }
   deps.length = 0;
@@ -623,70 +661,97 @@ export function batch(fn: () => void): void {
  * ```
  */
 export function $e(fn: EffectFn): () => void {
-  if (diagnoseHook !== undefined && currentOwner === undefined) diagnoseHook("W101", fn);
-  let active = true;
-  let queued = false;
+  const e = effect(fn);
+  return () => e.dispose();
+}
 
-  const subscriber: Subscriber & Owner = {
-    notify() {
-      if (active && !queued) {
-        queued = true;
-        effectQueue.push(validate);
-      }
-    },
-    deps: [],
-    depVersions: [],
-    depSlots: [],
-    runStart: 0,
-    owned: undefined,
-    parent: currentOwner,
-    context: undefined,
-  };
+/**
+ * An effect: a subscriber that re-runs `fn` when a dependency changes, and an
+ * owner of whatever `fn` creates. One object per effect, with its methods on
+ * the prototype: bindings create thousands of these, so no per-effect closures.
+ */
+class Effect implements Subscriber, Owner {
+  deps: ReactiveNode[] = NO_DEPS;
+  depVersions: number[] = NO_VERSIONS;
+  depSlots: number[] = NO_DEP_SLOTS;
+  runStart = 0;
+  owned: Cleanup[] | undefined = undefined;
+  parent: Owner | undefined;
+  context: Record<symbol, unknown> | undefined = undefined;
+  #active = true;
+  #queued = false;
+  #fn: EffectFn;
 
-  function run(): void {
-    if (devHook !== undefined) devHook("run", subscriber);
+  constructor(fn: EffectFn, parent: Owner | undefined) {
+    this.#fn = fn;
+    this.parent = parent;
+  }
+
+  notify(): void {
+    if (this.#active && !this.#queued) {
+      this.#queued = true;
+      effectQueue.push(this);
+    }
+  }
+
+  validate(): void {
+    this.#queued = false;
+    if (this.#active && depsChanged(this)) this.run();
+  }
+
+  run(): void {
+    if (devHook !== undefined) devHook("run", this);
     // Dispose effects/computeds created by the previous run
-    disposeOwner(subscriber);
+    disposeOwner(this);
 
     // Clean up old dependencies before re-running
     // This ensures conditional branches don't leave stale subscriptions
-    cleanupSubscriber(subscriber);
+    cleanupSubscriber(this);
 
     const prevSubscriber = activeSubscriber;
     const prevOwner = currentOwner;
-    subscriber.runStart = ++trackClock;
-    activeSubscriber = subscriber;
-    currentOwner = subscriber;
+    this.runStart = ++trackClock;
+    activeSubscriber = this;
+    currentOwner = this;
     try {
-      fn();
+      this.#fn();
     } catch (error) {
       // A Catch above takes it; without one it propagates as before
-      if (!handleError(subscriber.parent, error)) throw error;
+      if (!handleError(this.parent, error)) throw error;
     } finally {
       activeSubscriber = prevSubscriber;
       currentOwner = prevOwner;
     }
   }
 
-  function validate(): void {
-    queued = false;
-    if (active && depsChanged(subscriber)) run();
+  dispose(): void {
+    if (!this.#active) return;
+    this.#active = false;
+    disposeOwner(this);
+    cleanupSubscriber(this);
   }
+}
 
-  const dispose = (): void => {
-    if (!active) return;
-    active = false;
-    disposeOwner(subscriber);
-    cleanupSubscriber(subscriber);
-  };
+/**
+ * `$e` without the dispose closure: for bindings, which are disposed by their
+ * owner and never by hand.
+ * @internal
+ */
+export function effect(fn: EffectFn): { dispose(): void } {
+  if (diagnoseHook !== undefined && currentOwner === undefined) diagnoseHook("W101", fn);
+  return startEffect(fn);
+}
 
-  onCleanup(dispose);
-  if (devHook !== undefined) devHook("effect", subscriber);
+/** Create, register and first-run an effect (no diagnostics). */
+function startEffect(fn: EffectFn): Effect {
+  const e = new Effect(fn, currentOwner);
+  own(e);
+  if (devHook !== undefined) devHook("effect", e);
 
   // Run immediately to establish initial dependencies
-  run();
+  e.run();
 
-  return dispose;
+  return e;
 }
 
 /**
@@ -819,6 +884,35 @@ export interface WritableSignal<T> extends Signal<T> {
   set value(v: Widen<T>);
 }
 
+/** Marks a function as a signal (on the shared prototypes, so no per-signal property). */
+const SIGNAL = Symbol("signal");
+
+/** Passed to a signal function, makes it return its value without tracking (see `peek`). */
+const PEEK = Symbol("peek");
+
+/** A signal function as the shared accessors see it (`this`). */
+type SignalFunction = (arg?: unknown) => unknown;
+
+/**
+ * Prototypes of writable and computed signal functions. The `value` accessor
+ * and `peek` live here instead of on each signal: per-instance accessors give
+ * every signal its own hidden class (V8 then stores its properties as a
+ * dictionary), which cost ~600 bytes a signal. `this` is the signal function.
+ */
+const COMPUTED_PROTO: object = /*#__PURE__*/ Object.create(Function.prototype, {
+  value: { get(this: SignalFunction) { return this(); } },
+  peek: { value(this: SignalFunction) { return this(PEEK); } },
+  [SIGNAL]: { value: true },
+});
+
+/** Adds the `value` setter (a read-only signal's write path throws E001). */
+const SIGNAL_PROTO: object = /*#__PURE__*/ Object.create(COMPUTED_PROTO, {
+  value: {
+    get(this: SignalFunction) { return this(); },
+    set(this: SignalFunction, v: unknown) { this(v); },
+  },
+});
+
 /**
  * Create a writable signal
  */
@@ -833,9 +927,11 @@ function createSignal<T>(initial: T, readonly: boolean = false): Signal<T> | Wri
 
   let currentValue = initial;
 
-  const signal = function (newValue?: T): T | void {
+  const signal = function (newValue?: T | typeof PEEK): T | void {
     // Write path
     if (arguments.length > 0) {
+      // Peek: read without tracking (inspired by SolidJS)
+      if (newValue === PEEK) return currentValue;
       if (readonly) {
         throw new TypeError(readOnlySignal());
       }
@@ -852,159 +948,205 @@ function createSignal<T>(initial: T, readonly: boolean = false): Signal<T> | Wri
     return currentValue;
   } as WritableSignal<T>;
 
-  Object.defineProperty(signal, "value", {
-    get() {
-      track(node);
-      if (activeSubscriber === undefined && diagnoseHook !== undefined && !readonly) untrackedRead(signal);
-      return currentValue;
-    },
-    set(newValue: T) {
-      if (readonly) {
-        throw new TypeError(readOnlySignal());
-      }
-      if (!Object.is(currentValue, newValue)) {
-        currentValue = newValue;
-        trigger(node);
-      }
-    },
-  });
-
-  // Mark as signal for fast detection
-  (signal as unknown as InternalSignal)[SIGNAL] = true;
-
-  // Peek: read without tracking (inspired by SolidJS)
-  signal.peek = () => currentValue as Readable<T>;
-
+  Object.setPrototypeOf(signal, SIGNAL_PROTO);
   return signal;
 }
 
 /**
- * Create a computed signal
+ * A computed value: at once a source (readers subscribe to it) and a
+ * subscriber (it tracks what it reads). One object for both roles, methods on
+ * the prototype.
+ *
  * Uses version-based dirty checking (inspired by Preact Signals): a stale
  * computed only recomputes if a dependency's version moved, and only bumps
  * its own version if the result actually changed.
  */
-function createComputed<T>(compute: () => T): Signal<T> {
-  let currentValue: T;
-  let initialized = false;
+class Computed<T> implements ReactiveNode, Subscriber {
+  // As a source
+  version = 0;
+  subs: Subscriber[] = NO_SUBS;
+  subSlots: number[] = NO_SLOTS;
+  tracker: Subscriber | undefined = undefined;
+  trackedAt = 0;
+  // As a subscriber
+  deps: ReactiveNode[] = NO_DEPS;
+  depVersions: number[] = NO_VERSIONS;
+  depSlots: number[] = NO_DEP_SLOTS;
+  runStart = 0;
+
+  #compute: () => T;
+  #current: T | undefined = undefined;
+  #initialized = false;
   /** A dependency was notified since the last refresh */
-  let stale = true;
-
-  const node: ReactiveNode = {
-    version: 0,
-    subs: NO_SUBS,
-    subSlots: NO_SLOTS,
-    tracker: undefined,
-    trackedAt: 0,
-    refresh,
-  };
-
-  // Internal subscriber for tracking compute dependencies
-  const subscriber: Subscriber = {
-    notify() {
-      // Already stale → our subscribers were already notified
-      if (stale) return;
-      stale = true;
-      const subs = node.subs;
-      for (let i = 0; i < subs.length; i++) {
-        subs[i]!.notify();
-      }
-    },
-    deps: [],
-    depVersions: [],
-    depSlots: [],
-    runStart: 0,
-  };
-
+  #stale = true;
   /** Unsubscribed by its owner's disposal — can't trust staleness anymore */
-  let detached = false;
-
+  #detached = false;
   /** The last computation threw; `error` is rethrown to readers */
-  let hasError = false;
-  let error: unknown = undefined;
+  #hasError = false;
+  #error: unknown = undefined;
 
-  function refresh(): void {
-    if (!stale) return;
-    stale = false;
-    if (initialized && !detached && !depsChanged(subscriber)) return;
-    detached = false;
-    if (devHook !== undefined) devHook("run", subscriber);
+  constructor(compute: () => T) {
+    this.#compute = compute;
+  }
+
+  notify(): void {
+    // Already stale → our subscribers were already notified
+    if (this.#stale) return;
+    this.#stale = true;
+    const subs = this.subs;
+    for (let i = 0; i < subs.length; i++) {
+      subs[i]!.notify();
+    }
+  }
+
+  refresh(): void {
+    if (!this.#stale) return;
+    this.#stale = false;
+    if (this.#initialized && !this.#detached && !depsChanged(this)) return;
+    this.#detached = false;
+    if (devHook !== undefined) devHook("run", this);
 
     // Clean up old dependencies
-    cleanupSubscriber(subscriber);
+    cleanupSubscriber(this);
 
     // Computeds aren't owners: they recompute lazily from arbitrary contexts,
     // so anything created inside must not attach to whoever triggered the read
     const prevSubscriber = activeSubscriber;
     const prevOwner = currentOwner;
-    subscriber.runStart = ++trackClock;
-    activeSubscriber = subscriber;
+    this.runStart = ++trackClock;
+    activeSubscriber = this;
     currentOwner = undefined;
     let newValue: T;
     try {
-      newValue = compute();
+      newValue = this.#compute();
     } catch (e) {
       // Cache the error like a value: readers rethrow it, and because the
       // deps read before the throw stay tracked (and readers keep tracking
       // this node), a later change to them recomputes and recovers. Throwing
       // out of refresh instead would drop readers' subscriptions for good.
-      error = e;
-      hasError = true;
-      initialized = true;
-      node.version = ++globalVersion;
+      this.#error = e;
+      this.#hasError = true;
+      this.#initialized = true;
+      this.version = ++globalVersion;
       return;
     } finally {
       activeSubscriber = prevSubscriber;
       currentOwner = prevOwner;
     }
 
-    if (!initialized || hasError || !Object.is(currentValue, newValue)) {
-      currentValue = newValue;
-      initialized = true;
-      hasError = false;
-      error = undefined;
-      node.version = ++globalVersion;
+    if (!this.#initialized || this.#hasError || !Object.is(this.#current, newValue)) {
+      this.#current = newValue;
+      this.#initialized = true;
+      this.#hasError = false;
+      this.#error = undefined;
+      this.version = ++globalVersion;
     }
   }
 
-  // When the creating scope is disposed, stop listening to sources. A later
-  // read recomputes from scratch (and re-subscribes).
-  onCleanup(() => {
-    cleanupSubscriber(subscriber);
-    stale = true;
-    detached = true;
-  });
-  if (devHook !== undefined) devHook("computed", subscriber, node);
+  /** The value, refreshed; tracked unless `peek` (rethrows a cached error). */
+  read(peek: boolean): T {
+    this.refresh();
+    // Track this computed as a dependency (also when it holds an error)
+    if (!peek) track(this);
+    if (this.#hasError) throw this.#error;
+    return this.#current as T;
+  }
+
+  /**
+   * The creating scope was disposed: stop listening to sources. A later read
+   * recomputes from scratch (and re-subscribes).
+   */
+  dispose(): void {
+    cleanupSubscriber(this);
+    this.#stale = true;
+    this.#detached = true;
+  }
+}
+
+/**
+ * Create a computed signal
+ */
+function createComputed<T>(compute: () => T): Signal<T> {
+  const c = new Computed(compute);
+  own(c);
+  if (devHook !== undefined) devHook("computed", c, c);
 
   // Initial computation
-  refresh();
+  c.refresh();
 
-  const signal = function (): T {
-    refresh();
-
-    // Track this computed as a dependency (also when it holds an error)
-    track(node);
-    if (hasError) throw error;
-    return currentValue;
+  const signal = function (arg?: typeof PEEK): T {
+    return c.read(arg === PEEK);
   } as Signal<T>;
 
-  Object.defineProperty(signal, "value", {
-    get() {
-      return signal();
-    },
-  });
+  Object.setPrototypeOf(signal, COMPUTED_PROTO);
+  return signal;
+}
 
-  // Mark as signal for fast detection
-  (signal as unknown as InternalSignal)[SIGNAL] = true;
-
-  // Peek without tracking
-  signal.peek = () => {
-    refresh();
-    if (hasError) throw error;
-    return currentValue as Readable<T>;
+/**
+ * Ask "is this key the current value?" for many keys, at O(1) per change.
+ *
+ * Returns a function `is(key)`: true when `key` equals what `source` returns
+ * (`Object.is`). A binding or computed that calls `is(key)` depends on that
+ * key only, so when the value moves from `a` to `b` exactly the readers of `a`
+ * and `b` update, not every reader. Use it for a selected row, an active tab,
+ * or a hovered item in a long list, where `$(() => selected.value === id)` in
+ * every row would re-check all rows on each change.
+ *
+ * The selector belongs to the scope it's created in and stops with it.
+ *
+ * @param source - The current value: a signal, or a function that reads signals
+ * @returns `is(key)`, which tracks `key` alone
+ *
+ * @example
+ * ```ts
+ * const selected = $(Mut(0));
+ * const isSelected = selector(selected);
+ *
+ * Each(() => rows, (row) => {
+ *   tr({ class: $(() => (isSelected(row.id) ? "danger" : "")) }, () => {
+ *     td(row.label);
+ *   });
+ * });
+ * selected.value = 7; // updates the row that was selected and row 7, no others
+ * ```
+ */
+export function selector<T>(source: () => T): (key: T) => boolean {
+  // Read through a computed, so `is` sees the current value even before the
+  // effect below has run (inside a batch)
+  const value = createComputed(source);
+  /** One node per key a binding is watching; dropped when its last reader leaves */
+  const nodes = new Map<unknown, ReactiveNode & { key: unknown }>();
+  const release = (node: ReactiveNode): void => {
+    const key = (node as ReactiveNode & { key: unknown }).key;
+    if (nodes.get(key) === node) nodes.delete(key);
   };
 
-  return signal;
+  let previous: unknown = value.peek();
+  // Not `effect`: a selector at module scope is fine (W101 is about user effects)
+  startEffect(() => {
+    const next = value();
+    const prev = previous;
+    if (Object.is(prev, next)) return;
+    previous = next;
+    const a = nodes.get(prev);
+    const b = nodes.get(next);
+    if (a !== undefined && b !== undefined) triggerAll([a, b]);
+    else if (a !== undefined) trigger(a);
+    else if (b !== undefined) trigger(b);
+  });
+
+  return (key: T): boolean => {
+    const sub = activeSubscriber;
+    if (sub !== undefined) {
+      let node = nodes.get(key);
+      if (node === undefined) {
+        node = { version: 0, subs: NO_SUBS, subSlots: NO_SLOTS, tracker: undefined, trackedAt: 0, release, key };
+        nodes.set(key, node);
+      }
+      trackIn(sub, node);
+    }
+    return Object.is(key, value.peek());
+  };
 }
 
 // =============================================================================
@@ -1060,6 +1202,22 @@ const RAW = Symbol("raw");
 
 /** Store node for the key set (Object.keys, for...in, `in` on missing keys) */
 const ITERATE = Symbol("iterate");
+
+/**
+ * Array stores only: a node that changes on any write to the array (an index,
+ * its length, a delete). `Each` tracks this one node instead of every index
+ * it reads, since it reconciles the whole list on any change anyway.
+ */
+const ITEMS = Symbol("items");
+
+/**
+ * Subscribe the running effect to every change of `list` if it's an array
+ * store (no-op otherwise). See `ITEMS`.
+ * @internal
+ */
+export function trackItems(list: unknown): void {
+  if (activeSubscriber !== undefined && isReactiveProxy(list)) void (list as { [ITEMS]: unknown })[ITEMS];
+}
 
 /**
  * Array methods that write. Called on a store they run as one batch and
@@ -1214,31 +1372,253 @@ function isReactiveProxy(value: unknown): boolean {
   return value !== null && typeof value === "object" && REACTIVE_PROXY in value;
 }
 
+/** Whether `key` is writable under `mutability` (a store's mode or key set). */
+function isWritable(mutability: Set<PropertyKey> | boolean, key: PropertyKey): boolean {
+  return typeof mutability === "boolean" ? mutability : mutability.has(key);
+}
+
+/**
+ * The Proxy handler of one store, holding that store's state; the traps are
+ * its methods (Proxy calls them with the handler as `this`). A class rather
+ * than a handler literal of closures: stores nested in arrays are created per
+ * item, so per-store closures, Maps and WeakMaps add up. Nodes and the proxy
+ * cache are created on first need, so a store read only while rendering (not
+ * tracked) costs the proxy and this object.
+ */
+class StoreHandler<T extends object> implements ProxyHandler<T> {
+  /** Per-property reactive nodes, created when a read is tracked */
+  #nodes: Map<PropertyKey, ReactiveNode> | undefined = undefined;
+  /** Nested proxy wrappers, mutable and immutable kept apart for consistency */
+  #proxyCache: WeakMap<object, { readonly?: object; mutable?: object }> | undefined = undefined;
+  /** Batched wrappers for ARRAY_MUTATORS, created on first use */
+  #mutators: Record<string, (...args: unknown[]) => unknown> | undefined = undefined;
+  #isArray: boolean;
+  #mutability: Set<PropertyKey> | boolean;
+
+  constructor(isArray: boolean, mutability: Set<PropertyKey> | boolean) {
+    this.#isArray = isArray;
+    this.#mutability = mutability;
+  }
+
+  /** Subscribe the running effect/computed (if any) to `key`. */
+  #track(key: PropertyKey): void {
+    const sub = activeSubscriber;
+    if (sub === undefined) return;
+    const nodes = (this.#nodes ??= new Map());
+    let node = nodes.get(key);
+    if (node === undefined) {
+      node = { version: 0, subs: NO_SUBS, subSlots: NO_SLOTS, tracker: undefined, trackedAt: 0 };
+      nodes.set(key, node);
+    }
+    trackIn(sub, node);
+  }
+
+  /** A nested object's proxy, cached per raw object and mutability. */
+  #wrap(raw: object, cacheKey: object, mutable: boolean): object {
+    const cache = (this.#proxyCache ??= new WeakMap());
+    let entry = cache.get(cacheKey);
+    if (entry !== undefined) {
+      const cached = mutable ? entry.mutable : entry.readonly;
+      if (cached !== undefined) return cached;
+    } else {
+      entry = {};
+      cache.set(cacheKey, entry);
+    }
+    const proxy = createStore(raw, mutable);
+    if (mutable) entry.mutable = proxy;
+    else entry.readonly = proxy;
+    return proxy;
+  }
+
+  get(target: T, key: PropertyKey, receiver: unknown): unknown {
+    // Special accessor for raw object
+    if (key === RAW || key === "$raw") return target;
+
+    // Mark as reactive proxy
+    if (key === REACTIVE_PROXY) return true;
+
+    if (key === ITEMS) {
+      if (this.#isArray) this.#track(ITEMS);
+      return undefined;
+    }
+
+    const value: unknown = Reflect.get(target, key, receiver);
+
+    // Writing array methods: batched + untracked (see ARRAY_MUTATORS).
+    // Checked only for function values so plain reads pay nothing.
+    if (this.#isArray && typeof value === "function" && ARRAY_MUTATORS[key as string] === true) {
+      return ((this.#mutators ??= {})[key as string] ??= batchedMutator(value as (...a: unknown[]) => unknown));
+    }
+
+    this.#track(key);  // Track this property access
+
+    // Deep reactivity: wrap nested objects in proxies
+    // Check for Mutable wrapper first to unwrap
+    if (isMutableWrapper(value)) {
+      // It's a Mutable wrapper! Treat inner value as mutable. The cache is
+      // keyed by the wrapper itself, for a stable proxy reference.
+      const inner = value.value;
+      if (inner !== null && typeof inner === "object") return this.#wrap(inner, value, true);
+      return inner;
+    }
+
+    if (value !== null && typeof value === "object" && !isReactiveProxy(value)) {
+      return this.#wrap(value, value, isWritable(this.#mutability, key));
+    }
+
+    return value;
+  }
+
+  set(target: T, key: PropertyKey, value: unknown, receiver: unknown): boolean {
+    // Enforce immutability
+    let isMutableKey = isWritable(this.#mutability, key);
+
+    const oldValue: unknown = Reflect.get(target, key, receiver);
+
+    // Logic: If the value being overwritten is a Mut() wrapper,
+    // strict immutability shouldn't apply - the user explicitly opted in.
+    // We promote this key to be mutable for future writes too.
+    // BUT: If the inner value is an object, we should NOT allow replacing the wrapper itself.
+    // Mut({...}) means the *contents* are mutable, not the reference on the parent.
+    if (!isMutableKey && isMutableWrapper(oldValue)) {
+      // Allow if primitive (value is not object or is null)
+      // Note: Mut(null) is ambiguous but usually means nullable primitive slot.
+      if (oldValue.value === null || typeof oldValue.value !== "object") {
+        this.#promote(key);
+        isMutableKey = true;
+      }
+    }
+
+    if (!isMutableKey) {
+      throw new TypeError(
+        readOnlyKey("E002", "write", key),
+      );
+    }
+
+    const rawValue: unknown = value !== null && typeof value === "object" && RAW in value
+      ? (value as { [RAW]: unknown })[RAW]
+      : value;
+
+    const hadKey = oldValue !== undefined || Object.prototype.hasOwnProperty.call(target, key);
+    if (hadKey && Object.is(oldValue, rawValue)) return true;  // No change
+
+    const isArray = this.#isArray;
+    const oldLength = isArray ? (target as unknown[]).length : 0;
+
+    Reflect.set(target, key, rawValue, receiver);
+
+    // Keep oldValue's cached proxy: the cache is keyed by the raw object, not
+    // the slot, and an object overwritten here may still live at another
+    // index (splice/reverse/sort). Dropping it would mint a second proxy with
+    // its own property nodes, silently cutting off bindings made through the
+    // first one. The WeakMap releases it once the object is unreachable.
+
+    // No nodes: nothing ever subscribed to this store, so nothing to notify
+    const nodes = this.#nodes;
+    if (nodes === undefined) return true;
+
+    const node = nodes.get(key);
+    // Fast path: overwriting an existing key of a plain object
+    if (hadKey && !isArray) {
+      if (node) trigger(node);
+      return true;
+    }
+
+    const changed: ReactiveNode[] = [];
+    if (node) changed.push(node);
+    if (!hadKey) {
+      const keysNode = nodes.get(ITERATE);
+      if (keysNode) changed.push(keysNode);
+    }
+    if (isArray) {
+      const itemsNode = nodes.get(ITEMS);
+      if (itemsNode) changed.push(itemsNode);
+      const newLength = (target as unknown[]).length;
+      if (key !== "length" && newLength !== oldLength) {
+        // arr[arr.length] = x grows the array without a "length" write
+        const lengthNode = nodes.get("length");
+        if (lengthNode) changed.push(lengthNode);
+      } else if (key === "length" && newLength < oldLength) {
+        // Truncation removes indices without writing them
+        for (let i = newLength; i < oldLength; i++) {
+          const indexNode = nodes.get(String(i));
+          if (indexNode) changed.push(indexNode);
+        }
+      }
+    }
+    if (changed.length > 0) triggerAll(changed);
+
+    return true;
+  }
+
+  /** Make `key` writable from now on (it held a primitive `Mut()` slot). */
+  #promote(key: PropertyKey): void {
+    if (this.#mutability === false) this.#mutability = new Set();
+    if (this.#mutability instanceof Set) this.#mutability.add(key);
+  }
+
+  // Handle 'in' operator — tracked, so `"k" in store` updates when k appears
+  has(target: T, key: PropertyKey): boolean {
+    if (key === REACTIVE_PROXY || key === RAW || key === "$raw") return true;
+    this.#track(key);
+    return Reflect.has(target, key);
+  }
+
+  // Handle Object.keys, for...in, etc. — tracked against the key set
+  ownKeys(target: T): ArrayLike<string | symbol> {
+    this.#track(ITERATE);
+    if (Array.isArray(target)) this.#track("length");
+    return Reflect.ownKeys(target);
+  }
+
+  // Handle delete
+  deleteProperty(target: T, key: PropertyKey): boolean {
+    // Enforce immutability
+    let isMutableKey = isWritable(this.#mutability, key);
+
+    if (!isMutableKey) {
+      const oldValue: unknown = Reflect.get(target, key);
+      if (isMutableWrapper(oldValue)) {
+        // Allow deleting a Mut wrapper ONLY if it's a primitive
+        if (oldValue.value === null || typeof oldValue.value !== "object") {
+          this.#promote(key);
+          isMutableKey = true;
+        }
+      }
+    }
+
+    if (!isMutableKey) {
+      throw new TypeError(
+        readOnlyKey("E003", "delete", key),
+      );
+    }
+
+    const hadKey = Reflect.has(target, key);
+    const result = Reflect.deleteProperty(target, key);
+
+    const nodes = this.#nodes;
+    if (hadKey && result && nodes !== undefined) {
+      const changed: ReactiveNode[] = [];
+      const node = nodes.get(key);
+      if (node) changed.push(node);
+      const keysNode = nodes.get(ITERATE);
+      if (keysNode) changed.push(keysNode);
+      if (this.#isArray) {
+        const itemsNode = nodes.get(ITEMS);
+        if (itemsNode) changed.push(itemsNode);
+      }
+      if (changed.length > 0) triggerAll(changed);
+    }
+
+    return result;
+  }
+}
+
 /**
  * Create a reactive store from an object.
  * Uses Proxy for fine-grained per-property reactivity.
  */
 function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> | boolean = false): ReactiveStore<T> {
-  // Per-property reactive nodes for fine-grained tracking
-  const nodes = new Map<PropertyKey, ReactiveNode>();
-
-  // Cache for nested proxy wrappers
-  // We separate mutable and immutable proxies to ensure consistency
-  const proxyCache = new WeakMap<object, { readonly?: object; mutable?: object }>();
-
-  /** Batched wrappers for ARRAY_MUTATORS, created on first use */
-  let mutators: Record<string, (...args: unknown[]) => unknown> | undefined;
-  const isArray = Array.isArray(initial);
-
-  function getOrCreateNode(key: PropertyKey): ReactiveNode {
-    let node = nodes.get(key);
-    if (!node) {
-      node = { version: 0, subs: NO_SUBS, subSlots: NO_SLOTS, tracker: undefined, trackedAt: 0 };
-      nodes.set(key, node);
-    }
-    return node;
-  }
-
   // Strict Immutability: Freeze the object if it has no mutable keys/wrappers
   const isStrictlyImmutable = mutability === false || (mutability instanceof Set && mutability.size === 0);
 
@@ -1268,18 +1648,18 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
       // This ensures Proxy Invariants are met (target prop value === get trap result)
       if (Array.isArray(initial)) {
         for (let i = 0; i < initial.length; i++) {
-          const val = initial[i];
+          const val: unknown = initial[i];
           if (val && typeof val === "object" && !isMutableWrapper(val) && !isReactiveProxy(val)) {
             // Recursively create frozen immutable proxy
-            initial[i] = createStore(val as object, false);
+            initial[i] = createStore(val, false);
           }
         }
       } else {
         for (const key in initial) {
-          const val = initial[key];
+          const val: unknown = initial[key];
           if (val && typeof val === "object" && !isMutableWrapper(val) && !isReactiveProxy(val)) {
             // Recursively create frozen immutable proxy
-            (initial as Record<string, unknown>)[key] = createStore(val as object, false);
+            (initial as Record<string, unknown>)[key] = createStore(val, false);
           }
         }
       }
@@ -1287,213 +1667,7 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
     }
   }
 
-  const proxy = new Proxy(initial, {
-    get(target, key, receiver) {
-      // Special accessor for raw object
-      if (key === RAW || key === "$raw") return target;
-
-      // Mark as reactive proxy
-      if (key === REACTIVE_PROXY) return true;
-
-      const value = Reflect.get(target, key, receiver);
-
-      // Writing array methods: batched + untracked (see ARRAY_MUTATORS).
-      // Checked only for function values so plain reads pay nothing.
-      // (The wrapper is built outside the trap: a closure here would make
-      // every read allocate a scope for the captured value.)
-      if (isArray && typeof value === "function" && ARRAY_MUTATORS[key as string] === true) {
-        return ((mutators ??= {})[key as string] ??= batchedMutator(value as (...a: unknown[]) => unknown));
-      }
-
-      track(getOrCreateNode(key));  // Track this property access
-
-      // Deep reactivity: wrap nested objects in proxies
-      // Check for Mutable wrapper first to unwrap
-      if (isMutableWrapper(value)) {
-        // Check cache for the wrapper itself to ensure stable proxy reference
-        let cacheEntry = proxyCache.get(value);
-        if (cacheEntry?.mutable) return cacheEntry.mutable;
-
-        // It's a Mutable wrapper! Treat inner value as mutable.
-        const inner = value.value;
-        if (inner !== null && typeof inner === "object") {
-          const newProxy = createStore(inner as object, true);
-
-          if (!cacheEntry) {
-            cacheEntry = {};
-            proxyCache.set(value, cacheEntry);
-          }
-          cacheEntry.mutable = newProxy;
-
-          return newProxy;
-        }
-        return inner;
-      }
-
-      if (value !== null && typeof value === "object" && !isReactiveProxy(value)) {
-        const isMutableKey =
-          (typeof mutability === "boolean" && mutability) ||
-          (mutability instanceof Set && mutability.has(key));
-
-        // Check cache first
-        let cacheEntry = proxyCache.get(value);
-        if (cacheEntry) {
-          const cached = isMutableKey ? cacheEntry.mutable : cacheEntry.readonly;
-          if (cached) return cached;
-        }
-
-        const newProxy = createStore(value, isMutableKey);
-
-        if (!cacheEntry) {
-          cacheEntry = {};
-          proxyCache.set(value, cacheEntry);
-        }
-
-        if (isMutableKey) cacheEntry.mutable = newProxy;
-        else cacheEntry.readonly = newProxy;
-
-        return newProxy;
-      }
-
-      return value;
-    },
-
-    set(target, key, value, receiver) {
-      // Enforce immutability
-      let isMutableKey =
-        (typeof mutability === "boolean" && mutability) ||
-        (mutability instanceof Set && mutability.has(key));
-
-      const oldValue = Reflect.get(target, key, receiver);
-
-      // Logic: If the value being overwritten is a Mut() wrapper, 
-      // strict immutability shouldn't apply - the user explicitly opted in.
-      // We promote this key to be mutable for future writes too.
-      // BUT: If the inner value is an object, we should NOT allow replacing the wrapper itself.
-      // Mut({...}) means the *contents* are mutable, not the reference on the parent.
-      if (!isMutableKey && isMutableWrapper(oldValue)) {
-        // Allow if primitive (value is not object or is null)
-        // Note: Mut(null) is ambiguous but usually means nullable primitive slot.
-        if (oldValue.value === null || typeof oldValue.value !== "object") {
-          if (mutability === false) mutability = new Set();
-          if (mutability instanceof Set) mutability.add(key);
-          isMutableKey = true;
-        }
-      }
-
-      if (!isMutableKey) {
-        throw new TypeError(
-          readOnlyKey("E002", "write", key),
-        );
-      }
-
-      const rawValue = value !== null && typeof value === "object" && RAW in value
-        ? value[RAW]
-        : value;
-
-      const hadKey = oldValue !== undefined || Object.prototype.hasOwnProperty.call(target, key);
-      if (hadKey && Object.is(oldValue, rawValue)) return true;  // No change
-
-      const oldLength = isArray ? (target as unknown[]).length : 0;
-
-      Reflect.set(target, key, rawValue, receiver);
-
-      // Keep oldValue's cached proxy: the cache is keyed by the raw object, not
-      // the slot, and an object overwritten here may still live at another
-      // index (splice/reverse/sort). Dropping it would mint a second proxy with
-      // its own property nodes, silently cutting off bindings made through the
-      // first one. The WeakMap releases it once the object is unreachable.
-
-      const node = nodes.get(key);
-      // Fast path: overwriting an existing key of a plain object
-      if (hadKey && !isArray) {
-        if (node) trigger(node);
-        return true;
-      }
-
-      const changed: ReactiveNode[] = [];
-      if (node) changed.push(node);
-      if (!hadKey) {
-        const keysNode = nodes.get(ITERATE);
-        if (keysNode) changed.push(keysNode);
-      }
-      if (isArray) {
-        const newLength = (target as unknown[]).length;
-        if (key !== "length" && newLength !== oldLength) {
-          // arr[arr.length] = x grows the array without a "length" write
-          const lengthNode = nodes.get("length");
-          if (lengthNode) changed.push(lengthNode);
-        } else if (key === "length" && newLength < oldLength) {
-          // Truncation removes indices without writing them
-          for (let i = newLength; i < oldLength; i++) {
-            const indexNode = nodes.get(String(i));
-            if (indexNode) changed.push(indexNode);
-          }
-        }
-      }
-      if (changed.length > 0) triggerAll(changed);
-
-      return true;
-    },
-
-    // Handle 'in' operator — tracked, so `"k" in store` updates when k appears
-    has(target, key) {
-      if (key === REACTIVE_PROXY || key === RAW || key === "$raw") return true;
-      track(getOrCreateNode(key));
-      return Reflect.has(target, key);
-    },
-
-    // Handle Object.keys, for...in, etc. — tracked against the key set
-    ownKeys(target) {
-      track(getOrCreateNode(ITERATE));
-      if (Array.isArray(target)) track(getOrCreateNode("length"));
-      return Reflect.ownKeys(target);
-    },
-
-    getOwnPropertyDescriptor(target, key) {
-      return Reflect.getOwnPropertyDescriptor(target, key);
-    },
-
-    // Handle delete
-    deleteProperty(target, key) {
-      // Enforce immutability
-      let isMutableKey =
-        (typeof mutability === "boolean" && mutability) ||
-        (mutability instanceof Set && mutability.has(key));
-
-      if (!isMutableKey) {
-        const oldValue = Reflect.get(target, key);
-        if (isMutableWrapper(oldValue)) {
-          // Allow deleting a Mut wrapper ONLY if it's a primitive
-          if (oldValue.value === null || typeof oldValue.value !== "object") {
-            if (mutability === false) mutability = new Set();
-            if (mutability instanceof Set) mutability.add(key);
-            isMutableKey = true;
-          }
-        }
-      }
-
-      if (!isMutableKey) {
-        throw new TypeError(
-          readOnlyKey("E003", "delete", key),
-        );
-      }
-
-      const hadKey = Reflect.has(target, key);
-      const result = Reflect.deleteProperty(target, key);
-
-      if (hadKey && result) {
-        const changed: ReactiveNode[] = [];
-        const node = nodes.get(key);
-        if (node) changed.push(node);
-        const keysNode = nodes.get(ITERATE);
-        if (keysNode) changed.push(keysNode);
-        if (changed.length > 0) triggerAll(changed);
-      }
-
-      return result;
-    }
-  });
+  const proxy = new Proxy(initial, new StoreHandler<T>(Array.isArray(initial), mutability));
 
   // The store's type is computed member by member from T (a conditional
   // type), which TypeScript can't relate to a generic T: convert once, here.
@@ -1591,8 +1765,6 @@ export type Bindable<T> = T | Signal<T | null | undefined>;
 // =============================================================================
 // INTERNAL: FAST SIGNAL DETECTION
 // =============================================================================
-
-const SIGNAL = Symbol("signal");
 
 interface InternalSignal {
   [SIGNAL]: true;

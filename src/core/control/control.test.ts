@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Each, Match, Show, type MatchCases } from "./control";
-import { $, $e, batch, Mut, type Signal } from "../reactivity/reactivity";
+import { $, $e, batch, Mut, setDevHook, type DevSubscriber, type Signal } from "../reactivity/reactivity";
 import { div, li, p, span, ul } from "../elements/elements";
 import { expectNoLeaks, render } from "../../testing/mod";
 
@@ -132,6 +132,38 @@ describe("Show", () => {
 });
 
 describe("Each", () => {
+    test("follows in-place writes to an array store: index, push, delete, truncate", () => {
+        const list = $(Mut(["a", "b", "c"]));
+        ul(() => Each(() => list, (item) => li(item ?? "_")));
+        const text = () => document.body.textContent;
+
+        list[1] = "B";
+        expect(text()).toBe("aBc");
+        list.push("d");
+        expect(text()).toBe("aBcd");
+        delete list[0];
+        expect(text()).toBe("_Bcd");
+        list.length = 2;
+        expect(text()).toBe("_B");
+    });
+
+    test("subscribes to an array store once, not once per item", () => {
+        const items = $(Mut({ rows: Array.from({ length: 50 }, (_, id) => ({ id })) }));
+        const effects: DevSubscriber[] = [];
+        const prev = setDevHook((event, node) => {
+            if (event === "effect") effects.push(node);
+        });
+        try {
+            Each(() => items.rows, (row) => span(String(row.id)), (row) => row.id);
+        } finally {
+            setDevHook(prev);
+        }
+        // The list effect: `items.rows` and the array's change node, not an index or id per row
+        expect(effects).toHaveLength(1);
+        expect(effects[0]!.deps).toHaveLength(2);
+        expect(document.body.textContent).toHaveLength(50 + 40); // "0".."49"
+    });
+
     test("reads inside an item render don't re-run the list", () => {
         const items = $(Mut({ list: [1, 2] }));
         const tick = $(Mut(0));
