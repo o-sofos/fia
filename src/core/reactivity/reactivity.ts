@@ -141,6 +141,18 @@ export function inspectRuntime(): {
  */
 export interface Owner {
   owned: (() => void)[] | undefined;
+  /** The owner this one was created under: context lookups walk up through it (disposal doesn't) */
+  parent: Owner | undefined;
+  /** Values provided at this owner with `provide`, by context id */
+  context: Record<symbol, unknown> | undefined;
+}
+
+/**
+ * A new owner under the current one (for context lookup; dispose it yourself).
+ * @internal
+ */
+export function createOwner(): Owner {
+  return { owned: undefined, parent: currentOwner, context: undefined };
 }
 
 /** Owner of whatever is being created right now */
@@ -190,7 +202,8 @@ export function getOwner(): Owner | undefined {
  * ```
  */
 export function root<T>(fn: (dispose: () => void) => T): T {
-  const owner: Owner = { owned: undefined };
+  // Disposed only by `dispose`, but contexts provided around it stay visible
+  const owner = createOwner();
   return runWithOwner(owner, () => untrack(() => fn(() => disposeOwner(owner))));
 }
 
@@ -219,6 +232,104 @@ export function disposeOwner(owner: Owner): void {
   for (let i = owned.length - 1; i >= 0; i--) {
     owned[i]();
   }
+}
+
+// =============================================================================
+// CONTEXT
+// =============================================================================
+
+/**
+ * A value passed down the component tree without threading it through every
+ * call: `provide` it around a subtree, read it anywhere inside with
+ * `useContext`. Create one with `createContext`.
+ */
+export interface ContextKey<T> {
+  readonly id: symbol;
+  /** Shown in errors */
+  readonly name: string;
+  /** Whether `useContext` falls back to `defaultValue` when nothing provides the context */
+  readonly hasDefault: boolean;
+  readonly defaultValue: T | undefined;
+}
+
+/**
+ * Create a context: a typed value that components read with `useContext`
+ * from whatever `provide` call encloses them.
+ *
+ * Without a default, reading a context nothing provides throws (E005), so a
+ * missing provider is never a silent `undefined`. With a default, that value
+ * is returned instead.
+ *
+ * ```ts
+ * type Theme = "light" | "dark";
+ * const ThemeContext = createContext<Theme>("Theme", "light");
+ * const UserContext = createContext<User>("User"); // must be provided
+ *
+ * provide(UserContext, currentUser, () => {
+ *   const user = useContext(UserContext);   // User
+ *   const theme = useContext(ThemeContext); // "light": the default
+ * });
+ * ```
+ */
+export function createContext<T>(name: string): ContextKey<T>;
+export function createContext<T>(name: string, defaultValue: T): ContextKey<T>;
+export function createContext<T>(name: string, ...rest: [] | [T]): ContextKey<T> {
+  return { id: Symbol(name), name, hasDefault: rest.length > 0, defaultValue: rest[0] };
+}
+
+/**
+ * Run `fn` with `context` set to `value` for everything created inside it,
+ * however deeply nested (components, control-flow branches, list items,
+ * effects). Returns what `fn` returns. An inner `provide` of the same
+ * context overrides it for its own subtree.
+ *
+ * ```ts
+ * const ThemeContext = createContext<"light" | "dark">("Theme", "light");
+ *
+ * provide(ThemeContext, "dark", () => {
+ *   Toolbar(); // useContext(ThemeContext) is "dark" in here
+ * });
+ * ```
+ *
+ * To change the value over time, provide a signal or a store and read it
+ * inside bindings.
+ */
+export function provide<T, R>(context: ContextKey<T>, value: NoInfer<T>, fn: () => R): R {
+  const owner = createOwner();
+  owner.context = { [context.id]: value };
+  // Disposed with the enclosing scope, like anything created in it
+  onCleanup(() => disposeOwner(owner));
+  return runWithOwner(owner, fn);
+}
+
+/**
+ * Read the nearest value `provide`d for `context`, or its default. Throws
+ * E005 when nothing provides it and it has no default.
+ *
+ * Call it while rendering (in a component's body or a children callback),
+ * not later in an event handler, timer or computed: those run outside the
+ * component tree. Read it once and keep the value.
+ *
+ * ```ts
+ * function Avatar() {
+ *   const user = useContext(UserContext); // User, never undefined
+ *   return img({ src: user.avatarUrl, alt: user.name });
+ * }
+ * ```
+ */
+export function useContext<T>(context: ContextKey<T>): T {
+  for (let owner = currentOwner; owner !== undefined; owner = owner.parent) {
+    const values = owner.context;
+    if (values !== undefined && context.id in values) return values[context.id] as T;
+  }
+  if (context.hasDefault) return context.defaultValue as T;
+  throw new Error(
+    fiaMessage(
+      "E005",
+      `useContext(${context.name}) found no provider. Wrap the component in provide(${context.name}, value, () => ...), ` +
+      `give the context a default, and call useContext while rendering (not in a handler, timer or computed).`,
+    ),
+  );
 }
 
 /**
@@ -419,6 +530,8 @@ export function $e(fn: EffectFn): () => void {
     depSlots: [],
     runStart: 0,
     owned: undefined,
+    parent: currentOwner,
+    context: undefined,
   };
 
   function run(): void {

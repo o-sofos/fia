@@ -80,6 +80,12 @@ installed version of Fia differs from the docs, its type declarations win.
   further: `Show(value, isAdmin, (admin) => ...)`.
 - Replace nested objects and unions as a whole (`state.load = { status:
   "ready", items }`); their own keys are read-only.
+- Load async data with `resource(source, (value, signal) => fetch(..., {
+  signal }))` and render it with `Match(res, "status", { loading, ready,
+  error })`. Don't track requests by hand with flags.
+- Values many components need (user, theme, services) go through context:
+  `createContext<T>(name)`, `provide(key, value, () => ...)`, and
+  `useContext(key)` in the component body, never in a handler.
 - Semantic elements: `button` for actions, `a` for navigation, a `label` for
   every input, `ariaLabel` on icon-only buttons.
 

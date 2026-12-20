@@ -101,14 +101,23 @@ export function trackLeaks(options: { stacks?: boolean } = {}): LeakTracker {
 
 /**
  * Run `fn` with leak tracking, then assert nothing leaked. `fn` must tear
- * down what it created (e.g. call `view.dispose()`).
+ * down what it created (e.g. call `view.dispose()`). An async `fn` is
+ * awaited before the check: `await expectNoLeaks(async () => { ... })`.
  */
-export function expectNoLeaks(fn: () => void): void {
+export function expectNoLeaks(fn: () => Promise<void>): Promise<void>;
+export function expectNoLeaks(fn: () => void): void;
+export function expectNoLeaks(fn: () => void | Promise<void>): void | Promise<void> {
     const tracker = trackLeaks();
+    let result: void | Promise<void>;
     try {
-        fn();
-    } finally {
+        result = fn();
+    } catch (error) {
         tracker.stop();
+        throw error;
     }
+    if (result instanceof Promise) {
+        return result.finally(() => tracker.stop()).then(() => tracker.expectNone());
+    }
+    tracker.stop();
     tracker.expectNone();
 }

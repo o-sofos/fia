@@ -168,28 +168,26 @@ div(() => {
 
 ## Loading data
 
-Model the request as a discriminated union in a store field, replace it as the request settles, and match on its tag:
+`resource` turns a request into a signal of `loading | ready | error`, and `Match` renders each state. Changing the search aborts the request in flight and starts a new one:
 
 ```ts
-type Users =
-  | { status: "loading" }
-  | { status: "ready"; names: string[] }
-  | { status: "error"; message: string };
+const query = $(Mut(""));
 
-// Each status carries exactly its own fields
-const page = $({ users: { status: "loading" } as Users }, "users");
+const users = resource(query, (q, signal) =>
+  fetch(`/api/users?q=${encodeURIComponent(q)}`, { signal }).then((r) => r.json() as Promise<string[]>),
+);
 
-fetch("/api/users")
-  .then((r) => r.json() as Promise<string[]>)
-  .then((names) => (page.users = { status: "ready", names }))
-  .catch((e: unknown) => (page.users = { status: "error", message: String(e) }));
+input({ type: "search", placeholder: "Search users", oninput: (e) => (query.value = e.currentTarget.value) });
+button("Reload", () => users.refetch());
 
-Match(() => page.users, "status", {
+Match(users, "status", {
   loading: () => p("Loading…"),
-  ready: (u) => ul(() => u.value.names.forEach((name) => li(name))),
-  error: (u) => p({ class: "error", textContent: $(() => `Failed: ${u.value.message}`) }),
+  ready: (u) => ul(() => u.value.data.forEach((name) => li(name))),
+  error: (u) => p({ class: "error", textContent: $(() => `Failed: ${String(u.value.error)}`) }),
 });
 ```
+
+For state that isn't a request, the same shape works by hand: hold a discriminated union in a store field and replace it as things change ([Unions](guide/stores.md#unions)).
 
 ## Modal dialog
 

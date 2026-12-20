@@ -91,7 +91,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1292)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1405)
 
 
 ### `$e` {#$e}
@@ -119,7 +119,7 @@ are owned by it and disposed automatically when it re-runs or is disposed.
 
 **Returns** A dispose function to stop the effect
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L406)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L517)
 
 
 ### `batch` {#batch}
@@ -143,7 +143,35 @@ batch(() => {
 
 - `fn`: The function containing state updates to batch
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L380)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L491)
+
+
+### `createContext` {#createContext}
+
+```ts nocheck
+function createContext<T>(name: string): ContextKey<T>;
+function createContext<T>(name: string, defaultValue: T): ContextKey<T>;
+```
+
+Create a context: a typed value that components read with `useContext`
+from whatever `provide` call encloses them.
+
+Without a default, reading a context nothing provides throws (E005), so a
+missing provider is never a silent `undefined`. With a default, that value
+is returned instead.
+
+```ts
+type Theme = "light" | "dark";
+const ThemeContext = createContext<Theme>("Theme", "light");
+const UserContext = createContext<User>("User"); // must be provided
+
+provide(UserContext, currentUser, () => {
+  const user = useContext(UserContext);   // User
+  const theme = useContext(ThemeContext); // "light": the default
+});
+```
+
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L274)
 
 
 ### `isSignal` {#isSignal}
@@ -160,7 +188,7 @@ Checks if a value is a Signal.
 
 **Returns** True if the value is a Signal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1364)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1477)
 
 
 ### `Mut` {#Mut}
@@ -180,7 +208,7 @@ const fixed = $(0);
 fixed.value++; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L814)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L927)
 
 
 ### `onCleanup` {#onCleanup}
@@ -203,7 +231,70 @@ $e(() => {
 
 Outside any scope there is nothing to attach to and `fn` never runs.
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L164)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L176)
+
+
+### `provide` {#provide}
+
+```ts nocheck
+function provide<T, R>(context: ContextKey<T>, value: NoInfer<T>, fn: () => R): R;
+```
+
+Run `fn` with `context` set to `value` for everything created inside it,
+however deeply nested (components, control-flow branches, list items,
+effects). Returns what `fn` returns. An inner `provide` of the same
+context overrides it for its own subtree.
+
+```ts
+const ThemeContext = createContext<"light" | "dark">("Theme", "light");
+
+provide(ThemeContext, "dark", () => {
+  Toolbar(); // useContext(ThemeContext) is "dark" in here
+});
+```
+
+To change the value over time, provide a signal or a store and read it
+inside bindings.
+
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L297)
+
+
+### `resource` {#resource}
+
+```ts nocheck
+function resource<T>(fetcher: (signal: AbortSignal) => Promise<T> | T): Resource<T>;
+function resource<S, T>(source: Signal<S> | (() => S), fetcher: (source: S, signal: AbortSignal) => Promise<T> | T): Resource<T>;
+```
+
+Load async data into a signal of `loading | ready | error`.
+
+- With a source, the fetcher runs again whenever the source changes. Only
+  the latest request counts: the previous one is aborted through the
+  `AbortSignal` passed to the fetcher, and its result is ignored if it
+  still arrives.
+- When the enclosing scope is disposed (a component removed, a root
+  disposed), the request in flight is aborted and its result ignored.
+- While a new request loads, `previous` holds the last data, for showing
+  stale content during a refresh.
+
+The fetcher's own reads aren't tracked: only the source is.
+
+```ts
+const userId = $(Mut(1));
+const user = resource(userId, (id, signal) =>
+  fetch(`/api/users/${id}`, { signal }).then((r) => r.json() as Promise<User>),
+);
+
+Match(user, "status", {
+  loading: () => p("Loading…"),
+  ready: (u) => p($(() => u.value.data.name)),
+  error: (u) => p($(() => `Failed: ${String(u.value.error)}`)),
+});
+
+userId.value = 2; // aborts request 1, loads user 2
+```
+
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L54)
 
 
 ### `root` {#root}
@@ -225,7 +316,7 @@ const stop = root((dispose) => {
 stop(); // the effect stops
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L192)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L204)
 
 
 ### `signal` {#signal}
@@ -269,7 +360,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1292)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1405)
 
 
 ### `untrack` {#untrack}
@@ -288,7 +379,30 @@ $e(() => {
 });
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L235)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L346)
+
+
+### `useContext` {#useContext}
+
+```ts nocheck
+function useContext<T>(context: ContextKey<T>): T;
+```
+
+Read the nearest value `provide`d for `context`, or its default. Throws
+E005 when nothing provides it and it has no default.
+
+Call it while rendering (in a component's body or a children callback),
+not later in an event handler, timer or computed: those run outside the
+component tree. Read it once and keep the value.
+
+```ts
+function Avatar() {
+  const user = useContext(UserContext); // User, never undefined
+  return img({ src: user.avatarUrl, alt: user.name });
+}
+```
+
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L320)
 
 
 ## Control flow {#control-flow}
@@ -337,7 +451,7 @@ Each(() => todos.items, (todo) => {
 }, (todo) => todo.id);
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L288)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L289)
 
 
 ### `Match` {#Match}
@@ -403,7 +517,7 @@ Match(load, "status", {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L634)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L635)
 
 
 ### `Show` {#Show}
@@ -440,7 +554,7 @@ Show(() => data.loading, {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L147)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L148)
 
 
 ## Execution context {#execution-context}
@@ -552,7 +666,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1347)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1460)
 
 
 ### `Child` {#Child}
@@ -608,6 +722,26 @@ Interface for any object that can act as a parent context.
 Usually an HTMLElement, but can be a proxy for reactive blocks.
 
 Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L14)
+
+
+### `ContextKey` {#ContextKey}
+
+```ts nocheck
+interface ContextKey<T> {
+  readonly id: symbol;
+  /** Shown in errors */
+  readonly name: string;
+  /** Whether `useContext` falls back to `defaultValue` when nothing provides the context */
+  readonly hasDefault: boolean;
+  readonly defaultValue: T | undefined;
+}
+```
+
+A value passed down the component tree without threading it through every
+call: `provide` it around a subtree, read it anywhere inside with
+`useContext`. Create one with `createContext`.
+
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L246)
 
 
 ### `ContextualValidateProps` {#ContextualValidateProps}
@@ -907,7 +1041,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1341)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1454)
 
 
 ### `Mutable` {#Mutable}
@@ -918,7 +1052,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L799)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L912)
 
 
 ### `OnMountCallback` {#OnMountCallback}
@@ -951,6 +1085,36 @@ Includes primitives that will be converted to strings.
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L110)
 
 
+### `Resource` {#Resource}
+
+```ts nocheck
+interface Resource<T> extends Signal<ResourceState<T>> {
+  /** Run the fetcher again with the current source; the request in flight is aborted. */
+  refetch(): void;
+}
+```
+
+A signal of a request's state, plus `refetch()` to run the fetcher again.
+Read it like any signal; `Match(users, "status", { ... })` renders each state.
+
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L20)
+
+
+### `ResourceState` {#ResourceState}
+
+```ts nocheck
+type ResourceState<T> =
+  | { readonly status: "loading"; readonly previous: T | undefined }
+  | { readonly status: "ready"; readonly data: T }
+  | { readonly status: "error"; readonly error: unknown };
+```
+
+The state of a `resource`: loading (with the last data, if any), ready
+with its data, or failed with the error. Match it by `status`.
+
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L11)
+
+
 ### `Signal` {#Signal}
 
 ```ts nocheck
@@ -978,7 +1142,7 @@ count.value = 5;
 double.value; // 10
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L562)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L675)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -1232,7 +1396,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L588)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L701)
 
 
 ### SVG attribute types {#svg-attribute-types}

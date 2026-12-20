@@ -69,11 +69,13 @@ Gaps found:
 
 ## Next: features that complete the model
 
-9. **Typed context.**
-   - `createContext<T>()` plus `use(ctx)`. Reading a context with no provider is a typed error or a coded runtime error, never a silent `undefined`.
-10. **Async data as a discriminated union.**
-   - `resource(fetcher)` returns `loading | ready<T> | error`, with cancellation of stale requests and owner cleanup.
-   - Designed to pair with the exhaustive `Match` from item 1.
+9. **Typed context.** ✅ Done.
+   - `createContext<T>(name, default?)`, `provide(key, value, fn)` and `useContext(key)`. Reading a context with no provider and no default throws E005, never a silent `undefined`.
+   - Named `useContext` rather than `use`: `fia/svg` exports the SVG `use` element.
+   - Owners now link to their parent for lookups, so content `Show`/`Each`/`Match` render later and effect re-runs see the values provided where they were created. Gate: `reactivity/tests/context.test.ts`.
+10. **Async data as a discriminated union.** ✅ Done.
+   - `resource(fetcher)` / `resource(source, fetcher)` returns a signal of `loading (previous) | ready (data) | error (error)` plus `refetch()`. A source change aborts the previous request (an `AbortSignal` goes to the fetcher) and late results are ignored; disposal aborts the request in flight.
+   - Pairs with the exhaustive `Match` from item 1. Gate: `reactivity/tests/resource.test.ts` (ordering, aborts, disposal, leaks). `expectNoLeaks` now awaits async test bodies.
 11. **Error boundary and portal.**
     - `Catch(fn, fallback)` scoped to the owner tree.
     - `Portal(target, fn)` that keeps ownership and cleanup.

@@ -62,6 +62,21 @@ Match(status, {
 
 Validate outside data at the boundary, so a bad value is rejected where it enters.
 
+### E005
+
+**`useContext` found no provider.** The context has no default and no enclosing `provide` sets it. Either wrap the subtree:
+
+```ts
+type User = { name: string };
+const UserContext = createContext<User>("User");
+
+provide(UserContext, { name: "Ada" }, () => {
+  p(useContext(UserContext).name);
+});
+```
+
+or give the context a default, `createContext<User>("User", guest)`. If a provider does enclose the component, the read is happening outside rendering: in an event handler, a timer, a promise callback or a computed. Read the context in the component's body and use the value later.
+
 ### E101
 
 **`mount()` found no element for the selector.** The selector matches nothing, usually because the script runs before the element exists. Load the script at the end of `<body>`, with `type="module"` (deferred), or mount on `DOMContentLoaded`.

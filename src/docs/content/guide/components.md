@@ -87,7 +87,34 @@ function Counter(props: { onChange?: (n: number) => void }) {
 }
 ```
 
-Shared state can live in a module, a store passed down as a prop, or a signal created by the parent. There's no context API yet; pass what children need explicitly.
+Shared state can live in a module, a store passed down as a prop, or a signal created by the parent. For values many components deep in the tree need (the signed-in user, a theme, a service), use context.
+
+## Context
+
+`createContext` makes a typed key. `provide(key, value, fn)` sets the value for everything `fn` renders, however deep, and `useContext(key)` reads the nearest one:
+
+```ts
+type User = { name: string };
+const UserContext = createContext<User>("User");             // must be provided
+const ThemeContext = createContext<"light" | "dark">("Theme", "light"); // has a default
+
+function Greeting() {
+  const user = useContext(UserContext); // User, never undefined
+  return p(`Hello, ${user.name}`);
+}
+
+provide(UserContext, { name: "Ada" }, () => {
+  div(() => {
+    Greeting();
+    p(useContext(ThemeContext)); // "light": nothing provides it, so the default
+  });
+});
+```
+
+- A context without a default must be provided: reading it with no provider throws [E005](../errors.md#e005), never a silent `undefined`.
+- An inner `provide` of the same key overrides it for its subtree. Content rendered later by `Show`, `Each` and `Match`, and effects as they re-run, see the values provided where they were created.
+- Call `useContext` while rendering: in a component's body or a children callback. Event handlers, timers and computeds run outside the tree; read the value during render and use it there.
+- The value itself isn't reactive. To share changing state, provide a signal or a store and read it in bindings.
 
 ## Cleanup
 

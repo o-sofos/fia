@@ -122,6 +122,38 @@ const stop = root((dispose) => {
 stop(); // disposes the effect
 ```
 
+## Async data
+
+`resource(fetcher)` runs an async function and gives a signal of its state, a discriminated union you can `Match` on:
+
+| `status` | Fields |
+|---|---|
+| `"loading"` | `previous`: the last data, while reloading (else `undefined`) |
+| `"ready"` | `data` |
+| `"error"` | `error` |
+
+```ts
+type User = { name: string };
+const userId = $(Mut(1));
+
+const user = resource(userId, (id, signal) =>
+  fetch(`/api/users/${id}`, { signal }).then((r) => r.json() as Promise<User>),
+);
+
+Match(user, "status", {
+  loading: () => p("Loading…"),
+  ready: (u) => h2($(() => u.value.data.name)),
+  error: () => p("Couldn't load the user"),
+});
+
+userId.value = 2; // aborts request 1 and loads user 2
+```
+
+- With a source (a signal or a function), the fetcher runs again when the source changes. The fetcher's own reads aren't tracked.
+- Only the latest request counts. The previous one is aborted through the `AbortSignal` the fetcher receives, and its result is ignored if it still arrives.
+- When the scope that created the resource is disposed, the request in flight is aborted.
+- `user.refetch()` runs the fetcher again.
+
 ## Signals in props and text
 
 Anywhere an element accepts a value, it accepts a signal of that value. Fia then binds that one spot:

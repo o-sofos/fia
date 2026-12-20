@@ -5,7 +5,7 @@
  */
 
 import { popExecutionContext, pushExecutionContext } from "../core/context/context";
-import { disposeOwner, runWithOwner, type Owner } from "../core/reactivity/reactivity";
+import { createOwner, disposeOwner, runWithOwner } from "../core/reactivity/reactivity";
 
 export interface RenderResult {
     /** The `<div data-testid="root">` the UI was rendered into. */
@@ -29,7 +29,7 @@ export function render(ui: () => unknown, options: { container?: HTMLElement } =
     if (!options.container) container.setAttribute("data-testid", "root");
     if (!container.isConnected) document.body.appendChild(container);
 
-    const owner: Owner = { owned: undefined };
+    const owner = createOwner();
     pushExecutionContext(container);
     try {
         runWithOwner(owner, ui);

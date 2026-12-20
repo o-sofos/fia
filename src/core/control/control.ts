@@ -8,6 +8,7 @@ import {
   $,
   $e,
   Mut,
+  createOwner,
   disposeOwner,
   onCleanup,
   runWithOwner,
@@ -313,7 +314,7 @@ export function Each<T>(
   });
 
   const renderItem = (item: T, index: number, key: string | number | symbol): ItemNode => {
-    const owner: Owner = { owned: undefined };
+    const owner = createOwner();
     const frag = document.createDocumentFragment();
     pushExecutionContext(frag);
     try {
