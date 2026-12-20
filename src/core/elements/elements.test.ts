@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { div, button, input, h1, span, a, p, ul, li, label, img, strong, summary, option, td, code, applyStyle } from "./elements";
+import { div, button, input, h1, span, a, p, ul, li, label, img, strong, summary, option, td, code, applyStyle, type OnMountCallback } from "./elements";
 import { $, Mut } from "../reactivity/reactivity";
 
 describe("Element System - Unified API", () => {
@@ -395,6 +395,40 @@ describe("Element System - Unified API", () => {
             expect(el.textContent).toBe("Submit");
             expect(el.className).toBe("btn");
             expect(el.disabled).toBe(true);
+        });
+
+        it("should treat a third argument with 0-1 parameters as the click handler", () => {
+            const calls: string[] = [];
+            const el = button("Save", { class: "primary" }, () => { calls.push("click"); });
+            expect(calls).toEqual([]);
+            expect(el.textContent).toBe("Save");
+            expect(el.className).toBe("primary");
+            el.click();
+            expect(calls).toEqual(["click"]);
+
+            const targets: EventTarget[] = [];
+            const withEvent = button("Go", { type: "button" }, (e) => { targets.push(e.currentTarget); });
+            withEvent.click();
+            expect(targets).toEqual([withEvent]);
+        });
+
+        it("should let the handler argument replace an onclick prop", () => {
+            const calls: string[] = [];
+            const el = button("Save", { onclick: () => { calls.push("prop"); } }, () => { calls.push("arg"); });
+            el.click();
+            expect(calls).toEqual(["arg"]);
+        });
+
+        it("should still run an (el, onMount) third argument as children", () => {
+            let ran = 0;
+            const el = button("Save", { class: "primary" }, (_el: HTMLButtonElement, _onMount: OnMountCallback) => {
+                ran++;
+                span(" now");
+            });
+            expect(ran).toBe(1);
+            expect(el.textContent).toBe("Save now");
+            el.click();
+            expect(ran).toBe(1);
         });
 
         it("should create summary with text", () => {

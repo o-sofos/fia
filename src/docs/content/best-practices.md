@@ -49,7 +49,7 @@ p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
 
 **Key lists by identity or id, never by index.** `Each` keys objects by identity already; give a key function only when keys would collide (duplicate values). The `index` argument is the position at render time, not a stable identity.
 
-**Put handlers in props.** `button("Save", save)` is fine (the shorthand works on `button`, `summary`, `option` and `optgroup`). `button("Save", { class: "primary" }, save)` is not: the third argument is a children callback, so `save` runs while rendering. Write `button({ textContent: "Save", class: "primary", onclick: save })`.
+**One way to attach a click handler per call.** On `button`, `summary`, `option` and `optgroup`, a function after the text is the click handler: `button("Save", save)` or `button("Save", { class: "primary" }, save)`. Everywhere else, and for any other event, use `on*` props. Pick one per element: an element keeps one click handler, so a handler argument replaces an `onclick` prop.
 
 ## Components
 
@@ -85,7 +85,7 @@ p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
 |---|---|---|
 | `p(count.value)` | The text never updates | `p(count)` or `p($(() => …))` |
 | `const { name } = store` | `name` is frozen at its first value | Read `store.name` in the binding |
-| `button("Save", props, save)` | `save` runs during render, not on click | `onclick: save` in props |
+| `button("Save", props, () => { span("…") })` | The callback is the click handler, so nothing renders | Children after text take `(el, onMount)`; or use `button(props, () => …)` |
 | Writing a read-only signal or key | Compile error; throws at runtime | `Mut(...)` or list the key in `$(obj, "key")` |
 | An effect writes what it reads | It re-runs itself | Derive with `$(() => …)` |
 | Using `Each`'s `index` as identity | The wrong item changes after a reorder | Use the item or its id |

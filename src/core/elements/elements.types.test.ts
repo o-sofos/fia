@@ -19,6 +19,7 @@ import {
   textarea,
   form,
   dialog,
+  type OnMountCallback,
 } from "./elements";
 import { $, Mut } from "../reactivity/reactivity";
 
@@ -160,6 +161,21 @@ button("Click", (e) => {
 // Text + props
 button("Save", { disabled: true, class: "btn" });
 summary("Show", { class: "summary" });
+
+// Text + props + onclick handler (0-1 parameters), typed like the 2-argument shorthand
+button("Save", { class: "btn" }, () => { });
+button("Save", { type: "submit" }, (e) => {
+  e.currentTarget.disabled = true;
+  void e.pointerId;
+});
+// Text + props + children: the callback takes (el, onMount), with its parameters
+// annotated (the handler overload is tried first, so they get no contextual types)
+button("Save", { class: "btn" }, (el: HTMLButtonElement, onMount: OnMountCallback) => {
+  el.disabled = true;
+  onMount(() => { });
+});
+// @ts-expect-error a 1-parameter callback after text + props is the click handler: it gets the event, not the element
+button("Save", { class: "btn" }, (el) => { el.focus(); });
 
 // Reactive text on interactive
 button(textSig);

@@ -35,15 +35,24 @@ h1("Main title", { class: "hero" }, () => {    // text, props, children
 
 ### Buttons and click handlers
 
-`button`, `summary`, `option` and `optgroup` add one more shape: text followed by a click handler.
+`button`, `summary`, `option` and `optgroup` add one more shape: text followed by a click handler, with or without props in between.
 
 ```ts
 const count = $(Mut(0)); // @hide
 button("Increment", () => count.value++);
+button("Reset", { class: "secondary" }, () => (count.value = 0));
 ```
 
-> [!CAUTION]
-> Don't combine text, props and a handler: in `button("Save", { class: "primary" }, () => save())` the third argument is a **children callback**, so it runs once while rendering, not on click. Put the handler in the props instead: `button({ textContent: "Save", class: "primary", onclick: save })`.
+The handler receives the click event, typed for the element:
+
+```ts
+button("Save", { type: "button" }, (e) => {
+  e.currentTarget.disabled = true;
+});
+```
+
+> [!NOTE]
+> After text, a function with zero or one parameter is the **click handler**. A children callback in that position must take both parameters, `(el, onMount)`, and TypeScript needs them annotated. To add children to a button, the props form is simpler: `button({ class: "icon" }, () => { … })`.
 
 ### Void elements
 

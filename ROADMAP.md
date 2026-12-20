@@ -25,7 +25,7 @@ Gaps found:
 | Stores | Replacing an object held in a writable store field doesn't type-check (the field's type requires `$raw`); existing tests use `as any` | `reactivity.test.ts`, `state.nested = { … } as any` |
 | `Show` | The branch can't see the narrowed value: `user.value` is still `T \| null` inside | `when: () => boolean`, branches take no arguments |
 | Elements | Overloads are picked by guessing: a function with 0–1 parameters is a click handler, with 2 a children callback; string shape decides `href`/`src` | `isClickHandler` (`fn.length <= 1`), `looksLikeHref`, `looksLikeImgSrc` |
-| Elements | `button("Save", props, fn)` type-checks, but `fn` runs once at render, not on click | found while building the drawing app |
+| ~~Elements~~ | ~~`button("Save", props, fn)` type-checks, but `fn` runs once at render, not on click~~ | Fixed: after text, a 0–1 parameter function is the click handler in both shapes |
 | Errors | Read-only signal writes throw `"Cannot update a read-only signal."`, with no `[Fia]` prefix and no fix hint (store errors have both) | `reactivity.ts`, two places |
 | Features | No context (dependency injection), async data, error boundary, portal or server rendering | not in `src/core` |
 | Testing | The test harness (`render`, `fire`, `trackLeaks`, `checkProperty`) exists but isn't published for app authors | `src/testing` is excluded from `jsr.json` |
@@ -45,7 +45,7 @@ Gaps found:
    - Accept a type predicate: `Show(() => isAdmin(user), (admin) => …)`.
    - Done when: the probe above compiles without `!` or casts.
 3. **No guessing in element overloads.**
-   - Make `button(text, props, fn)` a type error. Better: give every element one unambiguous signature for handlers and children.
+   - ~~`button(text, props, fn)` ran `fn` at render~~: fixed, it is the click handler like `button(text, fn)`. Still open: give every element one unambiguous signature for handlers and children; after text, an `(el, onMount)` callback needs annotated parameters because TypeScript can't pick an overload by arity.
    - Keep the arity and string-shape heuristics only behind deprecated overloads, then remove them before 1.0.
    - Done when: every call shape means one thing, checked by type tests.
 4. **Actionable errors with codes.**

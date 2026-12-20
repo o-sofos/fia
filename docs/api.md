@@ -868,17 +868,20 @@ interface InteractiveElementFactory<
     props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
   ): SmartElement<K, P>;
 
-  /** Create element with text content, props, and children */
+  /** Create element with text content, props and click handler shorthand */
   // … see source
 }
 ```
 
 Factory for interactive elements with text + handler shorthand.
-Adds: el(text), el(text, onclick), el(text, props)
+Adds: el(text), el(text, onclick), el(text, props), el(text, props, onclick)
+
+After text, a function with 0 or 1 parameter is a click handler; a children
+callback takes both parameters, `(el, onMount)`.
 
 Elements: button, summary, option, optgroup
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L32)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L35)
 
 
 ### `MaybeSignal` {#MaybeSignal}

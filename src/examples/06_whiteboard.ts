@@ -92,8 +92,6 @@ export default function Whiteboard() {
                     marginLeft: "auto",
                     transition: "background 0.2s"
                 },
-                // A third argument would be a children callback (runs once at
-                // render), so the click handler must be the onclick prop.
                 onclick: () => {
                     if (ctx && ctx.canvas) {
                         ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);

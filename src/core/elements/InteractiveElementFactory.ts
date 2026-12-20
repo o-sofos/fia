@@ -25,7 +25,10 @@ import type { TypedEvent } from "../attributes/html-attributes";
 
 /**
  * Factory for interactive elements with text + handler shorthand.
- * Adds: el(text), el(text, onclick), el(text, props)
+ * Adds: el(text), el(text, onclick), el(text, props), el(text, props, onclick)
+ *
+ * After text, a function with 0 or 1 parameter is a click handler; a children
+ * callback takes both parameters, `(el, onMount)`.
  *
  * Elements: button, summary, option, optgroup
  */
@@ -66,7 +69,14 @@ export interface InteractiveElementFactory<
     props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
   ): SmartElement<K, P>;
 
-  /** Create element with text content, props, and children */
+  /** Create element with text content, props and click handler shorthand */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    onclick: (e: TypedEvent<E<K>, PointerEvent>) => void,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content, props, and children (the callback takes `(el, onMount)`) */
   <const P extends LooseElementProps<K>>(
     text: TextContent,
     props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
@@ -77,7 +87,8 @@ export interface InteractiveElementFactory<
 /**
  * Creates an interactive element factory with text + handler shorthand.
  * Supports: el(), el(text), el(text, onclick), el(text, props), el(text, children),
- *           el(text, props, children), el(props), el(children), el(props, children)
+ *           el(text, props, onclick), el(text, props, children), el(props), el(children),
+ *           el(props, children)
  */
 export function createInteractiveElement<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -85,7 +96,7 @@ export function createInteractiveElement<K extends keyof HTMLElementTagNameMap>(
   return ((
     arg1?: TextContent | ElementProps<K> | ChildrenCallback<E<K>>,
     arg2?: ((e: MouseEvent) => void) | ElementProps<K> | ChildrenCallback<E<K>>,
-    arg3?: ChildrenCallback<E<K>>,
+    arg3?: ((e: MouseEvent) => void) | ChildrenCallback<E<K>>,
   ): E<K> => {
     const element = document.createElement(tag);
 
@@ -109,9 +120,13 @@ export function createInteractiveElement<K extends keyof HTMLElementTagNameMap>(
         // 5. element(text, children)
         children = arg2;
       } else if (isProps<K>(arg2)) {
-        // 4 or 6. element(text, props) or element(text, props, children)
+        // 4, 6 or 10. element(text, props), element(text, props, children)
+        // or element(text, props, onclick): after text, a function is a click
+        // handler unless it takes (el, onMount), the same rule as case 3.
         props = arg2;
-        if (arg3 !== undefined) {
+        if (isClickHandler(arg3)) {
+          onclick = arg3;
+        } else if (arg3 !== undefined) {
           children = arg3;
         }
       }
@@ -131,14 +146,15 @@ export function createInteractiveElement<K extends keyof HTMLElementTagNameMap>(
       applyTextContent(element, text);
     }
 
-    // Apply click handler shorthand
-    if (onclick) {
-      registerEventHandler(element, "click", onclick as EventListener);
-    }
-
     // Apply props
     if (props) {
       applyProps(element, props);
+    }
+
+    // Apply click handler shorthand (after props: an element keeps one click
+    // handler, and the positional one is the more explicit of the two)
+    if (onclick) {
+      registerEventHandler(element, "click", onclick as EventListener);
     }
 
     // Execute children with implicit fragment batching
