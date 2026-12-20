@@ -1,0 +1,19 @@
+{
+  "name": "create-fia",
+  "version": "0.3.16",
+  "description": "Scaffold a Fia app: strict TypeScript, tests with the Fia harness, and agent instructions. Run `bun create fia my-app`.",
+  "type": "module",
+  "bin": {
+    "create-fia": "./index.js"
+  },
+  "files": ["index.js", "template"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/o-sofos/fia.git",
+    "directory": "create-fia"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -4,6 +4,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "types": ["bun"],
+    "allowJs": true,
+    "checkJs": true,
     "incremental": true,
     "tsBuildInfoFile": "./tools.tsbuildinfo"
   },
@@ -13,6 +15,8 @@
     "scripts/coverage-gate.ts",
     "scripts/check-pure.ts",
     "scripts/check-escapes.ts",
+    "scripts/check-template.ts",
+    "create-fia/index.js",
     "scripts/build-docs.ts",
     "scripts/check-docs.ts",
     "scripts/docs",

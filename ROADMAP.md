@@ -103,7 +103,9 @@ Gaps found:
     - A fixed set of app tasks (todo list, form with validation, async list) that coding agents solve using only the published docs.
     - The suite is run per release, scoring how often the result passes the published test harness.
     - Failures point at confusing APIs or docs. This measures "agentic engineering" instead of claiming it.
-18. **Starter template** (`bun create fia`): app skeleton with strict tsconfig, the agent snippet, the test harness and gates, ready for an agent to work in.
+18. **Starter template** (`bun create fia`). ✅ Done in the repo; reaches users when `create-fia` is published to npm (with the next release, see the release skill).
+    - `create-fia/`: a dependency-free scaffolder (`index.js`, runs under Node and Bun) and a template: strict tsconfig, a todo app using stores, `Show`, `Each` and labelled inputs, its tests with `@fia/core/testing` (including a leak check), a happy-dom preload that fails tests leaving the runtime dirty, dev diagnostics on localhost, `bun run check` as the gate, and `AGENTS.md` with the docs' agent snippet.
+    - Gate: `bun run check:template` (CI, stop hook) scaffolds an app, links it to this checkout, and runs its type-check, tests and production build; it also fails when create-fia's version drifts from jsr.json or the template's `AGENTS.md` from the docs' snippet.
 19. **Lint rules** for what types can't catch (e.g. `Show` used for static structure, effects that write signals they read).
 
 ## Principles for every item

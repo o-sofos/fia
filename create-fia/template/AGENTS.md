@@ -1,0 +1,66 @@
+# Agent instructions
+
+## UI: Fia (@fia/core)
+
+The UI is built with Fia: signals plus typed element functions. There is no JSX,
+no virtual DOM, no hooks and no re-render.
+
+Docs: https://o-sofos.github.io/fia/llms-full.txt (every page as Markdown). Read
+it, or at least the "Best practices" page, before writing UI code. If the
+installed version of Fia differs from the docs, its type declarations win.
+
+### How Fia works
+- Element functions (`div`, `button`, `input`, ...) create an element and append
+  it to the current parent. `div(() => { ... })` nests: everything created in the
+  callback goes inside the div.
+- A component is a function that runs once and returns its root element.
+  Bindings update the DOM afterwards; nothing re-renders.
+- State is read-only by default: `$(0)` and `$({ ... })` can't be written.
+  `$(Mut(0))` is a writable signal, `$(obj, "key")` makes only `key` writable,
+  `$(Mut(obj))` makes every top-level key writable.
+- `$(() => ...)` is a computed value, `$e(() => ...)` an effect, `batch(fn)` groups
+  writes, `onCleanup(fn)` releases what a scope started.
+- `Show`, `Each` and `Match` render structure that changes with state. Plain
+  `if` and `for` render structure that doesn't.
+
+### Rules
+- No JSX, no hooks, no virtual-DOM patterns. Never rebuild elements in an
+  effect: bind the one property that changes.
+- Pass signals to elements, not their values: `p(count)` or
+  ``p($(() => `Total: ${count.value}`))``. `p(count.value)` renders a constant.
+- Read store keys where they're used (`store.name` in the binding). Don't
+  destructure stores.
+- Derive values with `$(() => ...)`. Never keep one signal in sync with another
+  through an effect, and never write a signal in an effect that reads it.
+- Use `$e` only for side effects (storage, network, timers, imperative APIs).
+  Give timers, listeners and subscriptions an `onCleanup`.
+- A type error on a write means the state isn't declared mutable: opt in where
+  it's declared. Never use `as any` or `@ts-ignore` to get past Fia's types.
+- Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
+  `optgroup` also take a click handler after the text: `button("Save", save)`
+  or `button("Save", props, save)`.
+- `Each` keys objects by identity. A key function is for values that collide
+  (duplicates); it doesn't keep rows for recreated objects. Never key or
+  identify items by index.
+- Use `Match` over a union instead of several `Show`s; for a discriminated
+  union, `Match(value, "tag", { ... })`.
+- `Show`'s branch receives the value narrowed: `Show(() => state.user, (u) =>
+  ...)` gives `u: Signal<User>`, so don't add `!`. A type predicate narrows
+  further: `Show(value, isAdmin, (admin) => ...)`.
+- Replace nested objects and unions as a whole (`state.load = { status:
+  "ready", items }`); their own keys are read-only.
+- Load async data with `resource(source, (value, signal) => fetch(..., {
+  signal }))` and render it with `Match(res, "status", { loading, ready,
+  error })`. Don't track requests by hand with flags.
+- Values many components need (user, theme, services) go through context:
+  `createContext<T>(name)`, `provide(key, value, () => ...)`, and
+  `useContext(key)` in the component body, never in a handler.
+- Semantic elements: `button` for actions, `a` for navigation, a `label` for
+  every input, `ariaLabel` on icon-only buttons.
+
+### Testing
+- Test components with `@fia/core/testing`: `render(() => App())`, `fire.click(view.get("button"))`, assert on `view.text()`, then `view.dispose()`. Wrap stateful tests in `expectNoLeaks`.
+- In development, call `enableDiagnostics()` from `@fia/core/dev` and fix every `[Fia W…]` warning. To see why something re-ran or leaked in a running page, use `startInspector({ global: "__fia" })` from `@fia/core/devtools` and read `__fia.snapshot()`.
+
+### Before finishing
+- `bun run check` passes: `tsc --noEmit` in strict mode, then the tests. Fix errors at their cause.

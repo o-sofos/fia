@@ -28,6 +28,10 @@ jobs:
       # Docs samples type-check, links resolve, every export is documented,
       # and docs/ matches a fresh build of src/docs
       - run: bun run check:docs
+      # The starter template (create-fia/) scaffolds, type-checks, tests and
+      # builds against this checkout, and stays in step with jsr.json and the
+      # docs' agent snippet
+      - run: bun run check:template
 
   fuzz:
     name: Deep fuzz (random seed)

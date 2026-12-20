@@ -31,6 +31,7 @@
     "size": "bun scripts/size.ts",
     "check:pure": "bun scripts/check-pure.ts",
     "check:escapes": "bun scripts/check-escapes.ts",
+    "check:template": "bun scripts/check-template.ts",
     "benchmark": "bun run scripts/benchmark.ts",
     "build:docs": "bun scripts/build-docs.ts",
     "dev:docs": "bun scripts/build-docs.ts --serve",

@@ -13,6 +13,23 @@ Fia is published on [JSR](https://jsr.io/@fia/core) as \`@fia/core\`. It ships a
 - Deno 1.30+, Bun 1.0+ or Node.js 18+
 - TypeScript in \`strict\` mode. Fia's types (immutability, typed events, exhaustive \`Match\`) assume it.
 
+## Start a new app
+
+The starter template sets up a Bun app with strict TypeScript, a component and its tests (using the [test harness](guide/testing.md)), dev diagnostics, and an \`AGENTS.md\` with the rules for coding agents:
+
+\`\`\`bash
+bun create fia my-app
+cd my-app
+bun install
+bun run dev     # dev server with hot reload
+bun run check   # type-check and test
+\`\`\`
+
+> [!NOTE]
+> The \`create-fia\` package is published with the next release. Until then, run the scaffolder from a clone of the repository: \`node fia/create-fia/index.js my-app\`.
+
+To add Fia to an existing project instead, install the package.
+
 ## Install the package
 
 \`\`\`bash
