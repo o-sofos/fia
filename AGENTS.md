@@ -31,7 +31,8 @@ If your editor shows implicit `any` in `create-fia/template/`, its `node_modules
 | Agent evals: references pass the hidden checks (gate) · score an agent | `bun run check:evals` · `bun run eval --agent '<cmd with {prompt}>'` (see evals/README.md) |
 | Docs site: preview with live reload (port 4001) | `bun run dev:docs` |
 | Docs site: rebuild docs/ (commit the result) | `bun run build:docs` |
-| Docs gate (samples type-check, links, API coverage, docs/ fresh) | `bun run check:docs` |
+| Docs gate (samples type-check, links, API coverage, docs/ fresh, site passes the accessibility audit) | `bun run check:docs` |
+| Docs site accessibility only (every page, both themes, WCAG 2.2 AA) | `bun run check:a11y` |
 | Link the starter template to this checkout, for editors (also runs on `bun install`) | `bun run link:template` |
 | js-framework-benchmark (real browser) | `bun run benchmark` (requires the gitignored `benchmark_repo/` clone; see benchmark_repo/INSTALL_DEPS.md) |
 

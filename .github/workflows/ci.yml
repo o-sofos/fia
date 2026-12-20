@@ -26,7 +26,8 @@ jobs:
       - run: bun run check:pure
       - run: bun run check:escapes
       # Docs samples type-check, links resolve, every export is documented,
-      # and docs/ matches a fresh build of src/docs
+      # docs/ matches a fresh build of src/docs, and the site passes Fia's own
+      # accessibility audit (WCAG 2.2 AA) on every page in both themes
       - run: bun run check:docs
       # The starter template (create-fia/) scaffolds, type-checks, tests and
       # builds against this checkout, and stays in step with jsr.json and the

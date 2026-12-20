@@ -20,6 +20,8 @@
  *  6. docs/ is exactly what `bun run build:docs` produces.
  *  7. Every error/warning code src/core uses (a "E001"/"W001" literal) has
  *     an entry on the errors page, and every entry is still used.
+ *  8. The docs site passes Fia's own accessibility audit on every page, in
+ *     both themes (scripts/check-a11y.ts, in its own process: it needs a DOM).
  *
  * README.md is held to 2 and 5 as well: its samples type-check, and its
  * links into the site point at real pages.
@@ -317,6 +319,12 @@ await time("build", async () => {
   } finally {
     rmSync(fresh, { recursive: true, force: true });
   }
+});
+
+// ── 8. The site passes Fia's own accessibility audit ──────────────────────────
+await time("a11y", () => {
+  const proc = Bun.spawnSync(["bun", join(ROOT, "scripts/check-a11y.ts")], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
+  if (proc.exitCode !== 0) fail("src/docs", proc.stderr.toString().trim());
 });
 
 if (errors.length) {

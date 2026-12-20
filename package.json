@@ -42,6 +42,7 @@
     "build:docs": "bun scripts/build-docs.ts",
     "dev:docs": "bun scripts/build-docs.ts --serve",
     "check:docs": "bun scripts/check-docs.ts",
+    "check:a11y": "bun scripts/check-a11y.ts",
     "bundle:full": "bun build --target=browser --minify --outdir=dist ./src/core/mod.ts",
     "bundle:analyze": "bun build --target=browser --minify --analyze ./src/core/mod.ts",
     "bundle:signals": "bun build --target=browser --minify --outdir=dist scripts/test-bundles/signals-only.ts",
