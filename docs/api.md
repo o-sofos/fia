@@ -91,7 +91,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1282)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1281)
 
 
 ### `$e` {#$e}
@@ -160,7 +160,7 @@ Checks if a value is a Signal.
 
 **Returns** True if the value is a Signal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1354)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1353)
 
 
 ### `Mut` {#Mut}
@@ -269,7 +269,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1282)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1281)
 
 
 ### `untrack` {#untrack}
@@ -552,7 +552,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1337)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1336)
 
 
 ### `Child` {#Child}
@@ -647,7 +647,7 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 ### `DistributiveOmit` {#DistributiveOmit}
 
 ```ts nocheck
-type DistributiveOmit<T, K extends keyof any> = T extends any
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
   ? Omit<T, K>
   : never;
 ```
@@ -907,7 +907,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1331)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1330)
 
 
 ### `Mutable` {#Mutable}

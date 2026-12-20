@@ -27,6 +27,7 @@
     "bench:ab": "bun bench/run.ts --against HEAD",
     "size": "bun scripts/size.ts",
     "check:pure": "bun scripts/check-pure.ts",
+    "check:escapes": "bun scripts/check-escapes.ts",
     "benchmark": "bun run scripts/benchmark.ts",
     "build:docs": "bun scripts/build-docs.ts",
     "dev:docs": "bun scripts/build-docs.ts --serve",

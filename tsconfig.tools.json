@@ -12,6 +12,7 @@
     "scripts/size.ts",
     "scripts/coverage-gate.ts",
     "scripts/check-pure.ts",
+    "scripts/check-escapes.ts",
     "scripts/build-docs.ts",
     "scripts/check-docs.ts",
     "scripts/docs",

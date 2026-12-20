@@ -13,7 +13,7 @@ Strengths to build on:
 - **Immutable by default**, enforced in types and at runtime (Proxy traps, `Object.freeze`).
 - **Typed DOM.** Per-element attributes, ARIA, branded CSS values, and event handlers typed with the element as `currentTarget`.
 - **Narrowing.** `SmartElement` narrows element props to what the DOM returns, and `Mut` keeps literal unions and brands (`soundness.types.test.ts`).
-- **Few escape hatches.** `src/core` has 6 uses of `any`, 6 of `as unknown as` and 1 `@ts-` directive.
+- **Few escape hatches.** `src/core` has no `any` and no `@ts-` directive, and 5 `as unknown as` casts at internal boundaries, held there by a CI ratchet (`bun run check:escapes`).
 - **Strong gates for contributors.** Type tests, coverage ratchet, size budgets, tree-shaking guard, property-based fuzzing, leak tracking, and agent guidance in `AGENTS.md`.
 
 Gaps found:
@@ -29,7 +29,7 @@ Gaps found:
 | Errors | Read-only signal writes throw `"Cannot update a read-only signal."`, with no `[Fia]` prefix and no fix hint (store errors have both) | `reactivity.ts`, two places |
 | Features | No context (dependency injection), async data, error boundary, portal or server rendering | not in `src/core` |
 | Testing | The test harness (`render`, `fire`, `trackLeaks`, `checkProperty`) exists but isn't published for app authors | `src/testing` is excluded from `jsr.json` |
-| Agent docs | No docs written for agents that *use* Fia: no `llms.txt`, no drop-in `AGENTS.md` for app repos | `AGENTS.md` targets contributors only |
+| ~~Agent docs~~ | ~~No docs written for agents that *use* Fia~~ | Fixed, see item 6 |
 
 ## Now: small changes, high leverage
 
@@ -51,10 +51,10 @@ Gaps found:
 4. **Actionable errors with codes.**
    - Every thrown error and dev warning gets `[Fia E###]`, what went wrong, how to fix it, and a link to a docs page per code. Start with the read-only signal error.
    - Agents fix themselves from error text; a code they can search for makes that reliable.
-5. **Type-escape budget.**
-   - A CI gate like `size-limits.json`: count `any`, `as unknown as` and `@ts-` directives in `src/core`, and fail if the count grows.
-   - Today's 6 / 6 / 1 becomes the ratchet.
-6. **Docs for agents using Fia.**
+5. **Type-escape budget.** ✅ Done.
+   - `bun run check:escapes` (CI, stop hook) counts `any`, `as unknown as` and `@ts-` directives in `src/core` code (comments and strings don't count) and fails if a count grows past `type-escapes.json`. `--update` only lowers it.
+   - Removing the avoidable ones first took the budget to 0 / 5 / 0.
+6. **Docs for agents using Fia.** ✅ Done: the docs site publishes `llms.txt` and `llms-full.txt`, and the [For coding agents](https://o-sofos.github.io/fia/#/agents) page has the drop-in snippet.
    - Generate `llms.txt` and `llms-full.txt` (API reference plus idioms) on the docs site.
    - Ship a short `AGENTS.md` snippet for app repos: conventions, the plain-`if` vs `Show` rule, immutability, common mistakes.
 7. **Release.** Publish the `signals`, `elements` and `control` entry points on JSR (already in `jsr.json`, not released yet).

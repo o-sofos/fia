@@ -18,7 +18,7 @@ Publishing happens in `.github/workflows/publish.yml` when a `v*` tag is pushed.
 
 2. **Run every gate.** These are the same checks CI runs. All must pass:
    ```bash
-   bun run test:types && bun run test:coverage && bun run size && bun run check:pure \
+   bun run test:types && bun run test:coverage && bun run size && bun run check:pure && bun run check:escapes \
      && FIA_FUZZ_SCALE=20 bun test src/core -t property
    ```
    Also check what will be published: `bunx jsr publish --dry-run` should list only library files. `src/testing`, `bench`, `src/examples` and `src/playground` are excluded in `jsr.json`.

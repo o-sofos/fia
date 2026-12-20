@@ -1,6 +1,6 @@
 /**
  * Stop: before Claude finishes a turn that changed code, run the same gates
- * CI runs (types, tests incl. runtime-idle checks, size, check-pure, and
+ * CI runs (types, tests incl. runtime-idle checks, size, check-pure, check-escapes and
  * check:docs). On failure, exit 2 so Claude keeps working with the failure in
  * front of it.
  *
@@ -29,7 +29,7 @@ const session = String(input?.session_id ?? "default").replace(/[^\w-]/g, "");
 const stateFile = join(tmpdir(), `fia-stop-gate-${session}.json`);
 const MAX_BLOCKS = 3;
 
-const RELEVANT = /^(src\/|bench\/|scripts\/|tsconfig[^/]*\.json$|bunfig\.toml$|package\.json$|jsr\.json$|size-limits\.json$|coverage-thresholds\.json$|README\.md$)/;
+const RELEVANT = /^(src\/|bench\/|scripts\/|tsconfig[^/]*\.json$|bunfig\.toml$|package\.json$|jsr\.json$|size-limits\.json$|coverage-thresholds\.json$|type-escapes\.json$|README\.md$)/;
 
 function run(cmd: string[]): { ok: boolean; out: string } {
     const p = Bun.spawnSync(cmd, { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
@@ -85,7 +85,9 @@ const touchesDocs = changed.some((f) => /^(src\/(core|docs)\/|scripts\/(docs\/|b
 const gates: [string, string[]][] = [
     ["types", ["bun", "run", "test:types"]],
     ["tests", ["bun", "run", "test"]],
-    ...(touchesCore ? ([["size", ["bun", "run", "size"]], ["check:pure", ["bun", "run", "check:pure"]]] as [string, string[]][]) : []),
+    ...(touchesCore
+        ? ([["size", ["bun", "run", "size"]], ["check:pure", ["bun", "run", "check:pure"]], ["check:escapes", ["bun", "run", "check:escapes"]]] as [string, string[]][])
+        : []),
     ...(touchesDocs ? ([["docs", ["bun", "run", "check:docs"]]] as [string, string[]][]) : []),
 ];
 

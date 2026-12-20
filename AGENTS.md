@@ -20,6 +20,7 @@ Fia (`@fia/core` on JSR) is a zero-dependency, type-safe reactive UI library: fi
 | Benchmarks | `bun run bench` · A/B vs HEAD: `bun run bench:ab` · vs any ref: `bun run bench --against <ref>` |
 | Bundle size budgets (gzip, size-limits.json) | `bun run size` (`--update` to accept growth) |
 | Tree-shaking guard | `bun run check:pure` |
+| Type-escape budget (`any`, `as unknown as`, `@ts-` in src/core vs type-escapes.json) | `bun run check:escapes` (`--list` shows each, `--update` lowers) |
 | Docs site: preview with live reload (port 4001) | `bun run dev:docs` |
 | Docs site: rebuild docs/ (commit the result) | `bun run build:docs` |
 | Docs gate (samples type-check, links, API coverage, docs/ fresh) | `bun run check:docs` |
@@ -27,7 +28,7 @@ Fia (`@fia/core` on JSR) is a zero-dependency, type-safe reactive UI library: fi
 
 Note: tsconfig.json loads no Bun types (`"types": []`), so library and browser code can't use Bun APIs by accident. It excludes `**/*.test.ts`, `src/testing` and `src/examples`; `tsconfig.tests.json` type-checks those with Bun types (this is what makes `@ts-expect-error` in `*.types.test.ts` a gate — `bun test` strips types), and `tsconfig.tools.json` covers `bench/`, `scripts/` gates and `.claude/hooks/`. `test:types` runs all three.
 
-CI (`.github/workflows/ci.yml`, every push/PR): types, tests+coverage, size, check:pure, check:docs; a deep-fuzz job with a random seed (printed in the job summary); an informational A/B bench vs the base ref.
+CI (`.github/workflows/ci.yml`, every push/PR): types, tests+coverage, size, check:pure, check:escapes, check:docs; a deep-fuzz job with a random seed (printed in the job summary); an informational A/B bench vs the base ref.
 
 ## Publishing
 
@@ -128,9 +129,10 @@ Run these yourself before reporting a change as done. They are the same gates th
 - `bun run test` — unit and harness tests (add `bun run test:coverage` if you touched `src/core`)
 - `bun run size` — bundle-size budgets (only use `--update` if the growth is intentional)
 - `bun run check:pure` — tree-shaking guard
+- `bun run check:escapes` — type-escape budget: no new `any`, `as unknown as` or `@ts-` directive in `src/core`
 - `bun run check:docs` — the docs gate; if the change is user-observable, update the docs first (see "Documentation" above) and run `bun run build:docs`
 
-Do not edit generated or ratcheted files directly: `docs/`, `dist/`, `coverage/`, `size-limits.json`, `coverage-thresholds.json`. Regenerate them with the matching command instead.
+Do not edit generated or ratcheted files directly: `docs/`, `dist/`, `coverage/`, `size-limits.json`, `coverage-thresholds.json`, `type-escapes.json`. Regenerate them with the matching command instead.
 
 ## Reviewer checklists and task recipes (`.claude/`)
 

@@ -20,6 +20,10 @@ const rules: [RegExp, string][] = [
     [/^bench\/\.results\//, "bench/.results/ holds benchmark baselines. Regenerate with `bun run bench --save`."],
     [/\.tsbuildinfo$/, "tsbuildinfo files are tsc caches."],
     [
+        /^type-escapes\.json$/,
+        "The type-escape budget is a ratchet. Lower it with `bun run check:escapes --update` after removing escapes; raising it needs a stated reason and the user's agreement, so ask first.",
+    ],
+    [
         /^coverage-thresholds\.json$/,
         "Coverage thresholds are a ratchet. Raise them with `bun run test:coverage --update` after adding tests; lowering them is the user's call, so ask first.",
     ],

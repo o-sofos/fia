@@ -522,7 +522,7 @@ type PropOf<All, K extends PropertyKey> = All extends object ? (K extends keyof 
 /** Class instances that signals hand back untouched (rebuilding them as plain object types would lose their identity). */
 type BuiltinInstance =
   | Node | Event | Date | RegExp | Error | Promise<unknown>
-  | Map<any, any> | Set<any> | WeakMap<any, any> | WeakSet<any>;
+  | Map<unknown, unknown> | Set<unknown> | WeakMap<WeakKey, unknown> | WeakSet<WeakKey>;
 
 /**
  * Makes the getter type readable (mutable but with preserved literals for intellisense).
@@ -803,7 +803,7 @@ export function Mut<T>(value: T): Mutable<T> {
 }
 
 function isMutableWrapper<T>(value: unknown): value is Mutable<T> {
-  return value !== null && typeof value === "object" && (value as any)[MUTABLE] === true;
+  return value !== null && typeof value === "object" && (value as { [MUTABLE]?: unknown })[MUTABLE] === true;
 }
 
 // =============================================================================
@@ -912,9 +912,9 @@ type StoreNode<T, M extends keyof T, Whole> = {
  */
 type WritableStoreValue<V, All> = V extends object
   ? V extends Function ? V
-  : V extends readonly any[] ? Widen<V>
+  : V extends readonly unknown[] ? Widen<V>
   : V extends Mutable<infer U> ? MutableStoreValue<U>
-  : V extends { $raw: any } ? V
+  : V extends { readonly $raw: unknown } ? V
   : StoreView<WidenWithin<V, All>> // Children inherit immutability by default
   : WidenWithin<V, All>;
 
@@ -932,9 +932,9 @@ type ReadonlyStoreArray<A> = { readonly [I in keyof A]: ReadonlyStoreValue<A[I]>
 /** A value at a read-only key, member by member: literals kept, objects wrapped. */
 type ReadonlyStoreValue<V> = V extends object
   ? V extends Function ? V
-  : V extends readonly any[] ? ReadonlyStoreArray<V>
+  : V extends readonly unknown[] ? ReadonlyStoreArray<V>
   : V extends Mutable<infer U> ? MutableStoreValue<U> // Unwrap AND make mutable!
-  : V extends { $raw: any } ? V
+  : V extends { readonly $raw: unknown } ? V
   : StoreView<V> // Children inherit immutability by default
   : V;
 
@@ -970,7 +970,7 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
 
   // Cache for nested proxy wrappers
   // We separate mutable and immutable proxies to ensure consistency
-  const proxyCache = new WeakMap<object, { readonly?: ReactiveStore<any>; mutable?: ReactiveStore<any> }>();
+  const proxyCache = new WeakMap<object, { readonly?: object; mutable?: object }>();
 
   /** Batched wrappers for ARRAY_MUTATORS, created on first use */
   let mutators: Record<string, (...args: unknown[]) => unknown> | undefined;
@@ -1025,8 +1025,7 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
           const val = initial[key];
           if (val && typeof val === "object" && !isMutableWrapper(val) && !isReactiveProxy(val)) {
             // Recursively create frozen immutable proxy
-            // @ts-ignore
-            initial[key] = createStore(val as object, false);
+            (initial as Record<string, unknown>)[key] = createStore(val as object, false);
           }
         }
       }

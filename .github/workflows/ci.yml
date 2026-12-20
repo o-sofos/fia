@@ -24,6 +24,7 @@ jobs:
       - run: bun run test:coverage
       - run: bun run size
       - run: bun run check:pure
+      - run: bun run check:escapes
       # Docs samples type-check, links resolve, every export is documented,
       # and docs/ matches a fresh build of src/docs
       - run: bun run check:docs

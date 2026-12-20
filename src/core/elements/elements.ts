@@ -45,7 +45,7 @@ export type { ElementProps, TypedEvent };
  * This ensures that keys unique to specific union members (like 'capture' on file input)
  * are preserved, and discriminated unions stay discriminated.
  */
-export type DistributiveOmit<T, K extends keyof any> = T extends any
+export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
   ? Omit<T, K>
   : never;
 
