@@ -42,6 +42,9 @@ import { buildDocs } from "./build-docs";
 /** Files in docs/ that belong to GitHub Pages, not to the build */
 const PAGES_FILES = new Set(["CNAME", ".nojekyll"]);
 import { ENTRY_POINTS, ROOT, extractApi } from "./docs/api";
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { check } from "../src/core/check/check";
 
 const errors: string[] = [];
 const fail = (where: string, message: string) => errors.push(`${where}: ${message}`);
@@ -203,7 +206,7 @@ await time("api", async () => {
 });
 
 // ── 5. Code samples ─────────────────────────────────────────────────────────
-await time("samples", () => {
+await time("samples", async () => {
   const dir = join(ROOT, "node_modules/.cache/fia-docs-samples");
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -293,6 +296,37 @@ await time("samples", () => {
   }
   if (proc.exitCode !== 0 && !errors.some((e) => e.includes("type-check") || e.includes("TS"))) {
     fail("samples", `tsc failed:\n${out.trim().split("\n").slice(-20).join("\n")}`);
+  }
+
+  // fia/check: what agents copy from the docs must not hold the mistakes it
+  // reports. A deliberate one is marked like a deliberate type error: a line
+  // with "❌ W104" must fail with that code, as @ts-expect-error must fail.
+  // Samples are fragments of a component's body, so the rules about the top
+  // level of a module (W101, W103) don't apply to them.
+  const tsApi = new API({ cwd: ROOT });
+  try {
+    // The samples live under node_modules/.cache, which check() skips by default
+    const include = (file: string): boolean => file.startsWith(dir + "/");
+    const found = new Set<string>();
+    for (const problem of await check({ api: tsApi, SyntaxKind, project: join(dir, "tsconfig.json"), include })) {
+      if (problem.code === "W101" || problem.code === "W103") continue;
+      const name = problem.file.split(/[\\/]/).pop()!;
+      const sample = files.get(name);
+      if (!sample) continue;
+      const line = readFileSync(problem.file, "utf8").split("\n")[problem.line - 1] ?? "";
+      if (line.includes(`❌ ${problem.code}`)) found.add(`${name}:${problem.line}:${problem.code}`);
+      else fail(where(sample.page, sample.line + problem.line), `sample fails fia/check: ${problem.message} (if the mistake is the point, end the line with // ❌ ${problem.code}: why)`);
+    }
+    for (const [name, sample] of files) {
+      readFileSync(join(dir, name), "utf8").split("\n").forEach((text, i) => {
+        const code = /❌ (W1\d\d)\b/.exec(text)?.[1];
+        if (code !== undefined && !found.has(`${name}:${i + 1}:${code}`)) {
+          fail(where(sample.page, sample.line + i + 1), `sample marks a line "❌ ${code}" but fia/check doesn't report ${code} there`);
+        }
+      });
+    }
+  } finally {
+    await tsApi.close();
   }
   timings.push(`(${files.size} samples)`);
 });

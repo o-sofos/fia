@@ -182,6 +182,7 @@ Without `mount`, elements created at the top level append to `document.body`. Th
 | `fia/dev` | `enableDiagnostics` ([dev diagnostics](errors.md#dev-diagnostics), including the live accessibility audit) | Development builds only |
 | `fia/a11y` | `audit`, `accessibleName`, `contrastRatio`, `A11Y_RULES` ([accessibility](guide/accessibility.md)) | Tests, CI scripts, development tools |
 | `fia/server` | `renderToString`, `renderToStringAsync` ([server rendering](guide/server-rendering.md)) | Rendering HTML on the server |
+| `fia/check` | `check`, `formatProblem` ([what types can't see](guide/type-safety.md#fia-check)) | A build step after `tsc`: fails on mistakes that type-check but misbehave |
 | `fia/devtools` | `startInspector` (the reactive graph and owner tree as JSON, see [Debugging](guide/debugging.md)) | Development builds only |
 
 ```ts
@@ -1962,6 +1963,42 @@ const first = tags[0]; // string | undefined
 p(first ?? "no tags");
 ```
 
+## What types can't see: `fia/check` {#fia-check}
+
+Some mistakes have the right types and still misbehave, because the problem is *when* the code runs. `p(count.value)` passes a valid string, but the string is read once, so the paragraph shows the first count forever. `fia/check` finds these at compile time. It reads your project with the TypeScript compiler's own type information, and reports each mistake with the code the runtime would warn with:
+
+| Code | It reports |
+|---|---|
+| [W101](../errors.md#w101) | `$e()` at the top level of a module, where nothing owns or disposes it |
+| [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal |
+| [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` at the top level of a module, with no parent |
+| [W104](../errors.md#w104) | a writable signal read in the arguments of an element or control-flow call: `p(count.value)`, `div({ class: open.value ? ... })` |
+| [W106](../errors.md#w106) | an effect that writes a signal it also reads |
+
+```text
+src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
+```
+
+It only reports what it can prove from the source, so correct code never fails it. Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. `enableDiagnostics()` from `fia/dev` still catches, while the app runs, the cases the source alone can't show.
+
+Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the tests, from `scripts/fia-check.ts`. To add it to another project, save that script:
+
+```ts
+// scripts/fia-check.ts: run with `bun scripts/fia-check.ts` after `tsc --noEmit`
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { check, formatProblem } from "@fia/core/check";
+
+const api = new API({ cwd: process.cwd() });
+const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
+await api.close();
+
+for (const problem of problems) console.error(formatProblem(problem, process.cwd()));
+if (problems.length > 0) process.exit(1);
+```
+
+Fia doesn't depend on TypeScript: you pass in the compiler's API (TypeScript 7), which your project already has. That API is still marked unstable, so keep `typescript` on the 7.0 line (`~7.0.2`) until Fia's release notes say otherwise. The [errors page](../errors.md#caught-by) lists, for every code, whether the compiler, `fia/check` or only the running app catches it.
+
 ---
 
 <!-- src/docs/content/guide/server-rendering.md -->
@@ -2322,7 +2359,7 @@ $e(() => (totalCopy.value = items.reduce((sum, n) => sum + n, 0)));
 ```ts
 p(count);                              // ✅ updates
 p($(() => `Count: ${count.value}`));   // ✅ updates
-p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
+p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 ```
 
 **Prefer `Match` to chains of `Show`.** `Match` is exhaustive: add a status to a union and every `Match` on it fails to compile until handled.
@@ -2492,6 +2529,9 @@ installed version of Fia differs from the docs, its type declarations win.
 
 ### Before finishing
 - `npx tsc --noEmit` passes in strict mode. Fix errors at their cause.
+- Fia's check passes, if the project has one (apps from `bun create fia` run
+  `scripts/fia-check.ts` in `bun run check`). It reports, as `W1xx` errors, the
+  mistakes that type-check but misbehave, like `p(count.value)`.
 - The tests pass: `npm test`.
 ```
 
@@ -3583,6 +3623,50 @@ for (const v of problems) console.warn(v.message, v.element);
 Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1148)
 
 
+### `check` {#check}
+
+```ts
+async function check(options: CheckOptions): Promise<CheckProblem[]>;
+```
+
+Check a TypeScript project for the Fia mistakes that type-check but
+misbehave at run time, and return each one with its code, place and fix.
+
+Reported (each is also a `fia/dev` runtime warning; see the errors page):
+
+- **W101**: `$e()` at the top level of a module, outside any owner.
+- **W102**: a computed `$(() => ...)` that writes a signal.
+- **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent.
+- **W104**: a writable signal read in the arguments of an element or
+  control-flow call (`p(count.value)`), which shows its first value forever.
+- **W106**: an effect that writes a signal it also reads.
+
+It reports only what it can prove from the source, so it never flags
+correct code; `enableDiagnostics()` in `fia/dev` still catches the cases
+that only show at run time.
+
+**Parameters**
+
+- `options`: The TypeScript API, its `SyntaxKind` enum, and the tsconfig to check
+
+**Returns** The problems found, in file and position order
+
+```
+```ts nocheck
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { check, formatProblem } from "@fia/core/check";
+
+const api = new API({ cwd: process.cwd() });
+const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
+await api.close();
+for (const problem of problems) console.error(formatProblem(problem));
+```
+````
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L204)
+
+
 ### `contrastRatio` {#contrastRatio}
 
 ```ts
@@ -3607,6 +3691,31 @@ contrastRatio("#999", "white");      // 2.85: fails
 ```
 
 Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L568)
+
+
+### `formatProblem` {#formatProblem}
+
+```ts
+function formatProblem(problem: CheckProblem, cwd?: string): string;
+```
+
+Format a problem the way compilers do, `file:line:column - error W104: message`,
+so editors and terminals link to the place.
+
+**Parameters**
+
+- `problem`: A problem from {@link check}
+- `cwd`: Print the path relative to this directory (default: absolute)
+
+**Returns** One line of text
+
+```
+```ts nocheck
+for (const problem of await check(options)) console.error(formatProblem(problem, process.cwd()));
+```
+````
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L238)
 
 
 ## Testing {#testing}
@@ -4349,6 +4458,51 @@ An attribute/property value: a static value, or a signal that may also be
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1589)
 
 
+### `CheckOptions` {#CheckOptions}
+
+```ts
+interface CheckOptions {
+  /** `new API({ cwd })` from `typescript/unstable/async`. check() doesn't close it. */
+  readonly api: TsApi;
+  /** `SyntaxKind` from `typescript/unstable/ast`. */
+  readonly SyntaxKind: TsSyntaxKind;
+  /** The tsconfig to check, relative to the API's `cwd`. */
+  readonly project: string;
+  /**
+   * Which of the project's files to check. Default: every file but
+   * declaration files, `node_modules` and Fia's own source.
+   */
+  readonly include?: (fileName: string) => boolean;
+}
+```
+
+What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L115)
+
+
+### `CheckProblem` {#CheckProblem}
+
+```ts
+interface CheckProblem {
+  /** The code the runtime warns with for the same mistake, e.g. `"W104"`; see the errors page. */
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106";
+  /** The file's absolute path. */
+  readonly file: string;
+  /** 1-based line. */
+  readonly line: number;
+  /** 1-based column. */
+  readonly column: number;
+  /** What is wrong and how to fix it, starting with `[Fia W1xx]` and ending with a link to the errors page. */
+  readonly message: string;
+}
+```
+
+One mistake found by {@link check}.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L130)
+
+
 ### `Child` {#Child}
 
 ```ts
@@ -5035,6 +5189,147 @@ Elements: h1-h6, p, div, span, article, section, aside, header, footer,
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L32)
 
 
+### `TsApi` {#TsApi}
+
+```ts
+interface TsApi {
+  /** Open a project; check() opens the one you name. */
+  updateSnapshot(params: { openProject: string }): Promise<{ getProjects(): readonly TsProject[] }>;
+}
+```
+
+An instance of `API` from `typescript/unstable/async`.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L97)
+
+
+### `TsChecker` {#TsChecker}
+
+```ts
+interface TsChecker {
+  /** The types of the nodes. */
+  getTypeAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsType | undefined)[]>;
+}
+```
+
+The type checker of a TypeScript project.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L78)
+
+
+### `TsNode` {#TsNode}
+
+```ts
+interface TsNode {
+  /** The node's `SyntaxKind`. */
+  readonly kind: number;
+  /** The enclosing node; undefined only on a source file. */
+  readonly parent: TsNode | undefined;
+  /** Visit each direct child; stops at the first visitor result that isn't undefined. */
+  forEachChild<T>(visit: (node: TsNode) => T): T | undefined;
+  /** Where the node's text starts, without leading trivia. */
+  getStart(sourceFile?: TsSourceFile): number;
+  /** The node's source text. */
+  getText(sourceFile?: TsSourceFile): string;
+}
+```
+
+A syntax node from the TypeScript compiler API.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L38)
+
+
+### `TsProject` {#TsProject}
+
+```ts
+interface TsProject {
+  /** The tsconfig's absolute path. */
+  readonly configFileName: string;
+  /** The project's program: its source files. */
+  readonly program: {
+    getSourceFileNames(): Promise<readonly string[]>;
+    getSourceFile(fileName: string): Promise<TsSourceFile | undefined>;
+  };
+  /** The project's type checker. */
+  readonly checker: TsChecker;
+}
+```
+
+A TypeScript project opened from a tsconfig.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L84)
+
+
+### `TsSourceFile` {#TsSourceFile}
+
+```ts
+interface TsSourceFile extends TsNode {
+  /** The file's absolute path. */
+  readonly fileName: string;
+  /** Whether it is a `.d.ts` file. */
+  readonly isDeclarationFile: boolean;
+  /** A 0-based line and column for a position in the file. */
+  getLineAndCharacterOfPosition(position: number): { readonly line: number; readonly character: number };
+}
+```
+
+A parsed source file from the TypeScript compiler API.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L52)
+
+
+### `TsSymbol` {#TsSymbol}
+
+```ts
+interface TsSymbol {
+  /** The symbol's name. */
+  readonly name: string;
+  /** Where it is declared. */
+  readonly declarations: readonly { readonly path: string }[];
+}
+```
+
+A symbol from the TypeScript compiler API.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L62)
+
+
+### `TsSyntaxKind` {#TsSyntaxKind}
+
+```ts
+type TsSyntaxKind = Readonly<
+  Record<
+    | "Identifier" | "PropertyAccessExpression" | "CallExpression" | "BinaryExpression"
+    | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
+    | "FunctionDeclaration" | "MethodDeclaration" | "Constructor" | "GetAccessor" | "SetAccessor"
+    | "PropertyDeclaration" | "EqualsToken" | "FirstCompoundAssignment" | "LastCompoundAssignment"
+    | "PlusPlusToken" | "MinusMinusToken",
+    number
+  >
+>;
+```
+
+The members of TypeScript's `SyntaxKind` enum that check() reads.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L103)
+
+
+### `TsType` {#TsType}
+
+```ts
+interface TsType {
+  /** The type's id, unique within a snapshot. */
+  readonly id: number;
+  /** The symbol of the class, interface or alias the type comes from. */
+  getSymbol(): Promise<TsSymbol | undefined>;
+}
+```
+
+A type from the TypeScript compiler API.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L70)
+
+
 ### `TypedEvent` {#TypedEvent}
 
 ```ts
@@ -5165,7 +5460,33 @@ Every error Fia throws and every warning it logs starts with a code: `[Fia E001]
 [Fia E001] Cannot write a read-only signal. Create it with $(Mut(value)) to make it writable, or derive the value with $(() => ...) instead of writing it. See https://o-sofos.github.io/fia/#/errors#e001
 ```
 
-Most of these are compile errors first: the types reject the same code the runtime does. You see the runtime error when a value crossed the type checker, through `any`, a cast, or data from outside (JSON, `localStorage`).
+Most of these are compile errors first: the types reject the same code the runtime does. You see the runtime error when a value crossed the type checker, through a cast or data from outside (JSON, `localStorage`).
+
+## What catches each code {#caught-by}
+
+| Code | Caught by | Notes |
+|---|---|---|
+| [E001](#e001) | Compiler |  |
+| [E002](#e002) | Compiler |  |
+| [E003](#e003) | Compiler |  |
+| [E004](#e004) | Compiler | Values from outside the program (JSON, a cast) are checked at run time. |
+| [E005](#e005) | Run time | Which provider encloses a component is decided by the tree as it renders. |
+| [E101](#e101) | Run time | Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null. |
+| [E102](#e102) | Compiler | For an element target. An element found by a selector is checked at run time. |
+| [E103](#e103) | Run time | Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null. |
+| [E104](#e104) | Run time | Whether a DOM exists depends on where the code runs. |
+| [W001](#w001) | Run time | Keys come from the list's data. |
+| [W101](#w101) | `fia/check` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
+| [W102](#w102) | `fia/check` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
+| [W103](#w103) | `fia/check` | At the top level of a module. An element created outside a parent some other way is reported by fia/dev. |
+| [W104](#w104) | `fia/check` | In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev. |
+| [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
+| [W106](#w106) | `fia/check` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
+| [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
+
+**Compiler** means `tsc` rejects the code. **`fia/check`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)).
+
+Fia's tests hold this table to the truth: each Compiler row has a test whose failing line the type checker must reject and the runtime must reject with the same code, and each `fia/check` row has a test that runs the TypeScript compiler on code with that mistake.
 
 > [!TIP]
 > Coding agents: search this page for the code in an error message. Each entry names the cause and the fix to apply where the state is declared, not where it fails.
@@ -5274,7 +5595,7 @@ Each(() => rows.list, (row) => li(row.label), (row) => row.id);
 
 ## Dev diagnostics
 
-Some mistakes type-check and throw nothing, but misbehave: a binding that never updates, an effect that is never disposed. `enableDiagnostics()` from `fia/dev` warns about them while you develop. Load it only in development builds, so production bundles leave it out:
+Some mistakes type-check and throw nothing, but misbehave: a binding that never updates, an effect that is never disposed. [`fia/check`](guide/type-safety.md#fia-check) fails the build on most of them (the table [above](#caught-by) says which), and `enableDiagnostics()` from `fia/dev` warns about all of them while you develop. Load it only in development builds, so production bundles leave it out:
 
 ```ts
 import { mount, div } from "fia";

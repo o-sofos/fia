@@ -123,6 +123,7 @@ Without `mount`, elements created at the top level append to `document.body`. Th
 | `fia/dev` | `enableDiagnostics` ([dev diagnostics](errors.md#dev-diagnostics), including the live accessibility audit) | Development builds only |
 | `fia/a11y` | `audit`, `accessibleName`, `contrastRatio`, `A11Y_RULES` ([accessibility](guide/accessibility.md)) | Tests, CI scripts, development tools |
 | `fia/server` | `renderToString`, `renderToStringAsync` ([server rendering](guide/server-rendering.md)) | Rendering HTML on the server |
+| `fia/check` | `check`, `formatProblem` ([what types can't see](guide/type-safety.md#fia-check)) | A build step after `tsc`: fails on mistakes that type-check but misbehave |
 | `fia/devtools` | `startInspector` (the reactive graph and owner tree as JSON, see [Debugging](guide/debugging.md)) | Development builds only |
 
 ```ts nocheck

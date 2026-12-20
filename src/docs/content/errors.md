@@ -6,7 +6,33 @@ Every error Fia throws and every warning it logs starts with a code: `[Fia E001]
 [Fia E001] Cannot write a read-only signal. Create it with $(Mut(value)) to make it writable, or derive the value with $(() => ...) instead of writing it. See https://o-sofos.github.io/fia/#/errors#e001
 ```
 
-Most of these are compile errors first: the types reject the same code the runtime does. You see the runtime error when a value crossed the type checker, through `any`, a cast, or data from outside (JSON, `localStorage`).
+Most of these are compile errors first: the types reject the same code the runtime does. You see the runtime error when a value crossed the type checker, through a cast or data from outside (JSON, `localStorage`).
+
+## What catches each code {#caught-by}
+
+| Code | Caught by | Notes |
+|---|---|---|
+| [E001](#e001) | Compiler |  |
+| [E002](#e002) | Compiler |  |
+| [E003](#e003) | Compiler |  |
+| [E004](#e004) | Compiler | Values from outside the program (JSON, a cast) are checked at run time. |
+| [E005](#e005) | Run time | Which provider encloses a component is decided by the tree as it renders. |
+| [E101](#e101) | Run time | Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null. |
+| [E102](#e102) | Compiler | For an element target. An element found by a selector is checked at run time. |
+| [E103](#e103) | Run time | Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null. |
+| [E104](#e104) | Run time | Whether a DOM exists depends on where the code runs. |
+| [W001](#w001) | Run time | Keys come from the list's data. |
+| [W101](#w101) | `fia/check` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
+| [W102](#w102) | `fia/check` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
+| [W103](#w103) | `fia/check` | At the top level of a module. An element created outside a parent some other way is reported by fia/dev. |
+| [W104](#w104) | `fia/check` | In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev. |
+| [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
+| [W106](#w106) | `fia/check` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
+| [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
+
+**Compiler** means `tsc` rejects the code. **`fia/check`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)).
+
+Fia's tests hold this table to the truth: each Compiler row has a test whose failing line the type checker must reject and the runtime must reject with the same code, and each `fia/check` row has a test that runs the TypeScript compiler on code with that mistake.
 
 > [!TIP]
 > Coding agents: search this page for the code in an error message. Each entry names the cause and the fix to apply where the state is declared, not where it fails.
@@ -117,7 +143,7 @@ Each(() => rows.list, (row) => li(row.label), (row) => row.id);
 
 ## Dev diagnostics
 
-Some mistakes type-check and throw nothing, but misbehave: a binding that never updates, an effect that is never disposed. `enableDiagnostics()` from `fia/dev` warns about them while you develop. Load it only in development builds, so production bundles leave it out:
+Some mistakes type-check and throw nothing, but misbehave: a binding that never updates, an effect that is never disposed. [`fia/check`](guide/type-safety.md#fia-check) fails the build on most of them (the table [above](#caught-by) says which), and `enableDiagnostics()` from `fia/dev` warns about all of them while you develop. Load it only in development builds, so production bundles leave it out:
 
 ```ts
 import { mount, div } from "fia";

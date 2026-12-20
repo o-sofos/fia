@@ -780,6 +780,50 @@ for (const v of problems) console.warn(v.message, v.element);
 Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1148)
 
 
+### `check` {#check}
+
+```ts nocheck
+async function check(options: CheckOptions): Promise<CheckProblem[]>;
+```
+
+Check a TypeScript project for the Fia mistakes that type-check but
+misbehave at run time, and return each one with its code, place and fix.
+
+Reported (each is also a `fia/dev` runtime warning; see the errors page):
+
+- **W101**: `$e()` at the top level of a module, outside any owner.
+- **W102**: a computed `$(() => ...)` that writes a signal.
+- **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent.
+- **W104**: a writable signal read in the arguments of an element or
+  control-flow call (`p(count.value)`), which shows its first value forever.
+- **W106**: an effect that writes a signal it also reads.
+
+It reports only what it can prove from the source, so it never flags
+correct code; `enableDiagnostics()` in `fia/dev` still catches the cases
+that only show at run time.
+
+**Parameters**
+
+- `options`: The TypeScript API, its `SyntaxKind` enum, and the tsconfig to check
+
+**Returns** The problems found, in file and position order
+
+````ts nocheck
+```ts nocheck
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { check, formatProblem } from "@fia/core/check";
+
+const api = new API({ cwd: process.cwd() });
+const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
+await api.close();
+for (const problem of problems) console.error(formatProblem(problem));
+```
+````
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L204)
+
+
 ### `contrastRatio` {#contrastRatio}
 
 ```ts nocheck
@@ -804,6 +848,31 @@ contrastRatio("#999", "white");      // 2.85: fails
 ```
 
 Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L568)
+
+
+### `formatProblem` {#formatProblem}
+
+```ts nocheck
+function formatProblem(problem: CheckProblem, cwd?: string): string;
+```
+
+Format a problem the way compilers do, `file:line:column - error W104: message`,
+so editors and terminals link to the place.
+
+**Parameters**
+
+- `problem`: A problem from {@link check}
+- `cwd`: Print the path relative to this directory (default: absolute)
+
+**Returns** One line of text
+
+````ts nocheck
+```ts nocheck
+for (const problem of await check(options)) console.error(formatProblem(problem, process.cwd()));
+```
+````
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L238)
 
 
 ## Testing {#testing}
@@ -1546,6 +1615,51 @@ An attribute/property value: a static value, or a signal that may also be
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1589)
 
 
+### `CheckOptions` {#CheckOptions}
+
+```ts nocheck
+interface CheckOptions {
+  /** `new API({ cwd })` from `typescript/unstable/async`. check() doesn't close it. */
+  readonly api: TsApi;
+  /** `SyntaxKind` from `typescript/unstable/ast`. */
+  readonly SyntaxKind: TsSyntaxKind;
+  /** The tsconfig to check, relative to the API's `cwd`. */
+  readonly project: string;
+  /**
+   * Which of the project's files to check. Default: every file but
+   * declaration files, `node_modules` and Fia's own source.
+   */
+  readonly include?: (fileName: string) => boolean;
+}
+```
+
+What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L115)
+
+
+### `CheckProblem` {#CheckProblem}
+
+```ts nocheck
+interface CheckProblem {
+  /** The code the runtime warns with for the same mistake, e.g. `"W104"`; see the errors page. */
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106";
+  /** The file's absolute path. */
+  readonly file: string;
+  /** 1-based line. */
+  readonly line: number;
+  /** 1-based column. */
+  readonly column: number;
+  /** What is wrong and how to fix it, starting with `[Fia W1xx]` and ending with a link to the errors page. */
+  readonly message: string;
+}
+```
+
+One mistake found by {@link check}.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L130)
+
+
 ### `Child` {#Child}
 
 ```ts nocheck
@@ -2230,6 +2344,147 @@ Elements: h1-h6, p, div, span, article, section, aside, header, footer,
           ins, sub, sup, li, td, th, output
 
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L32)
+
+
+### `TsApi` {#TsApi}
+
+```ts nocheck
+interface TsApi {
+  /** Open a project; check() opens the one you name. */
+  updateSnapshot(params: { openProject: string }): Promise<{ getProjects(): readonly TsProject[] }>;
+}
+```
+
+An instance of `API` from `typescript/unstable/async`.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L97)
+
+
+### `TsChecker` {#TsChecker}
+
+```ts nocheck
+interface TsChecker {
+  /** The types of the nodes. */
+  getTypeAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsType | undefined)[]>;
+}
+```
+
+The type checker of a TypeScript project.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L78)
+
+
+### `TsNode` {#TsNode}
+
+```ts nocheck
+interface TsNode {
+  /** The node's `SyntaxKind`. */
+  readonly kind: number;
+  /** The enclosing node; undefined only on a source file. */
+  readonly parent: TsNode | undefined;
+  /** Visit each direct child; stops at the first visitor result that isn't undefined. */
+  forEachChild<T>(visit: (node: TsNode) => T): T | undefined;
+  /** Where the node's text starts, without leading trivia. */
+  getStart(sourceFile?: TsSourceFile): number;
+  /** The node's source text. */
+  getText(sourceFile?: TsSourceFile): string;
+}
+```
+
+A syntax node from the TypeScript compiler API.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L38)
+
+
+### `TsProject` {#TsProject}
+
+```ts nocheck
+interface TsProject {
+  /** The tsconfig's absolute path. */
+  readonly configFileName: string;
+  /** The project's program: its source files. */
+  readonly program: {
+    getSourceFileNames(): Promise<readonly string[]>;
+    getSourceFile(fileName: string): Promise<TsSourceFile | undefined>;
+  };
+  /** The project's type checker. */
+  readonly checker: TsChecker;
+}
+```
+
+A TypeScript project opened from a tsconfig.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L84)
+
+
+### `TsSourceFile` {#TsSourceFile}
+
+```ts nocheck
+interface TsSourceFile extends TsNode {
+  /** The file's absolute path. */
+  readonly fileName: string;
+  /** Whether it is a `.d.ts` file. */
+  readonly isDeclarationFile: boolean;
+  /** A 0-based line and column for a position in the file. */
+  getLineAndCharacterOfPosition(position: number): { readonly line: number; readonly character: number };
+}
+```
+
+A parsed source file from the TypeScript compiler API.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L52)
+
+
+### `TsSymbol` {#TsSymbol}
+
+```ts nocheck
+interface TsSymbol {
+  /** The symbol's name. */
+  readonly name: string;
+  /** Where it is declared. */
+  readonly declarations: readonly { readonly path: string }[];
+}
+```
+
+A symbol from the TypeScript compiler API.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L62)
+
+
+### `TsSyntaxKind` {#TsSyntaxKind}
+
+```ts nocheck
+type TsSyntaxKind = Readonly<
+  Record<
+    | "Identifier" | "PropertyAccessExpression" | "CallExpression" | "BinaryExpression"
+    | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
+    | "FunctionDeclaration" | "MethodDeclaration" | "Constructor" | "GetAccessor" | "SetAccessor"
+    | "PropertyDeclaration" | "EqualsToken" | "FirstCompoundAssignment" | "LastCompoundAssignment"
+    | "PlusPlusToken" | "MinusMinusToken",
+    number
+  >
+>;
+```
+
+The members of TypeScript's `SyntaxKind` enum that check() reads.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L103)
+
+
+### `TsType` {#TsType}
+
+```ts nocheck
+interface TsType {
+  /** The type's id, unique within a snapshot. */
+  readonly id: number;
+  /** The symbol of the class, interface or alias the type comes from. */
+  getSymbol(): Promise<TsSymbol | undefined>;
+}
+```
+
+A type from the TypeScript compiler API.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L70)
 
 
 ### `TypedEvent` {#TypedEvent}

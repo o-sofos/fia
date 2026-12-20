@@ -1,0 +1,18 @@
+// Fia's compile-time check, run by `bun run check` after tsc. It reads the
+// project with the TypeScript compiler and fails on the Fia mistakes that
+// type-check but misbehave at run time, such as p(count.value), which shows
+// the first value forever (W104). Each problem prints file:line:column, the
+// fix and a link: https://o-sofos.github.io/fia/#/errors
+//
+// It uses TypeScript 7's compiler API, which is still marked unstable: keep
+// typescript on the 7.0 line (package.json pins ~7.0) until Fia moves.
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { check, formatProblem } from "@fia/core/check";
+
+const api = new API({ cwd: process.cwd() });
+const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
+await api.close();
+
+for (const problem of problems) console.error(formatProblem(problem, process.cwd()));
+if (problems.length > 0) process.exit(1);

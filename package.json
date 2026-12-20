@@ -14,6 +14,7 @@
     "./a11y": "./src/core/a11y/audit.ts",
     "./devtools": "./src/core/devtools/devtools.ts",
     "./server": "./src/core/server/server.ts",
+    "./check": "./src/core/check/check.ts",
     "./testing": "./src/testing/mod.ts"
   },
   "sideEffects": false,
@@ -35,6 +36,7 @@
     "size": "bun scripts/size.ts",
     "check:pure": "bun scripts/check-pure.ts",
     "check:escapes": "bun scripts/check-escapes.ts",
+    "check:fia": "bun scripts/check-fia.ts",
     "check:template": "bun scripts/check-template.ts",
     "check:evals": "bun evals/run.ts --reference",
     "eval": "bun evals/run.ts",

@@ -15,6 +15,7 @@
     "scripts/coverage-gate.ts",
     "scripts/check-pure.ts",
     "scripts/check-escapes.ts",
+    "scripts/check-fia.ts",
     "scripts/check-template.ts",
     "scripts/lib",
     "evals/run.ts",

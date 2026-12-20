@@ -1,0 +1,207 @@
+/**
+ * The soundness gate for Fia's error codes. Each code on the errors page is
+ * classified here by what catches it first:
+ *
+ * - "compiler": the types reject the code that throws it. Its witness test
+ *   below has the throwing line under `@ts-expect-error`, so `bun run
+ *   test:types` fails if the types ever accept it, and the runtime half
+ *   checks that the same line really throws (or warns with) that code.
+ * - "check": `fia/check` reports it at compile time, from the TypeScript
+ *   compiler's types. Its witness is the test of that code in
+ *   check/check.test.ts, which runs the real compiler on fixtures.
+ * - "runtime": no type can see the cause (it lives in the DOM, the component
+ *   tree or the environment). The note says why, and the witness test shows
+ *   the runtime catching it.
+ *
+ * The table "What catches each code" on the errors page must say the same as
+ * GATES, so the docs can't promise more than the compiler does.
+ */
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { Each, Match, Portal, Show } from "./control/control";
+import { enableDiagnostics } from "./dev/dev";
+import { button, div, li, p, span } from "./elements/elements";
+import { mount } from "./mount";
+import { $, createContext, Mut, useContext } from "./reactivity/reactivity";
+import { renderToString } from "./server/server";
+import { render } from "../testing/mod";
+
+type Gate = { readonly by: "compiler" | "check" | "runtime"; readonly note: string };
+
+/** Every E, W0xx and W1xx code on the errors page, with what catches it first. */
+const GATES: Readonly<Record<string, Gate>> = {
+  E001: { by: "compiler", note: "" },
+  E002: { by: "compiler", note: "" },
+  E003: { by: "compiler", note: "" },
+  E004: { by: "compiler", note: "Values from outside the program (JSON, a cast) are checked at run time." },
+  E005: { by: "runtime", note: "Which provider encloses a component is decided by the tree as it renders." },
+  E101: { by: "runtime", note: "Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null." },
+  E102: { by: "compiler", note: "For an element target. An element found by a selector is checked at run time." },
+  E103: { by: "runtime", note: "Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null." },
+  E104: { by: "runtime", note: "Whether a DOM exists depends on where the code runs." },
+  W001: { by: "runtime", note: "Keys come from the list's data." },
+  W101: { by: "check", note: "At the top level of a module. An effect created outside an owner some other way is reported by fia/dev." },
+  W102: { by: "check", note: "In the computed's own body. A write in a function it calls is reported by fia/dev." },
+  W103: { by: "check", note: "At the top level of a module. An element created outside a parent some other way is reported by fia/dev." },
+  W104: { by: "check", note: "In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev." },
+  W105: { by: "compiler", note: "Code that bypasses the types still gets the old behaviour, with this warning." },
+  W106: { by: "check", note: "In the effect's own body. A read or write in a function it calls is reported by fia/dev." },
+  W107: { by: "runtime", note: "Whether a function reads signals shows only when it runs." },
+};
+
+const BY_LABEL = { compiler: "Compiler", check: "`fia/check`", runtime: "Run time" } as const;
+
+const errorsPage = readFileSync(resolve(import.meta.dir, "../docs/content/errors.md"), "utf8");
+const ownSource = readFileSync(import.meta.path, "utf8");
+const checkSource = readFileSync(resolve(import.meta.dir, "check/check.test.ts"), "utf8");
+
+describe("every error code is classified, and the errors page says the same", () => {
+  test("GATES lists exactly the E, W0xx and W1xx codes on the errors page", () => {
+    const documented = [...errorsPage.matchAll(/^### ([EW][01]\d\d)$/gm)].map((m) => m[1]!);
+    expect(Object.keys(GATES).sort()).toEqual(documented.sort());
+  });
+
+  test('the "What catches each code" table matches GATES', () => {
+    const rows = new Map<string, { by: string; note: string }>();
+    for (const m of errorsPage.matchAll(/^\| \[([EW]\d{3})\]\(#[ew]\d{3}\) \| ([^|]+?) \| (.*?) \|$/gm)) {
+      rows.set(m[1]!, { by: m[2]!, note: m[3]! });
+    }
+    for (const [code, gate] of Object.entries(GATES)) {
+      expect({ code, ...rows.get(code) }).toEqual({ code, by: BY_LABEL[gate.by], note: gate.note });
+    }
+  });
+
+  test("every compiler-caught code has a witness the types reject; every code has a witness", () => {
+    for (const [code, gate] of Object.entries(GATES)) {
+      if (gate.by === "check") {
+        expect(checkSource.includes(`test("${code}: `), `${code} has no fia/check test in check/check.test.ts`).toBe(true);
+        continue;
+      }
+      const start = ownSource.indexOf(`test("${code}: `);
+      expect(start, `${code} has no witness test`).toBeGreaterThan(-1);
+      const end = ownSource.indexOf('\ntest("', start + 1);
+      const body = ownSource.slice(start, end === -1 ? undefined : end);
+      expect(body.includes(`[Fia ${code}]`), `${code}'s witness doesn't check the runtime code`).toBe(true);
+      expect(body.includes("@ts-expect-error"), `${code}'s witness ${gate.by === "compiler" ? "needs" : "must not have"} @ts-expect-error`).toBe(gate.by === "compiler");
+    }
+  });
+});
+
+// =============================================================================
+// Witnesses. A "compiler" witness marks its throwing line as an expected type
+// error: test:types proves the types reject it, and the test proves the
+// runtime throws the same code for it.
+// =============================================================================
+
+test("E001: writing a read-only signal", () => {
+  const count = $(0);
+  // @ts-expect-error a read-only signal has no setter
+  expect(() => { count.value = 1; }).toThrow("[Fia E001]");
+});
+
+test("E002: writing a read-only store key", () => {
+  const user = $({ name: "Ada", age: 36 });
+  // @ts-expect-error the key wasn't opted in
+  expect(() => { user.age = 37; }).toThrow("[Fia E002]");
+  const tags = $({ list: ["a"] });
+  // @ts-expect-error an array under a read-only key is readonly
+  expect(() => tags.list.push("b")).toThrow("[Fia E002]");
+});
+
+test("E003: deleting a read-only store key", () => {
+  const user = $({ name: "Ada", nickname: "ada" as string | undefined });
+  // @ts-expect-error a read-only key can't be deleted
+  expect(() => { delete user.nickname; }).toThrow("[Fia E003]");
+});
+
+test("E004: Match with a value it has no case for", () => {
+  type Status = "idle" | "busy";
+  const status = $(Mut<Status>("busy"));
+  expect(() =>
+    render(() => {
+      // @ts-expect-error "busy" has no case, and there's no "_"
+      Match(status, { idle: () => p("Ready") });
+    }),
+  ).toThrow("[Fia E004]");
+});
+
+test("E005: useContext with no provider and no default", () => {
+  const UserContext = createContext<{ name: string }>("User");
+  expect(() => useContext(UserContext)).toThrow("[Fia E005]");
+});
+
+test("E101: mount on a selector that matches nothing", () => {
+  expect(() => mount(() => div(), "#missing")).toThrow("[Fia E101]");
+});
+
+test("mount and Portal reject an element lookup that may be null (the note on E101 and E103)", () => {
+  const target = document.getElementById("missing");
+  // @ts-expect-error HTMLElement | null: check for null first
+  expect(() => mount(() => div(), target)).toThrow();
+  // @ts-expect-error Element | null
+  expect(() => render(() => Portal(document.querySelector("#missing"), () => p("x")))).toThrow();
+  if (target !== null) mount(() => div(), target); // ✅ narrowed
+});
+
+test("E102: mount on something that isn't an HTMLElement", () => {
+  const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  // @ts-expect-error an SVG element is not an HTMLElement
+  expect(() => mount(() => div(), chart)).toThrow("[Fia E102]");
+});
+
+test("E103: Portal on a selector that matches nothing", () => {
+  expect(() => render(() => Portal("#missing", () => p("x")))).toThrow("[Fia E103]");
+});
+
+test("E104: renderToString with no DOM", () => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, "document")!;
+  Object.defineProperty(globalThis, "document", { value: undefined, configurable: true, writable: true });
+  try {
+    expect(() => renderToString(() => p("x"))).toThrow("[Fia E104]");
+  } finally {
+    Object.defineProperty(globalThis, "document", had);
+  }
+});
+
+test("W001: Each with a duplicate key", () => {
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (message: string) => warnings.push(message);
+  try {
+    const rows = $(Mut([{ id: 1 }, { id: 1 }]));
+    const view = render(() => Each(rows, (row) => li(String(row.id)), (row) => row.id));
+    view.dispose();
+  } finally {
+    console.warn = warn;
+  }
+  expect(warnings.join("\n")).toContain("[Fia W001]");
+});
+
+test("W105: a children callback after text on an interactive element", () => {
+  const codes: string[] = [];
+  const stop = enableDiagnostics({ onWarning: (d) => codes.push(d.message), a11y: false });
+  try {
+    const view = render(() => {
+      // @ts-expect-error after text, a function is the click handler
+      button("Save", (_el: HTMLButtonElement, _onMount: (fn: () => void) => void) => span("!"));
+    });
+    view.dispose();
+  } finally {
+    stop();
+  }
+  expect(codes.join("\n")).toContain("[Fia W105]");
+});
+
+test("W107: Show over a condition that reads no signals", () => {
+  const codes: string[] = [];
+  const stop = enableDiagnostics({ onWarning: (d) => codes.push(d.message), a11y: false });
+  const config = { compact: true };
+  try {
+    const view = render(() => Show(() => config.compact, () => p("Compact view")));
+    view.dispose();
+  } finally {
+    stop();
+  }
+  expect(codes.join("\n")).toContain("[Fia W107]");
+});

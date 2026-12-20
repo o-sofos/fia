@@ -70,4 +70,6 @@ installed version of Fia differs from the docs, its type declarations win.
 - In development, call `enableDiagnostics()` from `@fia/core/dev` and fix every `[Fia W…]` warning, including the accessibility ones (W2xx). To see why something re-ran or leaked in a running page, use `startInspector({ global: "__fia" })` from `@fia/core/devtools` and read `__fia.snapshot()`.
 
 ### Before finishing
-- `bun run check` passes: `tsc --noEmit` in strict mode, then the tests. Fix errors at their cause.
+- `bun run check` passes: `tsc --noEmit` in strict mode, then Fia's check
+  (`scripts/fia-check.ts`: the mistakes types can't see, like `p(count.value)`,
+  as errors with a `W1xx` code), then the tests. Fix errors at their cause.

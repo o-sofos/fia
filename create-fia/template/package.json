@@ -7,7 +7,8 @@
     "build": "bun build ./index.html --outdir=dist --minify --splitting",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "check": "tsc --noEmit && bun test"
+    "check:fia": "bun scripts/fia-check.ts",
+    "check": "tsc --noEmit && bun scripts/fia-check.ts && bun test"
   },
   "dependencies": {
     "@fia/core": "npm:@jsr/fia__core@^{{fiaVersion}}"
@@ -15,6 +16,6 @@
   "devDependencies": {
     "@happy-dom/global-registrator": "^21.0.4",
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "typescript": "~7.0.2"
   }
 }

@@ -97,3 +97,39 @@ const tags = $(Mut(["fia", "signals"]));
 const first = tags[0]; // string | undefined
 p(first ?? "no tags");
 ```
+
+## What types can't see: `fia/check` {#fia-check}
+
+Some mistakes have the right types and still misbehave, because the problem is *when* the code runs. `p(count.value)` passes a valid string, but the string is read once, so the paragraph shows the first count forever. `fia/check` finds these at compile time. It reads your project with the TypeScript compiler's own type information, and reports each mistake with the code the runtime would warn with:
+
+| Code | It reports |
+|---|---|
+| [W101](../errors.md#w101) | `$e()` at the top level of a module, where nothing owns or disposes it |
+| [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal |
+| [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` at the top level of a module, with no parent |
+| [W104](../errors.md#w104) | a writable signal read in the arguments of an element or control-flow call: `p(count.value)`, `div({ class: open.value ? ... })` |
+| [W106](../errors.md#w106) | an effect that writes a signal it also reads |
+
+```text
+src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
+```
+
+It only reports what it can prove from the source, so correct code never fails it. Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. `enableDiagnostics()` from `fia/dev` still catches, while the app runs, the cases the source alone can't show.
+
+Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the tests, from `scripts/fia-check.ts`. To add it to another project, save that script:
+
+```ts nocheck
+// scripts/fia-check.ts: run with `bun scripts/fia-check.ts` after `tsc --noEmit`
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { check, formatProblem } from "@fia/core/check";
+
+const api = new API({ cwd: process.cwd() });
+const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
+await api.close();
+
+for (const problem of problems) console.error(formatProblem(problem, process.cwd()));
+if (problems.length > 0) process.exit(1);
+```
+
+Fia doesn't depend on TypeScript: you pass in the compiler's API (TypeScript 7), which your project already has. That API is still marked unstable, so keep `typescript` on the 7.0 line (`~7.0.2`) until Fia's release notes say otherwise. The [errors page](../errors.md#caught-by) lists, for every code, whether the compiler, `fia/check` or only the running app catches it.

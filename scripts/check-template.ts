@@ -43,7 +43,7 @@ function run(cmd: string[], what: string): void {
 try {
   linkedApp(app);
 
-  for (const f of [".gitignore", ".npmrc", "AGENTS.md", "src/App.ts", "src/App.test.ts"]) {
+  for (const f of [".gitignore", ".npmrc", "AGENTS.md", "src/App.ts", "src/App.test.ts", "scripts/fia-check.ts"]) {
     if (!existsSync(join(app, f))) problems.push(`the scaffolded app has no ${f}`);
   }
   const leftovers = (dir: string): string[] =>
@@ -58,6 +58,7 @@ try {
 
   if (problems.length === 0) {
     run([join(ROOT, "node_modules/.bin/tsc"), "--noEmit", "-p", "."], "type-check");
+    run(["bun", "scripts/fia-check.ts"], "fia/check");
     run(["bun", "test"], "tests");
     run(["bun", "run", "build"], "production build");
   }

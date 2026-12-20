@@ -25,6 +25,7 @@ jobs:
       - run: bun run size
       - run: bun run check:pure
       - run: bun run check:escapes
+      - run: bun run check:fia
       # Docs samples type-check, links resolve, every export is documented,
       # docs/ matches a fresh build of src/docs, and the site passes Fia's own
       # accessibility audit (WCAG 2.2 AA) on every page in both themes

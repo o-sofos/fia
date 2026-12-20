@@ -81,7 +81,7 @@ export function Contact() {
         input({
           type: "email",
           placeholder: "hello@example.com",
-          value: email.value, // Bind value
+          value: email, // bound: clears when the form resets email
           oninput: (e) => email.value = (e.currentTarget as HTMLInputElement).value, // Update signal
           style: { padding: "0.8rem", borderRadius: "4px", border: "1px solid #ccc", fontSize: "1rem" }
         });
@@ -91,7 +91,7 @@ export function Contact() {
         p("Message", { style: { margin: "0", fontSize: "0.9rem", fontWeight: "bold" } });
         textarea({
           placeholder: "How can we help?",
-          value: message.value,
+          value: message,
           oninput: (e) => message.value = (e.currentTarget as HTMLTextAreaElement).value,
           style: { padding: "0.8rem", borderRadius: "4px", border: "1px solid #ccc", minHeight: "100px", fontFamily: "inherit", fontSize: "1rem" }
         });

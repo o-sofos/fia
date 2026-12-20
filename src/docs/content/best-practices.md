@@ -40,7 +40,7 @@ $e(() => (totalCopy.value = items.reduce((sum, n) => sum + n, 0)));
 const count = $(Mut(0)); // @hide
 p(count);                              // ✅ updates
 p($(() => `Count: ${count.value}`));   // ✅ updates
-p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
+p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 ```
 
 **Prefer `Match` to chains of `Show`.** `Match` is exhaustive: add a status to a union and every `Match` on it fails to compile until handled.

@@ -1,6 +1,6 @@
 /**
  * Stop: before Claude finishes a turn that changed code, run the same gates
- * CI runs (types, tests incl. runtime-idle checks, size, check-pure, check-escapes,
+ * CI runs (types, tests incl. runtime-idle checks, size, check-pure, check-escapes, check-fia,
  * check:docs, and check:template + check:evals when the starter template, the evals or what
  * they use changed). On failure, exit 2 so Claude keeps working with the failure in
  * front of it.
@@ -88,6 +88,7 @@ const touchesTemplate = changed.some((f) => /^(create-fia\/|evals\/|scripts\/lib
 const gates: [string, string[]][] = [
     ["types", ["bun", "run", "test:types"]],
     ["tests", ["bun", "run", "test"]],
+    ["check:fia", ["bun", "run", "check:fia"]],
     ...(touchesCore
         ? ([["size", ["bun", "run", "size"]], ["check:pure", ["bun", "run", "check:pure"]], ["check:escapes", ["bun", "run", "check:escapes"]]] as [string, string[]][])
         : []),

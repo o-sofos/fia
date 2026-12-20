@@ -102,6 +102,9 @@ installed version of Fia differs from the docs, its type declarations win.
 
 ### Before finishing
 - `npx tsc --noEmit` passes in strict mode. Fix errors at their cause.
+- Fia's check passes, if the project has one (apps from `bun create fia` run
+  `scripts/fia-check.ts` in `bun run check`). It reports, as `W1xx` errors, the
+  mistakes that type-check but misbehave, like `p(count.value)`.
 - The tests pass: `npm test`.
 ```
 
