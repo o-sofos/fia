@@ -2,7 +2,7 @@
 
 > Fia (@fia/core on JSR) is a zero-dependency, type-safe reactive UI library for TypeScript: fine-grained signals and typed element functions, with no JSX, no virtual DOM and no compiler. State is immutable by default.
 
-Version 0.4.1. The pages below are Markdown. All of them in one file: https://o-sofos.github.io/fia/llms-full.txt
+Version 0.5.0. The pages below are Markdown. All of them in one file: https://o-sofos.github.io/fia/llms-full.txt
 Before writing Fia code, read the best practices page: it lists the idioms and the mistakes to avoid. The coding agents page has the working loop, how to read Fia's type errors, and how to test.
 
 ## Getting started
