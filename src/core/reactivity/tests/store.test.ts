@@ -118,7 +118,7 @@ describe("Stores (Arrays)", () => {
 describe("Store element identity", () => {
     test("a nested object keeps its proxy when it moves to another index", () => {
         const list = $(Mut([{ name: "a", done: false }, { name: "b", done: false }]));
-        const b = list[1];
+        const b = list[1]!;
         const seen: boolean[] = [];
         $e(() => {
             seen.push(b.done);
@@ -145,8 +145,8 @@ describe("Store key tracking", () => {
             keys.push(Object.keys(state).join());
         });
 
-        state.b = 2;
-        delete state.a;
+        state["b"] = 2;
+        delete state["a"];
         expect(keys).toEqual(["a", "a,b", "b"]);
     });
 
@@ -157,7 +157,7 @@ describe("Store key tracking", () => {
             has.push("x" in state);
         });
 
-        state.x = 1;
+        state["x"] = 1;
         expect(has).toEqual([false, true]);
     });
 });

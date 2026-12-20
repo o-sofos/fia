@@ -584,8 +584,8 @@ describe("Nested blocks at the top level of a branch or item", () => {
         }) as typeof root.insertBefore;
 
         batch(() => {
-            const a = items[1];
-            items[1] = items[98];
+            const a = items[1]!;
+            items[1] = items[98]!;
             items[98] = a;
         });
         expect(root.textContent?.startsWith("0982")).toBe(true);

@@ -38,7 +38,12 @@ for (const limit of limits) {
         for (const log of result.logs) console.error(log);
         process.exit(1);
     }
-    const code = Buffer.from(await result.outputs[0].arrayBuffer());
+    const output = result.outputs[0];
+    if (!output) {
+        console.error(`${limit.name}: the build produced no output`);
+        process.exit(1);
+    }
+    const code = Buffer.from(await output.arrayBuffer());
     const gzip = gzipSync(code, { level: 9 }).length;
     const brotli = brotliCompressSync(code).length;
 

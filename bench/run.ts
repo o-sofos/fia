@@ -49,17 +49,25 @@ interface Args {
 
 function parseArgs(argv: string[]): Args {
     const args: Args = { quick: false, threshold: 5, failOnRegression: false };
-    const optionalPath = (i: number, fallback: string): [string, number] =>
-        argv[i + 1] && !argv[i + 1].startsWith("-") ? [argv[i + 1], i + 1] : [fallback, i];
+    const optionalPath = (i: number, fallback: string): [string, number] => {
+        const next = argv[i + 1];
+        return next && !next.startsWith("-") ? [next, i + 1] : [fallback, i];
+    };
+    // A flag that takes a value fails loudly without one, instead of becoming undefined
+    const value = (i: number): string => {
+        const v = argv[i];
+        if (v === undefined || v.startsWith("-")) throw new Error(`${argv[i - 1]} needs a value`);
+        return v;
+    };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         switch (a) {
             case "-f":
             case "--filter":
-                args.filter = new RegExp(argv[++i], "i");
+                args.filter = new RegExp(value(++i), "i");
                 break;
             case "--suite":
-                args.suite = argv[++i];
+                args.suite = value(++i);
                 break;
             case "--quick":
                 args.quick = true;
@@ -71,13 +79,13 @@ function parseArgs(argv: string[]): Args {
                 [args.compare, i] = optionalPath(i, DEFAULT_BASELINE);
                 break;
             case "--against":
-                args.against = argv[++i];
+                args.against = value(++i);
                 break;
             case "--json":
-                args.json = argv[++i];
+                args.json = value(++i);
                 break;
             case "--threshold":
-                args.threshold = Number(argv[++i]);
+                args.threshold = Number(value(++i));
                 break;
             case "--fail-on-regression":
                 args.failOnRegression = true;
@@ -322,7 +330,7 @@ async function main(): Promise<void> {
     const compared = results.filter((r) => r.base);
     if (compared.length > 0) {
         const vs = compared.map((r) => verdict(r, args.threshold));
-        const slower = compared.filter((_, i) => vs[i].verdict === "slower");
+        const slower = compared.filter((_, i) => vs[i]!.verdict === "slower");
         const faster = vs.filter((v) => v.verdict === "faster").length;
         // Geometric mean of ratios: one number for "overall"
         const geo = Math.exp(vs.reduce((s, v) => s + Math.log(1 + v.delta), 0) / vs.length) - 1;

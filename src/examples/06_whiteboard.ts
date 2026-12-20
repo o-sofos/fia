@@ -171,13 +171,17 @@ export default function Whiteboard() {
 
                 el.addEventListener("touchstart", (e) => {
                     e.preventDefault();
-                    const pos = getTouchPos(e.touches[0]);
+                    const touch = e.touches[0];
+                    if (!touch) return;
+                    const pos = getTouchPos(touch);
                     startDrawing(pos.x, pos.y);
                 }, { passive: false });
 
                 el.addEventListener("touchmove", (e) => {
                     e.preventDefault();
-                    const pos = getTouchPos(e.touches[0]);
+                    const touch = e.touches[0];
+                    if (!touch) return;
+                    const pos = getTouchPos(touch);
                     draw(pos.x, pos.y);
                 }, { passive: false });
 

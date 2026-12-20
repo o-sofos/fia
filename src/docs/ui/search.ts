@@ -54,9 +54,11 @@ export function SearchDialog() {
           } else if (e.key === "ArrowUp" && count) {
             e.preventDefault();
             active.value = (active.value - 1 + count) % count;
-          } else if (e.key === "Enter" && count) {
+          } else if (e.key === "Enter") {
+            const hit = results.value[active.value];
+            if (!hit) return;
             e.preventDefault();
-            go(results.value[active.value].doc.href);
+            go(hit.doc.href);
           }
         },
       });

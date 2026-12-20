@@ -15,7 +15,7 @@ const input = await Bun.stdin.json().catch(() => ({}));
 const filePath: string | undefined = input?.tool_input?.file_path;
 if (!filePath) process.exit(0);
 
-const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+const root = process.env["CLAUDE_PROJECT_DIR"] ?? process.cwd();
 const abs = resolve(root, filePath);
 const rel = relative(root, abs).replaceAll("\\", "/");
 if (!/^src\/(core|testing)\/.*\.ts$/.test(rel) || !existsSync(abs)) process.exit(0);

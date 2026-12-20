@@ -255,7 +255,7 @@ export function disposeOwner(owner: Owner): void {
   if (!owned) return;
   owner.owned = undefined;
   for (let i = owned.length - 1; i >= 0; i--) {
-    owned[i]();
+    owned[i]!();
   }
 }
 
@@ -503,7 +503,7 @@ function trigger(node: ReactiveNode): void {
   // notify() never runs user code or touches subs lists, so no copy is needed
   const subs = node.subs;
   for (let i = 0; i < subs.length; i++) {
-    subs[i].notify();
+    subs[i]!.notify();
   }
 
   if (batchDepth === 0) flush();
@@ -522,7 +522,7 @@ function flush(): void {
   let failed = false;
   for (let i = 0; i < effectQueue.length; i++) {
     try {
-      effectQueue[i]();
+      effectQueue[i]!();
     } catch (e) {
       if (!failed) {
         failed = true;
@@ -545,7 +545,7 @@ function depsChanged(sub: Subscriber): boolean {
   const deps = sub.deps;
   const versions = sub.depVersions;
   for (let i = 0; i < deps.length; i++) {
-    const dep = deps[i];
+    const dep = deps[i]!;
     if (dep.refresh) dep.refresh();
     if (dep.version !== versions[i]) return true;
   }
@@ -562,8 +562,9 @@ function cleanupSubscriber(sub: Subscriber): void {
   for (let i = 0; i < deps.length; i++) {
     // Swap-remove `sub` from the dep's subscriber list, fixing the slot of
     // whichever subscriber takes its place
-    const dep = deps[i];
-    const slot = slots[i];
+    // deps and depSlots are pushed together, so they're the same length
+    const dep = deps[i]!;
+    const slot = slots[i]!;
     const subs = dep.subs;
     const subSlots = dep.subSlots;
     const last = subs.pop()!;
@@ -906,7 +907,7 @@ function createComputed<T>(compute: () => T): Signal<T> {
       stale = true;
       const subs = node.subs;
       for (let i = 0; i < subs.length; i++) {
-        subs[i].notify();
+        subs[i]!.notify();
       }
     },
     deps: [],
@@ -1089,12 +1090,12 @@ function batchedMutator(method: (...args: unknown[]) => unknown): (...args: unkn
 /** Trigger several nodes as one update (no flush between them). */
 function triggerAll(nodes: ReactiveNode[]): void {
   if (nodes.length === 1) {
-    trigger(nodes[0]);
+    trigger(nodes[0]!);
     return;
   }
   batchDepth++;
   try {
-    for (let i = 0; i < nodes.length; i++) trigger(nodes[i]);
+    for (let i = 0; i < nodes.length; i++) trigger(nodes[i]!);
   } finally {
     if (--batchDepth === 0) flush();
   }
@@ -1128,8 +1129,18 @@ export type ReactiveStore<T extends object, M extends AllKeys<T> = never> = Stor
   readonly $raw: T;
 };
 
-/** Distributes over the members of `T`; `Whole` is the full union, for widening. */
-type StoreOf<T, M, Whole> = T extends object ? StoreNode<T, (M & keyof T) | MutableKeys<T>, Whole> : never;
+/**
+ * Distributes over the members of `T`; `Whole` is the full union, for widening.
+ * An array store stays an array type: mapped element by element (readonly
+ * unless the store is mutable), never key by key, which would drag its
+ * methods and symbol keys through the store mapping.
+ */
+type StoreOf<T, M, Whole> = T extends readonly unknown[]
+  ? [M] extends [never] ? ReadonlyStoreArray<T> : WritableStoreArray<T>
+  : T extends object ? StoreNode<T, (M & keyof T) | MutableKeys<T>, Whole> : never;
+
+/** A mutable array store (`$(Mut([...]))`): index writes allowed, elements read as the store reads values. */
+type WritableStoreArray<A> = { -readonly [I in keyof A]: WritableStoreValue<A[I], A[I]> };
 
 /**
  * An object read from a store: typed member by member, without `$raw`, and

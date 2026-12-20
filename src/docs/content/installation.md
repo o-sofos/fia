@@ -119,8 +119,9 @@ Without `mount`, elements created at the top level append to `document.body`. Th
 | `fia/elements` | Signals, HTML elements and `mount` | UI code that doesn't need control flow |
 | `fia/control` | Signals and `Show`, `Each`, `Match`, `Catch`, `Portal` | Control-flow helpers |
 | `fia/svg` | SVG elements, under their tag names (`svgTitle`, `svgMask`, `svgFilter`, `svgSwitch`, `svgSet` keep a prefix) | Graphics |
-| `fia/testing` | `render`, `fire`, `expectNoLeaks`, `checkProperty` and the rest of the [test harness](guide/testing.md) | Tests |
-| `fia/dev` | `enableDiagnostics` ([dev diagnostics](errors.md#dev-diagnostics)) | Development builds only |
+| `fia/testing` | `render`, `fire`, `expectAccessible`, `expectNoLeaks`, `checkProperty` and the rest of the [test harness](guide/testing.md) | Tests |
+| `fia/dev` | `enableDiagnostics` ([dev diagnostics](errors.md#dev-diagnostics), including the live accessibility audit) | Development builds only |
+| `fia/a11y` | `audit`, `accessibleName`, `contrastRatio`, `A11Y_RULES` ([accessibility](guide/accessibility.md)) | Tests, CI scripts, development tools |
 | `fia/server` | `renderToString`, `renderToStringAsync` ([server rendering](guide/server-rendering.md)) | Rendering HTML on the server |
 | `fia/devtools` | `startInspector` (the reactive graph and owner tree as JSON, see [Debugging](guide/debugging.md)) | Development builds only |
 
@@ -133,7 +134,7 @@ All entry points tree-shake the same way: a bundle contains only what you use, w
 
 ## TypeScript settings
 
-A minimal `tsconfig.json` for a Fia app:
+A `tsconfig.json` for a Fia app. `strict` is required; the flags after it are what Fia itself and `bun create fia` projects compile with, and each turns a class of runtime errors into compile errors:
 
 ```json
 {
@@ -143,7 +144,21 @@ A minimal `tsconfig.json` for a Fia app:
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "allowUnreachableCode": false,
     "noEmit": true
   }
 }
 ```
+
+| Flag | What it catches |
+|---|---|
+| `noUncheckedIndexedAccess` | `items[i]` and `record[key]` read as possibly `undefined`, so an out-of-range read is handled before it crashes |
+| `exactOptionalPropertyTypes` | An optional prop can be left out, but not set to `undefined` unless its type says so |
+| `noPropertyAccessFromIndexSignature` | `record.key` on an index signature must be written `record["key"]`, so a typo in a known property isn't silently a lookup |
+| `noImplicitOverride` | A method that replaces an inherited one says `override` |
+| `noImplicitReturns`, `allowUnreachableCode: false` | Every path returns a value, and dead code is an error |

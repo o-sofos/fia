@@ -137,7 +137,7 @@ if (import.meta.main) {
     const server = Bun.serve({
       // Local preview only: not reachable from other machines
       hostname: "127.0.0.1",
-      port: Number(process.env.PORT ?? 4001),
+      port: Number(process.env["PORT"] ?? 4001),
       fetch(req, srv) {
         const url = new URL(req.url);
         if (url.pathname === "/_reload") return srv.upgrade(req) ? undefined : new Response("upgrade failed", { status: 400 });

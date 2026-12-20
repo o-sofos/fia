@@ -59,7 +59,7 @@ function parseSpecifiers(list: string, typeOnly: boolean) {
     .filter(Boolean)
     .map((s) => {
       const isType = typeOnly || s.startsWith("type ");
-      const [orig, alias] = s.replace(/^type\s+/, "").split(/\s+as\s+/);
+      const [orig = "", alias] = s.replace(/^type\s+/, "").split(/\s+as\s+/);
       return { orig: orig.trim(), name: (alias ?? orig).trim(), isType };
     });
 }
@@ -77,19 +77,21 @@ export function listExports(file: string): Map<string, ExportRef> {
   // Local imports, to resolve `export { x }` of an imported name
   const imports = new Map<string, { file: string; orig: string }>();
   for (const m of src.matchAll(/import\s+(type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {
-    if (!m[3].startsWith(".")) continue;
-    const target = resolveModule(file, m[3]);
-    for (const s of parseSpecifiers(m[2], !!m[1])) imports.set(s.name, { file: target, orig: s.orig });
+    // Groups 2 and 3 are mandatory; 1 is the optional `type`
+    const [, typeOnly, list = "", from = ""] = m;
+    if (!from.startsWith(".")) continue;
+    const target = resolveModule(file, from);
+    for (const s of parseSpecifiers(list, !!typeOnly)) imports.set(s.name, { file: target, orig: s.orig });
   }
 
   for (const m of src.matchAll(/export\s+\*\s+from\s*["']([^"']+)["']/g)) {
-    for (const [name, ref] of listExports(resolveModule(file, m[1]))) {
+    for (const [name, ref] of listExports(resolveModule(file, m[1]!))) {
       if (name !== "default" && !out.has(name)) out.set(name, ref);
     }
   }
 
   for (const m of src.matchAll(/export\s+(type\s+)?\{([^}]*)\}\s*(?:from\s*["']([^"']+)["'])?/g)) {
-    for (const s of parseSpecifiers(m[2], !!m[1])) {
+    for (const s of parseSpecifiers(m[2]!, !!m[1])) {
       if (m[3]) {
         const target = resolveModule(file, m[3]);
         const ref = listExports(target).get(s.orig) ?? { file: target, orig: s.orig, isType: s.isType };
@@ -105,10 +107,11 @@ export function listExports(file: string): Map<string, ExportRef> {
   }
 
   for (const m of src.matchAll(/^export\s+(?:declare\s+)?(?:async\s+)?(function|const|let|var|interface|type|class)\s+([\w$]+)/gm)) {
+    const name = m[2]!;
     const isType = m[1] === "interface" || m[1] === "type";
     // A value and a type may share a name (`Mut`): the export is a value
-    if (isType && out.get(m[2])?.isType === false) continue;
-    out.set(m[2], { file, orig: m[2], isType });
+    if (isType && out.get(name)?.isType === false) continue;
+    out.set(name, { file, orig: name, isType });
   }
   return out;
 }
@@ -138,8 +141,9 @@ function parseJsDoc(raw: string): JsDoc {
   for (const line of lines) {
     if (/^\s*```/.test(line)) inFence = !inFence;
     const tag = !inFence && /^@(\w+)\s?(.*)$/.exec(line.trim());
-    if (tag) tags.push({ tag: tag[1], text: [tag[2]] });
-    else if (tags.length) tags[tags.length - 1].text.push(line);
+    const last = tags[tags.length - 1];
+    if (tag) tags.push({ tag: tag[1]!, text: [tag[2]!] });
+    else if (last) last.text.push(line);
     else desc.push(line);
   }
   const doc: JsDoc = { doc: dedent(desc.join("\n")).trim(), params: [], returns: "", examples: [], deprecated: null, internal: false };
@@ -147,11 +151,11 @@ function parseJsDoc(raw: string): JsDoc {
     const body = text.join("\n");
     if (tag === "param") {
       const m = /^(?:\{[^}]*\}\s*)?\[?([\w$.]+)[^\s]*\s*(?:-\s*)?([\s\S]*)$/.exec(body.trim());
-      if (m) doc.params.push({ name: m[1], doc: m[2].trim() });
+      if (m) doc.params.push({ name: m[1]!, doc: m[2]!.trim() });
     } else if (tag === "returns" || tag === "return") {
       doc.returns = body.replace(/^\{[^}]*\}\s*/, "").trim();
     } else if (tag === "example") {
-      const fenced = [...body.matchAll(/```\w*\n([\s\S]*?)```/g)].map((f) => dedent(f[1]).trimEnd());
+      const fenced = [...body.matchAll(/```\w*\n([\s\S]*?)```/g)].map((f) => dedent(f[1]!).trimEnd());
       doc.examples.push(...(fenced.length ? fenced : [dedent(body).trim()]).filter(Boolean));
     } else if (tag === "deprecated") {
       doc.deprecated = body.trim() || "Deprecated.";
@@ -253,12 +257,12 @@ function describe(ref: ExportRef, name: string): Omit<ApiEntry, "from" | "catego
   );
   const all = [...src.matchAll(re)];
   // Prefer the value declaration when a type shares the name
-  const values = all.filter((m) => !["interface", "type"].includes(m[1]));
+  const values = all.filter((m) => !["interface", "type"].includes(m[1]!));
   const matches = ref.isType || !values.length ? all : values;
-  if (!matches.length) throw new Error(`[api] no declaration for ${ref.orig} in ${ref.file}`);
-
   const first = matches[0];
-  const declKind = first[1].startsWith("function") ? "function" : first[1]; // generators too
+  if (!first) throw new Error(`[api] no declaration for ${ref.orig} in ${ref.file}`);
+  const kindWord = first[1]!;
+  const declKind = kindWord.startsWith("function") ? "function" : kindWord; // generators too
   const line = src.slice(0, first.index).split("\n").length;
   const js = parseJsDoc(jsDocBefore(src, first.index!) ?? "/** */");
 

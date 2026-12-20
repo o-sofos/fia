@@ -16,6 +16,17 @@
 
     /* Linting */
     "strict": true,
+    // Beyond strict: the flags that turn whole classes of runtime errors into
+    // compile errors. arr[i] and record[key] may be undefined until checked;
+    // optional props can't be explicitly undefined unless declared so; every
+    // code path returns; overrides are marked; index-signature keys use [].
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,

@@ -10,7 +10,7 @@ const input = await Bun.stdin.json().catch(() => ({}));
 const filePath: string | undefined = input?.tool_input?.file_path ?? input?.tool_input?.notebook_path;
 if (!filePath) process.exit(0);
 
-const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+const root = process.env["CLAUDE_PROJECT_DIR"] ?? process.cwd();
 const rel = relative(root, resolve(root, filePath)).replaceAll("\\", "/");
 
 const rules: [RegExp, string][] = [

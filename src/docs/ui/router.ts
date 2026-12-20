@@ -20,7 +20,7 @@ const decoded = (): string => {
 const read = (): Route => {
   const hash = decoded();
   if (!hash.startsWith("#/")) return { slug: "", anchor: hash.slice(1) };
-  const [path, anchor = ""] = hash.slice(2).split("#");
+  const [path = "", anchor = ""] = hash.slice(2).split("#");
   return { slug: path.replace(/\/$/, ""), anchor };
 };
 

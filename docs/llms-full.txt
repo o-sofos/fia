@@ -178,8 +178,9 @@ Without `mount`, elements created at the top level append to `document.body`. Th
 | `fia/elements` | Signals, HTML elements and `mount` | UI code that doesn't need control flow |
 | `fia/control` | Signals and `Show`, `Each`, `Match`, `Catch`, `Portal` | Control-flow helpers |
 | `fia/svg` | SVG elements, under their tag names (`svgTitle`, `svgMask`, `svgFilter`, `svgSwitch`, `svgSet` keep a prefix) | Graphics |
-| `fia/testing` | `render`, `fire`, `expectNoLeaks`, `checkProperty` and the rest of the [test harness](guide/testing.md) | Tests |
-| `fia/dev` | `enableDiagnostics` ([dev diagnostics](errors.md#dev-diagnostics)) | Development builds only |
+| `fia/testing` | `render`, `fire`, `expectAccessible`, `expectNoLeaks`, `checkProperty` and the rest of the [test harness](guide/testing.md) | Tests |
+| `fia/dev` | `enableDiagnostics` ([dev diagnostics](errors.md#dev-diagnostics), including the live accessibility audit) | Development builds only |
+| `fia/a11y` | `audit`, `accessibleName`, `contrastRatio`, `A11Y_RULES` ([accessibility](guide/accessibility.md)) | Tests, CI scripts, development tools |
 | `fia/server` | `renderToString`, `renderToStringAsync` ([server rendering](guide/server-rendering.md)) | Rendering HTML on the server |
 | `fia/devtools` | `startInspector` (the reactive graph and owner tree as JSON, see [Debugging](guide/debugging.md)) | Development builds only |
 
@@ -192,7 +193,7 @@ All entry points tree-shake the same way: a bundle contains only what you use, w
 
 ## TypeScript settings
 
-A minimal `tsconfig.json` for a Fia app:
+A `tsconfig.json` for a Fia app. `strict` is required; the flags after it are what Fia itself and `bun create fia` projects compile with, and each turns a class of runtime errors into compile errors:
 
 ```json
 {
@@ -202,10 +203,24 @@ A minimal `tsconfig.json` for a Fia app:
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "allowUnreachableCode": false,
     "noEmit": true
   }
 }
 ```
+
+| Flag | What it catches |
+|---|---|
+| `noUncheckedIndexedAccess` | `items[i]` and `record[key]` read as possibly `undefined`, so an out-of-range read is handled before it crashes |
+| `exactOptionalPropertyTypes` | An optional prop can be left out, but not set to `undefined` unless its type says so |
+| `noPropertyAccessFromIndexSignature` | `record.key` on an index signature must be written `record["key"]`, so a typo in a known property isn't silently a lookup |
+| `noImplicitOverride` | A method that replaces an inherited one says `override` |
+| `noImplicitReturns`, `allowUnreachableCode: false` | Every path returns a value, and dead code is an error |
 
 ---
 
@@ -1937,7 +1952,15 @@ theme.value = "blue";  // ❌ not a Theme
 
 ## Recommended compiler settings
 
-Use `"strict": true`. Fia's guarantees about `null`, read-only state and narrowing depend on it. See [Installation](../installation.md#typescript-settings).
+Use `"strict": true`: Fia's guarantees about `null`, read-only state and narrowing depend on it. Add the flags Fia itself compiles with, `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` above all, so reading past the end of an array or setting an optional prop to `undefined` is a compile error rather than a runtime one. Projects from `bun create fia` have them on. See [Installation](../installation.md#typescript-settings) for the full list and what each catches.
+
+Fia's own types are tested under the same flags. A store holding an array is typed as an array, so its reads are `T | undefined` too:
+
+```ts
+const tags = $(Mut(["fia", "signals"]));
+const first = tags[0]; // string | undefined
+p(first ?? "no tags");
+```
 
 ---
 
@@ -2338,7 +2361,7 @@ p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
 
 ## TypeScript
 
-- Compile with `"strict": true` and run `tsc --noEmit` in CI. Most Fia mistakes are type errors.
+- Compile with `"strict": true` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (see [TypeScript settings](installation.md#typescript-settings)), and run `tsc --noEmit` in CI. Most Fia mistakes are type errors.
 - Annotate literal unions when creating signals, `$(Mut<Theme>("light"))`, so the signal accepts every member.
 - Type component props explicitly; let everything else infer.
 
@@ -2436,6 +2459,9 @@ installed version of Fia differs from the docs, its type declarations win.
   it's declared. Never write `any` (`: any`, `as any`, or an untyped parameter
   that is implicitly `any`) or `@ts-ignore`: use the real type, or `unknown`
   and narrow it. Treat type errors like Rust compiler errors: fix the cause.
+- `items[i]` and `record[key]` are `T | undefined`: handle the missing case
+  with a check, `??`, or a default when destructuring. Use `!` only where a
+  loop bound proves the index is in range.
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
   `optgroup` also take a click handler after the text: `button("Save", save)`
   or `button("Save", props, save)`.
@@ -2932,7 +2958,7 @@ state.age++;         // ✅ listed as writable
 state.name = "Grace"; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1523)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1534)
 
 
 ### `$e` {#$e}
@@ -2960,7 +2986,7 @@ const stop = $e(() => {
 stop(); // never runs again
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L624)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L625)
 
 
 ### `batch` {#batch}
@@ -2984,7 +3010,7 @@ batch(() => {
 // Effects run only once here
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L597)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L598)
 
 
 ### `createContext` {#createContext}
@@ -3034,7 +3060,7 @@ isSignal($(Mut(0))); // true
 isSignal(() => 0);    // false: a plain function
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1601)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1612)
 
 
 ### `Mut` {#Mut}
@@ -3054,7 +3080,7 @@ const fixed = $(0);
 fixed.value++; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1042)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1043)
 
 
 ### `onCleanup` {#onCleanup}
@@ -3206,7 +3232,7 @@ state.age++;         // ✅ listed as writable
 state.name = "Grace"; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1523)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1534)
 
 
 ### `untrack` {#untrack}
@@ -3278,7 +3304,7 @@ Catch(
 );
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L224)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L226)
 
 
 ### `Each` {#Each}
@@ -3325,7 +3351,7 @@ Each(() => todos.items, (todo) => {
 }, (todo) => todo.id);
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L399)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L401)
 
 
 ### `Match` {#Match}
@@ -3391,7 +3417,7 @@ Match(load, "status", {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L750)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L752)
 
 
 ### `Portal` {#Portal}
@@ -3412,7 +3438,7 @@ Show(() => state.open, () => {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L284)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L286)
 
 
 ### `Show` {#Show}
@@ -3449,7 +3475,7 @@ Show(() => data.loading, {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L150)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L152)
 
 
 ## Execution context {#execution-context}
@@ -3625,7 +3651,7 @@ checkProperty("property: sum is order-independent", {
 });
 ```
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L213)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L217)
 
 
 ### `expectAccessible` {#expectAccessible}
@@ -3772,7 +3798,7 @@ interface PropertySpec<C> {
 
 How `checkProperty` builds, checks, shrinks and prints cases of type `C`.
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L151)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L155)
 
 
 ### `render` {#render}
@@ -3897,7 +3923,7 @@ checkProperty("property: a list renders every item", {
 });
 ```
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L109)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L113)
 
 
 ### `shrinkInt` {#shrinkInt}
@@ -3912,7 +3938,7 @@ Candidate smaller integers, closest-to-zero first.
 [...shrinkInt(40)]; // smaller candidates, e.g. 0, 20, 30, 39
 ```
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L136)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L140)
 
 
 ### `trackLeaks` {#trackLeaks}
@@ -4320,7 +4346,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1578)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1589)
 
 
 ### `Child` {#Child}
@@ -4690,7 +4716,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1572)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1583)
 
 
 ### `Mutable` {#Mutable}
@@ -4701,7 +4727,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1027)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1028)
 
 
 ### `OnMountCallback` {#OnMountCallback}
@@ -4838,7 +4864,7 @@ count.value = 5;
 double.value; // 10
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L787)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L788)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -5103,7 +5129,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L813)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L814)
 
 
 ### SVG attribute types {#svg-attribute-types}

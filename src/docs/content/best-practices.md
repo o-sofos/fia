@@ -79,7 +79,7 @@ p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
 
 ## TypeScript
 
-- Compile with `"strict": true` and run `tsc --noEmit` in CI. Most Fia mistakes are type errors.
+- Compile with `"strict": true` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (see [TypeScript settings](installation.md#typescript-settings)), and run `tsc --noEmit` in CI. Most Fia mistakes are type errors.
 - Annotate literal unions when creating signals, `$(Mut<Theme>("light"))`, so the signal accepts every member.
 - Type component props explicitly; let everything else infer.
 

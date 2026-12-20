@@ -29,9 +29,9 @@ for (const file of files) {
     }
     const lines = text.split("\n");
     for (let i = 0; i < lines.length; i++) {
-        const m = EXPORT_CALL.exec(lines[i]);
+        const m = EXPORT_CALL.exec(lines[i]!);
         // Symbol()/Object.freeze() etc. are side-effect free by bundler convention
-        if (m && !/^(Symbol|Object\.freeze)$/.test(m[2])) {
+        if (m && !/^(Symbol|Object\.freeze)$/.test(m[2]!)) {
             problems.push(`${file}:${i + 1}  export const ${m[1]} = ${m[2]}(…) is missing /*#__PURE__*/`);
         }
     }

@@ -115,7 +115,7 @@ function check(c: Case): void {
         { name: "obj keys", read: () => Object.keys(obj).sort().join(), expected: () => Object.keys(objModel).sort().join(), seen: undefined, runs: 0 },
         { name: "obj 'c' in", read: () => "c" in obj, expected: () => "c" in objModel, seen: undefined, runs: 0 },
         { name: "obj entries", read: () => show(Object.entries(obj).sort()), expected: () => show(Object.entries(objModel).sort()), seen: undefined, runs: 0 },
-        { name: "obj.b", read: () => obj.b, expected: () => objModel.b, seen: undefined, runs: 0 },
+        { name: "obj.b", read: () => obj["b"], expected: () => objModel["b"], seen: undefined, runs: 0 },
     );
 
     const disposers = observers.map((o) =>
@@ -138,7 +138,7 @@ function check(c: Case): void {
         const before = observers.map((o) => o.runs);
         mutate();
         observers.forEach((o, i) => {
-            if (o.runs - before[i] > 1) throw new Error(`${where}: observer ${o.name} ran ${o.runs - before[i]} times for one operation`);
+            if (o.runs - before[i]! > 1) throw new Error(`${where}: observer ${o.name} ran ${o.runs - before[i]!} times for one operation`);
         });
         verify(where);
     };

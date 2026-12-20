@@ -22,7 +22,7 @@ export const theme = $(Mut<Theme>(initial()));
 
 export function startTheme() {
   $e(() => {
-    document.documentElement.dataset.theme = theme.value;
+    document.documentElement.dataset["theme"] = theme.value;
   });
 }
 

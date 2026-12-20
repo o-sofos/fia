@@ -49,8 +49,8 @@ describe("Element System - Unified API", () => {
                 span({ textContent: "Child 2" });
             });
             expect(el.children.length).toBe(2);
-            expect(el.children[0].tagName).toBe("SPAN");
-            expect(el.children[1].tagName).toBe("SPAN");
+            expect(el.children[0]!.tagName).toBe("SPAN");
+            expect(el.children[1]!.tagName).toBe("SPAN");
         });
 
         it("should provide element reference in callback", () => {
@@ -233,7 +233,7 @@ describe("Element System - Unified API", () => {
             });
 
             expect(list.children.length).toBe(3);
-            expect(list.children[0].textContent).toBe("Apple");
+            expect(list.children[0]!.textContent).toBe("Apple");
         });
 
         it("should create a card component pattern", () => {
@@ -626,17 +626,17 @@ describe("Style: number lengths and custom properties", () => {
     it("keeps count and ratio numbers unitless", () => {
         const set = captureStyle({ webkitLineClamp: 3, tabSize: 4, fontSizeAdjust: 0.5, inset: 0 });
         expect(set["-webkit-line-clamp"]).toBe("3");
-        expect(set.tabSize).toBe("4");
-        expect(set.fontSizeAdjust).toBe("0.5");
-        expect(set.inset).toBe("0px");
+        expect(set["tabSize"]).toBe("4");
+        expect(set["fontSizeAdjust"]).toBe("0.5");
+        expect(set["inset"]).toBe("0px");
     });
 
     it("serializes individual transforms and svg numbers", () => {
         const set = captureStyle({ translate: 10, scale: 1.5, strokeWidth: 2, strokeMiterlimit: 4 });
-        expect(set.translate).toBe("10px");
-        expect(set.scale).toBe("1.5");
-        expect(set.strokeWidth).toBe("2px");
-        expect(set.strokeMiterlimit).toBe("4");
+        expect(set["translate"]).toBe("10px");
+        expect(set["scale"]).toBe("1.5");
+        expect(set["strokeWidth"]).toBe("2px");
+        expect(set["strokeMiterlimit"]).toBe("4");
     });
 
     it("sets vendor-prefixed properties with a leading dash", () => {

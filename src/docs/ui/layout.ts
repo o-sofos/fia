@@ -102,8 +102,9 @@ export function Sidebar() {
 /** "On this page" outline with scroll-spy */
 function Outline(page: Page) {
   const headings = page.headings.filter((h) => h.level <= 3);
-  if (headings.length < 2) return;
-  const current = $(Mut(headings[0].id));
+  const first = headings[0];
+  if (!first || headings.length < 2) return;
+  const current = $(Mut(first.id));
 
   aside({ class: "outline", ariaLabel: "On this page" }, () => {
     p({ class: "outline-title", textContent: "On this page" });
@@ -122,7 +123,7 @@ function Outline(page: Page) {
 
   // The last heading above the top quarter of the viewport is "current"
   const onScroll = () => {
-    let id = headings[0].id;
+    let id = first.id;
     for (const h of headings) {
       const el = document.getElementById(h.id);
       if (el && el.getBoundingClientRect().top < window.innerHeight * 0.25) id = h.id;

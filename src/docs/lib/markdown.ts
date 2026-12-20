@@ -107,7 +107,7 @@ function parseBlocks(lines: string[], lineOffset: number, unique: (id: string) =
   let i = 0;
 
   while (i < lines.length) {
-    const line = lines[i];
+    const line = lines[i]!;
     if (!line.trim()) {
       i++;
       continue;
@@ -115,25 +115,25 @@ function parseBlocks(lines: string[], lineOffset: number, unique: (id: string) =
 
     const fence = FENCE.exec(line);
     if (fence) {
-      const indent = fence[1].length;
-      const marker = fence[2];
+      const indent = fence[1]!.length;
+      const marker = fence[2]!;
       const start = i;
       const body: string[] = [];
       i++;
-      while (i < lines.length && !lines[i].trimStart().startsWith(marker)) {
-        const l = lines[i];
+      while (i < lines.length && !lines[i]!.trimStart().startsWith(marker)) {
+        const l = lines[i]!;
         body.push(l.slice(Math.min(indent, indentOf(l))));
         i++;
       }
       i++; // closing fence
-      out.push({ type: "code", lang: fence[3].toLowerCase(), meta: fence[4].trim(), code: body.join("\n"), line: lineOffset + start + 1 });
+      out.push({ type: "code", lang: fence[3]!.toLowerCase(), meta: fence[4]!.trim(), code: body.join("\n"), line: lineOffset + start + 1 });
       continue;
     }
 
     const heading = HEADING.exec(line);
     if (heading) {
-      const text = heading[2];
-      out.push({ type: "heading", level: heading[1].length, text, id: unique(heading[3] ?? slugify(text)) });
+      const text = heading[2]!;
+      out.push({ type: "heading", level: heading[1]!.length, text, id: unique(heading[3] ?? slugify(text)) });
       i++;
       continue;
     }
@@ -146,7 +146,7 @@ function parseBlocks(lines: string[], lineOffset: number, unique: (id: string) =
 
     const demo = DEMO.exec(line);
     if (demo) {
-      out.push({ type: "demo", name: demo[1] });
+      out.push({ type: "demo", name: demo[1]! });
       i++;
       continue;
     }
@@ -154,14 +154,14 @@ function parseBlocks(lines: string[], lineOffset: number, unique: (id: string) =
     if (/^\s*>/.test(line)) {
       const start = i;
       const inner: string[] = [];
-      while (i < lines.length && /^\s*>/.test(lines[i])) {
-        inner.push(lines[i].replace(/^\s*> ?/, ""));
+      while (i < lines.length && /^\s*>/.test(lines[i]!)) {
+        inner.push(lines[i]!.replace(/^\s*> ?/, ""));
         i++;
       }
       let callout: CalloutKind | null = null;
       const tag = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(inner[0] ?? "");
       if (tag) {
-        callout = tag[1].toLowerCase() as CalloutKind;
+        callout = tag[1]!.toLowerCase() as CalloutKind;
         inner.shift();
       }
       // The [!TAG] line was shifted off, so the inner lines start one later
@@ -169,15 +169,15 @@ function parseBlocks(lines: string[], lineOffset: number, unique: (id: string) =
       continue;
     }
 
-    if (line.includes("|") && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1])) {
+    if (line.includes("|") && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]!)) {
       const head = splitRow(line);
-      const align = splitRow(lines[i + 1]).map((c): Align =>
+      const align = splitRow(lines[i + 1]!).map((c): Align =>
         c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : c.startsWith(":") ? "left" : "",
       );
       i += 2;
       const rows: string[][] = [];
-      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
-        rows.push(splitRow(lines[i]));
+      while (i < lines.length && lines[i]!.includes("|") && lines[i]!.trim()) {
+        rows.push(splitRow(lines[i]!));
         i++;
       }
       out.push({ type: "table", head, align, rows });
@@ -193,9 +193,9 @@ function parseBlocks(lines: string[], lineOffset: number, unique: (id: string) =
     // Paragraph: runs until a blank line or the start of another block
     const para: string[] = [line.trim()];
     i++;
-    while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) &&
-      !(lines[i].includes("|") && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]))) {
-      para.push(lines[i].trim());
+    while (i < lines.length && lines[i]!.trim() && !isBlockStart(lines[i]!) &&
+      !(lines[i]!.includes("|") && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]!))) {
+      para.push(lines[i]!.trim());
       i++;
     }
     out.push({ type: "paragraph", text: para.join(" ") });
@@ -210,25 +210,25 @@ function parseList(
   unique: (id: string) => string,
   out: Block[],
 ): number {
-  const first = LIST.exec(lines[i])!;
-  const base = first[1].length;
-  const ordered = /\d/.test(first[2]);
+  const first = LIST.exec(lines[i]!)!;
+  const base = first[1]!.length;
+  const ordered = /\d/.test(first[2]!);
   const items: Block[][] = [];
 
   while (i < lines.length) {
-    const m = LIST.exec(lines[i]);
-    if (!m || m[1].length !== base || /\d/.test(m[2]) !== ordered) break;
-    const contentIndent = base + m[2].length + 1;
+    const m = LIST.exec(lines[i]!);
+    if (!m || m[1]!.length !== base || /\d/.test(m[2]!) !== ordered) break;
+    const contentIndent = base + m[2]!.length + 1;
     const start = i;
-    const itemLines = [m[3]];
+    const itemLines = [m[3]!];
     i++;
     while (i < lines.length) {
-      const l = lines[i];
+      const l = lines[i]!;
       if (!l.trim()) {
         // A blank line continues the item only if indented content follows
         let j = i;
-        while (j < lines.length && !lines[j].trim()) j++;
-        if (j < lines.length && indentOf(lines[j]) >= contentIndent) {
+        while (j < lines.length && !lines[j]!.trim()) j++;
+        if (j < lines.length && indentOf(lines[j]!) >= contentIndent) {
           for (; i < j; i++) itemLines.push("");
           continue;
         }
@@ -250,7 +250,7 @@ function parseList(
     items.push(parseBlocks(itemLines, lineOffset + start, unique));
   }
 
-  out.push({ type: "list", ordered, start: ordered ? parseInt(first[2], 10) : 1, items });
+  out.push({ type: "list", ordered, start: ordered ? parseInt(first[2]!, 10) : 1, items });
   return i;
 }
 
@@ -275,10 +275,10 @@ export function parseInline(text: string): Inline[] {
   const re = new RegExp(INLINE.source, "g");
   for (let m = re.exec(text); m; m = re.exec(text)) {
     if (m.index > last) out.push({ type: "text", text: text.slice(last, m.index) });
-    if (m[1]) out.push({ type: "code", text: m[2].replace(/^ (.*) $/, "$1") });
+    if (m[1]) out.push({ type: "code", text: m[2]!.replace(/^ (.*) $/, "$1") });
     else if (m[3] !== undefined) out.push({ type: "strong", children: parseInline(m[3]) });
     else if (m[4] !== undefined) out.push({ type: "em", children: parseInline(m[4]) });
-    else out.push({ type: "link", href: m[6], children: parseInline(m[5]) });
+    else out.push({ type: "link", href: m[6]!, children: parseInline(m[5]!) });
     last = re.lastIndex;
   }
   if (last < text.length) out.push({ type: "text", text: text.slice(last) });

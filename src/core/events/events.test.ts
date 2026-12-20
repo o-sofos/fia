@@ -77,7 +77,7 @@ describe("href/src shorthands", () => {
             a("//cdn.example.com/x");
         });
         expect(view.all("a").map((el) => el.getAttribute("href"))).toEqual(["about", "?page=2", "//cdn.example.com/x"]);
-        expect(view.all("a")[0].textContent).toBe("About");
+        expect(view.all("a")[0]!.textContent).toBe("About");
     });
 
     test("any string is the img src", () => {

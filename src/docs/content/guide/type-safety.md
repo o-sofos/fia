@@ -88,4 +88,12 @@ theme.value = "blue";  // ❌ not a Theme
 
 ## Recommended compiler settings
 
-Use `"strict": true`. Fia's guarantees about `null`, read-only state and narrowing depend on it. See [Installation](../installation.md#typescript-settings).
+Use `"strict": true`: Fia's guarantees about `null`, read-only state and narrowing depend on it. Add the flags Fia itself compiles with, `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` above all, so reading past the end of an array or setting an optional prop to `undefined` is a compile error rather than a runtime one. Projects from `bun create fia` have them on. See [Installation](../installation.md#typescript-settings) for the full list and what each catches.
+
+Fia's own types are tested under the same flags. A store holding an array is typed as an array, so its reads are `T | undefined` too:
+
+```ts
+const tags = $(Mut(["fia", "signals"]));
+const first = tags[0]; // string | undefined
+p(first ?? "no tags");
+```

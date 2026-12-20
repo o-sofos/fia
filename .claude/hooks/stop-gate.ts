@@ -25,7 +25,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 
 const input = await Bun.stdin.json().catch(() => ({}));
-const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+const root = process.env["CLAUDE_PROJECT_DIR"] ?? process.cwd();
 const session = String(input?.session_id ?? "default").replace(/[^\w-]/g, "");
 const stateFile = join(tmpdir(), `fia-stop-gate-${session}.json`);
 const MAX_BLOCKS = 3;

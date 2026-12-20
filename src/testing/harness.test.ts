@@ -62,7 +62,7 @@ describe("leak tracking", () => {
         const leaks = trackLeaks();
         $e(() => void source.value);
         leaks.stop();
-        expect(leaks.leaked()[0].stack).toContain("harness.test.ts");
+        expect(leaks.leaked()[0]!.stack).toContain("harness.test.ts");
     });
 
     test("owned effects, computeds and list items are clean after dispose", () => {

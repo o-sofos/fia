@@ -84,7 +84,7 @@ export default defineSuite({
                 setup: () => mountApp(1000),
                 run: (app: App) =>
                     app.update(() => {
-                        for (let i = 0; i < app.list.length; i += 10) app.list[i].label.value += " !!!";
+                        for (let i = 0; i < app.list.length; i += 10) app.list[i]!.label.value += " !!!";
                     }),
                 teardown,
             },
@@ -93,8 +93,8 @@ export default defineSuite({
                 setup: () => mountApp(1000),
                 run: (app: App) =>
                     app.update(() => {
-                        const a = app.list[1];
-                        app.list[1] = app.list[998];
+                        const a = app.list[1]!;
+                        app.list[1] = app.list[998]!;
                         app.list[998] = a;
                     }),
                 teardown,

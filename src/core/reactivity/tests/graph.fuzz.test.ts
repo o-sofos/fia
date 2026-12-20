@@ -16,6 +16,13 @@ import { describe, test } from "bun:test";
 import { $, $e, batch, Mut, type Signal, type WritableSignal } from "../reactivity";
 import { checkProperty, shrinkArray, type Rng } from "../../../testing/mod";
 
+/** `items[i]`, or a clear error: an index out of range is a bug in the model, not a value. */
+function at<T>(items: readonly T[], i: number): T {
+    const item = items[i];
+    if (item === undefined) throw new Error(`index ${i} out of range (length ${items.length})`);
+    return item;
+}
+
 type NodeDef =
     | { kind: "source"; init: number }
     | { kind: "sum"; inputs: number[]; mod: number }
@@ -29,7 +36,7 @@ type Expr = Exclude<NodeDef, { kind: "source" }>;
 type Write = { src: number; value: number };
 type Op =
     | { t: "write"; w: Write }
-    | { t: "batch"; writes: Write[]; readAfter?: number }
+    | { t: "batch"; writes: Write[]; readAfter?: number | undefined }
     | { t: "dispose"; effect: number }
     | { t: "peek"; node: number };
 
@@ -64,8 +71,8 @@ function evaluate(def: Expr, read: (i: number) => number, reads: number[]): numb
 function referenceValues(nodes: NodeDef[], sources: number[]): number[] {
     const values: number[] = [];
     for (let i = 0; i < nodes.length; i++) {
-        const def = nodes[i];
-        values.push(def.kind === "source" ? sources[i] : evaluate(def, (j) => values[j], []));
+        const def = at(nodes, i);
+        values.push(def.kind === "source" ? at(sources, i) : evaluate(def, (j) => at(values, j), []));
     }
     return values;
 }
@@ -113,7 +120,7 @@ function genCase(r: Rng): Case {
 function* shrinkOp(op: Op): Generator<Op> {
     if (op.t !== "batch") return;
     if (op.readAfter !== undefined) yield { ...op, readAfter: undefined };
-    if (op.writes.length === 1) yield { t: "write", w: op.writes[0] };
+    if (op.writes.length === 1) yield { t: "write", w: at(op.writes, 0) };
     for (const writes of shrinkArray(op.writes)) {
         if (writes.length > 0) yield { ...op, writes };
     }
@@ -157,7 +164,7 @@ function check(c: Case): void {
     const real: Signal<number>[] = [];
     for (const def of c.nodes) {
         if (def.kind === "source") real.push($(Mut(def.init)) as WritableSignal<number>);
-        else real.push($(() => evaluate(def, (j) => real[j].value, [])));
+        else real.push($(() => evaluate(def, (j) => at(real, j).value, [])));
     }
 
     interface EffectState {
@@ -175,7 +182,7 @@ function check(c: Case): void {
             state.runs++;
             const seen = new Map<number, number>();
             evaluate(def, (j) => {
-                const v = real[j].value;
+                const v = at(real, j).value;
                 seen.set(j, v);
                 return v;
             }, []);
@@ -191,10 +198,10 @@ function check(c: Case): void {
         return state;
     });
 
-    const isSource = (j: number) => c.nodes[j].kind === "source";
+    const isSource = (j: number) => at(c.nodes, j).kind === "source";
 
     for (let step = 0; step < c.ops.length; step++) {
-        const op = c.ops[step];
+        const op = at(c.ops, step);
         const where = `step ${step} (${op.t})`;
 
         const before = effects.map((e) => ({ runs: e.runs, seen: new Map(e.seen) }));
@@ -214,47 +221,47 @@ function check(c: Case): void {
             batch(() => {
                 for (const w of op.writes) (real[w.src] as WritableSignal<number>).value = w.value;
                 if (op.readAfter !== undefined) {
-                    const got = real[op.readAfter].peek();
+                    const got = at(real, op.readAfter).peek();
                     if (got !== ref[op.readAfter]) {
                         fail(`${where}: n${op.readAfter} read inside batch = ${got}, expected ${ref[op.readAfter]}`);
                     }
                 }
                 // No effect may run before the batch closes
                 for (let k = 0; k < effects.length; k++) {
-                    if (effects[k].runs !== before[k].runs) fail(`${where}: e${k} ran inside the batch`);
+                    if (at(effects, k).runs !== at(before, k).runs) fail(`${where}: e${k} ran inside the batch`);
                 }
             });
         } else if (op.t === "dispose") {
-            effects[op.effect].dispose();
-            effects[op.effect].disposed = true;
+            at(effects, op.effect).dispose();
+            at(effects, op.effect).disposed = true;
         } else {
-            const got = real[op.node].peek();
+            const got = at(real, op.node).peek();
             if (got !== ref[op.node]) fail(`${where}: peek n${op.node} = ${got}, expected ${ref[op.node]}`);
         }
 
         for (let k = 0; k < effects.length; k++) {
-            const e = effects[k];
-            const delta = e.runs - before[k].runs;
+            const e = at(effects, k);
+            const delta = e.runs - at(before, k).runs;
             if (e.disposed) {
                 if (delta !== 0) fail(`${where}: disposed e${k} ran ${delta} time(s)`);
                 continue;
             }
             let shouldRun = false;
-            for (const [j, v] of before[k].seen) {
+            for (const [j, v] of at(before, k).seen) {
                 if (isSource(j) ? touched.has(j) : ref[j] !== v) {
                     shouldRun = true;
                     break;
                 }
             }
             if (delta !== (shouldRun ? 1 : 0)) {
-                fail(`${where}: e${k} ran ${delta} time(s), expected ${shouldRun ? 1 : 0} (deps it read: ${[...before[k].seen.keys()].map((j) => `n${j}`).join(", ")})`);
+                fail(`${where}: e${k} ran ${delta} time(s), expected ${shouldRun ? 1 : 0} (deps it read: ${[...at(before, k).seen.keys()].map((j) => `n${j}`).join(", ")})`);
             }
         }
     }
 
     // Final sweep: every lazily-held computed is correct
     for (let j = 0; j < c.nodes.length; j++) {
-        const got = real[j].peek();
+        const got = at(real, j).peek();
         if (got !== ref[j]) fail(`final: n${j} = ${got}, expected ${ref[j]}`);
     }
 

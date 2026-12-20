@@ -16,14 +16,14 @@ export const routeOf = (slug: string, anchor = "") => `#/${slug}${anchor ? `#${a
 export function resolveLink(href: string, fromSlug: string): LinkTarget {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return { kind: "external", href };
   if (href.startsWith("#/")) {
-    const [slug, anchor = ""] = href.slice(2).split("#");
+    const [slug = "", anchor = ""] = href.slice(2).split("#");
     return { kind: "internal", slug: slug.replace(/\/$/, ""), anchor, route: href };
   }
   if (href.startsWith("#")) {
     const anchor = href.slice(1);
     return { kind: "internal", slug: fromSlug, anchor, route: routeOf(fromSlug, anchor) };
   }
-  const [path, anchor = ""] = href.split("#");
+  const [path = "", anchor = ""] = href.split("#");
   // The API reference is generated (docs/api.md): pages link to that file so
   // the link also works on GitHub, and the site shows it as its #/api page
   if (/(^|\/)docs\/api\.md$/.test(path)) return { kind: "internal", slug: "api", anchor, route: routeOf("api", anchor) };

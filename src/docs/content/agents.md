@@ -69,6 +69,9 @@ installed version of Fia differs from the docs, its type declarations win.
   it's declared. Never write `any` (`: any`, `as any`, or an untyped parameter
   that is implicitly `any`) or `@ts-ignore`: use the real type, or `unknown`
   and narrow it. Treat type errors like Rust compiler errors: fix the cause.
+- `items[i]` and `record[key]` are `T | undefined`: handle the missing case
+  with a check, `??`, or a default when destructuring. Use `!` only where a
+  loop bound proves the index is in range.
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
   `optgroup` also take a click handler after the text: `button("Save", save)`
   or `button("Save", props, save)`.

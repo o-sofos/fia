@@ -122,12 +122,12 @@ describe("startInspector", () => {
     const tracker = trackLeaks();
     const inspector = startInspector({ global: "__fiaTest" });
     const g = globalThis as Record<string, unknown>;
-    expect(g.__fiaTest).toBe(inspector);
+    expect(g["__fiaTest"]).toBe(inspector);
     render(() => $e(() => {})).dispose();
     expect(inspector.snapshot().nodes).toHaveLength(1);
     inspector.stop();
     inspector.stop();
-    expect(g.__fiaTest).toBeUndefined();
+    expect(g["__fiaTest"]).toBeUndefined();
     expect(tracker.created).toBe(1); // the outer tracker saw it too
     tracker.expectNone();
   });

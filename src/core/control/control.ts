@@ -90,23 +90,25 @@ function longestIncreasing(seq: readonly number[]): Set<number> {
   const tails: number[] = []; // indices into seq
   const prev = new Array<number>(seq.length);
   for (let i = 0; i < seq.length; i++) {
-    const v = seq[i];
+    const v = seq[i]!;
     if (v < 0) continue;
     let lo = 0;
     let hi = tails.length;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (seq[tails[mid]] < v) lo = mid + 1;
+      // tails holds indices into seq; mid < tails.length
+      if (seq[tails[mid]!]! < v) lo = mid + 1;
       else hi = mid;
     }
-    prev[i] = lo > 0 ? tails[lo - 1] : -1;
+    prev[i] = lo > 0 ? tails[lo - 1]! : -1;
     tails[lo] = i;
   }
   const out = new Set<number>();
-  let k = tails.length > 0 ? tails[tails.length - 1] : -1;
+  let k = tails.length > 0 ? tails[tails.length - 1]! : -1;
   while (k >= 0) {
     out.add(k);
-    k = prev[k];
+    // Every index on the chain was given a prev when it entered tails
+    k = prev[k]!;
   }
   return out;
 }
@@ -518,25 +520,25 @@ export function Each<T>(
         // Nothing to keep in place: append everything in order
         const end = region.end;
         for (let i = 0; i < newItemNodes.length; i++) {
-          const pending = newItemNodes[i].pending;
+          const pending = newItemNodes[i]!.pending;
           if (pending) parent.insertBefore(pending, end);
         }
       } else {
         // Keep the longest run of items already in relative order; move or
         // insert only the rest. Walk backwards inserting before `next`.
         const prevIndex = new Map<ItemNode, number>();
-        for (let i = 0; i < prevItemNodes.length; i++) prevIndex.set(prevItemNodes[i], i);
+        for (let i = 0; i < prevItemNodes.length; i++) prevIndex.set(prevItemNodes[i]!, i);
         const seq = newItemNodes.map((n) => (n.pending ? -1 : prevIndex.get(n) ?? -1));
         const stay = longestIncreasing(seq);
 
         let next: Node = region.end;
         for (let i = newItemNodes.length - 1; i >= 0; i--) {
-          const n = newItemNodes[i];
+          const n = newItemNodes[i]!;
           if (n.pending) {
             parent.insertBefore(n.pending, next);
           } else if (!stay.has(i)) {
             const nodes = extents.get(n) ?? [];
-            if (nodes.length === 1) parent.insertBefore(nodes[0], next);
+            if (nodes.length === 1) parent.insertBefore(nodes[0]!, next);
             else if (nodes.length > 1) {
               const frag = document.createDocumentFragment();
               for (const node of nodes) frag.appendChild(node);
@@ -665,7 +667,7 @@ function toInterval(pattern: string): Interval | undefined {
  */
 function caseSelector(cases: Record<string, CaseFunction>): (tag: unknown) => CaseFunction {
   let patterns: [Interval, CaseFunction][] | undefined;
-  const fallback = hasOwn.call(cases, "_") ? cases._ : undefined;
+  const fallback = hasOwn.call(cases, "_") ? cases["_"] : undefined;
   return (tag) => {
     const name = String(tag);
     if (hasOwn.call(cases, name)) return cases[name]!;

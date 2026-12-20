@@ -40,7 +40,7 @@ const perFile: { file: string; lines: number }[] = [];
 let file = "";
 let fileLf = 0, fileLh = 0;
 for (const line of readFileSync(LCOV, "utf8").split("\n")) {
-    const [tag, value] = line.split(":", 2);
+    const [tag, value = ""] = line.split(":", 2);
     const n = Number(value);
     if (tag === "SF") file = value;
     else if (tag === "LF") { lf += n; fileLf = n; }

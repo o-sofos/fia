@@ -28,14 +28,14 @@ function tokenizeTs(code: string): Token[] {
   const raw = code.match(TS_TOKEN) ?? [];
   const out: Token[] = [];
   for (let i = 0; i < raw.length; i++) {
-    const t = raw[i];
+    const t = raw[i]!; // i < raw.length
     let cls: Token["cls"] = "";
     if (t.startsWith("//") || t.startsWith("/*")) cls = "c";
     else if (t[0] === '"' || t[0] === "'" || t[0] === "`") cls = "s";
     else if (/^\d/.test(t)) cls = "n";
     else if (/^[A-Za-z_$]/.test(t)) {
       let j = i + 1;
-      while (j < raw.length && /^\s+$/.test(raw[j])) j++;
+      while (j < raw.length && /^\s+$/.test(raw[j]!)) j++;
       const next = raw[j];
       const prev = raw[i - 1];
       if (KEYWORDS.has(t) && prev !== ".") cls = "k";
@@ -57,7 +57,8 @@ function tokenizeShell(code: string): Token[] {
     }
     const m = /^(\s*)(#.*)$/.exec(line);
     if (m) {
-      out.push({ text: m[1], cls: "" }, { text: m[2], cls: "c" });
+      // Both groups are mandatory in the pattern
+      out.push({ text: m[1]!, cls: "" }, { text: m[2]!, cls: "c" });
       continue;
     }
     const parts = line.match(/"[^"]*"|'[^']*'|\s+|[^\s"']+/g) ?? [];

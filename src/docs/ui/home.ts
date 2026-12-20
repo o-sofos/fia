@@ -18,26 +18,27 @@ const INSTALL = [
 ] as const;
 
 function Install() {
-  const current = $(Mut(0));
+  // The selected entry, not its index: nothing to look up, so nothing to miss
+  const current = $(Mut<(typeof INSTALL)[number]["command"]>(INSTALL[0].command));
   return div({ class: "install" }, () => {
     div({ class: "install-tabs", role: "tablist", ariaLabel: "Package manager" }, () => {
-      INSTALL.forEach((pm, i) => {
+      INSTALL.forEach((pm) => {
         button({
           type: "button",
           role: "tab",
           textContent: pm.label,
-          ariaSelected: $(() => (current.value === i ? "true" : "false")),
-          class: $(() => (current.value === i ? "active" : "")),
+          ariaSelected: $(() => (current.value === pm.command ? "true" : "false")),
+          class: $(() => (current.value === pm.command ? "active" : "")),
           onclick: () => {
-            current.value = i;
+            current.value = pm.command;
           },
         });
       });
     });
     div({ class: "install-line" }, () => {
       span({ class: "prompt", textContent: "$" });
-      code($(() => INSTALL[current.value].command));
-      CopyButton(() => INSTALL[current.value].command);
+      code(current);
+      CopyButton(() => current.value);
     });
   });
 }

@@ -57,7 +57,9 @@ export function quantile(sorted: readonly number[], q: number): number {
     const pos = (sorted.length - 1) * q;
     const lo = Math.floor(pos);
     const hi = Math.ceil(pos);
-    return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+    // 0 <= lo <= hi <= length - 1
+    const a = sorted[lo]!;
+    return a + (sorted[hi]! - a) * (pos - lo);
 }
 
 export function stats(samples: number[]): Stats {
@@ -68,7 +70,7 @@ export function stats(samples: number[]): Stats {
         samples,
         median,
         mean: samples.reduce((a, b) => a + b, 0) / samples.length,
-        min: sorted[0],
+        min: sorted[0] ?? NaN, // no samples: NaN, like quantile
         p25: quantile(sorted, 0.25),
         p75: quantile(sorted, 0.75),
         mad: median > 0 ? quantile(deviations, 0.5) / median : 0,
@@ -91,7 +93,7 @@ export function mannWhitney(a: readonly number[], b: readonly number[]): number 
     let tieTerm = 0;
     for (let i = 0; i < all.length; ) {
         let j = i;
-        while (j + 1 < all.length && all[j + 1].v === all[i].v) j++;
+        while (j + 1 < all.length && all[j + 1]!.v === all[i]!.v) j++;
         const rank = (i + j) / 2 + 1;
         for (let k = i; k <= j; k++) ranks[k] = rank;
         const t = j - i + 1;
@@ -99,7 +101,7 @@ export function mannWhitney(a: readonly number[], b: readonly number[]): number 
         i = j + 1;
     }
     let r1 = 0;
-    for (let i = 0; i < all.length; i++) if (all[i].g === 0) r1 += ranks[i];
+    for (let i = 0; i < all.length; i++) if (all[i]!.g === 0) r1 += ranks[i]!;
 
     const u1 = r1 - (n1 * (n1 + 1)) / 2;
     const mu = (n1 * n2) / 2;

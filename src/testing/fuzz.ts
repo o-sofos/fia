@@ -64,9 +64,11 @@ export function rng(seed: number): Rng {
         bool: (p = 0.5) => next() < p,
         pick: (items) => {
             if (items.length === 0) throw new Error("rng.pick: empty array");
-            return items[int(items.length)];
+            return items[int(items.length)]!;
         },
         weighted: (choices) => {
+            const last = choices[choices.length - 1];
+            if (!last) throw new Error("rng.weighted: no choices");
             let total = 0;
             for (const [w] of choices) total += w;
             let roll = next() * total;
@@ -74,13 +76,15 @@ export function rng(seed: number): Rng {
                 roll -= w;
                 if (roll < 0) return v;
             }
-            return choices[choices.length - 1][1];
+            return last[1];
         },
         shuffle: (items) => {
             const out = items.slice();
             for (let i = out.length - 1; i > 0; i--) {
-                const j = int(i + 1);
-                [out[i], out[j]] = [out[j], out[i]];
+                const j = int(i + 1); // 0..i, in range
+                const a = out[i]!;
+                out[i] = out[j]!;
+                out[j] = a;
             }
             return out;
         },
@@ -116,7 +120,7 @@ export function* shrinkArray<T>(items: readonly T[], shrinkItem?: (item: T) => I
     if (n > 0 && n >> 1 === 0) yield [];
     if (shrinkItem) {
         for (let i = 0; i < n; i++) {
-            for (const smaller of shrinkItem(items[i])) {
+            for (const smaller of shrinkItem(items[i]!)) {
                 const copy = items.slice();
                 copy[i] = smaller;
                 yield copy;

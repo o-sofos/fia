@@ -162,3 +162,28 @@ test("a signal holding an element, date or map reads as that instance", () => {
   expect(el.value.getAttribute("id")).toBeNull();
   expect(index.value.size).toBe(0);
 });
+
+// =============================================================================
+// Array stores are arrays: readonly by default, writable with Mut(), under the
+// strictest compiler flags (noUncheckedIndexedAccess, exactOptionalPropertyTypes)
+// =============================================================================
+
+test("array stores are typed as arrays and reject exactly the writes the runtime rejects", () => {
+  const list = $(Mut([1, 2]));
+  const asArray: readonly number[] = list; // passes anywhere an array is expected
+  list[0] = 3;
+  // Under noUncheckedIndexedAccess, a read may be out of range
+  const sixth = list[5];
+  assertType<Equal<typeof sixth, number | undefined>>(true);
+  expect(sixth).toBeUndefined();
+  expect(asArray[0]).toBe(3);
+
+  const frozen = $([1, 2]);
+  const explicit = $<string[]>(["a"]);
+  const readonlyArray: readonly number[] = frozen;
+  expect(readonlyArray.length).toBe(2);
+  // @ts-expect-error - immutable array stores are readonly in the types
+  expect(() => (frozen[0] = 3)).toThrow(TypeError);
+  // @ts-expect-error - also with an explicit type argument (MutableKeys once made indexes writable)
+  expect(() => (explicit[0] = "b")).toThrow(TypeError);
+});

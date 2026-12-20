@@ -12,6 +12,17 @@
     "skipLibCheck": true,
 
     "strict": true,
+    // Beyond strict: arr[i] and record[key] may be undefined until checked,
+    // optional props can't be set to undefined unless declared so, every path
+    // returns, and index-signature keys use []. Each turns a class of runtime
+    // errors into compile errors.
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,

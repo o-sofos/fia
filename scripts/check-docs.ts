@@ -103,7 +103,7 @@ await time("links", () => {
   // README links into the site
   for (const href of collectLinks(readmeBlocks)) {
     if (!href.startsWith(`${SITE}#/`)) continue;
-    const [slug, anchor = ""] = href.slice(SITE.length + 2).split("#");
+    const [slug = "", anchor = ""] = href.slice(SITE.length + 2).split("#");
     const page = bySlug.get(slug);
     if (!page) fail("README.md", `link ${href} points at a page that doesn't exist`);
     else if (anchor && !page.headings.some((h) => h.id === anchor)) fail("README.md", `link ${href}: no heading #${anchor}`);
@@ -152,7 +152,7 @@ await time("api", async () => {
     for (const m of text.matchAll(/[A-Za-z_$][\w$]*/g)) if (!own.has(m[0])) mentioned.add(m[0]);
   };
   const declared = (code: string) =>
-    new Set([...code.matchAll(/\b(?:const|let|var|function|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+    new Set([...code.matchAll(/\b(?:const|let|var|function|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]!));
   for (const p of pages) {
     if (!p.file) continue;
     walk(p.blocks, (b) => {
@@ -178,15 +178,15 @@ await time("api", async () => {
   for (const [spec, file] of ENTRY_POINTS) {
     const src = readFileSync(join(ROOT, file), "utf8");
     const head = /^\s*\/\*\*([\s\S]*?)\*\//.exec(src);
-    if (!head || !/@module\b/.test(head[1])) fail(file, `${spec} has no module doc: start the file with a JSDoc block that describes the entry point and has an @module tag`);
+    if (!head || !/@module\b/.test(head[1]!)) fail(file, `${spec} has no module doc: start the file with a JSDoc block that describes the entry point and has an @module tag`);
     // deno doc (JSR's docs) also lists the entry file's own types that its exports use
     const lines = src.split("\n");
     lines.forEach((line, i) => {
       const m = /^(?:declare\s+)?(?:type|interface)\s+([\w$]+)/.exec(line);
       if (!m) return;
       let j = i - 1;
-      while (j >= 0 && lines[j].trim() === "") j--;
-      if (j < 0 || !lines[j].trim().endsWith("*/")) fail(`${file}:${i + 1}`, `type ${m[1]} has no JSDoc; JSR lists it with the exports that use it`);
+      while (j >= 0 && lines[j]!.trim() === "") j--;
+      if (j < 0 || !lines[j]!.trim().endsWith("*/")) fail(`${file}:${i + 1}`, `type ${m[1]} has no JSDoc; JSR lists it with the exports that use it`);
     });
   }
 
@@ -266,10 +266,10 @@ await time("samples", () => {
       // A sample that imports from Fia must import everything of Fia it calls
       const imports = [...b.code.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["'](?:fia|@fia\/core)(?:\/\w+)?["']/g)];
       if (imports.length) {
-        const imported = new Set(imports.flatMap((m) => m[1].split(",").map((s) => s.trim().split(/\s+as\s+/).pop()!.replace(/^type\s+/, ""))));
-        const declared = new Set([...b.code.matchAll(/(?:const|let|var|function|class)\s+([\w$]+)/g)].map((m) => m[1]));
+        const imported = new Set(imports.flatMap((m) => m[1]!.split(",").map((s) => s.trim().split(/\s+as\s+/).pop()!.replace(/^type\s+/, ""))));
+        const declared = new Set([...b.code.matchAll(/(?:const|let|var|function|class)\s+([\w$]+)/g)].map((m) => m[1]!));
         for (const m of b.code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(/g)) {
-          const id = m[1];
+          const id = m[1]!;
           if (valueSet.has(id) && !imported.has(id) && !declared.has(id)) {
             fail(where(p, b.line), `sample calls ${id}() but doesn't import it`);
             imported.add(id);
@@ -284,10 +284,12 @@ await time("samples", () => {
   for (const line of out.split("\n")) {
     const m = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(line.trim());
     if (!m) continue;
-    const file = m[1].split(/[\\/]/).pop()!;
+    // Every group of the tsc error pattern is mandatory
+    const [, path = "", row = "", , code = "", message = ""] = m;
+    const file = path.split(/[\\/]/).pop()!;
     const sample = files.get(file);
-    if (sample) fail(where(sample.page, sample.line + Number(m[2])), `sample doesn't type-check: ${m[5]} (${m[4]})`);
-    else fail(relative(ROOT, m[1]), `${m[5]} (${m[4]})`);
+    if (sample) fail(where(sample.page, sample.line + Number(row)), `sample doesn't type-check: ${message} (${code})`);
+    else fail(relative(ROOT, path), `${message} (${code})`);
   }
   if (proc.exitCode !== 0 && !errors.some((e) => e.includes("type-check") || e.includes("TS"))) {
     fail("samples", `tsc failed:\n${out.trim().split("\n").slice(-20).join("\n")}`);

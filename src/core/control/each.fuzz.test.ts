@@ -157,14 +157,14 @@ function check(c: Case): void {
         if (marks.peek()) {
             for (let i = 0; i < model.length; i++) {
                 // li, <!--Show-->, span.mark, <!--/Show-->
-                const mark = lis[i].nextSibling?.nextSibling as Element | null;
-                if (mark?.textContent !== `#${model[i].id}`) {
-                    throw new Error(`${where}: item ${model[i].id}'s mark is "${mark?.textContent}" (nested Show didn't move with its item)`);
+                const mark = lis[i]!.nextSibling?.nextSibling as Element | null;
+                if (mark?.textContent !== `#${model[i]!.id}`) {
+                    throw new Error(`${where}: item ${model[i]!.id}'s mark is "${mark?.textContent}" (nested Show didn't move with its item)`);
                 }
             }
         }
         for (let i = 0; i < model.length; i++) {
-            const item = model[i];
+            const item = model[i]!;
             if (nodeOf.get(item) !== lis[i]) throw new Error(`${where}: position ${i} isn't the node rendered for item ${item.id}`);
             const prev = prevNodes.get(item);
             if (prev && prev !== lis[i]) throw new Error(`${where}: item ${item.id} stayed in the list but was re-rendered`);
@@ -175,13 +175,13 @@ function check(c: Case): void {
             if (n !== 1) throw new Error(`${where}: item ${item.id} has ${n} live render scopes`);
         }
         if (liveRenders.size !== inList.size) throw new Error(`${where}: ${liveRenders.size} live scopes for ${inList.size} items`);
-        prevNodes = new Map(model.map((m) => [m, lis[model.indexOf(m)]]));
+        prevNodes = new Map(model.map((m, i) => [m, lis[i]!]));
     };
 
     verify("initial");
 
     for (let step = 0; step < c.ops.length; step++) {
-        const op = c.ops[step];
+        const op = c.ops[step]!;
         const where = `step ${step} (${op.t})`;
         const n = model.length;
         const next = model.slice();
@@ -201,12 +201,14 @@ function check(c: Case): void {
                 if (n) drop(next.splice(op.at % n, 1));
                 break;
             case "move":
-                if (n) next.splice(op.to % n, 0, next.splice(op.from % n, 1)[0]);
+                if (n) next.splice(op.to % n, 0, next.splice(op.from % n, 1)[0]!);
                 break;
             case "swap":
                 if (n) {
                     const a = op.a % n, b = op.b % n;
-                    [next[a], next[b]] = [next[b], next[a]];
+                    const x = next[a]!;
+                    next[a] = next[b]!;
+                    next[b] = x;
                 }
                 break;
             case "reverse":
@@ -217,7 +219,9 @@ function check(c: Case): void {
                 for (let i = next.length - 1; i > 0; i--) {
                     s = (s * 1103515245 + 12345) >>> 0;
                     const j = s % (i + 1);
-                    [next[i], next[j]] = [next[j], next[i]];
+                    const x = next[i]!;
+                    next[i] = next[j]!;
+                    next[j] = x;
                 }
                 break;
             }
@@ -236,14 +240,14 @@ function check(c: Case): void {
             case "readd": {
                 const candidates = removed.filter((it) => !next.includes(it));
                 if (!candidates.length) continue;
-                next.splice(op.at % (n + 1), 0, candidates[op.which % candidates.length]);
+                next.splice(op.at % (n + 1), 0, candidates[op.which % candidates.length]!);
                 break;
             }
             case "clone":
                 // Same id, new object: identity keying and keyFn (item check) both re-render
                 if (n) {
                     const at = op.at % n;
-                    drop(next.splice(at, 1, make(next[at].id)));
+                    drop(next.splice(at, 1, make(next[at]!.id)));
                 }
                 break;
             case "marks":
@@ -252,7 +256,7 @@ function check(c: Case): void {
                 continue;
             case "relabel":
                 if (n) {
-                    const item = next[op.at % n];
+                    const item = next[op.at % n]!;
                     item.label.value = `L${nextLabel++}`;
                 }
                 verify(where);
