@@ -61,6 +61,8 @@ installed version of Fia differs from the docs, its type declarations win.
   ``p($(() => `Total: ${count.value}`))``. `p(count.value)` renders a constant.
 - Read store keys where they're used (`store.name` in the binding). Don't
   destructure stores.
+- A store writes through to the object it's made from: make it from a copy
+  (`$({ ...DEFAULTS }, "size")`), never from a shared constant.
 - Derive values with `$(() => ...)`. Never keep one signal in sync with another
   through an effect, and never write a signal in an effect that reads it.
 - Use `$e` only for side effects (storage, network, timers, imperative APIs).

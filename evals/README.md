@@ -9,6 +9,7 @@ How often does a coding agent, given only Fia's published docs, build a working 
 | [`todo`](tasks/todo/TASK.md) | Stores, `Each` with keys, derived counts, filters with `aria-pressed`, disabled state |
 | [`signup`](tasks/signup/TASK.md) | Form validation, errors shown after input, a disabled submit, swapping the form for a message |
 | [`users`](tasks/users/TASK.md) | Async data: loading, results, empty and error states, aborting stale requests, retry |
+| [`settings`](tasks/settings/TASK.md) | Mistakes that type-check: one-time reads shown as text and styles, saving from an effect, validating `localStorage` data typed `unknown`, stores over shared objects |
 
 Each task has a `TASK.md` (the only thing the agent is given, besides the starter template and the docs), hidden acceptance checks (`check.test.ts`, written with the published `@fia/core/testing` harness and querying by label and text, so any reasonable DOM passes), and a reference solution (`reference.ts`).
 
@@ -28,7 +29,11 @@ bun run eval --agent 'claude -p {prompt} --permission-mode acceptEdits' --runs 3
 #   --out dir          where results go (default evals/results/)
 ```
 
-A run **passes** when every hidden check passes, `tsc --noEmit` passes in strict mode (the checks are type-checked too, so they enforce the `App` signature), and the agent's code has no type escapes (`any`, `as unknown as`, `@ts-` directives). The agent's own tests and the time taken are recorded but don't decide the result. Results go to `evals/results/<timestamp>.json` with the Fia version; commit the results of the run for each release, so the pass rate can be compared over time.
+A run **passes** when every hidden check passes, `tsc --noEmit` passes in strict mode (the checks are type-checked too, so they enforce the `App` signature), `fia/check` reports nothing, Fia raised no warning or error while the checks ran, and the agent's code has no type escapes (`any`, `as unknown as`, `@ts-` directives). The agent's own tests and the time taken are recorded but don't decide the result.
+
+### Compiled but failed at run time
+
+Fia aims to be a language where code that compiles works, the way Rust's compiler rules out whole classes of bugs. The number that measures it is **compiled but failed at run time**: runs that passed `tsc` and `fia/check`, yet failed a hidden check or made Fia warn while the checks ran (every `fia/dev` warning but the accessibility ones is recorded, and every `[Fia E…]` error thrown). Each one is a bug the compiler let through, and its codes say which mistake to turn into a compile error next. The run prints it, with the codes, and `caught by fia/check` for the mistakes found at compile time instead; the results file has both in `summary`. Results go to `evals/results/<timestamp>.json` with the Fia version; commit the results of the run for each release, so the pass rate can be compared over time.
 
 The hidden checks are copied in only after the agent finishes, so it never sees them.
 
@@ -43,5 +48,7 @@ The hidden checks are copied in only after the agent finishes, so it never sees 
 3. `tasks/<name>/reference.ts`: an idiomatic solution. `bun run check:evals` must pass.
 
 ## Findings so far
+
+- A store with mutable keys writes through to the object it was made from, so `$(load(), "fontSize")` where `load()` can return a shared `DEFAULTS` object changes `DEFAULTS` on the first write, and the next app starts from the changed value. It type-checks, and it was caught by the `settings` checks, in the reference solution itself. The stores guide now says to make a store from a copy; the compiler doesn't catch it yet.
 
 - `input({ type })` props are typed per input type, so a `type` held in a variable of a union (`"email" | "password"`) doesn't type-check; you pass a literal per call. The `signup` reference does that, and agents writing a reusable field helper will hit the same error.

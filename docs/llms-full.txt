@@ -1155,7 +1155,17 @@ const snapshot = { ...user };     // plain object, not reactive
 const copy = $({ ...user });      // a new store over the same values
 ```
 
-`store.$raw` returns the object the store wraps. A fully read-only store (`$(obj)` with no mutable keys) **freezes the object you pass in** and replaces its nested objects with read-only proxies, so its `$raw` still contains proxies. Stores with mutable keys leave the object as it is. For a plain deep copy to hand to other code, use `JSON.parse(JSON.stringify(store))`.
+`store.$raw` returns the object the store wraps. A fully read-only store (`$(obj)` with no mutable keys) **freezes the object you pass in** and replaces its nested objects with read-only proxies, so its `$raw` still contains proxies. Stores with mutable keys leave the object as it is, and write through to it: a store made from a shared object changes that object. Make it from a copy:
+
+```ts
+const DEFAULTS = { fontSize: 16, dark: false };
+
+const settings = $({ ...DEFAULTS }, "fontSize", "dark"); // ✅ DEFAULTS stays 16
+settings.fontSize = 18;
+// ❌ $(DEFAULTS, "fontSize", "dark"): the write would change DEFAULTS too, so the next store made from it starts at 18
+```
+
+For a plain deep copy to hand to other code, use `JSON.parse(JSON.stringify(store))`.
 
 ## Pitfalls
 
@@ -2488,6 +2498,8 @@ installed version of Fia differs from the docs, its type declarations win.
   ``p($(() => `Total: ${count.value}`))``. `p(count.value)` renders a constant.
 - Read store keys where they're used (`store.name` in the binding). Don't
   destructure stores.
+- A store writes through to the object it's made from: make it from a copy
+  (`$({ ...DEFAULTS }, "size")`), never from a shared constant.
 - Derive values with `$(() => ...)`. Never keep one signal in sync with another
   through an effect, and never write a signal in an effect that reads it.
 - Use `$e` only for side effects (storage, network, timers, imperative APIs).

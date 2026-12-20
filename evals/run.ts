@@ -10,8 +10,13 @@
  * directory (linked to this checkout, or with --published installed from
  * JSR), remove its sample app, put the task's TASK.md in, and run the agent
  * command there. Then score the result: the hidden acceptance checks (with
- * the published test harness), the strict type-check, the agent's own tests,
- * and type escapes in its code.
+ * the published test harness), the strict type-check, fia/check, the agent's
+ * own tests, type escapes in its code, and every Fia warning or error raised
+ * while the hidden checks ran.
+ *
+ * The number to drive down is "compiled but failed at run time": runs that
+ * passed tsc and fia/check yet broke a check or made Fia warn. Each is a bug
+ * the compiler let through; its codes say which rule to move to compile time.
  */
 
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -20,6 +25,9 @@ import { join, relative } from "node:path";
 import { scaffold } from "../create-fia/index.js";
 import { findEscapes } from "../scripts/check-escapes";
 import { ROOT, linkedApp, sh } from "../scripts/lib/workspace";
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { check } from "../src/core/check/check";
 
 const TASKS_DIR = join(import.meta.dir, "tasks");
 const PROMPT = "Complete the task described in TASK.md in this directory. Work only in this directory.";
@@ -27,10 +35,19 @@ const PROMPT = "Complete the task described in TASK.md in this directory. Work o
 interface Score {
   task: string;
   run: number;
-  /** All hidden checks pass, the type-check passes and there are no type escapes. */
+  /**
+   * All hidden checks pass, the type-check and fia/check pass, there are no
+   * type escapes, and Fia raised no warning or error while the checks ran.
+   */
   pass: boolean;
   checks: { passed: number; failed: number };
   typecheck: boolean;
+  /** Problems fia/check reported: mistakes caught at compile time. */
+  fiaCheck: string[];
+  /** Fia codes raised while the hidden checks ran (W1xx warnings, thrown E-codes), one per occurrence. */
+  runtime: string[];
+  /** The program passed tsc and fia/check, but failed a hidden check or made Fia warn: a bug the compiler let through. */
+  compiledButFailed: boolean;
   ownTests: boolean;
   escapes: number;
   seconds: number;
@@ -117,7 +134,20 @@ async function solve(dir: string, task: string): Promise<string> {
   return (out + err).slice(-4000);
 }
 
-function score(dir: string, task: string, run: number, started: number): Score {
+/**
+ * Preloaded into the hidden checks' test run: records every Fia dev warning
+ * except the accessibility ones (the checks assert those themselves).
+ */
+const DIAGNOSTICS_PRELOAD = `import { appendFileSync } from "node:fs";
+import { enableDiagnostics } from "@fia/core/dev";
+
+enableDiagnostics({
+  a11y: false,
+  onWarning: (d) => appendFileSync(new URL("./diagnostics.log", import.meta.url), d.code + "\\n"),
+});
+`;
+
+async function score(dir: string, task: string, run: number, started: number, api: API): Promise<Score> {
   const notes: string[] = [];
   const hasApp = existsSync(join(dir, "src/App.ts"));
   if (!hasApp) notes.push("no src/App.ts");
@@ -130,9 +160,24 @@ function score(dir: string, task: string, run: number, started: number): Score {
   mkdirSync(evalDir, { recursive: true });
   cpSync(join(TASKS_DIR, task, "check.test.ts"), join(evalDir, "check.test.ts"));
   cpSync(join(TASKS_DIR, "check-helpers.ts"), join(evalDir, "check-helpers.ts"));
-  const hidden = sh(["bun", "test", "src/__eval__"], dir);
+  writeFileSync(join(evalDir, "diagnostics.preload.ts"), DIAGNOSTICS_PRELOAD);
+  const hidden = sh(["bun", "test", "--preload", "./src/__eval__/diagnostics.preload.ts", "src/__eval__"], dir);
   const checks = counts(hidden.out);
   if (!hidden.ok) notes.push(hidden.out.trim().split("\n").slice(-40).join("\n"));
+
+  // What Fia raised while the checks ran: warnings from the preload, errors thrown in the output
+  const log = join(evalDir, "diagnostics.log");
+  const runtime = [
+    ...(existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []),
+    ...[...hidden.out.matchAll(/\[Fia (E\d{3})\]/g)].map((m) => m[1]!),
+  ];
+  if (runtime.length > 0) notes.push(`Fia raised at run time: ${tally(runtime)}`);
+
+  // fia/check over the agent's code (the hidden checks left out)
+  const appSrc = join(dir, "src") + "/";
+  const found = await check({ api, SyntaxKind, project: join(dir, "tsconfig.json"), include: (f) => f.startsWith(appSrc) && !f.startsWith(evalDir) });
+  const fiaCheck = found.map((p) => `${p.code} ${relative(dir, p.file)}:${p.line}`);
+  if (fiaCheck.length > 0) notes.push(`fia/check: ${fiaCheck.join(", ")}`);
 
   // Strict type-check, the hidden checks included: they type the App contract
   const tsc = sh([join(ROOT, "node_modules/.bin/tsc"), "--noEmit", "--pretty", "false", "-p", "."], dir);
@@ -144,12 +189,17 @@ function score(dir: string, task: string, run: number, started: number): Score {
   );
   if (escapes > 0) notes.push(`${escapes} type escape(s) (any, as unknown as, @ts-)`);
 
+  const works = hasApp && hidden.ok && checks.failed === 0 && checks.passed > 0 && runtime.length === 0;
+  const compiled = hasApp && tsc.ok && fiaCheck.length === 0;
   return {
     task,
     run,
-    pass: hasApp && hidden.ok && checks.failed === 0 && checks.passed > 0 && tsc.ok && escapes === 0,
+    pass: works && compiled && escapes === 0,
     checks,
     typecheck: tsc.ok,
+    fiaCheck,
+    runtime,
+    compiledButFailed: compiled && !works,
     ownTests: own.ok,
     escapes,
     seconds: Math.round((Date.now() - started) / 1000),
@@ -157,6 +207,14 @@ function score(dir: string, task: string, run: number, started: number): Score {
   };
 }
 
+/** "W104×2, E002" */
+function tally(codes: readonly string[]): string {
+  const n = new Map<string, number>();
+  for (const c of codes) n.set(c, (n.get(c) ?? 0) + 1);
+  return [...n].map(([c, k]) => (k > 1 ? `${c}×${k}` : c)).join(", ");
+}
+
+const api = new API({ cwd: ROOT });
 const scores: Score[] = [];
 for (const task of tasks) {
   for (let run = 1; run <= (reference ? 1 : runs); run++) {
@@ -164,11 +222,15 @@ for (const task of tasks) {
     const dir = workspace(task, run);
     try {
       const transcript = await solve(dir, task);
-      const s = score(dir, task, run, started);
+      const s = await score(dir, task, run, started, api);
       if (!s.pass && transcript) s.notes = `${s.notes}\n\nagent output (tail):\n${transcript}`.trim();
       scores.push(s);
       const mark = s.pass ? "✓" : "✗";
-      console.log(`${mark} ${task} #${run}: checks ${s.checks.passed}/${s.checks.passed + s.checks.failed}, types ${s.typecheck ? "ok" : "fail"}, own tests ${s.ownTests ? "ok" : "fail"}, escapes ${s.escapes} (${s.seconds}s)${keep ? `  ${dir}` : ""}`);
+      console.log(
+        `${mark} ${task} #${run}: checks ${s.checks.passed}/${s.checks.passed + s.checks.failed}, types ${s.typecheck ? "ok" : "fail"}, ` +
+          `fia/check ${s.fiaCheck.length}, run-time codes ${s.runtime.length}, own tests ${s.ownTests ? "ok" : "fail"}, escapes ${s.escapes} (${s.seconds}s)` +
+          `${s.compiledButFailed ? "  ← compiled but failed at run time" : ""}${keep ? `  ${dir}` : ""}`,
+      );
       if (!s.pass) console.log(`  ${s.notes.replaceAll("\n", "\n  ")}`);
     } finally {
       if (!keep) rmSync(join(dir, ".."), { recursive: true, force: true });
@@ -176,15 +238,24 @@ for (const task of tasks) {
   }
 }
 
+await api.close();
+
 const passed = scores.filter((s) => s.pass).length;
 console.log(`\n${passed}/${scores.length} passed`);
+// The bugs the compiler let through, and the compile-time catches
+const leaked = scores.filter((s) => s.compiledButFailed);
+const leakedCodes = leaked.flatMap((s) => s.runtime);
+console.log(`compiled but failed at run time: ${leaked.length}/${scores.length}${leakedCodes.length > 0 ? ` (raised: ${tally(leakedCodes)})` : ""}`);
+const caught = scores.flatMap((s) => s.fiaCheck.map((p) => p.split(" ")[0]!));
+if (caught.length > 0) console.log(`caught by fia/check: ${tally(caught)}`);
 
 if (!reference) {
   const outDir = arg("out") ?? join(import.meta.dir, "results");
   mkdirSync(outDir, { recursive: true });
   const version = JSON.parse(readFileSync(join(ROOT, "jsr.json"), "utf8")).version as string;
   const file = join(outDir, `${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-  writeFileSync(file, JSON.stringify({ version, agent, published, runs, scores }, null, 2));
+  const summary = { passed, compiledButFailed: leaked.length, runtimeCodes: tally(leakedCodes), fiaCheckCodes: tally(caught) };
+  writeFileSync(file, JSON.stringify({ version, agent, published, runs, summary, scores }, null, 2));
   console.log(`results: ${relative(process.cwd(), file)}`);
 }
 
