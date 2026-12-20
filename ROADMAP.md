@@ -87,7 +87,10 @@ Gaps found:
     - `enableDiagnostics()` from `fia/dev` warns, once per call site and with the stack: W101 effect created outside an owner (a leak), W102 write inside a computed, W103 element created with no parent context, W104 a writable signal read once while rendering where a binding was meant (`untrack()` marks a deliberate read; read-only signals and the branch signals of `Show`/`Match` aren't reported).
     - The library keeps one unset hook (`diagnoseHook` in `errors.ts`) and an `undefined` check at each hook point; the warning text lives only in `fia/dev`, so production bundles that don't import it carry none of it. `mount()` now makes its target the parent context, so a normal app raises no W103.
     - Gate: `src/core/dev/dev.test.ts` (each warning, and no warning for the correct form of each).
-14. **JSDoc with an example on every export.** Agents read hover docs and `.d.ts` files; JSR scores it. Gate it in CI.
+14. **JSDoc with an example on every export.** ✅ Done.
+    - Every public function and value has JSDoc with an `@example` (inline samples moved into `@example` tags so editors and the API reference show them as examples); every type has JSDoc.
+    - Gate: `check:docs` fails on a public function or value without an `@example`. Element factories are exempt: they share their factory's docs and are covered by the Elements and SVG guides.
+    - Not yet: type-checking the `@example` blocks themselves, as `check:docs` does for guide samples.
 
 ## Later: larger bets
 

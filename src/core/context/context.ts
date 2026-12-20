@@ -59,6 +59,13 @@ export function hasExecutionContext(): boolean {
 /**
  * Debug the current execution context stack
  * Logs the current stack state to the console
+ *
+ * @example
+ * ```ts
+ * div(() => {
+ *   debugContext(); // logs the stack: the div, then whatever encloses it
+ * });
+ * ```
  */
 export function debugContext(): void {
   console.group("Fia Execution Context");

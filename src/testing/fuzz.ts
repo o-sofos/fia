@@ -36,7 +36,16 @@ export interface Rng {
     subset<T>(items: readonly T[], probability?: number): T[];
 }
 
-/** mulberry32 — fast, decent distribution, 32-bit state. */
+/**
+ * mulberry32 — fast, decent distribution, 32-bit state.
+ *
+ * @example
+ * ```ts
+ * const r = rng(42);
+ * const size = r.int(10);
+ * const order = r.shuffle([1, 2, 3]);
+ * ```
+ */
 export function rng(seed: number): Rng {
     let state = seed >>> 0;
     const next = (): number => {
@@ -87,6 +96,15 @@ export function rng(seed: number): Rng {
 /**
  * Smaller variants of an array: big chunks removed first (so a 200-op case
  * collapses fast), then single elements, then per-element shrinks.
+ *
+ * @example
+ * ```ts
+ * checkProperty("property: a list renders every item", {
+ *   generate: (r) => Array.from({ length: r.int(30) }, (_, i) => i),
+ *   check: (items) => expect(items.length).toBeLessThan(31),
+ *   shrink: shrinkArray, // tries shorter lists first
+ * });
+ * ```
  */
 export function* shrinkArray<T>(items: readonly T[], shrinkItem?: (item: T) => Iterable<T>): Generator<T[]> {
     const n = items.length;
@@ -107,7 +125,14 @@ export function* shrinkArray<T>(items: readonly T[], shrinkItem?: (item: T) => I
     }
 }
 
-/** Candidate smaller integers, closest-to-zero first. */
+/**
+ * Candidate smaller integers, closest-to-zero first.
+ *
+ * @example
+ * ```ts
+ * [...shrinkInt(40)]; // smaller candidates, e.g. 0, 20, 30, 39
+ * ```
+ */
 export function* shrinkInt(n: number, toward = 0): Generator<number> {
     if (n === toward) return;
     yield toward;
@@ -172,6 +197,18 @@ function describeError(e: unknown): string {
 /**
  * Check a property over many generated cases. On failure the case is shrunk
  * and an error is thrown carrying the replay seed and the minimal case.
+ *
+ * @example
+ * ```ts
+ * checkProperty("property: sum is order-independent", {
+ *   generate: (r) => Array.from({ length: r.int(20) }, () => r.int(19) - 9),
+ *   check: (xs) => {
+ *     const total = xs.reduce((a, b) => a + b, 0);
+ *     expect([...xs].reverse().reduce((a, b) => a + b, 0)).toBe(total);
+ *   },
+ *   shrink: shrinkArray,
+ * });
+ * ```
  */
 export function checkProperty<C>(name: string, spec: PropertySpec<C>): void {
     const baseSeed = envInt("FIA_FUZZ_SEED") ?? spec.seed ?? DEFAULT_SEED;

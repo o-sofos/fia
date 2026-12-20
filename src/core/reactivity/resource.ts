@@ -36,6 +36,7 @@ export interface Resource<T> extends Signal<ResourceState<T>> {
  *
  * The fetcher's own reads aren't tracked: only the source is.
  *
+ * @example
  * ```ts
  * const userId = $(Mut(1));
  * const user = resource(userId, (id, signal) =>

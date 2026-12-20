@@ -74,7 +74,13 @@ read-only unless you opt in.
 - `$(object, "key", …)` → a store whose listed keys are writable
 - `$(Mut(object))` → a store whose top-level keys are all writable
 
-```ts
+**Parameters**
+
+- `initial`: The initial value, object, or computation function
+
+**Returns** A signal for primitives and functions, a store for objects
+
+```ts nocheck
 const count = $(Mut(0));
 count.value++;
 
@@ -85,13 +91,7 @@ state.age++;         // ✅ listed as writable
 state.name = "Grace"; // ❌ compile error; throws at runtime
 ```
 
-**Parameters**
-
-- `initial`: The initial value, object, or computation function
-
-**Returns** A signal for primitives and functions, a store for objects
-
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1464)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1473)
 
 
 ### `$e` {#$e}
@@ -103,13 +103,6 @@ function $e(fn: EffectFn): () => void;
 Create a reactive effect: runs `fn` now, and again (synchronously)
 whenever a signal it read changes.
 
-```ts
-const stop = $e(() => {
-  document.title = `Count: ${count.value}`;
-});
-stop(); // never runs again
-```
-
 Effects created inside another effect (or inside a Show/Each/Match branch)
 are owned by it and disposed automatically when it re-runs or is disposed.
 
@@ -119,7 +112,14 @@ are owned by it and disposed automatically when it re-runs or is disposed.
 
 **Returns** A dispose function to stop the effect
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L570)
+```ts nocheck
+const stop = $e(() => {
+  document.title = `Count: ${count.value}`;
+});
+stop(); // never runs again
+```
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L578)
 
 
 ### `batch` {#batch}
@@ -131,7 +131,11 @@ function batch(fn: () => void): void;
 Batch multiple signal updates into a single effect run: effects that
 depend on the written signals run once, after `fn` returns.
 
-```ts
+**Parameters**
+
+- `fn`: The function containing state updates to batch
+
+```ts nocheck
 batch(() => {
   count.value = 1;
   name.value = "John";
@@ -139,11 +143,7 @@ batch(() => {
 // Effects run only once here
 ```
 
-**Parameters**
-
-- `fn`: The function containing state updates to batch
-
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L544)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L551)
 
 
 ### `createContext` {#createContext}
@@ -160,7 +160,7 @@ Without a default, reading a context nothing provides throws (E005), so a
 missing provider is never a silent `undefined`. With a default, that value
 is returned instead.
 
-```ts
+```ts nocheck
 type Theme = "light" | "dark";
 const ThemeContext = createContext<Theme>("Theme", "light");
 const UserContext = createContext<User>("User"); // must be provided
@@ -171,7 +171,7 @@ provide(UserContext, currentUser, () => {
 });
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L274)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L277)
 
 
 ### `isSignal` {#isSignal}
@@ -188,7 +188,12 @@ Checks if a value is a Signal.
 
 **Returns** True if the value is a Signal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1536)
+```ts nocheck
+isSignal($(Mut(0))); // true
+isSignal(() => 0);    // false: a plain function
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1551)
 
 
 ### `Mut` {#Mut}
@@ -208,7 +213,7 @@ const fixed = $(0);
 fixed.value++; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L986)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L994)
 
 
 ### `onCleanup` {#onCleanup}
@@ -222,16 +227,16 @@ when it's disposed, when a Show/Match branch is swapped out, when an Each
 item leaves the list, or when a `root`/`mount` is disposed. Use it to
 release timers, subscriptions and listeners a component set up.
 
-```ts
+Outside any scope there is nothing to attach to and `fn` never runs.
+
+```ts nocheck
 $e(() => {
   const id = setInterval(tick, delay.value);
   onCleanup(() => clearInterval(id));
 });
 ```
 
-Outside any scope there is nothing to attach to and `fn` never runs.
-
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L176)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L177)
 
 
 ### `provide` {#provide}
@@ -245,7 +250,10 @@ however deeply nested (components, control-flow branches, list items,
 effects). Returns what `fn` returns. An inner `provide` of the same
 context overrides it for its own subtree.
 
-```ts
+To change the value over time, provide a signal or a store and read it
+inside bindings.
+
+```ts nocheck
 const ThemeContext = createContext<"light" | "dark">("Theme", "light");
 
 provide(ThemeContext, "dark", () => {
@@ -253,10 +261,7 @@ provide(ThemeContext, "dark", () => {
 });
 ```
 
-To change the value over time, provide a signal or a store and read it
-inside bindings.
-
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L297)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L301)
 
 
 ### `resource` {#resource}
@@ -279,7 +284,7 @@ Load async data into a signal of `loading | ready | error`.
 
 The fetcher's own reads aren't tracked: only the source is.
 
-```ts
+```ts nocheck
 const userId = $(Mut(1));
 const user = resource(userId, (id, signal) =>
   fetch(`/api/users/${id}`, { signal }).then((r) => r.json() as Promise<User>),
@@ -294,7 +299,7 @@ Match(user, "status", {
 userId.value = 2; // aborts request 1, loads user 2
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L54)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L55)
 
 
 ### `root` {#root}
@@ -308,7 +313,7 @@ computeds, control flow, cleanups) is disposed by the `dispose` function
 passed to `fn`, and not by any enclosing scope. Reads inside `fn` are not
 tracked.
 
-```ts
+```ts nocheck
 const stop = root((dispose) => {
   $e(() => console.log(count.value));
   return dispose;
@@ -316,7 +321,7 @@ const stop = root((dispose) => {
 stop(); // the effect stops
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L204)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L206)
 
 
 ### `signal` {#signal}
@@ -343,7 +348,13 @@ read-only unless you opt in.
 - `$(object, "key", …)` → a store whose listed keys are writable
 - `$(Mut(object))` → a store whose top-level keys are all writable
 
-```ts
+**Parameters**
+
+- `initial`: The initial value, object, or computation function
+
+**Returns** A signal for primitives and functions, a store for objects
+
+```ts nocheck
 const count = $(Mut(0));
 count.value++;
 
@@ -354,13 +365,7 @@ state.age++;         // ✅ listed as writable
 state.name = "Grace"; // ❌ compile error; throws at runtime
 ```
 
-**Parameters**
-
-- `initial`: The initial value, object, or computation function
-
-**Returns** A signal for primitives and functions, a store for objects
-
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1464)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1473)
 
 
 ### `untrack` {#untrack}
@@ -372,14 +377,14 @@ function untrack<T>(fn: () => T): T;
 Run `fn` without tracking any reactive reads: inside an effect or computed,
 signals read in `fn` don't become dependencies.
 
-```ts
+```ts nocheck
 $e(() => {
   // Re-runs when `query` changes, not when `settings` does
   search(query.value, untrack(() => settings.value));
 });
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L364)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L370)
 
 
 ### `useContext` {#useContext}
@@ -395,14 +400,14 @@ Call it while rendering (in a component's body or a children callback),
 not later in an event handler, timer or computed: those run outside the
 component tree. Read it once and keep the value.
 
-```ts
+```ts nocheck
 function Avatar() {
   const user = useContext(UserContext); // User, never undefined
   return img({ src: user.avatarUrl, alt: user.name });
 }
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L338)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L343)
 
 
 ## Control flow {#control-flow}
@@ -617,7 +622,13 @@ function debugContext(): void;
 Debug the current execution context stack
 Logs the current stack state to the console
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L63)
+```ts nocheck
+div(() => {
+  debugContext(); // logs the stack: the div, then whatever encloses it
+});
+```
+
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L70)
 
 
 ### `fragment` {#fragment}
@@ -641,7 +652,7 @@ ul(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L93)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L100)
 
 
 ## Testing {#testing}
@@ -657,7 +668,13 @@ context, an unclosed batch, queued effects, or a leaked tracking/owner
 scope. Always leaves the context stack drained so one failure doesn't
 cascade into the following tests.
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L25)
+```ts nocheck
+afterEach(() => {
+  assertRuntimeIdle(); // fails the test that left a batch open or an effect queued
+});
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L39)
 
 
 ### `checkProperty` {#checkProperty}
@@ -669,7 +686,18 @@ function checkProperty<C>(name: string, spec: PropertySpec<C>): void;
 Check a property over many generated cases. On failure the case is shrunk
 and an error is thrown carrying the replay seed and the minimal case.
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L176)
+```ts nocheck
+checkProperty("property: sum is order-independent", {
+  generate: (r) => Array.from({ length: r.int(20) }, () => r.int(19) - 9),
+  check: (xs) => {
+    const total = xs.reduce((a, b) => a + b, 0);
+    expect([...xs].reverse().reduce((a, b) => a + b, 0)).toBe(total);
+  },
+  shrink: shrinkArray,
+});
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L213)
 
 
 ### `expectNoLeaks` {#expectNoLeaks}
@@ -683,7 +711,15 @@ Run `fn` with leak tracking, then assert nothing leaked. `fn` must tear
 down what it created (e.g. call `view.dispose()`). An async `fn` is
 awaited before the check: `await expectNoLeaks(async () => { ... })`.
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L109)
+```ts nocheck
+expectNoLeaks(() => {
+  const view = render(() => Counter());
+  fire.click(view.get("button"));
+  view.dispose();
+});
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L126)
 
 
 ### `fire` {#fire}
@@ -694,7 +730,12 @@ function fire(target: Target, type: string, init: EventInit = {}): Event;
 
 Dispatch an arbitrary bubbling event.
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fire.ts#L20)
+```ts nocheck
+fire(view.get("dialog"), "close");  // any event type
+fire.click(view.get("button"));      // or a typed helper
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fire.ts#L28)
 
 
 ### `LeakedNode` {#LeakedNode}
@@ -742,7 +783,12 @@ function nextFrame(): Promise<void>;
 
 Resolve after the next animation frame (for `onMount` callbacks).
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L75)
+```ts nocheck
+const view = render(() => div((el, onMount) => onMount(() => el.focus())));
+await nextFrame(); // onMount callbacks have run
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L84)
 
 
 ### `PropertySpec` {#PropertySpec}
@@ -770,7 +816,7 @@ interface PropertySpec<C> {
 
 How `checkProperty` builds, checks, shrinks and prints cases of type `C`.
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L126)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L151)
 
 
 ### `render` {#render}
@@ -783,14 +829,14 @@ Render `ui` into a fresh container attached to `document.body`, under its
 own scope. `dispose()` tears down every effect, binding and control-flow
 block the UI created, and removes the container.
 
-```ts
+```ts nocheck
 const view = render(() => Counter());
 fire.click(view.get("button"));
 expect(view.text()).toContain("1");
 view.dispose();
 ```
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L40)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L41)
 
 
 ### `RenderResult` {#RenderResult}
@@ -827,7 +873,11 @@ function resetDom(): void;
 
 Drain the execution-context stack and empty the document.
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L13)
+```ts nocheck
+afterEach(() => resetDom()); // when your runner has no Fia preload
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L20)
 
 
 ### `rng` {#rng}
@@ -838,7 +888,13 @@ function rng(seed: number): Rng;
 
 mulberry32 — fast, decent distribution, 32-bit state.
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L40)
+```ts nocheck
+const r = rng(42);
+const size = r.int(10);
+const order = r.shuffle([1, 2, 3]);
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L49)
 
 
 ### `Rng` {#Rng}
@@ -877,7 +933,15 @@ function* shrinkArray<T>(items: readonly T[], shrinkItem?: (item: T) => Iterable
 Smaller variants of an array: big chunks removed first (so a 200-op case
 collapses fast), then single elements, then per-element shrinks.
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L91)
+```ts nocheck
+checkProperty("property: a list renders every item", {
+  generate: (r) => Array.from({ length: r.int(30) }, (_, i) => i),
+  check: (items) => expect(items.length).toBeLessThan(31),
+  shrink: shrinkArray, // tries shorter lists first
+});
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L109)
 
 
 ### `shrinkInt` {#shrinkInt}
@@ -888,7 +952,11 @@ function* shrinkInt(n: number, toward = 0): Generator<number>;
 
 Candidate smaller integers, closest-to-zero first.
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L111)
+```ts nocheck
+[...shrinkInt(40)]; // smaller candidates, e.g. 0, 20, 30, 39
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L136)
 
 
 ### `trackLeaks` {#trackLeaks}
@@ -900,7 +968,14 @@ function trackLeaks(options: { stacks?: boolean } = {}): LeakTracker;
 Start recording reactive nodes. Trackers nest: an inner tracker forwards to
 the outer one, so both see the nodes created while it's active.
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L62)
+```ts nocheck
+const tracker = trackLeaks();
+const view = render(() => Counter());
+view.dispose();
+tracker.expectNone(); // throws, with creation stacks, if anything leaked
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L70)
 
 
 ## Diagnostics {#diagnostics}
@@ -1053,7 +1128,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1519)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1528)
 
 
 ### `Child` {#Child}
@@ -1128,7 +1203,7 @@ A value passed down the component tree without threading it through every
 call: `provide` it around a subtree, read it anywhere inside with
 `useContext`. Create one with `createContext`.
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L246)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L248)
 
 
 ### `ContextualValidateProps` {#ContextualValidateProps}
@@ -1428,7 +1503,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1513)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1522)
 
 
 ### `Mutable` {#Mutable}
@@ -1439,7 +1514,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L971)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L979)
 
 
 ### `OnMountCallback` {#OnMountCallback}
@@ -1529,7 +1604,7 @@ count.value = 5;
 double.value; // 10
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L732)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L740)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -1783,7 +1858,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L758)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L766)
 
 
 ### SVG attribute types {#svg-attribute-types}

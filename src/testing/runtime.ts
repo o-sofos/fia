@@ -9,7 +9,14 @@
 import { hasExecutionContext, popExecutionContext } from "../core/context/context";
 import { inspectRuntime } from "../core/reactivity/reactivity";
 
-/** Drain the execution-context stack and empty the document. */
+/**
+ * Drain the execution-context stack and empty the document.
+ *
+ * @example
+ * ```ts
+ * afterEach(() => resetDom()); // when your runner has no Fia preload
+ * ```
+ */
 export function resetDom(): void {
     while (hasExecutionContext()) popExecutionContext();
     document.body.innerHTML = "";
@@ -21,6 +28,13 @@ export function resetDom(): void {
  * context, an unclosed batch, queued effects, or a leaked tracking/owner
  * scope. Always leaves the context stack drained so one failure doesn't
  * cascade into the following tests.
+ *
+ * @example
+ * ```ts
+ * afterEach(() => {
+ *   assertRuntimeIdle(); // fails the test that left a batch open or an effect queued
+ * });
+ * ```
  */
 export function assertRuntimeIdle(): void {
     const problems: string[] = [];

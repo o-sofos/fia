@@ -58,6 +58,14 @@ function userStack(): string {
 /**
  * Start recording reactive nodes. Trackers nest: an inner tracker forwards to
  * the outer one, so both see the nodes created while it's active.
+ *
+ * @example
+ * ```ts
+ * const tracker = trackLeaks();
+ * const view = render(() => Counter());
+ * view.dispose();
+ * tracker.expectNone(); // throws, with creation stacks, if anything leaked
+ * ```
  */
 export function trackLeaks(options: { stacks?: boolean } = {}): LeakTracker {
     const captureStacks = options.stacks ?? true;
@@ -105,6 +113,15 @@ export function trackLeaks(options: { stacks?: boolean } = {}): LeakTracker {
  * Run `fn` with leak tracking, then assert nothing leaked. `fn` must tear
  * down what it created (e.g. call `view.dispose()`). An async `fn` is
  * awaited before the check: `await expectNoLeaks(async () => { ... })`.
+ *
+ * @example
+ * ```ts
+ * expectNoLeaks(() => {
+ *   const view = render(() => Counter());
+ *   fire.click(view.get("button"));
+ *   view.dispose();
+ * });
+ * ```
  */
 export function expectNoLeaks(fn: () => Promise<void>): Promise<void>;
 export function expectNoLeaks(fn: () => void): void;

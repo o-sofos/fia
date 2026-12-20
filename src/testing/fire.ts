@@ -16,7 +16,15 @@ function dispatch<E extends Event>(target: Element, event: E): E {
     return event;
 }
 
-/** Dispatch an arbitrary bubbling event. */
+/**
+ * Dispatch an arbitrary bubbling event.
+ *
+ * @example
+ * ```ts
+ * fire(view.get("dialog"), "close");  // any event type
+ * fire.click(view.get("button"));      // or a typed helper
+ * ```
+ */
 export function fire(target: Target, type: string, init: EventInit = {}): Event {
     return dispatch(need(target, type), new Event(type, { bubbles: true, cancelable: true, composed: true, ...init }));
 }

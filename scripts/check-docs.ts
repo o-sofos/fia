@@ -175,6 +175,9 @@ await time("api", async () => {
         fail(loc, `export ${e.name} has no JSDoc (document it, or tag it @internal)`);
       }
     }
+    if (e.kind !== "type" && e.kind !== "interface" && e.doc.trim() && e.examples.length === 0) {
+      fail(loc, `export ${e.name} has no @example in its JSDoc. Agents and editors show it on hover; add one`);
+    }
     if (e.kind !== "type" && e.kind !== "interface" && !mentioned.has(e.name)) {
       fail(loc, `export ${e.name} isn't mentioned in any guide (src/docs/content). Document it where it belongs, or tag it @internal`);
     }

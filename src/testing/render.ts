@@ -30,6 +30,7 @@ export interface RenderResult {
  * own scope. `dispose()` tears down every effect, binding and control-flow
  * block the UI created, and removes the container.
  *
+ * @example
  * ```ts
  * const view = render(() => Counter());
  * fire.click(view.get("button"));
@@ -71,7 +72,15 @@ export function render(ui: () => unknown, options: { container?: HTMLElement } =
     };
 }
 
-/** Resolve after the next animation frame (for `onMount` callbacks). */
+/**
+ * Resolve after the next animation frame (for `onMount` callbacks).
+ *
+ * @example
+ * ```ts
+ * const view = render(() => div((el, onMount) => onMount(() => el.focus())));
+ * await nextFrame(); // onMount callbacks have run
+ * ```
+ */
 export function nextFrame(): Promise<void> {
     return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }

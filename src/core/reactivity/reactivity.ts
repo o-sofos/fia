@@ -164,14 +164,15 @@ let currentOwner: Owner | undefined = undefined;
  * item leaves the list, or when a `root`/`mount` is disposed. Use it to
  * release timers, subscriptions and listeners a component set up.
  *
+ * Outside any scope there is nothing to attach to and `fn` never runs.
+ *
+ * @example
  * ```ts
  * $e(() => {
  *   const id = setInterval(tick, delay.value);
  *   onCleanup(() => clearInterval(id));
  * });
  * ```
- *
- * Outside any scope there is nothing to attach to and `fn` never runs.
  */
 export function onCleanup(fn: () => void): void {
   if (currentOwner) {
@@ -193,6 +194,7 @@ export function getOwner(): Owner | undefined {
  * passed to `fn`, and not by any enclosing scope. Reads inside `fn` are not
  * tracked.
  *
+ * @example
  * ```ts
  * const stop = root((dispose) => {
  *   $e(() => console.log(count.value));
@@ -260,6 +262,7 @@ export interface ContextKey<T> {
  * missing provider is never a silent `undefined`. With a default, that value
  * is returned instead.
  *
+ * @example
  * ```ts
  * type Theme = "light" | "dark";
  * const ThemeContext = createContext<Theme>("Theme", "light");
@@ -283,6 +286,10 @@ export function createContext<T>(name: string, ...rest: [] | [T]): ContextKey<T>
  * effects). Returns what `fn` returns. An inner `provide` of the same
  * context overrides it for its own subtree.
  *
+ * To change the value over time, provide a signal or a store and read it
+ * inside bindings.
+ *
+ * @example
  * ```ts
  * const ThemeContext = createContext<"light" | "dark">("Theme", "light");
  *
@@ -290,9 +297,6 @@ export function createContext<T>(name: string, ...rest: [] | [T]): ContextKey<T>
  *   Toolbar(); // useContext(ThemeContext) is "dark" in here
  * });
  * ```
- *
- * To change the value over time, provide a signal or a store and read it
- * inside bindings.
  */
 export function provide<T, R>(context: ContextKey<T>, value: NoInfer<T>, fn: () => R): R {
   const owner = createOwner();
@@ -328,6 +332,7 @@ function handleError(owner: Owner | undefined, error: unknown): boolean {
  * not later in an event handler, timer or computed: those run outside the
  * component tree. Read it once and keep the value.
  *
+ * @example
  * ```ts
  * function Avatar() {
  *   const user = useContext(UserContext); // User, never undefined
@@ -354,6 +359,7 @@ export function useContext<T>(context: ContextKey<T>): T {
  * Run `fn` without tracking any reactive reads: inside an effect or computed,
  * signals read in `fn` don't become dependencies.
  *
+ * @example
  * ```ts
  * $e(() => {
  *   // Re-runs when `query` changes, not when `settings` does
@@ -531,6 +537,9 @@ function cleanupSubscriber(sub: Subscriber): void {
  * Batch multiple signal updates into a single effect run: effects that
  * depend on the written signals run once, after `fn` returns.
  *
+ * @param fn - The function containing state updates to batch
+ *
+ * @example
  * ```ts
  * batch(() => {
  *   count.value = 1;
@@ -538,8 +547,6 @@ function cleanupSubscriber(sub: Subscriber): void {
  * });
  * // Effects run only once here
  * ```
- *
- * @param fn - The function containing state updates to batch
  */
 export function batch(fn: () => void): void {
   batchDepth++;
@@ -554,18 +561,19 @@ export function batch(fn: () => void): void {
  * Create a reactive effect: runs `fn` now, and again (synchronously)
  * whenever a signal it read changes.
  *
+ * Effects created inside another effect (or inside a Show/Each/Match branch)
+ * are owned by it and disposed automatically when it re-runs or is disposed.
+ *
+ * @param fn - The effect function to run
+ * @returns A dispose function to stop the effect
+ *
+ * @example
  * ```ts
  * const stop = $e(() => {
  *   document.title = `Count: ${count.value}`;
  * });
  * stop(); // never runs again
  * ```
- *
- * Effects created inside another effect (or inside a Show/Each/Match branch)
- * are owned by it and disposed automatically when it re-runs or is disposed.
- *
- * @param fn - The effect function to run
- * @returns A dispose function to stop the effect
  */
 export function $e(fn: EffectFn): () => void {
   if (diagnoseHook !== undefined && currentOwner === undefined) diagnoseHook("W101", fn);
@@ -1446,6 +1454,10 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
  * - `$(object, "key", …)` → a store whose listed keys are writable
  * - `$(Mut(object))` → a store whose top-level keys are all writable
  *
+ * @param initial - The initial value, object, or computation function
+ * @returns A signal for primitives and functions, a store for objects
+ *
+ * @example
  * ```ts
  * const count = $(Mut(0));
  * count.value++;
@@ -1456,9 +1468,6 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
  * state.age++;         // ✅ listed as writable
  * state.name = "Grace"; // ❌ compile error; throws at runtime
  * ```
- *
- * @param initial - The initial value, object, or computation function
- * @returns A signal for primitives and functions, a store for objects
  */
 // Overload 1: Computed (function)
 export function $<T>(compute: () => T): Signal<T>;
@@ -1532,6 +1541,12 @@ interface InternalSignal {
  * Checks if a value is a Signal.
  * @param value - The value to check
  * @returns True if the value is a Signal
+ *
+ * @example
+ * ```ts
+ * isSignal($(Mut(0))); // true
+ * isSignal(() => 0);    // false: a plain function
+ * ```
  */
 export function isSignal(value: unknown): value is Signal<unknown> {
   return (
