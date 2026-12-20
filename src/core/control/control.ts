@@ -15,6 +15,7 @@ import {
   type Owner,
   type Signal,
 } from "../reactivity/reactivity";
+import { fiaMessage } from "../errors";
 import {
   pushExecutionContext,
   popExecutionContext,
@@ -342,7 +343,13 @@ export function Each<T>(
 
       if (usedKeys.has(key)) {
         // A duplicate can't share the original's DOM: render it unkeyed
-        console.warn(`[Each] Duplicate key: "${String(key)}". Keys must be unique.`);
+        console.warn(
+          fiaMessage(
+            "W001",
+            `Each got the key "${String(key)}" twice, so the duplicate is rendered unkeyed. ` +
+            `Return a unique id from the key function, or remove duplicates.`,
+          ),
+        );
         newItemNodes[i] = renderItem(item, i, Symbol());
         continue;
       }
@@ -561,8 +568,11 @@ function caseSelector(cases: Record<string, CaseFunction>): (tag: unknown) => Ca
     }
     if (fallback) return fallback;
     throw new TypeError(
-      `[Fia] Match has no case for "${name}" and no "_" default. ` +
-      `List every value of the matched type, or add _: () => ... for the rest.`,
+      fiaMessage(
+        "E004",
+        `Match has no case for "${name}" and no "_" default. ` +
+        `List every value of the matched type, or add _: () => ... for the rest.`,
+      ),
     );
   };
 }

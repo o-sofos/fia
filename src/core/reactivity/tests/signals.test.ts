@@ -16,7 +16,7 @@ describe("Signals", () => {
         expect(() => {
             // @ts-ignore
             count.value = 1;
-        }).toThrow("Cannot update a read-only signal");
+        }).toThrow("[Fia E001] Cannot write a read-only signal");
     });
 
     test("should be writable if Mut() is used", () => {

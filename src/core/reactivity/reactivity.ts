@@ -8,6 +8,8 @@
  * - Lazy property definitions
  */
 
+import { fiaMessage } from "../errors";
+
 /** Effect function type */
 type EffectFn = () => void;
 
@@ -609,7 +611,7 @@ function createSignal<T>(initial: T, readonly: boolean = false): Signal<T> | Wri
     // Write path
     if (arguments.length > 0) {
       if (readonly) {
-        throw new TypeError("Cannot update a read-only signal.");
+        throw new TypeError(readOnlySignal());
       }
       if (!Object.is(currentValue, newValue)) {
         currentValue = newValue!;
@@ -630,7 +632,7 @@ function createSignal<T>(initial: T, readonly: boolean = false): Signal<T> | Wri
     },
     set(newValue: T) {
       if (readonly) {
-        throw new TypeError("Cannot update a read-only signal.");
+        throw new TypeError(readOnlySignal());
       }
       if (!Object.is(currentValue, newValue)) {
         currentValue = newValue;
@@ -781,6 +783,17 @@ function createComputed<T>(compute: () => T): Signal<T> {
 // =============================================================================
 
 const MUTABLE = Symbol("mutable");
+
+const readOnlySignal = () =>
+  fiaMessage("E001", "Cannot write a read-only signal. Create it with $(Mut(value)), or derive it with $(() => ...).");
+
+/** E002/E003: a write or delete on a key the store wasn't told is writable. */
+const readOnlyKey = (code: string, verb: string, key: PropertyKey) =>
+  fiaMessage(
+    code,
+    `Cannot ${verb} the read-only store key "${String(key)}". ` +
+    `Make it writable where the store is created: $(obj, "${String(key)}"), $(Mut(obj)) or Mut(value).`,
+  );
 
 /** Wrapper for mutable primitive values */
 export type Mutable<T> = { value: T;[MUTABLE]: true };
@@ -1129,8 +1142,7 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
 
       if (!isMutableKey) {
         throw new TypeError(
-          `[Fia] Cannot mutate immutable store property "${String(key)}". ` +
-          `Opt in with $(obj, "${String(key)}") or wrap the value in Mut().`,
+          readOnlyKey("E002", "write", key),
         );
       }
 
@@ -1222,8 +1234,7 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
 
       if (!isMutableKey) {
         throw new TypeError(
-          `[Fia] Cannot delete immutable store property "${String(key)}". ` +
-          `Opt in with $(obj, "${String(key)}") or wrap the value in Mut().`,
+          readOnlyKey("E003", "delete", key),
         );
       }
 

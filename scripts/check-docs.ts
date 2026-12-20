@@ -15,6 +15,8 @@
  *     (`nocheck` opts out; `// @hide` and `// @ts-expect-error` lines are
  *     checked but not shown).
  *  6. docs/ is exactly what `bun run build:docs` produces.
+ *  7. Every error/warning code src/core uses (a "E001"/"W001" literal) has
+ *     an entry on the errors page, and every entry is still used.
  *
  * README.md is held to 2 and 5 as well: its samples type-check, and its
  * links into the site point at real pages.
@@ -100,6 +102,30 @@ await time("links", () => {
     const page = bySlug.get(slug);
     if (!page) fail("README.md", `link ${href} points at a page that doesn't exist`);
     else if (anchor && !page.headings.some((h) => h.id === anchor)) fail("README.md", `link ${href}: no heading #${anchor}`);
+  }
+});
+
+// ── Error codes: every code src/core uses has an entry on the errors page ───
+await time("errors", async () => {
+  const used = new Map<string, string>(); // code → first file using it
+  for (const file of new Glob("src/core/**/*.ts").scanSync(ROOT)) {
+    if (file.endsWith(".test.ts") || file.includes(":")) continue;
+    const source = readFileSync(join(ROOT, file), "utf8");
+    // A code is a string literal like "E001": passed to fiaMessage directly
+    // or through a helper that does
+    for (const m of source.matchAll(/["'`]([EW]\d{3})["'`]/g)) if (!used.has(m[1]!)) used.set(m[1]!, file);
+  }
+  const page = bySlug.get("errors");
+  if (!page) {
+    fail("src/docs/content/errors.md", "the errors page is missing (src/core's messages link to it)");
+    return;
+  }
+  const documented = new Set(page.headings.filter((h) => /^[ew]\d{3}$/.test(h.id)).map((h) => h.id.toUpperCase()));
+  for (const [code, file] of used) {
+    if (!documented.has(code)) fail(file, `${code} has no entry on the errors page: add "### ${code}" with its cause and fix to src/docs/content/errors.md`);
+  }
+  for (const code of documented) {
+    if (!used.has(code)) fail(where(page), `${code} is documented but src/core never uses it: remove its entry`);
   }
 });
 

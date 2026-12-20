@@ -26,6 +26,7 @@ import typeSafety from "./guide/type-safety.md" with { type: "text" };
 import svg from "./guide/svg.md" with { type: "text" };
 import bestPractices from "./best-practices.md" with { type: "text" };
 import agents from "./agents.md" with { type: "text" };
+import errors from "./errors.md" with { type: "text" };
 import examples from "./examples.md" with { type: "text" };
 import contributing from "./contributing.md" with { type: "text" };
 
@@ -84,6 +85,7 @@ export const SECTIONS: SectionDef[] = [
     title: "Reference",
     pages: [
       { slug: "api", source: null },
+      { slug: "errors", source: errors },
       { slug: "contributing", source: contributing },
     ],
   },

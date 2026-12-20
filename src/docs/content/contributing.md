@@ -41,6 +41,7 @@ bun run check:docs   # what CI checks (below)
 - **Every link resolves**, to an existing page and heading.
 - **Every page is listed** in `pages.ts`, and every `:::demo` exists.
 - **`docs/` is up to date** with its sources.
+- **Every error code is documented.** A message thrown or logged with `fiaMessage("E…", …)` in `src/core` needs a `### E…` entry on the [errors page](errors.md) with its cause and fix, and an entry whose code is no longer used fails too.
 
 ## Writing code samples
 

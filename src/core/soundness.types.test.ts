@@ -127,9 +127,9 @@ test("arrays under read-only store keys are readonly, elements included", () => 
   const state = $({ items: [] as number[], tasks: [{ id: 1, done: false }] as Task[] });
 
   // @ts-expect-error a read-only key's array has no push
-  expect(() => state.items.push(1)).toThrow("[Fia]");
+  expect(() => state.items.push(1)).toThrow("[Fia E002]");
   // @ts-expect-error its elements are read-only stores
-  expect(() => (state.tasks[0]!.done = true)).toThrow("[Fia]");
+  expect(() => (state.tasks[0]!.done = true)).toThrow("[Fia E002]");
   // @ts-expect-error no index writes
   expect(() => (state.items[0] = 1)).toThrow();
 

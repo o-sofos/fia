@@ -1,4 +1,5 @@
 import { root } from "./reactivity/reactivity";
+import { fiaMessage } from "./errors";
 
 /**
  * Mount a Fia application to a DOM element.
@@ -33,11 +34,11 @@ export function mount(
     const el = typeof target === "string" ? document.querySelector(target) : target;
 
     if (!el) {
-        throw new Error(`[Fia] Mount target '${target}' not found.`);
+        throw new Error(fiaMessage("E101", `mount() found no element for "${target}". Check the selector, and mount after the element exists.`));
     }
 
     if (!(el instanceof HTMLElement)) {
-        throw new Error("[Fia] Mount target must be an HTMLElement.");
+        throw new Error(fiaMessage("E102", "mount() needs an HTMLElement, not an SVG or text node."));
     }
 
     // clear existing content

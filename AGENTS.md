@@ -69,6 +69,10 @@ el({ props }, () => {})    // props + children
 
 Text/interactive elements add overloads for text content, signals as content, and shorthand handlers (e.g. `button("Save", onClick)`, on `button`/`summary`/`option`/`optgroup` only); `a(href, text)` takes the href first. Signals passed as content or prop values are bound reactively via effects. Prop application (`applyProps`/`assignProp`/`applyStyle`/`applyClass`) handles the property-vs-attribute distinction (`PROP_TO_ATTR` map).
 
+### Errors (`src/core/errors.ts`)
+
+Every thrown error and logged warning goes through `fiaMessage(code, message)`: `[Fia E###]`/`[Fia W###]`, what went wrong, how to fix it, and a link to the code's entry on the errors page (`src/docs/content/errors.md`). A new error gets the next free code and a `### E###` entry in the same change; `check:docs` fails otherwise. Write the fix as something to change where the state is declared, since that's where agents and people act on it.
+
 **Every element export carries a `/*#__PURE__*/` annotation** — this is what makes tree-shaking work (20–24% bundle reduction, see TREE_SHAKING_RESULTS.md). New element exports must keep this pattern, and `package.json` declares `sideEffects: false` — don't introduce module-level side effects in `src/core`.
 
 ### Events (`src/core/events/events.ts`)

@@ -148,7 +148,7 @@ describe("mount", () => {
         document.body.appendChild(host);
         mount(() => div("hi"), "#app");
         expect(host.textContent).toBe("hi");
-        expect(() => mount(() => div(), "#nope")).toThrow(/not found/);
+        expect(() => mount(() => div(), "#nope")).toThrow(/\[Fia E101\] mount\(\) found no element for "#nope"/);
     });
 });
 

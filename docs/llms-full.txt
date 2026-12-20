@@ -2225,7 +2225,7 @@ const unmount = mount(App, "#app");
 unmount();
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L29)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L30)
 
 
 ## Reactivity {#reactivity}
@@ -2270,7 +2270,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1281)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1292)
 
 
 ### `$e` {#$e}
@@ -2298,7 +2298,7 @@ are owned by it and disposed automatically when it re-runs or is disposed.
 
 **Returns** A dispose function to stop the effect
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L404)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L406)
 
 
 ### `batch` {#batch}
@@ -2322,7 +2322,7 @@ batch(() => {
 
 - `fn`: The function containing state updates to batch
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L378)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L380)
 
 
 ### `isSignal` {#isSignal}
@@ -2339,7 +2339,7 @@ Checks if a value is a Signal.
 
 **Returns** True if the value is a Signal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1353)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1364)
 
 
 ### `Mut` {#Mut}
@@ -2359,7 +2359,7 @@ const fixed = $(0);
 fixed.value++; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L801)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L814)
 
 
 ### `onCleanup` {#onCleanup}
@@ -2382,7 +2382,7 @@ $e(() => {
 
 Outside any scope there is nothing to attach to and `fn` never runs.
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L162)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L164)
 
 
 ### `root` {#root}
@@ -2404,7 +2404,7 @@ const stop = root((dispose) => {
 stop(); // the effect stops
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L190)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L192)
 
 
 ### `signal` {#signal}
@@ -2448,7 +2448,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1281)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1292)
 
 
 ### `untrack` {#untrack}
@@ -2467,7 +2467,7 @@ $e(() => {
 });
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L233)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L235)
 
 
 ## Control flow {#control-flow}
@@ -2516,7 +2516,7 @@ Each(() => todos.items, (todo) => {
 }, (todo) => todo.id);
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L287)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L288)
 
 
 ### `Match` {#Match}
@@ -2582,7 +2582,7 @@ Match(load, "status", {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L624)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L634)
 
 
 ### `Show` {#Show}
@@ -2619,7 +2619,7 @@ Show(() => data.loading, {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L146)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L147)
 
 
 ## Execution context {#execution-context}
@@ -2731,7 +2731,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1336)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1347)
 
 
 ### `Child` {#Child}
@@ -3086,7 +3086,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1330)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1341)
 
 
 ### `Mutable` {#Mutable}
@@ -3097,7 +3097,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L786)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L799)
 
 
 ### `OnMountCallback` {#OnMountCallback}
@@ -3157,7 +3157,7 @@ count.value = 5;
 double.value; // 10
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L560)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L562)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -3411,7 +3411,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L586)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L588)
 
 
 ### SVG attribute types {#svg-attribute-types}
@@ -3435,6 +3435,93 @@ Exported from `fia/svg` under their tag names. See [SVG](guide/svg.md).
 The main `fia` entry re-exports common ones with an `svg` prefix, so they don't clash with HTML names:
 
 `svgAnimate` `svgAnimateMotion` `svgAnimateTransform` `svgCircle` `svgClipPath` `svgDefs` `svgDesc` `svgEllipse` `svgFeBlend` `svgFeColorMatrix` `svgFeDropShadow` `svgFeGaussianBlur` `svgFeMerge` `svgFeMergeNode` `svgFeOffset` `svgForeignObject` `svgG` `svgImage` `svgLine` `svgLinearGradient` `svgMarker` `svgMetadata` `svgPath` `svgPattern` `svgPolygon` `svgPolyline` `svgRadialGradient` `svgRect` `svgStop` `svgSymbol` `svgText` `svgTextPath` `svgTspan` `svgUse`
+
+---
+
+<!-- src/docs/content/errors.md -->
+
+# Errors and warnings
+
+Every error Fia throws and every warning it logs starts with a code: `[Fia E001]` for errors, `[Fia W001]` for warnings. The message says what went wrong and how to fix it, and ends with a link to the code's entry below.
+
+```text
+[Fia E001] Cannot write a read-only signal. Create it with $(Mut(value)) to make it writable, or derive the value with $(() => ...) instead of writing it. See https://o-sofos.github.io/fia/#/errors#e001
+```
+
+Most of these are compile errors first: the types reject the same code the runtime does. You see the runtime error when a value crossed the type checker, through `any`, a cast, or data from outside (JSON, `localStorage`).
+
+> [!TIP]
+> Coding agents: search this page for the code in an error message. Each entry names the cause and the fix to apply where the state is declared, not where it fails.
+
+## Errors
+
+### E001
+
+**Cannot write a read-only signal.** Signals are read-only unless created with `Mut()`.
+
+```ts
+const count = $(0);
+count.value = 1; // ❌ E001
+
+const writable = $(Mut(0));
+writable.value = 1; // ✅
+```
+
+If the value follows other state, don't write it at all: derive it with `$(() => …)`.
+
+### E002
+
+**Cannot write the read-only store key.** A store's keys are read-only unless you opt in when you create it.
+
+```ts
+const user = $({ name: "Ada", age: 36 });
+user.age = 37; // ❌ E002
+
+const editable = $({ name: "Ada", age: 36 }, "age"); // list the writable keys
+editable.age = 37; // ✅
+```
+
+`$(Mut(obj))` makes every top-level key writable; `Mut()` around one value makes that value's keys writable. Nested objects and arrays under a read-only key are read-only too: `push` on them is E002. Replace them through a writable key instead. See [Stores](guide/stores.md).
+
+### E003
+
+**Cannot delete the read-only store key.** Same cause and fix as [E002](#e002): only writable keys can be deleted.
+
+### E004
+
+**`Match` has no case for a value.** The types make `Match` exhaustive, so this means a value outside the matched type reached it at runtime, typically from JSON or a cast. Add the missing case, or `_` for values you don't list:
+
+```ts
+const status = $(Mut<string>("idle")); // from a server: any string
+Match(status, {
+  idle: () => p("Ready"),
+  loading: () => p("Loading…"),
+  _: (s) => p($(() => `Unknown status: ${s.value}`)),
+});
+```
+
+Validate outside data at the boundary, so a bad value is rejected where it enters.
+
+### E101
+
+**`mount()` found no element for the selector.** The selector matches nothing, usually because the script runs before the element exists. Load the script at the end of `<body>`, with `type="module"` (deferred), or mount on `DOMContentLoaded`.
+
+### E102
+
+**`mount()` needs an HTMLElement.** The target is an SVG element, a text node or another non-HTML node. Mount into an HTML element such as a `div`.
+
+## Warnings
+
+### W001
+
+**`Each` got the same key twice.** Keys must be unique within one list. The duplicate is rendered without a key, so it's recreated on every update. Return a unique id from the key function, or remove the duplicates:
+
+```ts
+type Row = { id: number; label: string };
+const rows = $({ list: [] as Row[] }, "list");
+
+Each(() => rows.list, (row) => li(row.label), (row) => row.id);
+```
 
 ---
 
@@ -3483,6 +3570,7 @@ bun run check:docs   # what CI checks (below)
 - **Every link resolves**, to an existing page and heading.
 - **Every page is listed** in `pages.ts`, and every `:::demo` exists.
 - **`docs/` is up to date** with its sources.
+- **Every error code is documented.** A message thrown or logged with `fiaMessage("E…", …)` in `src/core` needs a `### E…` entry on the [errors page](errors.md) with its cause and fix, and an entry whose code is no longer used fails too.
 
 ## Writing code samples
 

@@ -437,7 +437,7 @@ describe("Match", () => {
     test("a value with no case and no _ throws a descriptive error", () => {
         const status = $(Mut<string>("unexpected"));
         const cases = { a: () => "a" } as unknown as MatchCases<string, null, { _: string }>;
-        expect(() => Match(status, cases)).toThrow(/\[Fia\] Match has no case for "unexpected" and no "_" default/);
+        expect(() => Match(status, cases)).toThrow(/\[Fia E004\] Match has no case for "unexpected" and no "_" default/);
     });
 
     test("switching cases leaves no subscribed effects or computeds behind", () => {
@@ -492,7 +492,7 @@ describe("Match", () => {
         const view = render(() => Match(x, cases));
         expect(view.text()).toBe("A");
 
-        expect(() => (x.value = "zzz")).toThrow(/\[Fia\] Match has no case for "zzz"/);
+        expect(() => (x.value = "zzz")).toThrow(/\[Fia E004\] Match has no case for "zzz"/);
         // The old case's bindings are disposed, so its DOM must not stay behind
         expect(view.text()).toBe("");
 

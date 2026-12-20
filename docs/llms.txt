@@ -39,4 +39,5 @@ Before writing Fia code, read the best practices page: it lists the idioms and t
 ## Reference
 
 - [API reference](https://o-sofos.github.io/fia/api.md): Everything the public entry points export, generated from the JSDoc in `src/core` on every docs build. To change an entry, edit the comment on its declaration.
+- [Errors and warnings](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/errors.md): Every error Fia throws and every warning it logs starts with a code: `[Fia E001]` for errors, `[Fia W001]` for warnings. The message says what went wrong and how to fix it, and ends with a link to the code's entry below.
 - [Contributing](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/contributing.md): Fia is developed in the open at github.com/o-sofos/fia. This page covers the parts of contributing that are about this site. The repository's `AGENTS.md` covers the library itself: architecture, tests, benchmarks and release.

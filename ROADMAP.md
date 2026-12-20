@@ -26,7 +26,7 @@ Gaps found:
 | ~~`Show`~~ | ~~The branch can't see the narrowed value: `user.value` is still `T \| null` inside~~ | Fixed, see item 2 |
 | Elements | Overloads are picked by guessing: a function with 0–1 parameters is a click handler, with 2 a children callback; string shape decides `href`/`src` | `isClickHandler` (`fn.length <= 1`), `looksLikeHref`, `looksLikeImgSrc` |
 | ~~Elements~~ | ~~`button("Save", props, fn)` type-checks, but `fn` runs once at render, not on click~~ | Fixed: after text, a 0–1 parameter function is the click handler in both shapes |
-| Errors | Read-only signal writes throw `"Cannot update a read-only signal."`, with no `[Fia]` prefix and no fix hint (store errors have both) | `reactivity.ts`, two places |
+| ~~Errors~~ | ~~Read-only signal writes throw with no `[Fia]` prefix and no fix hint~~ | Fixed, see item 4 |
 | Features | No context (dependency injection), async data, error boundary, portal or server rendering | not in `src/core` |
 | Testing | The test harness (`render`, `fire`, `trackLeaks`, `checkProperty`) exists but isn't published for app authors | `src/testing` is excluded from `jsr.json` |
 | ~~Agent docs~~ | ~~No docs written for agents that *use* Fia~~ | Fixed, see item 6 |
@@ -48,9 +48,10 @@ Gaps found:
    - ~~`button(text, props, fn)` ran `fn` at render~~: fixed, it is the click handler like `button(text, fn)`. Still open: give every element one unambiguous signature for handlers and children; after text, an `(el, onMount)` callback needs annotated parameters because TypeScript can't pick an overload by arity.
    - Keep the arity and string-shape heuristics only behind deprecated overloads, then remove them before 1.0.
    - Done when: every call shape means one thing, checked by type tests.
-4. **Actionable errors with codes.**
-   - Every thrown error and dev warning gets `[Fia E###]`, what went wrong, how to fix it, and a link to a docs page per code. Start with the read-only signal error.
+4. **Actionable errors with codes.** ✅ Done.
+   - Every thrown error and logged warning goes through `fiaMessage()` (`src/core/errors.ts`): `[Fia E###]`, what went wrong, how to fix it, and a link to its entry on the [errors page](https://o-sofos.github.io/fia/#/errors).
    - Agents fix themselves from error text; a code they can search for makes that reliable.
+   - Gates: `src/core/errors.test.ts` (each code's message and link) and `check:docs` (every code used has an entry, and every entry is used).
 5. **Type-escape budget.** ✅ Done.
    - `bun run check:escapes` (CI, stop hook) counts `any`, `as unknown as` and `@ts-` directives in `src/core` code (comments and strings don't count) and fails if a count grows past `type-escapes.json`. `--update` only lowers it.
    - Removing the avoidable ones first took the budget to 0 / 5 / 0.
