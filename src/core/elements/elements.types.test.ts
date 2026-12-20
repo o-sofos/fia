@@ -168,8 +168,9 @@ button("Save", { type: "submit" }, (e) => {
   e.currentTarget.disabled = true;
   void e.pointerId;
 });
-// Text + props + children: the callback takes (el, onMount), with its parameters
-// annotated (the handler overload is tried first, so they get no contextual types)
+// Text + props + an (el, onMount) callback: removed (W105). After text, a
+// function is the click handler; children go with props: button({ textContent }, children)
+// @ts-expect-error not a click handler
 button("Save", { class: "btn" }, (el: HTMLButtonElement, onMount: OnMountCallback) => {
   el.disabled = true;
   onMount(() => { });

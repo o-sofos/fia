@@ -1889,7 +1889,6 @@ interface InteractiveElementFactory<
     props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
     onclick: (e: TypedEvent<E<K>, PointerEvent>) => void,
   ): SmartElement<K, P>;
-  // … see source
 }
 ```
 

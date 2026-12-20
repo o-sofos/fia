@@ -71,34 +71,14 @@ export interface InteractiveElementFactory<
     props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
     onclick: (e: TypedEvent<E<K>, PointerEvent>) => void,
   ): SmartElement<K, P>;
-
-  /**
-   * Text, then a children callback taking `(el, onMount)`.
-   * @deprecated After text, a function is the click handler; this shape is
-   * told apart only by its parameter count and is removed before 1.0. Use
-   * `button({ textContent: "Save" }, (el, onMount) => { … })` or put the text
-   * inside the children callback.
-   */
-  (text: TextContent, children: (el: E<K>, onMount: OnMountCallback) => void): E<K>;
-
-  /**
-   * Text, props, then a children callback taking `(el, onMount)`.
-   * @deprecated After text, a function is the click handler; this shape is
-   * told apart only by its parameter count and is removed before 1.0. Use
-   * `button({ ...props, textContent: "Save" }, (el, onMount) => { … })`.
-   */
-  <const P extends LooseElementProps<K>>(
-    text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-    children: (el: SmartElement<K, P>, onMount: OnMountCallback) => void,
-  ): SmartElement<K, P>;
 }
 
 /**
  * Creates an interactive element factory with text + handler shorthand.
  * Supports: el(), el(text), el(text, onclick), el(text, props),
- *           el(text, props, onclick), el(props), el(children), el(props, children),
- *           and the deprecated el(text, children) / el(text, props, children)
+ *           el(text, props, onclick), el(props), el(children), el(props, children).
+ * The removed el(text, children) / el(text, props, children) shapes are a
+ * compile error; untyped callers still get them at run time, with W105.
  */
 export function createInteractiveElement<K extends keyof HTMLElementTagNameMap>(
   tag: K,

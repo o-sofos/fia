@@ -195,7 +195,7 @@ Read-only signals (`$(value)` without `Mut`) never change, so reading them while
 
 ### W105
 
-**A children callback was passed after text to `button`, `summary`, `option` or `optgroup`.** After text, a function is the click handler. The `(el, onMount)` form was told apart only by its parameter count, so it's deprecated and will be removed before 1.0. Pass the text in props instead:
+**A children callback was passed after text to `button`, `summary`, `option` or `optgroup`.** After text, a function is the click handler. The `(el, onMount)` form was told apart only by its parameter count, so the types no longer accept it: it's a compile error. Code that bypasses the types still gets the old behaviour, with this warning, until it's removed before 1.0. Pass the text in props instead:
 
 ```ts
 // ❌ button("Save", (el: HTMLButtonElement, onMount: OnMountCallback) => { … })

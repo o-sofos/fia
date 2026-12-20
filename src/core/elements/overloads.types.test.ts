@@ -65,9 +65,10 @@ describe("interactive elements: a function after text is the click handler", () 
     expect(el.innerHTML).toBe("<span>×</span>");
   });
 
-  test("deprecated: (text, (el, onMount)) still renders children, and diagnostics flag it", () => {
+  test("removed: (text, (el, onMount)) is a compile error; untyped callers still get children, and W105", () => {
     let el!: HTMLButtonElement;
     const codes = codesDuring(() => {
+      // @ts-expect-error after text, a function is the click handler
       el = button("Save", (_el: HTMLButtonElement, _onMount: OnMountCallback) => {
         span("!");
       });
@@ -76,9 +77,10 @@ describe("interactive elements: a function after text is the click handler", () 
     expect(codes).toContain("W105");
   });
 
-  test("deprecated: (text, props, (el, onMount))", () => {
+  test("removed: (text, props, (el, onMount))", () => {
     let el!: HTMLButtonElement;
     const codes = codesDuring(() => {
+      // @ts-expect-error after text and props, a function is the click handler
       el = button("Save", { class: "x" }, (_el: HTMLButtonElement, _onMount: OnMountCallback) => {
         span("!");
       });

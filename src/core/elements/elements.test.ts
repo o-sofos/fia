@@ -419,8 +419,9 @@ describe("Element System - Unified API", () => {
             expect(calls).toEqual(["arg"]);
         });
 
-        it("should still run an (el, onMount) third argument as children", () => {
+        it("should still run an (el, onMount) third argument as children (a compile error; for untyped callers)", () => {
             let ran = 0;
+            // @ts-expect-error removed from the types (W105)
             const el = button("Save", { class: "primary" }, (_el: HTMLButtonElement, _onMount: OnMountCallback) => {
                 ran++;
                 span(" now");
