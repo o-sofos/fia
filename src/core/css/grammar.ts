@@ -571,10 +571,7 @@ export type IsValidStyleValue<K, V> = V extends string
   : true;
 
 /**
-
  * exported for type tests
-
  * @internal
-
  */
 export type { IsColor, IsTrackList, IsEasing, IsImage, IsLength, IsTime };

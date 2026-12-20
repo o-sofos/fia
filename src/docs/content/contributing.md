@@ -37,7 +37,8 @@ bun run check:docs   # what CI checks (below)
 ## What `check:docs` checks
 
 - **Every code sample type-checks** against the current source. TypeScript fences (`ts`) are compiled as modules; Fia's exports are available as globals, so samples can skip their imports.
-- **Every public export is documented.** Functions and other values need JSDoc with an `@example` and a mention in a guide; types need JSDoc. Element factories are documented by the Elements and SVG guides instead. Exports tagged `@internal` are exempt and left out of the reference.
+- **Every public export is documented.** Functions and other values need JSDoc with an `@example` and a mention in a guide; types need JSDoc. Element factories need a one-line description; the Elements and SVG guides cover how to use them. Exports tagged `@internal` are left out of the reference but still need a description before the tag, because JSR counts them.
+- **Every entry point starts with an `@module` doc**, and every type declared in an entry file has JSDoc. Together these keep the package's [JSR score](https://jsr.io/@fia/core/score) at 100%.
 - **Every link resolves**, to an existing page and heading.
 - **Every page is listed** in `pages.ts`, and every `:::demo` exists.
 - **`docs/` is up to date** with its sources.

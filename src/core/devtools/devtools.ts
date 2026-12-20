@@ -87,6 +87,7 @@ export interface InspectorOptions {
   global?: string;
 }
 
+/** What the inspector records per effect or computed: its node, owner, run count, last cause and creation stack. */
 interface NodeRecord {
   kind: "effect" | "computed";
   sub: DevSubscriber;

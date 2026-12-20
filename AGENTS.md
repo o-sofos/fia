@@ -34,7 +34,7 @@ CI (`.github/workflows/ci.yml`, every push/PR): types, tests+coverage, size, che
 
 ## Publishing
 
-Push a `v*` tag → GitHub Actions (`.github/workflows/publish.yml`) runs `tsc --noEmit`, `bun test`, then `bunx jsr publish`. **The published version lives in `jsr.json`** — bump it there (package.json's `version` is not what JSR publishes and has drifted). `jsr.json` exposes the same entry points as package.json (`.`, `./signals`, `./elements`, `./control`, `./svg`, `./testing`); keep the two in sync, and add a new one to `ENTRY_POINTS` in `scripts/docs/api.ts` so the docs gate covers it. The docs site shows jsr.json's version, so a bump needs `bun run build:docs` too. Its `publish.include` allowlist ships only `src/core`, `src/testing` and the README, minus `*.test.ts` and `src/testing/setup.ts`; check with `bun x jsr publish --dry-run`. `.claude/skills/release/SKILL.md` walks through it.
+Push a `v*` tag → GitHub Actions (`.github/workflows/publish.yml`) runs `tsc --noEmit`, `bun test`, then `bunx jsr publish`. **The published version lives in `jsr.json`** — bump it there (package.json's `version` is not what JSR publishes and has drifted). `jsr.json` exposes the same entry points as package.json (`.`, `./signals`, `./elements`, `./control`, `./svg`, `./testing`); keep the two in sync, and add a new one to `ENTRY_POINTS` in `scripts/docs/api.ts` so the docs gate covers it. The docs site shows jsr.json's version, so a bump needs `bun run build:docs` too. Its `publish.include` allowlist ships only `src/core`, `src/testing` and the README, minus `*.test.ts` and `src/testing/setup.ts`; check with `bun x jsr publish --dry-run`. Pushing the tag publishes irreversibly, so it needs the maintainer's go-ahead. A release isn't done at the push: watch the publish run to the end, confirm on JSR that the version is live and the package score is still 100%, and write the GitHub release notes for users (upgrade notes first). `.claude/skills/release/SKILL.md` walks through it.
 
 ## Architecture
 
@@ -97,7 +97,7 @@ Global event delegation: one `document`-level listener per event type in `DELEGA
 
 The docs site (GitHub Pages, https://o-sofos.github.io/fia/) is the user-facing source of truth, and **keeping it current is part of every change**. If a change adds, removes or alters anything a user can observe (an export, a signature, a behaviour, an error message), update the docs in the same change:
 
-1. The **JSDoc** on the declaration. The API reference is generated from it (`scripts/docs/api.ts`), so a new export without JSDoc, or a function or value without an `@example` in it, fails the gate. Exports that aren't public API get `@internal`.
+1. The **JSDoc** on the declaration. The API reference is generated from it (`scripts/docs/api.ts`), so a new export without JSDoc, or a function or value without an `@example` in it, fails the gate. Exports that aren't public API get `@internal`, with a one-sentence description first and `@internal` on its own line (`/** @internal Text */` reads as no description). JSR scores the package on this, and the gate holds it at 100%: every export (element factories and `@internal` ones included) has a description, every entry point starts with an `@module` doc, and every type declared in an entry file has JSDoc.
 2. The **guide page** in `src/docs/content/` that owns the topic, plus any tutorial step, demo (`src/docs/demos/`), example or best-practice entry that uses it.
 3. **`bun run build:docs`**, and commit `docs/` with the change.
 
@@ -106,7 +106,7 @@ How the site is built:
 - `src/docs/content/*.md`: every page as Markdown; `src/docs/content/pages.ts` lists them in sidebar order. Pages link to each other with relative `.md` paths, so they also read correctly on GitHub.
 - `src/docs/demos/*.ts`: live demos embedded with `:::demo <name>`, type-checked like library code and shown with their source.
 - `src/docs/ui`, `src/docs/lib`: the site itself, written in Fia (Markdown renderer, hash router, search, layout). `scripts/build-docs.ts` bundles it into `docs/` and injects facts from the repo (`__SITE__`: version from jsr.json, size budgets, the extracted API, demo sources). It also writes `docs/llms.txt` and `docs/llms-full.txt` for coding agents.
-- `bun run check:docs` (CI, stop hook) fails when: a `ts` sample doesn't type-check (fences marked `nocheck` are skipped; lines ending in `// @hide` and `// @ts-expect-error` are checked but not shown), a link or `:::demo` is broken, a page isn't listed, a public export lacks JSDoc (or, for functions and values, an `@example`) or isn't mentioned in any guide, or `docs/` differs from a fresh build.
+- `bun run check:docs` (CI, stop hook) fails when: a `ts` sample doesn't type-check (fences marked `nocheck` are skipped; lines ending in `// @hide` and `// @ts-expect-error` are checked but not shown), a link or `:::demo` is broken, a page isn't listed, a public export lacks JSDoc (or, for functions and values, an `@example`) or isn't mentioned in any guide, any export has an empty description, an entry point has no `@module` doc, or `docs/` differs from a fresh build.
 
 README.md is the short package overview for GitHub and JSR. It links into the site; don't grow a second copy of the docs there. Full recipe: `.claude/skills/update-docs/SKILL.md`.
 

@@ -36,6 +36,7 @@ export interface RenderToStringAsyncOptions extends RenderToStringOptions {
   timeout?: number;
 }
 
+/** `globalThis` seen as a holder of the `document` that element functions use. */
 type DocumentHolder = { document?: Document };
 
 /**

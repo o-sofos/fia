@@ -10,7 +10,10 @@
  *  3. Every `:::demo` exists.
  *  4. The API extractor sees exactly the entry points' runtime exports, and
  *     every public export is documented: values need JSDoc and a mention in
- *     a hand-written page; types need JSDoc. `@internal` exports are exempt.
+ *     a hand-written page; types need JSDoc. `@internal` exports are exempt
+ *     from those, but like every export (element factories too) they need a
+ *     description: JSR's score counts it. Every entry point has an @module
+ *     doc, and every type declared in an entry file has JSDoc.
  *  5. Every `ts` code sample type-checks against the current source
  *     (`nocheck` opts out; `// @hide` and `// @ts-expect-error` lines are
  *     checked but not shown).
@@ -165,16 +168,29 @@ await time("api", async () => {
     });
   }
 
+  // JSR scores the package on these (jsr.io/@fia/core/score): every entry point
+  // has a module doc, and every symbol it shows has a description. Hold 100%.
+  for (const { name, source } of api.undescribed) {
+    fail(source, `export ${name} has no description in its JSDoc, so JSR and editors show it undocumented. Write one; for @internal exports, put the sentence first and @internal on its own line`);
+  }
+  for (const [spec, file] of ENTRY_POINTS) {
+    const src = readFileSync(join(ROOT, file), "utf8");
+    const head = /^\s*\/\*\*([\s\S]*?)\*\//.exec(src);
+    if (!head || !/@module\b/.test(head[1])) fail(file, `${spec} has no module doc: start the file with a JSDoc block that describes the entry point and has an @module tag`);
+    // deno doc (JSR's docs) also lists the entry file's own types that its exports use
+    const lines = src.split("\n");
+    lines.forEach((line, i) => {
+      const m = /^(?:declare\s+)?(?:type|interface)\s+([\w$]+)/.exec(line);
+      if (!m) return;
+      let j = i - 1;
+      while (j >= 0 && lines[j].trim() === "") j--;
+      if (j < 0 || !lines[j].trim().endsWith("*/")) fail(`${file}:${i + 1}`, `type ${m[1]} has no JSDoc; JSR lists it with the exports that use it`);
+    });
+  }
+
   for (const e of api.entries) {
     const loc = e.source || e.from.join(", ");
     if (e.kind === "element") continue; // listed by name; documented by the Elements and SVG guides
-    if (!e.doc.trim()) {
-      if (e.kind === "type" || e.kind === "interface") {
-        if (!/^SVG\w+Attributes$/.test(e.name)) fail(loc, `exported type ${e.name} has no JSDoc (document it, or tag it @internal)`);
-      } else {
-        fail(loc, `export ${e.name} has no JSDoc (document it, or tag it @internal)`);
-      }
-    }
     if (e.kind !== "type" && e.kind !== "interface" && e.doc.trim() && e.examples.length === 0) {
       fail(loc, `export ${e.name} has no @example in its JSDoc. Agents and editors show it on hover; add one`);
     }

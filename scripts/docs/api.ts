@@ -320,6 +320,11 @@ export interface ExtractedApi {
   internal: Set<string>;
   /** Per entry point: every exported name and whether it is a type */
   exports: Map<string, Map<string, { isType: boolean }>>;
+  /**
+   * Exports, `@internal` ones included, whose JSDoc has no description text.
+   * JSR counts them as undocumented (its score wants 80%; we hold 100%).
+   */
+  undescribed: { name: string; source: string }[];
 }
 
 /** Extract the public API of every entry point. */
@@ -327,6 +332,7 @@ export function extractApi(): ExtractedApi {
   const byKey = new Map<string, ApiEntry>();
   const internal = new Set<string>();
   const exports = new Map<string, Map<string, { isType: boolean }>>();
+  const undescribed = new Map<string, { name: string; source: string }>();
 
   for (const [spec, file] of ENTRY_POINTS) {
     const names = new Map<string, { isType: boolean }>();
@@ -340,6 +346,7 @@ export function extractApi(): ExtractedApi {
         continue;
       }
       const { internal: isInternal, ...entry } = describe(ref, name);
+      if (!entry.doc.trim()) undescribed.set(key, { name, source: entry.source });
       if (isInternal) {
         internal.add(name);
         continue;
@@ -349,5 +356,5 @@ export function extractApi(): ExtractedApi {
   }
 
   const entries = [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
-  return { entries, internal, exports };
+  return { entries, internal, exports, undescribed: [...undescribed.values()] };
 }

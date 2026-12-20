@@ -50,11 +50,8 @@ export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
   : never;
 
 /**
-
  * Used by the element factories; exported for them, not part of the public API.
-
  * @internal
-
  */
 export type LooseElementProps<K extends keyof HTMLElementTagNameMap> =
   DistributiveOmit<ElementProps<K>, "style"> & {
@@ -313,11 +310,8 @@ const DOM_PROPERTY_KEYS: Record<string, true> = {
 };
 
 /**
-
  * Used by the element factories; exported for them, not part of the public API.
-
  * @internal
-
  */
 export function isDOMPropertyKey(key: string): key is DOMPropertyKey {
   return DOM_PROPERTY_KEYS[key] === true;
@@ -414,11 +408,8 @@ function attributeName(key: string): string {
 }
 
 /**
-
  * Used by the element factories; exported for them, not part of the public API.
-
  * @internal
-
  */
 export function assignProp(
   element: HTMLElement,
@@ -453,11 +444,8 @@ export function assignProp(
 }
 
 /**
-
  * Used by the element factories; exported for them, not part of the public API.
-
  * @internal
-
  */
 export function applyProps<K extends keyof HTMLElementTagNameMap>(
   element: HTMLElementTagNameMap[K],
@@ -480,11 +468,8 @@ export function applyProps<K extends keyof HTMLElementTagNameMap>(
 }
 
 /**
-
  * Used by the element factories; exported for them, not part of the public API.
-
  * @internal
-
  */
 export function applyClass(element: HTMLElement, value: unknown): void {
   if (value === null || value === undefined || value === false) {
@@ -769,11 +754,8 @@ export function setStyleProperty(
 }
 
 /**
-
  * Used by the element factories; exported for them, not part of the public API.
-
  * @internal
-
  */
 export function applyStyle(element: HTMLElement, value: unknown): void {
   if (typeof value === "string") {
@@ -837,11 +819,8 @@ export function applyTextContent(
 // =============================================================================
 
 /**
-
  * Used by the element factories; exported for them, not part of the public API.
-
  * @internal
-
  */
 export function isProps<K extends keyof HTMLElementTagNameMap>(
   value: unknown,
@@ -855,11 +834,8 @@ export function isProps<K extends keyof HTMLElementTagNameMap>(
 }
 
 /**
-
  * Used by the element factories; exported for them, not part of the public API.
-
  * @internal
-
  */
 export function isChildrenCallback<E extends HTMLElement>(
   value: unknown,

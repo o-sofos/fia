@@ -24,7 +24,8 @@ grep -rn "nameOfTheThing" src/docs/content src/docs/demos README.md
 | How a feature works or is used | The guide in `src/docs/content/guide/` that owns the topic |
 | Something the tutorial uses | The tutorial step's text and its demo in `src/docs/demos/tutorial-N.ts` |
 | A recommended pattern or a pitfall | `src/docs/content/best-practices.md`, and the `AGENTS.md` block in `src/docs/content/agents.md` if agents should know it |
-| A new export | JSDoc with an `@example` (check:docs requires one on every function and value), plus a mention in the guide where users would look for it. Purely internal export: tag it `@internal` instead. |
+| A new export | JSDoc with an `@example` (check:docs requires one on every function and value), plus a mention in the guide where users would look for it. Purely internal export: a one-sentence description, then `@internal` on its own line. |
+| A new entry point | A module doc at the top of the file with an `@module` tag, plus the wiring in AGENTS.md's Publishing section. |
 | A removed or renamed export | Every sample and mention; the gate's type-check finds stale samples |
 | A new topic | A new page: write the `.md` (starting with `# Title`), import it in `src/docs/content/pages.ts` and add it to a section |
 
