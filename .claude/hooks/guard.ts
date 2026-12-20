@@ -14,7 +14,7 @@ const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
 const rel = relative(root, resolve(root, filePath)).replaceAll("\\", "/");
 
 const rules: [RegExp, string][] = [
-    [/^docs\//, "docs/ is the built GitHub Pages site. Edit src/docs/ and run `bun run build:docs`."],
+    [/^docs\//, "docs/ is the built GitHub Pages site. Edit the pages in src/docs/content/ (or the site in src/docs/), then run `bun run build:docs`."],
     [/:Zone\.Identifier$/, "Zone.Identifier files are WSL download metadata. Ignore them; never edit or commit them."],
     [/^(dist|coverage)\//, `${rel.split("/")[0]}/ is build output.`],
     [/^bench\/\.results\//, "bench/.results/ holds benchmark baselines. Regenerate with `bun run bench --save`."],

@@ -23,7 +23,7 @@ Publishing happens in `.github/workflows/publish.yml` when a `v*` tag is pushed.
    ```
    Also check what will be published: `bunx jsr publish --dry-run` should list only library files. `src/testing`, `bench`, `src/examples` and `src/playground` are excluded in `jsr.json`.
 
-3. **Bump and commit.** Edit only the `version` in `jsr.json`, then commit with the message `release <version>`, following the repo style (lowercase, no prefix).
+3. **Bump and commit.** Edit only the `version` in `jsr.json`, run `bun run build:docs` (the site shows the version) and `bun run check:docs`, then commit both with the message `release <version>`, following the repo style (lowercase, no prefix).
 
 4. **Tag locally:** `git tag v<version>`.
 

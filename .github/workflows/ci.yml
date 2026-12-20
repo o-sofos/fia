@@ -24,6 +24,9 @@ jobs:
       - run: bun run test:coverage
       - run: bun run size
       - run: bun run check:pure
+      # Docs samples type-check, links resolve, every export is documented,
+      # and docs/ matches a fresh build of src/docs
+      - run: bun run check:docs
 
   fuzz:
     name: Deep fuzz (random seed)

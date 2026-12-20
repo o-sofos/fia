@@ -18,9 +18,14 @@ Start with `git diff HEAD` (or the range you were given), then check each item b
 - `src/core/css`, `src/core/attributes` and `src/core/a11y/aria.ts` are type-only layers, so flag any runtime code added there.
 - tsconfig uses `erasableSyntaxOnly` and `verbatimModuleSyntax`: no enums, namespaces or parameter properties, and type imports need `import type`.
 
+## Docs
+- Every user-observable change must update the official docs in the same change: JSDoc on the declaration (it becomes the API reference), the guide page in `src/docs/content/` that owns the topic, and any sample or demo that uses it. Flag an export without JSDoc, a stale sample, or a guide that now describes old behaviour.
+- Exports that aren't meant to be public need `@internal` in their JSDoc (check:docs then skips them).
+- Run `bun run check:docs`; `docs/` must be rebuilt with `bun run build:docs`.
+
 ## Weight
 - Every exported factory call needs `/*#__PURE__*/` (`bun run check:pure`), and there must be no module-level side effects (`sideEffects: false`).
 - Run `bun run size`. Report the gzip deltas against the budget for `full`, `signals-only` and `hello-world`. Growth in `signals-only` or `hello-world` from an elements- or svg-only change means tree-shaking broke.
 
 ## Verify
-Run `bun run test:types`, `bun run test` and `bun run size`, and quote any failures verbatim.
+Run `bun run test:types`, `bun run test`, `bun run size` and `bun run check:docs`, and quote any failures verbatim.

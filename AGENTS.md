@@ -20,16 +20,18 @@ Fia (`@fia/core` on JSR) is a zero-dependency, type-safe reactive UI library: fi
 | Benchmarks | `bun run bench` · A/B vs HEAD: `bun run bench:ab` · vs any ref: `bun run bench --against <ref>` |
 | Bundle size budgets (gzip, size-limits.json) | `bun run size` (`--update` to accept growth) |
 | Tree-shaking guard | `bun run check:pure` |
-| Build docs site | `bun run build:docs` (src/docs/main.ts → docs/) |
+| Docs site: preview with live reload (port 4001) | `bun run dev:docs` |
+| Docs site: rebuild docs/ (commit the result) | `bun run build:docs` |
+| Docs gate (samples type-check, links, API coverage, docs/ fresh) | `bun run check:docs` |
 | js-framework-benchmark (real browser) | `bun run benchmark` (requires the gitignored `benchmark_repo/` clone; see benchmark_repo/INSTALL_DEPS.md) |
 
 Note: tsconfig.json loads no Bun types (`"types": []`), so library and browser code can't use Bun APIs by accident. It excludes `**/*.test.ts`, `src/testing` and `src/examples`; `tsconfig.tests.json` type-checks those with Bun types (this is what makes `@ts-expect-error` in `*.types.test.ts` a gate — `bun test` strips types), and `tsconfig.tools.json` covers `bench/`, `scripts/` gates and `.claude/hooks/`. `test:types` runs all three.
 
-CI (`.github/workflows/ci.yml`, every push/PR): types, tests+coverage, size, check:pure; a deep-fuzz job with a random seed (printed in the job summary); an informational A/B bench vs the base ref.
+CI (`.github/workflows/ci.yml`, every push/PR): types, tests+coverage, size, check:pure, check:docs; a deep-fuzz job with a random seed (printed in the job summary); an informational A/B bench vs the base ref.
 
 ## Publishing
 
-Push a `v*` tag → GitHub Actions (`.github/workflows/publish.yml`) runs `tsc --noEmit`, `bun test`, then `bunx jsr publish`. **The published version lives in `jsr.json`** — bump it there (package.json's `version` is not what JSR publishes and has drifted). `jsr.json` exposes the same entry points as package.json (`.`, `./signals`, `./elements`, `./control`, `./svg`); keep the two in sync. It excludes `benchmark_repo`, `bench`, `src/examples`, `src/playground`, `src/testing`, `drawing`. `.claude/skills/release/SKILL.md` walks through it.
+Push a `v*` tag → GitHub Actions (`.github/workflows/publish.yml`) runs `tsc --noEmit`, `bun test`, then `bunx jsr publish`. **The published version lives in `jsr.json`** — bump it there (package.json's `version` is not what JSR publishes and has drifted). `jsr.json` exposes the same entry points as package.json (`.`, `./signals`, `./elements`, `./control`, `./svg`); keep the two in sync. The docs site shows jsr.json's version, so a bump needs `bun run build:docs` too. It excludes `benchmark_repo`, `bench`, `src/examples`, `src/playground`, `src/testing`, `drawing`. `.claude/skills/release/SKILL.md` walks through it.
 
 ## Architecture
 
@@ -84,6 +86,23 @@ Global event delegation: one `document`-level listener per event type in `DELEGA
 
 `src/core/mod.ts` (full), `signals.ts` (reactivity only), `elements-entry.ts`, `control-entry.ts`, `svg/svg.ts` (separate namespace; also re-exported from mod.ts with `svg`-prefixed names to avoid HTML collisions). package.json `exports` maps these to `fia`, `fia/signals`, `fia/elements`, `fia/control`, `fia/svg`. If you add a public API, wire it through the appropriate entry point(s).
 
+## Documentation (the official docs)
+
+The docs site (GitHub Pages, https://o-sofos.github.io/fia/) is the user-facing source of truth, and **keeping it current is part of every change**. If a change adds, removes or alters anything a user can observe (an export, a signature, a behaviour, an error message), update the docs in the same change:
+
+1. The **JSDoc** on the declaration. The API reference is generated from it (`scripts/docs/api.ts`), so a new export without JSDoc fails the gate. Exports that aren't public API get `@internal`.
+2. The **guide page** in `src/docs/content/` that owns the topic, plus any tutorial step, demo (`src/docs/demos/`), example or best-practice entry that uses it.
+3. **`bun run build:docs`**, and commit `docs/` with the change.
+
+How the site is built:
+
+- `src/docs/content/*.md`: every page as Markdown; `src/docs/content/pages.ts` lists them in sidebar order. Pages link to each other with relative `.md` paths, so they also read correctly on GitHub.
+- `src/docs/demos/*.ts`: live demos embedded with `:::demo <name>`, type-checked like library code and shown with their source.
+- `src/docs/ui`, `src/docs/lib`: the site itself, written in Fia (Markdown renderer, hash router, search, layout). `scripts/build-docs.ts` bundles it into `docs/` and injects facts from the repo (`__SITE__`: version from jsr.json, size budgets, the extracted API, demo sources). It also writes `docs/llms.txt` and `docs/llms-full.txt` for coding agents.
+- `bun run check:docs` (CI, stop hook) fails when: a `ts` sample doesn't type-check (fences marked `nocheck` are skipped; lines ending in `// @hide` and `// @ts-expect-error` are checked but not shown), a link or `:::demo` is broken, a page isn't listed, a public export lacks JSDoc or isn't mentioned in any guide, or `docs/` differs from a fresh build.
+
+README.md is the short package overview for GitHub and JSR. It links into the site; don't grow a second copy of the docs there. Full recipe: `.claude/skills/update-docs/SKILL.md`.
+
 ## Dev server & sandbox
 
 `bun run dev` runs `dev.ts`: a Bun server that transpiles `.ts` on the fly, injects an import map (`fia` → `/src/core/mod.ts`) plus a reload-on-change websocket into `index.html`, and serves `/src/example.ts` → `src/examples_launcher.ts` → `src/playground/index.ts`. Use `src/playground/` as the scratch area for manual testing; `src/examples/` holds the larger demo pages.
@@ -109,6 +128,7 @@ Run these yourself before reporting a change as done. They are the same gates th
 - `bun run test` — unit and harness tests (add `bun run test:coverage` if you touched `src/core`)
 - `bun run size` — bundle-size budgets (only use `--update` if the growth is intentional)
 - `bun run check:pure` — tree-shaking guard
+- `bun run check:docs` — the docs gate; if the change is user-observable, update the docs first (see "Documentation" above) and run `bun run build:docs`
 
 Do not edit generated or ratcheted files directly: `docs/`, `dist/`, `coverage/`, `size-limits.json`, `coverage-thresholds.json`. Regenerate them with the matching command instead.
 
@@ -121,12 +141,13 @@ The files under `.claude/` are Markdown instructions. They are not tied to one m
 - `.claude/skills/fuzz-repro/SKILL.md` — reproducing and fixing a failing property test
 - `.claude/skills/perf-check/SKILL.md` — A/B benchmarking a hot-path change
 - `.claude/skills/release/SKILL.md` — cutting a JSR release
+- `.claude/skills/update-docs/SKILL.md` — updating the official docs for a change, or writing a page
 
 The hook scripts in `.claude/hooks/` are specific to Claude Code and are described in CLAUDE.md.
 
 ## Other notes
 
-- `docs/` is the **built** GitHub Pages site (generated by `bun run build:docs` from `src/docs/`, which is itself written in Fia). Edit `src/docs/`, not `docs/main.js`.
+- `docs/` is the **built** GitHub Pages site, generated by `bun run build:docs` from `src/docs/` (itself written in Fia). Edit `src/docs/content/` for pages, never `docs/`.
 - `dist/`, `benchmark_repo/`, `*.tsbuildinfo` are gitignored build/benchmark artifacts.
 - `*:Zone.Identifier` files scattered through the tree are WSL download-metadata artifacts — ignore them and never commit them.
 - tsconfig is full-strict with `erasableSyntaxOnly` and `verbatimModuleSyntax`: no enums/namespaces/parameter properties, and type imports must use `import type`.

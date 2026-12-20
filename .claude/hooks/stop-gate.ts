@@ -1,7 +1,13 @@
 /**
  * Stop: before Claude finishes a turn that changed code, run the same gates
- * CI runs (types, tests incl. runtime-idle checks, size, check-pure). On
- * failure, exit 2 so Claude keeps working with the failure in front of it.
+ * CI runs (types, tests incl. runtime-idle checks, size, check-pure, and
+ * check:docs). On failure, exit 2 so Claude keeps working with the failure in
+ * front of it.
+ *
+ * - Docs reminder: when src/core source changed but no docs page did, block
+ *   once (per diff) and ask whether the official docs need the change too.
+ *   Stopping again with the same diff passes, so "no docs change needed" is
+ *   an allowed answer, but it has to be a decision.
  *
  * - Skips when no relevant file changed, or nothing changed since the last
  *   passing run (keyed by a hash of the diff), so Q&A turns stay instant.
@@ -20,7 +26,7 @@ const session = String(input?.session_id ?? "default").replace(/[^\w-]/g, "");
 const stateFile = join(tmpdir(), `fia-stop-gate-${session}.json`);
 const MAX_BLOCKS = 3;
 
-const RELEVANT = /^(src\/|bench\/|scripts\/|tsconfig[^/]*\.json$|bunfig\.toml$|package\.json$|size-limits\.json$|coverage-thresholds\.json$)/;
+const RELEVANT = /^(src\/|bench\/|scripts\/|tsconfig[^/]*\.json$|bunfig\.toml$|package\.json$|jsr\.json$|size-limits\.json$|coverage-thresholds\.json$)/;
 
 function run(cmd: string[]): { ok: boolean; out: string } {
     const p = Bun.spawnSync(cmd, { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
@@ -49,7 +55,7 @@ for (const f of changed) {
 }
 const fingerprint = hash.digest("hex");
 
-interface State { passed?: string; blocks: number }
+interface State { passed?: string; reminded?: string; blocks: number }
 let state: State = { blocks: 0 };
 try {
     state = JSON.parse(readFileSync(stateFile, "utf8"));
@@ -59,10 +65,13 @@ try {
 if (state.passed === fingerprint) process.exit(0);
 
 const touchesCore = changed.some((f) => f.startsWith("src/core/"));
+// Anything the docs site is built from: the docs gate also checks docs/ is rebuilt
+const touchesDocs = changed.some((f) => /^(src\/(core|docs)\/|scripts\/(docs\/|build-docs|check-docs)|jsr\.json$|size-limits\.json$)/.test(f));
 const gates: [string, string[]][] = [
     ["types", ["bun", "run", "test:types"]],
     ["tests", ["bun", "run", "test"]],
     ...(touchesCore ? ([["size", ["bun", "run", "size"]], ["check:pure", ["bun", "run", "check:pure"]]] as [string, string[]][]) : []),
+    ...(touchesDocs ? ([["docs", ["bun", "run", "check:docs"]]] as [string, string[]][]) : []),
 ];
 
 const failures: string[] = [];
@@ -77,6 +86,20 @@ for (const [name, cmd] of gates) {
 }
 
 if (failures.length === 0) {
+    // Library source changed but no docs page did: ask once per diff
+    const coreSource = changed.filter((f) => /^src\/core\/.*\.ts$/.test(f) && !/\.test\.ts$/.test(f));
+    const docsContent = changed.some((f) => /^src\/docs\/(content|demos)\//.test(f));
+    if (coreSource.length > 0 && !docsContent && state.reminded !== fingerprint) {
+        writeFileSync(stateFile, JSON.stringify({ reminded: fingerprint, blocks: 0 }));
+        console.error(
+            `The gates pass, but you changed library source without touching the official docs:\n  ${coreSource.join("\n  ")}\n\n` +
+                "If this changes anything a user can observe (an export, a signature, a behaviour, an error message), update the docs now: " +
+                "the JSDoc on the declaration (it becomes the API reference), the guide page in src/docs/content that covers it, and any sample or " +
+                "tutorial step that uses it; then run `bun run build:docs`. See .claude/skills/update-docs/SKILL.md.\n" +
+                "If it doesn't (a refactor, a perf change, a test), say so in your reply to the user and stop again: this reminder won't repeat for the same diff.",
+        );
+        process.exit(2);
+    }
     writeFileSync(stateFile, JSON.stringify({ passed: fingerprint, blocks: 0 }));
     process.exit(0);
 }
