@@ -13,7 +13,7 @@ jobs:
     name: Types, tests, coverage, size
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2 # match local; coverage line counts differ across Bun versions
@@ -42,7 +42,7 @@ jobs:
     name: Deep fuzz (random seed)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2 # match local; coverage line counts differ across Bun versions
@@ -60,7 +60,7 @@ jobs:
     name: Benchmarks (informational)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
