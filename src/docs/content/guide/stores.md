@@ -67,29 +67,50 @@ Replacing is explicit and works with `Each`'s keying out of the box: a replaced 
 
 **Mutate in place** with a `Mut` store: `push`, `splice` and item assignments are reactive. It's convenient for forms and large collections where copying would be wasteful. Prefer one style per piece of state.
 
-## Keep stores flat
+## Nested objects
 
 Nested objects and arrays are reactive too: they're wrapped lazily, when first read, and within a store the same object always yields the same proxy, so `===` comparisons work.
 
-In the types, though, a nested **object** is read-only unless you wrap it in `Mut()`, and assigning a new object to a key that holds one doesn't type-check yet. (At runtime the assignment works when the key is mutable. Typing it is [on the roadmap](https://github.com/o-sofos/fia/blob/main/ROADMAP.md).) So keep stores flat: primitives and arrays at the top level, objects inside arrays.
+A nested object follows the same rule as the store: its own keys are read-only. To change it, **replace it**: assign a plain object of its type to a mutable key. Readers of any of its fields update.
 
 ```ts
-// ✅ flat: every field is a top-level key
-const profile = $({ name: "Ada", email: "", newsletter: true }, "email", "newsletter");
-profile.newsletter = false;
+const state = $({ user: { name: "Ada", address: { city: "London" } } }, "user");
 
-// ✅ objects inside an array: replace the array
+state.user = { name: "Grace", address: { city: "Arlington" } }; // ✅ replace the object
+// @ts-expect-error
+state.user.name = "Grace"; // ❌ its own keys are read-only
+
+// Objects inside an array: replace the array
 interface Todo { id: number; done: boolean } // @hide
 const todos = $({ items: [] as Todo[] }, "items");
 todos.items = todos.items.map((t) => (t.id === 1 ? { ...t, done: true } : t));
 
-const nested = $(Mut({ settings: { theme: "dark" } }));
-// @ts-expect-error
-nested.settings.theme = "light"; // ❌ nested objects are read-only in the types
-
+// Or make one object's keys writable with Mut()
 const prefs = $({ settings: Mut({ theme: "dark" }) });
-prefs.settings.theme = "light";  // ✅ Mut() makes this object's keys writable
+prefs.settings.theme = "light";
 ```
+
+Literal types widen at a mutable key, as they do for primitives: `state.user.name` is a `string`, so any name can be assigned. A declared union of literals is kept.
+
+## Unions
+
+A store is typed like the plain object it wraps, so a field that holds a union keeps each member's fields and narrows on its tag:
+
+```ts
+type Load =
+  | { status: "loading" }
+  | { status: "ready"; items: string[] }
+  | { status: "error"; message: string };
+
+const page = $({ load: { status: "loading" } as Load }, "load");
+
+if (page.load.status === "ready") {
+  console.log(page.load.items.length); // narrowed: items exists here
+}
+page.load = { status: "error", message: "Offline" }; // replace the whole value
+```
+
+Change a union by replacing the value, never by writing its tag: a member's keys are read-only, so `page.load.status = "ready"` is a compile error. `Match` reads a union straight from a store field; see [discriminated unions](control-flow.md#discriminated-unions).
 
 ## Snapshots and raw values
 
@@ -109,4 +130,3 @@ const copy = $({ ...user });      // a new store over the same values
 > **Destructuring breaks reactivity.** `const { name } = user` copies the current value once. Read `user.name` where you need it, inside the binding or effect.
 
 - A store tracks **keys**, not deep equality. Assigning an equal-but-new object notifies readers.
-- A store's type merges the members of a union, keeping only the keys they share. For state that is one of several shapes (`loading | ready | error`), derive the union with a computed signal; see [`Match` on discriminated unions](control-flow.md#discriminated-unions).

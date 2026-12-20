@@ -56,10 +56,10 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 ```ts nocheck
 function $<T>(compute: () => T): Signal<T>;
 function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
-function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, keyof (T extends readonly (infer U)[] ? U[] : T)>;
-function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, keyof T>;
+function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, AllKeys<T extends readonly (infer U)[] ? U[] : T>>;
+function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, AllKeys<T>>;
 function $<const T extends object>(initial: T): ReactiveStore<T>;
-function $<const T extends object, M extends keyof T>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
+function $<const T extends object, M extends AllKeys<T>>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
 function $<const T extends string | number | boolean | null | undefined>(initial: T): Signal<Widen<T>>;
 function $<const T extends readonly unknown[]>(initial: T): ReactiveStore<Readonly<T extends readonly (infer U)[] ? U[] : T>>;
 ```
@@ -91,7 +91,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1246)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1282)
 
 
 ### `$e` {#$e}
@@ -160,7 +160,7 @@ Checks if a value is a Signal.
 
 **Returns** True if the value is a Signal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1318)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1354)
 
 
 ### `Mut` {#Mut}
@@ -180,7 +180,7 @@ const fixed = $(0);
 fixed.value++; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L790)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L801)
 
 
 ### `onCleanup` {#onCleanup}
@@ -234,10 +234,10 @@ Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](ht
 // exported as signal
 function $<T>(compute: () => T): Signal<T>;
 function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
-function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, keyof (T extends readonly (infer U)[] ? U[] : T)>;
-function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, keyof T>;
+function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, AllKeys<T extends readonly (infer U)[] ? U[] : T>>;
+function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, AllKeys<T>>;
 function $<const T extends object>(initial: T): ReactiveStore<T>;
-function $<const T extends object, M extends keyof T>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
+function $<const T extends object, M extends AllKeys<T>>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
 function $<const T extends string | number | boolean | null | undefined>(initial: T): Signal<Widen<T>>;
 function $<const T extends readonly unknown[]>(initial: T): ReactiveStore<Readonly<T extends readonly (infer U)[] ? U[] : T>>;
 ```
@@ -269,7 +269,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1246)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1282)
 
 
 ### `untrack` {#untrack}
@@ -538,7 +538,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1301)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1337)
 
 
 ### `Child` {#Child}
@@ -893,7 +893,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1295)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1331)
 
 
 ### `Mutable` {#Mutable}
@@ -904,7 +904,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L775)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L786)
 
 
 ### `OnMountCallback` {#OnMountCallback}
@@ -964,7 +964,7 @@ count.value = 5;
 double.value; // 10
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L549)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L560)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -1218,7 +1218,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L575)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L586)
 
 
 ### SVG attribute types {#svg-attribute-types}

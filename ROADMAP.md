@@ -21,8 +21,8 @@ Gaps found:
 | Area | Gap | Evidence |
 |---|---|---|
 | ~~`Match`~~ | ~~Case names not checked, no exhaustiveness check, wrong result type~~ | Fixed, see item 1 |
-| Stores | A store holding a union merges its members: `ReactiveStore<{ status: "ready"; items: string[] } \| { status: "error"; message: string }>` has only `status`, so a union-typed state can't be read with its fields | `ReactiveStoreImpl` maps over `keyof T`, which for a union is only the shared keys |
-| Stores | Replacing an object held in a writable store field doesn't type-check (the field's type requires `$raw`); existing tests use `as any` | `reactivity.test.ts`, `state.nested = { … } as any` |
+| ~~Stores~~ | ~~A store holding a union merges its members, so a union-typed state can't be read with its fields~~ | Fixed, see item 8 |
+| ~~Stores~~ | ~~Replacing an object held in a writable store field doesn't type-check; existing tests use `as any`~~ | Fixed, see item 8 |
 | `Show` | The branch can't see the narrowed value: `user.value` is still `T \| null` inside | `when: () => boolean`, branches take no arguments |
 | Elements | Overloads are picked by guessing: a function with 0–1 parameters is a click handler, with 2 a children callback; string shape decides `href`/`src` | `isClickHandler` (`fn.length <= 1`), `looksLikeHref`, `looksLikeImgSrc` |
 | ~~Elements~~ | ~~`button("Save", props, fn)` type-checks, but `fn` runs once at render, not on click~~ | Fixed: after text, a 0–1 parameter function is the click handler in both shapes |
@@ -39,7 +39,7 @@ Gaps found:
    - The result type is the union of what the cases return.
    - Each case receives a signal narrowed to that case; `Match(when, "status", cases)` matches a discriminated union by its tag.
    - Gates: `src/core/control/match.types.test.ts` (type claims) and the `Match` tests in `control.test.ts` (runtime, including leaks).
-   - Still open: holding the union in a store (see item 8).
+   - Holding the union in a store works too (item 8).
 2. **Narrowing `Show`.**
    - Pass the value to the branch: `Show(() => user.value, (u) => …)` with `u` non-null.
    - Accept a type predicate: `Show(() => isAdmin(user), (admin) => …)`.
@@ -59,11 +59,12 @@ Gaps found:
    - Ship a short `AGENTS.md` snippet for app repos: conventions, the plain-`if` vs `Show` rule, immutability, common mistakes.
 7. **Release.** Publish the `signals`, `elements` and `control` entry points on JSR (already in `jsr.json`, not released yet).
 
-8. **Stores that hold unions and objects.**
+8. **Stores that hold unions and objects.** ✅ Done.
    - Make `ReactiveStore<T>` split unions, so a store field holding `A | B` keeps each member's fields (and narrows on its tag like any union).
    - Let a writable object field accept a plain object of its type, so replacing nested state needs no `as any`.
    - Then `Match(() => store.state, "status", …)` works on store state directly; today the `Match` tests keep the union outside a store.
    - Done when: type tests cover reading, narrowing and replacing union and object fields, and the `as any` writes in `reactivity.test.ts` are gone.
+   - Gates: `src/core/reactivity/store-unions.types.test.ts`. Nested stores are typed without `$raw` (it stays on the store `$()` returns), recursive types now type-check, and generic code can read a `ReactiveStore<T>`'s fields.
 
 ## Next: features that complete the model
 

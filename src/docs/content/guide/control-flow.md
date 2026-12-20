@@ -170,9 +170,9 @@ Match(load, "status", {
 });
 ```
 
-`load` can be any signal or function that returns a `Load`. Today the clean way to produce one is a **computed** signal over plain state, because `$(Mut(obj))` creates a store, and a store's type merges the union's members. [Loading data](../examples.md#loading-data) shows the pattern.
+`load` can be any signal or function that returns a `Load`, including a store field: `Match(() => page.load, "status", { … })`, where `page.load` holds the union ([Unions](stores.md#unions)). [Loading data](../examples.md#loading-data) shows the pattern.
 
-When the value changes to a different tag, the case switches. A computed signal returns a fresh object for each change, which is what `Match` expects: don't change the tag of an object in place.
+When the value changes to a different tag, the case switches. Replace the value to change its tag (`page.load = { status: "ready", items }`); don't change the tag of an object in place.
 
 ### The case's value
 

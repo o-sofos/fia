@@ -24,9 +24,9 @@ $e(() => (totalCopy.value = items.reduce((sum, n) => sum + n, 0)));
 
 **Batch writes that belong together.** Effects run synchronously after every write; `batch` runs them once, after the last.
 
-**Keep stores flat.** Primitives and arrays at the top level, objects inside arrays. Nested objects are read-only in a store's types unless wrapped in `Mut()` (see [Stores](guide/stores.md#keep-stores-flat)).
+**Replace nested objects; don't patch them.** A nested object's keys are read-only like the store's. Assign a new object to the mutable key that holds it (`state.user = { ...state.user, name }`), or wrap it in `Mut()` when its keys really change one by one (see [Stores](guide/stores.md#nested-objects)).
 
-**Derive union-shaped values.** A value that is one of several shapes (`loading | ready | error`) is best a computed signal over plain state, read with `Match(value, "status", …)`. See [Loading data](examples.md#loading-data).
+**Model shapes as unions.** A value that is one of several shapes (`loading | ready | error`) is a discriminated union in a mutable store field, replaced as a whole and read with `Match(() => state.load, "status", …)`. See [Loading data](examples.md#loading-data).
 
 **Don't cast away read-only.** A compile error on a write means the state wasn't declared mutable. Opt in where it's declared; `as any` hides the runtime error until a user hits it.
 

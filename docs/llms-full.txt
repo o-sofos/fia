@@ -1027,27 +1027,48 @@ Replacing is explicit and works with `Each`'s keying out of the box: a replaced 
 
 **Mutate in place** with a `Mut` store: `push`, `splice` and item assignments are reactive. It's convenient for forms and large collections where copying would be wasteful. Prefer one style per piece of state.
 
-## Keep stores flat
+## Nested objects
 
 Nested objects and arrays are reactive too: they're wrapped lazily, when first read, and within a store the same object always yields the same proxy, so `===` comparisons work.
 
-In the types, though, a nested **object** is read-only unless you wrap it in `Mut()`, and assigning a new object to a key that holds one doesn't type-check yet. (At runtime the assignment works when the key is mutable. Typing it is [on the roadmap](https://github.com/o-sofos/fia/blob/main/ROADMAP.md).) So keep stores flat: primitives and arrays at the top level, objects inside arrays.
+A nested object follows the same rule as the store: its own keys are read-only. To change it, **replace it**: assign a plain object of its type to a mutable key. Readers of any of its fields update.
 
 ```ts
-// ✅ flat: every field is a top-level key
-const profile = $({ name: "Ada", email: "", newsletter: true }, "email", "newsletter");
-profile.newsletter = false;
+const state = $({ user: { name: "Ada", address: { city: "London" } } }, "user");
 
-// ✅ objects inside an array: replace the array
+state.user = { name: "Grace", address: { city: "Arlington" } }; // ✅ replace the object
+state.user.name = "Grace"; // ❌ its own keys are read-only
+
+// Objects inside an array: replace the array
 const todos = $({ items: [] as Todo[] }, "items");
 todos.items = todos.items.map((t) => (t.id === 1 ? { ...t, done: true } : t));
 
-const nested = $(Mut({ settings: { theme: "dark" } }));
-nested.settings.theme = "light"; // ❌ nested objects are read-only in the types
-
+// Or make one object's keys writable with Mut()
 const prefs = $({ settings: Mut({ theme: "dark" }) });
-prefs.settings.theme = "light";  // ✅ Mut() makes this object's keys writable
+prefs.settings.theme = "light";
 ```
+
+Literal types widen at a mutable key, as they do for primitives: `state.user.name` is a `string`, so any name can be assigned. A declared union of literals is kept.
+
+## Unions
+
+A store is typed like the plain object it wraps, so a field that holds a union keeps each member's fields and narrows on its tag:
+
+```ts
+type Load =
+  | { status: "loading" }
+  | { status: "ready"; items: string[] }
+  | { status: "error"; message: string };
+
+const page = $({ load: { status: "loading" } as Load }, "load");
+
+if (page.load.status === "ready") {
+  console.log(page.load.items.length); // narrowed: items exists here
+}
+page.load = { status: "error", message: "Offline" }; // replace the whole value
+```
+
+Change a union by replacing the value, never by writing its tag: a member's keys are read-only, so `page.load.status = "ready"` is a compile error. `Match` reads a union straight from a store field; see [discriminated unions](control-flow.md#discriminated-unions).
 
 ## Snapshots and raw values
 
@@ -1067,7 +1088,6 @@ const copy = $({ ...user });      // a new store over the same values
 > **Destructuring breaks reactivity.** `const { name } = user` copies the current value once. Read `user.name` where you need it, inside the binding or effect.
 
 - A store tracks **keys**, not deep equality. Assigning an equal-but-new object notifies readers.
-- A store's type merges the members of a union, keeping only the keys they share. For state that is one of several shapes (`loading | ready | error`), derive the union with a computed signal; see [`Match` on discriminated unions](control-flow.md#discriminated-unions).
 
 ---
 
@@ -1237,9 +1257,9 @@ Match(load, "status", {
 });
 ```
 
-`load` can be any signal or function that returns a `Load`. Today the clean way to produce one is a **computed** signal over plain state, because `$(Mut(obj))` creates a store, and a store's type merges the union's members. [Loading data](../examples.md#loading-data) shows the pattern.
+`load` can be any signal or function that returns a `Load`, including a store field: `Match(() => page.load, "status", { … })`, where `page.load` holds the union ([Unions](stores.md#unions)). [Loading data](../examples.md#loading-data) shows the pattern.
 
-When the value changes to a different tag, the case switches. A computed signal returns a fresh object for each change, which is what `Match` expects: don't change the tag of an object in place.
+When the value changes to a different tag, the case switches. Replace the value to change its tag (`page.load = { status: "ready", items }`); don't change the tag of an object in place.
 
 ### The case's value
 
@@ -1655,9 +1675,9 @@ $e(() => (totalCopy.value = items.reduce((sum, n) => sum + n, 0)));
 
 **Batch writes that belong together.** Effects run synchronously after every write; `batch` runs them once, after the last.
 
-**Keep stores flat.** Primitives and arrays at the top level, objects inside arrays. Nested objects are read-only in a store's types unless wrapped in `Mut()` (see [Stores](guide/stores.md#keep-stores-flat)).
+**Replace nested objects; don't patch them.** A nested object's keys are read-only like the store's. Assign a new object to the mutable key that holds it (`state.user = { ...state.user, name }`), or wrap it in `Mut()` when its keys really change one by one (see [Stores](guide/stores.md#nested-objects)).
 
-**Derive union-shaped values.** A value that is one of several shapes (`loading | ready | error`) is best a computed signal over plain state, read with `Match(value, "status", …)`. See [Loading data](examples.md#loading-data).
+**Model shapes as unions.** A value that is one of several shapes (`loading | ready | error`) is a discriminated union in a mutable store field, replaced as a whole and read with `Match(() => state.load, "status", …)`. See [Loading data](examples.md#loading-data).
 
 **Don't cast away read-only.** A compile error on a write means the state wasn't declared mutable. Opt in where it's declared; `as any` hides the runtime error until a user hits it.
 
@@ -1800,15 +1820,15 @@ installed version of Fia differs from the docs, its type declarations win.
 - A type error on a write means the state isn't declared mutable: opt in where
   it's declared. Never use `as any` or `@ts-ignore` to get past Fia's types.
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
-  `optgroup` also take the two-argument form `button("Save", save)`. In
-  `button("Save", props, fn)`, `fn` is a children callback and runs while
-  rendering.
+  `optgroup` also take a click handler after the text: `button("Save", save)`
+  or `button("Save", props, save)`.
 - `Each` keys objects by identity. A key function is for values that collide
   (duplicates); it doesn't keep rows for recreated objects. Never key or
   identify items by index.
 - Use `Match` over a union instead of several `Show`s; for a discriminated
   union, `Match(value, "tag", { ... })`.
-- Keep stores flat: primitives and arrays at the top level.
+- Replace nested objects and unions as a whole (`state.load = { status:
+  "ready", items }`); their own keys are read-only.
 - Semantic elements: `button` for actions, `a` for navigation, a `label` for
   every input, `ariaLabel` on icon-only buttons.
 
@@ -2061,7 +2081,7 @@ div(() => {
 
 ## Loading data
 
-Model the request as a discriminated union, derive it from plain state, and match on its tag:
+Model the request as a discriminated union in a store field, replace it as the request settles, and match on its tag:
 
 ```ts
 type Users =
@@ -2069,27 +2089,15 @@ type Users =
   | { status: "ready"; names: string[] }
   | { status: "error"; message: string };
 
-// The raw parts of the request...
-const request = $({ done: false, names: [] as string[], error: "" }, "done", "names", "error");
-
-// ...and the union, derived: each status carries exactly its own fields
-const users = $((): Users => {
-  if (request.error) return { status: "error", message: request.error };
-  if (!request.done) return { status: "loading" };
-  return { status: "ready", names: [...request.names] };
-});
+// Each status carries exactly its own fields
+const page = $({ users: { status: "loading" } as Users }, "users");
 
 fetch("/api/users")
   .then((r) => r.json() as Promise<string[]>)
-  .then((names) =>
-    batch(() => {
-      request.names = names;
-      request.done = true;
-    }),
-  )
-  .catch((e: unknown) => (request.error = String(e)));
+  .then((names) => (page.users = { status: "ready", names }))
+  .catch((e: unknown) => (page.users = { status: "error", message: String(e) }));
 
-Match(users, "status", {
+Match(() => page.users, "status", {
   loading: () => p("Loading…"),
   ready: (u) => ul(() => u.value.names.forEach((name) => li(name))),
   error: (u) => p({ class: "error", textContent: $(() => `Failed: ${u.value.message}`) }),
@@ -2195,10 +2203,10 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 ```ts
 function $<T>(compute: () => T): Signal<T>;
 function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
-function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, keyof (T extends readonly (infer U)[] ? U[] : T)>;
-function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, keyof T>;
+function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, AllKeys<T extends readonly (infer U)[] ? U[] : T>>;
+function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, AllKeys<T>>;
 function $<const T extends object>(initial: T): ReactiveStore<T>;
-function $<const T extends object, M extends keyof T>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
+function $<const T extends object, M extends AllKeys<T>>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
 function $<const T extends string | number | boolean | null | undefined>(initial: T): Signal<Widen<T>>;
 function $<const T extends readonly unknown[]>(initial: T): ReactiveStore<Readonly<T extends readonly (infer U)[] ? U[] : T>>;
 ```
@@ -2230,7 +2238,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1246)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1282)
 
 
 ### `$e` {#$e}
@@ -2299,7 +2307,7 @@ Checks if a value is a Signal.
 
 **Returns** True if the value is a Signal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1318)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1354)
 
 
 ### `Mut` {#Mut}
@@ -2319,7 +2327,7 @@ const fixed = $(0);
 fixed.value++; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L790)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L801)
 
 
 ### `onCleanup` {#onCleanup}
@@ -2373,10 +2381,10 @@ Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](ht
 // exported as signal
 function $<T>(compute: () => T): Signal<T>;
 function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
-function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, keyof (T extends readonly (infer U)[] ? U[] : T)>;
-function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, keyof T>;
+function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, AllKeys<T extends readonly (infer U)[] ? U[] : T>>;
+function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, AllKeys<T>>;
 function $<const T extends object>(initial: T): ReactiveStore<T>;
-function $<const T extends object, M extends keyof T>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
+function $<const T extends object, M extends AllKeys<T>>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
 function $<const T extends string | number | boolean | null | undefined>(initial: T): Signal<Widen<T>>;
 function $<const T extends readonly unknown[]>(initial: T): ReactiveStore<Readonly<T extends readonly (infer U)[] ? U[] : T>>;
 ```
@@ -2408,7 +2416,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1246)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1282)
 
 
 ### `untrack` {#untrack}
@@ -2677,7 +2685,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1301)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1337)
 
 
 ### `Child` {#Child}
@@ -3032,7 +3040,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1295)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1331)
 
 
 ### `Mutable` {#Mutable}
@@ -3043,7 +3051,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L775)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L786)
 
 
 ### `OnMountCallback` {#OnMountCallback}
@@ -3103,7 +3111,7 @@ count.value = 5;
 double.value; // 10
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L549)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L560)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -3357,7 +3365,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L575)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L586)
 
 
 ### SVG attribute types {#svg-attribute-types}

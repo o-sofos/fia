@@ -168,7 +168,7 @@ div(() => {
 
 ## Loading data
 
-Model the request as a discriminated union, derive it from plain state, and match on its tag:
+Model the request as a discriminated union in a store field, replace it as the request settles, and match on its tag:
 
 ```ts
 type Users =
@@ -176,27 +176,15 @@ type Users =
   | { status: "ready"; names: string[] }
   | { status: "error"; message: string };
 
-// The raw parts of the request...
-const request = $({ done: false, names: [] as string[], error: "" }, "done", "names", "error");
-
-// ...and the union, derived: each status carries exactly its own fields
-const users = $((): Users => {
-  if (request.error) return { status: "error", message: request.error };
-  if (!request.done) return { status: "loading" };
-  return { status: "ready", names: [...request.names] };
-});
+// Each status carries exactly its own fields
+const page = $({ users: { status: "loading" } as Users }, "users");
 
 fetch("/api/users")
   .then((r) => r.json() as Promise<string[]>)
-  .then((names) =>
-    batch(() => {
-      request.names = names;
-      request.done = true;
-    }),
-  )
-  .catch((e: unknown) => (request.error = String(e)));
+  .then((names) => (page.users = { status: "ready", names }))
+  .catch((e: unknown) => (page.users = { status: "error", message: String(e) }));
 
-Match(users, "status", {
+Match(() => page.users, "status", {
   loading: () => p("Loading…"),
   ready: (u) => ul(() => u.value.names.forEach((name) => li(name))),
   error: (u) => p({ class: "error", textContent: $(() => `Failed: ${u.value.message}`) }),

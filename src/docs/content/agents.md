@@ -68,15 +68,15 @@ installed version of Fia differs from the docs, its type declarations win.
 - A type error on a write means the state isn't declared mutable: opt in where
   it's declared. Never use `as any` or `@ts-ignore` to get past Fia's types.
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
-  `optgroup` also take the two-argument form `button("Save", save)`. In
-  `button("Save", props, fn)`, `fn` is a children callback and runs while
-  rendering.
+  `optgroup` also take a click handler after the text: `button("Save", save)`
+  or `button("Save", props, save)`.
 - `Each` keys objects by identity. A key function is for values that collide
   (duplicates); it doesn't keep rows for recreated objects. Never key or
   identify items by index.
 - Use `Match` over a union instead of several `Show`s; for a discriminated
   union, `Match(value, "tag", { ... })`.
-- Keep stores flat: primitives and arrays at the top level.
+- Replace nested objects and unions as a whole (`state.load = { status:
+  "ready", items }`); their own keys are read-only.
 - Semantic elements: `button` for actions, `a` for navigation, a `label` for
   every input, `ariaLabel` on icon-only buttons.
 

@@ -105,7 +105,7 @@ describe("Reactivity Core", () => {
             });
             expect(runs).toBe(1);
 
-            state.nested = { count: 1 } as any;
+            state.nested = { count: 1 };
             expect(runs).toBe(2);
         });
 
@@ -128,9 +128,8 @@ describe("Reactivity Core", () => {
                 wrapper: { inner: "fixed" } as { inner: string }
             }, "wrapper");
 
-            // Valid: Replace wrapper
-            // Note: TS expects ReactiveStore type, but runtime accepts plain object which gets wrapped on access.
-            state.wrapper = { inner: "replaced" } as any;
+            // Valid: Replace wrapper with a plain object (it is wrapped on access)
+            state.wrapper = { inner: "replaced" };
             expect(state.wrapper.inner).toBe("replaced");
 
             // state.wrapper is a proxy.

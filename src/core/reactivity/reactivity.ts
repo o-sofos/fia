@@ -505,8 +505,19 @@ type WidenWithin<T, All> =
   T extends boolean ? boolean :
   T extends readonly [] ? unknown[] :
   T extends readonly (infer U)[] ? Widen<U>[] :
-  IsPlainObject<T> extends true ? { -readonly [K in keyof T]: Widen<T[K]> } :
+  IsPlainObject<T> extends true ? { -readonly [K in keyof T]: WidenWithin<T[K], PropOf<All, K>> } :
   T;
+
+/** Every key of every member of a union (`keyof` alone gives only the shared ones). */
+type AllKeys<T> = T extends unknown ? keyof T : never;
+
+/**
+ * The type of key `K` across every object member of `All` that has it. Widening
+ * a union member's key against this keeps a discriminant: in
+ * `{ status: "a" } | { status: "b" }`, `status` is the union `"a" | "b"`, a
+ * declared domain, so each member keeps its literal.
+ */
+type PropOf<All, K extends PropertyKey> = All extends object ? (K extends keyof All ? All[K] : never) : never;
 
 /** Class instances that signals hand back untouched (rebuilding them as plain object types would lose their identity). */
 type BuiltinInstance =
@@ -862,31 +873,53 @@ export type MutableKeys<T> = {
  * - By default, all properties are readonly and strictly typed (literals preserved).
  * - Properties specified in `M` (Mutable Keys) become -readonly and Widened (mutable primitives).
  * - Properties wrapped in `Mut()` are automatically treated as mutable.
+ * - A union is typed member by member, like the plain union it wraps: each
+ *   member keeps its own fields and narrows on its tag. `M` may name any
+ *   member's keys.
+ * - `$raw` (the unwrapped object) is on the store `$()` returns. Objects read
+ *   from it are typed by their shape alone, so a writable object field accepts
+ *   a plain object of its type.
  */
-export type ReactiveStore<T extends object, M extends keyof T = never> = ReactiveStoreImpl<T, M | MutableKeys<T>>;
-
-type ReactiveStoreImpl<T extends object, M extends keyof T> = {
-  // Mutable Keys: Remove readonly, Widen type, Recursive Wrap
-  -readonly [K in M]: T[K] extends object
-  ? T[K] extends Function ? T[K]
-  : T[K] extends readonly any[] ? Widen<T[K]>
-  : T[K] extends Mutable<infer U> ? (U extends object ? ReactiveStore<U, keyof U> : Widen<U>) // Unwrap Mutable
-  : T[K] extends { $raw: any } ? T[K]
-  : ReactiveStore<T[K]> // Children inherit immutability by default
-  : Widen<T[K]>;
-} & {
-  // Immutable Keys: Keep readonly, Keep literal type, Recursive Wrap
-  readonly [K in Exclude<keyof T, M>]: T[K] extends object
-  ? T[K] extends Function ? T[K]
-  : T[K] extends readonly any[] ? ReadonlyStoreArray<T[K]> // Frozen at runtime: no push, elements read-only
-  : T[K] extends Mutable<infer U> ? (U extends object ? ReactiveStore<U, keyof U> : Widen<U>) // Unwrap AND make mutable!
-  : T[K] extends { $raw: any } ? T[K]
-  : ReactiveStore<T[K]> // Children inherit immutability by default
-  : T[K];
-} & {
+export type ReactiveStore<T extends object, M extends AllKeys<T> = never> = StoreOf<T, M, T> & {
   /** Access the raw unwrapped object (escape hatch) */
   readonly $raw: T;
 };
+
+/** Distributes over the members of `T`; `Whole` is the full union, for widening. */
+type StoreOf<T, M, Whole> = T extends object ? StoreNode<T, (M & keyof T) | MutableKeys<T>, Whole> : never;
+
+/**
+ * An object read from a store: typed member by member, without `$raw`, and
+ * merged into one object type so it reads as a plain shape.
+ */
+type StoreView<T, M = never> = StoreViewOf<T, M, T>;
+type StoreViewOf<T, M, Whole> = T extends object
+  ? { [K in keyof StoreNode<T, (M & keyof T) | MutableKeys<T>, Whole>]: StoreNode<T, (M & keyof T) | MutableKeys<T>, Whole>[K] }
+  : never;
+
+type StoreNode<T, M extends keyof T, Whole> = {
+  // Mutable keys: remove readonly, widen against the key's type across the union, wrap objects
+  -readonly [K in M]: WritableStoreValue<T[K], PropOf<Whole, K>>;
+} & {
+  // Immutable keys: keep readonly and literal types, wrap objects
+  readonly [K in Exclude<keyof T, M>]: ReadonlyStoreValue<T[K]>;
+};
+
+/**
+ * A value at a writable key, member by member. Primitives widen as in
+ * `Widen` (a declared literal union is kept); objects widen their literals
+ * the same way, so a plain object of the field's type can be assigned.
+ */
+type WritableStoreValue<V, All> = V extends object
+  ? V extends Function ? V
+  : V extends readonly any[] ? Widen<V>
+  : V extends Mutable<infer U> ? MutableStoreValue<U>
+  : V extends { $raw: any } ? V
+  : StoreView<WidenWithin<V, All>> // Children inherit immutability by default
+  : WidenWithin<V, All>;
+
+/** A `Mut()`-wrapped value: an object becomes a store with every key writable. */
+type MutableStoreValue<U> = U extends object ? StoreView<U, AllKeys<U>> : Widen<U>;
 
 /**
  * An array read from a read-only store key. The runtime freezes it, so it is
@@ -896,12 +929,13 @@ type ReactiveStoreImpl<T extends object, M extends keyof T> = {
  */
 type ReadonlyStoreArray<A> = { readonly [I in keyof A]: ReadonlyStoreValue<A[I]> };
 
+/** A value at a read-only key, member by member: literals kept, objects wrapped. */
 type ReadonlyStoreValue<V> = V extends object
   ? V extends Function ? V
   : V extends readonly any[] ? ReadonlyStoreArray<V>
-  : V extends Mutable<infer U> ? (U extends object ? ReactiveStore<U, keyof U> : Widen<U>)
+  : V extends Mutable<infer U> ? MutableStoreValue<U> // Unwrap AND make mutable!
   : V extends { $raw: any } ? V
-  : ReactiveStore<V>
+  : StoreView<V> // Children inherit immutability by default
   : V;
 
 /**
@@ -1208,9 +1242,11 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
 
       return result;
     }
-  }) as ReactiveStore<T>;
+  });
 
-  return proxy;
+  // The store's type is computed member by member from T (a conditional
+  // type), which TypeScript can't relate to a generic T: convert once, here.
+  return proxy as unknown as ReactiveStore<T>;
 }
 
 /**
@@ -1247,13 +1283,13 @@ export function $<T>(compute: () => T): Signal<T>;
 // Overload 2: Mutable Primitives
 export function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
 // Overload 3: Mutable Arrays
-export function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, keyof (T extends readonly (infer U)[] ? U[] : T)>;
+export function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, AllKeys<T extends readonly (infer U)[] ? U[] : T>>;
 // Overload 4: Mutable Objects (All keys mutable)
-export function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, keyof T>;
+export function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, AllKeys<T>>;
 // Overload 5: Object (Immutable by default)
 export function $<const T extends object>(initial: T): ReactiveStore<T>;
 // Overload 6: Object (With mutable keys)
-export function $<const T extends object, M extends keyof T>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
+export function $<const T extends object, M extends AllKeys<T>>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
 // Overload 6: Immutable Primitives (Default)
 export function $<const T extends string | number | boolean | null | undefined>(initial: T): Signal<Widen<T>>;
 // Overload 7: Immutable Arrays (Default)
