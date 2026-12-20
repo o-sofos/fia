@@ -254,7 +254,7 @@ input({ style: { colr: "red" } });
 // @ts-expect-error - colr is not a CSS property
 button("Save", { style: { colr: "red" } });
 // @ts-expect-error - colr is not a CSS property
-img({ src: "a.png", style: { colr: "red" } });
+img({ src: "a.png", alt: "", style: { colr: "red" } });
 
 // Test 25: Logical properties are typed as lengths (numbers auto-px)
 div({
@@ -466,7 +466,7 @@ div({ style: { display: "invalid-display" } });
 // @ts-expect-error - img cannot have children
 img(() => { });
 // @ts-expect-error - img cannot have children
-img({ src: "foo.png" }, () => { });
+img({ src: "foo.png", alt: "" }, () => { });
 
 // 4. Signal type safety
 const numSig = $(123);

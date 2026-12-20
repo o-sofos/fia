@@ -1622,18 +1622,11 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 
 ```ts nocheck
 interface ImgElementFactory {
-  /** Create empty img */
-  (): HTMLImageElement;
-
-
-  /** Create img with src shorthand */
-  (src: string): HTMLImageElement;
-
   /** Create img with src and alt shorthand */
   (src: string, alt: string): HTMLImageElement;
 
-  /** Create img with props only (generic, for SmartElement inference) */
-  <const P extends LooseElementProps<"img">>(
+  /** Create img with props only; `alt` is required (generic, for SmartElement inference) */
+  <const P extends ImgProps>(
     props: P & ContextualValidateProps<P, LooseElementProps<"img">, "img">,
   ): SmartElement<"img", P>;
 
@@ -1651,10 +1644,12 @@ interface ImgElementFactory {
 }
 ```
 
-Factory for img elements with src/alt shorthand.
-Overloads: img(), img(props), img(src), img(src, alt), img(src, alt, props)
+Factory for img elements with src/alt shorthand. Every form requires `alt`
+(WCAG 1.1.1): describe what the image shows or does, or pass `alt: ""` for
+a purely decorative image so screen readers skip it.
+Overloads: img(src, alt), img(src, alt, props), img(props with alt)
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ImgElementFactory.ts#L15)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ImgElementFactory.ts#L17)
 
 
 ### `InteractiveElementFactory` {#InteractiveElementFactory}

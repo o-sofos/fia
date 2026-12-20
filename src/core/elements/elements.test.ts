@@ -452,7 +452,8 @@ describe("Element System - Unified API", () => {
     });
 
     describe("img Shorthand", () => {
-        it("should create img with src only", () => {
+        it("still renders img(src) from untyped callers (the types require alt)", () => {
+            // @ts-expect-error - an image needs alt text
             const el = img("/logo.png");
             expect(el.src).toContain("/logo.png");
             expect(el.tagName).toBe("IMG");

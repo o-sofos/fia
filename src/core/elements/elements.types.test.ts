@@ -185,10 +185,11 @@ button(textSig, () => { });
 // IMG SHORTHAND VALID USAGE
 // =============================================================================
 
-// src only
+// src only: alt is required (WCAG 1.1.1)
+// @ts-expect-error - an image needs alt text
 img("/logo.png");
-img("https://example.com/image.jpg");
-img("data:image/png;base64,abc123");
+// @ts-expect-error - an image needs alt text, even when empty
+img();
 
 // src + alt
 img("/avatar.jpg", "User avatar");
@@ -198,8 +199,13 @@ img("https://example.com/photo.webp", "Photo");
 img("/photo.webp", "Photo", { loading: "lazy" });
 img("/banner.png", "Banner", { class: "hero-image", width: 800 });
 
-// Props only (existing)
+// Props only: alt required; "" marks a decorative image
 img({ src: "/test.png", alt: "Test" });
+img({ src: "/divider.svg", alt: "" });
+// @ts-expect-error - an image needs alt text
+img({ src: "/test.png" });
+// @ts-expect-error - an image needs alt text
+img({ src: "/test.png", loading: "lazy" });
 
 // =============================================================================
 // ANCHOR SHORTHAND VALID USAGE
@@ -361,6 +367,7 @@ textarea({
 
 img({
   src: "/logo.png",
+  alt: "Logo",
   onload: (e) => {
     const w: number = e.target.naturalWidth;
     void w;
@@ -483,6 +490,7 @@ input({
   });
   img({
     src: "a.png",
+    alt: "",
     onerror: (e) => {
       const isPlainEvent: Equal<Omit<typeof e, "currentTarget" | "target">, Omit<Event, "currentTarget" | "target">> = true;
       void isPlainEvent;

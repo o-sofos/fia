@@ -9,22 +9,17 @@ import {
 import type { SmartElement } from "./SmartElement";
 
 /**
- * Factory for img elements with src/alt shorthand.
- * Overloads: img(), img(props), img(src), img(src, alt), img(src, alt, props)
+ * Factory for img elements with src/alt shorthand. Every form requires `alt`
+ * (WCAG 1.1.1): describe what the image shows or does, or pass `alt: ""` for
+ * a purely decorative image so screen readers skip it.
+ * Overloads: img(src, alt), img(src, alt, props), img(props with alt)
  */
 export interface ImgElementFactory {
-  /** Create empty img */
-  (): HTMLImageElement;
-
-
-  /** Create img with src shorthand */
-  (src: string): HTMLImageElement;
-
   /** Create img with src and alt shorthand */
   (src: string, alt: string): HTMLImageElement;
 
-  /** Create img with props only (generic, for SmartElement inference) */
-  <const P extends LooseElementProps<"img">>(
+  /** Create img with props only; `alt` is required (generic, for SmartElement inference) */
+  <const P extends ImgProps>(
     props: P & ContextualValidateProps<P, LooseElementProps<"img">, "img">,
   ): SmartElement<"img", P>;
 
@@ -41,9 +36,14 @@ export interface ImgElementFactory {
   ): SmartElement<"img", P & { src: string; alt: string }>;
 }
 
+/** img props with `alt` required: an image without one is a WCAG 1.1.1 failure. */
+type ImgProps = LooseElementProps<"img"> & { alt: NonNullable<LooseElementProps<"img">["alt"]> };
+
 /**
  * Creates the img element factory with src/alt shorthand.
- * Supports: img(), img(props), img(src), img(src, alt), img(src, alt, props)
+ * Supports: img(props), img(src, alt), img(src, alt, props). The runtime still
+ * accepts img() and img(src) from untyped callers; `fia/dev` flags the missing
+ * alt as W201.
  */
 export function createImgElement(): ImgElementFactory {
   return ((

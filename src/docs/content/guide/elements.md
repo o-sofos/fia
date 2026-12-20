@@ -67,6 +67,8 @@ img({ src: "/photo.jpg", alt: "A photo", loading: "lazy" });
 hr();
 ```
 
+`img` requires `alt`, in the props and in the `img(src, alt)` shorthand: describe what the image shows or does, or pass `""` for a decorative image.
+
 ## Props
 
 Props set DOM properties or attributes, by name. Fia knows which names are properties (`value`, `checked`, `textContent`, …) and which are attributes.

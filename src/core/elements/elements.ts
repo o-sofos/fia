@@ -852,7 +852,11 @@ export function isChildrenCallback<E extends HTMLElement>(
 // -----------------------------------------------------------------------------
 /** Creates `<a>`: a link. Takes the href first: `a("/about", "About")`, or `a({ href }, () => …)`. */
 export const a = /*#__PURE__*/ createAnchorElement() as AnchorElementFactory;
-/** Creates `<img>`: an image. Shorthand: `img(src, alt)`. */
+/**
+ * Creates `<img>`: an image. Shorthand: `img(src, alt)`. `alt` is required in
+ * every form: say what the image shows or does, or pass `""` for a purely
+ * decorative image.
+ */
 export const img = /*#__PURE__*/ createImgElement() as ImgElementFactory;
 
 // -----------------------------------------------------------------------------
