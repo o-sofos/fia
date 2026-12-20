@@ -164,7 +164,8 @@ function parseBlocks(lines: string[], lineOffset: number, unique: (id: string) =
         callout = tag[1].toLowerCase() as CalloutKind;
         inner.shift();
       }
-      out.push({ type: "quote", callout, blocks: parseBlocks(inner, lineOffset + start, unique) });
+      // The [!TAG] line was shifted off, so the inner lines start one later
+      out.push({ type: "quote", callout, blocks: parseBlocks(inner, lineOffset + start + (tag ? 1 : 0), unique) });
       continue;
     }
 

@@ -45,4 +45,4 @@ svg({ width: 200, height: 20, viewBox: "0 0 200 20" }, () => {
 
 Attributes accept both their SVG spelling and camel case: `stroke-width` and `strokeWidth` are the same prop. Text-bearing elements (`text`, `tspan`, `textPath`, `svgTitle`) take their text as an argument. Unlike HTML text elements, props come **first** when you pass both: `text({ x: 10, y: 20 }, "Label")`.
 
-The [API reference](../api.md#svg-elements) lists every SVG element.
+The [API reference](../../../../docs/api.md#svg-elements) lists every SVG element.

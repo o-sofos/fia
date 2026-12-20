@@ -8,8 +8,17 @@ export interface Route {
   anchor: string;
 }
 
+/** The hash, percent-decoded; a malformed escape (`#/x%E0%A4%A`) is kept as written */
+const decoded = (): string => {
+  try {
+    return decodeURIComponent(location.hash);
+  } catch {
+    return location.hash;
+  }
+};
+
 const read = (): Route => {
-  const hash = decodeURIComponent(location.hash);
+  const hash = decoded();
   if (!hash.startsWith("#/")) return { slug: "", anchor: hash.slice(1) };
   const [path, anchor = ""] = hash.slice(2).split("#");
   return { slug: path.replace(/\/$/, ""), anchor };
@@ -28,4 +37,13 @@ export function startRouter() {
   if (legacy) history.replaceState(null, "", legacy);
   hash.value = location.hash;
   window.addEventListener("hashchange", () => (hash.value = location.hash));
+  // A link to the hash already in the URL fires no hashchange: scroll anyway
+  document.addEventListener("click", (e) => {
+    const link = e.target instanceof Element ? e.target.closest("a[href^='#']") : null;
+    if (!link || link.getAttribute("href") !== location.hash) return;
+    const { anchor } = read();
+    const target = anchor ? document.getElementById(anchor) : null;
+    if (target) target.scrollIntoView();
+    else window.scrollTo(0, 0);
+  });
 }

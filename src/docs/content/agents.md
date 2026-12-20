@@ -12,7 +12,7 @@ Agents trained mostly on React and similar libraries will guess at Fia from habi
 |---|---|---|
 | [`llms.txt`](https://o-sofos.github.io/fia/llms.txt) | An index: one line per page, each linking to the page's Markdown | The agent fetches pages on demand |
 | [`llms-full.txt`](https://o-sofos.github.io/fia/llms-full.txt) | Every page in one Markdown file, with the API reference | The agent should read everything once |
-| The installed package | Fia's type declarations, with the same JSDoc as the [API reference](api.md) | The project pins a version other than the latest |
+| The installed package | Fia's type declarations, with the same JSDoc as the [API reference](../../../docs/api.md) | The project pins a version other than the latest |
 
 The site always describes the latest version; `llms.txt` states which one. Fia is before 1.0 and APIs can change between minor versions, so when the project's installed version differs, the installed types win.
 
@@ -105,7 +105,7 @@ Fia's types encode its rules, so its errors usually point at the fix. An agent s
 |---|---|---|
 | `Cannot assign to 'x' because it is a read-only property` | The state wasn't declared mutable | `Mut(...)`, or list the key: `$(obj, "x")` |
 | A `Match` case is missing (`property 'error' is missing`) | The union gained a member, or a case was forgotten | Handle the case, or add `_` for open types |
-| A prop name or value is rejected | A typo, or a prop that element doesn't have | Use the element's real prop; check the [API reference](api.md) |
+| A prop name or value is rejected | A typo, or a prop that element doesn't have | Use the element's real prop; check the [API reference](../../../docs/api.md) |
 | An ARIA prop or role is rejected | Invalid `aria-*` value, or a role missing a required name | Fix the markup |
 
 At runtime, a write to a read-only store throws an error that starts with `[Fia]` and says how to opt in. Writing a read-only signal throws `Cannot update a read-only signal.`; create it with `$(Mut(value))` instead.

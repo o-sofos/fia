@@ -49,4 +49,4 @@ Three ideas carry the library:
 - New to Fia? Start the [tutorial](tutorial/1-first-app.md): it builds a small app in six steps.
 - Setting up a project? See [Installation](installation.md).
 - Coming from another framework? Read [Reactivity](guide/reactivity.md) and [Best practices](best-practices.md); a few habits differ.
-- Looking for a function? The [API reference](api.md) lists every export.
+- Looking for a function? The [API reference](../../../docs/api.md) lists every export.

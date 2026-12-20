@@ -1,0 +1,1241 @@
+# API reference
+
+Everything the public entry points export, generated from the JSDoc in `src/core` on every docs build. To change an entry, edit the comment on its declaration.
+
+| Entry point | Contents |
+|---|---|
+| `fia` | Everything below |
+| `fia/signals` | Reactivity only, no DOM |
+| `fia/elements` | Reactivity, HTML elements and `mount` |
+| `fia/control` | Reactivity and `Show`, `Each`, `Match` |
+| `fia/svg` | SVG elements and their types |
+
+All entry points tree-shake the same way, so pick the one that reads best. See [Installation](installation.md#entry-points).
+
+## Mounting {#mounting}
+
+### `mount` {#mount}
+
+```ts nocheck
+function mount(component: () => HTMLElement, target: HTMLElement | string = document.body): () => void;
+```
+
+Mount a Fia application to a DOM element.
+
+Clears the target element's contents, renders the component inside its own
+root scope and appends it. Returns a function that unmounts: it disposes
+every effect, computed, control-flow block and cleanup the app created,
+and removes the app's element.
+
+**Parameters**
+
+- `component`: A function that returns the root element
+- `target`: CSS selector string or HTMLElement to mount into
+
+**Returns** A function that unmounts the app
+
+```ts nocheck
+import { mount, div, h1 } from "@fia/core";
+
+const App = () => div(() => {
+  h1("Hello, Fia!");
+});
+
+const unmount = mount(App, "#app");
+// later
+unmount();
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L29)
+
+
+## Reactivity {#reactivity}
+
+### `$` {#$}
+
+```ts nocheck
+function $<T>(compute: () => T): Signal<T>;
+function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
+function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, keyof (T extends readonly (infer U)[] ? U[] : T)>;
+function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, keyof T>;
+function $<const T extends object>(initial: T): ReactiveStore<T>;
+function $<const T extends object, M extends keyof T>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
+function $<const T extends string | number | boolean | null | undefined>(initial: T): Signal<Widen<T>>;
+function $<const T extends readonly unknown[]>(initial: T): ReactiveStore<Readonly<T extends readonly (infer U)[] ? U[] : T>>;
+```
+
+Create a signal, a computed value, or a reactive store. Everything is
+read-only unless you opt in.
+
+- `$(primitive)` → a read-only `Signal<T>`
+- `$(Mut(primitive))` → a `WritableSignal<T>`
+- `$(() => expr)` → a computed `Signal<T>`, cached and recomputed lazily
+- `$(object)` → a frozen `ReactiveStore`; each property is reactive
+- `$(object, "key", …)` → a store whose listed keys are writable
+- `$(Mut(object))` → a store whose top-level keys are all writable
+
+```ts
+const count = $(Mut(0));
+count.value++;
+
+const double = $(() => count.value * 2);
+
+const state = $({ name: "Ada", age: 36 }, "age");
+state.age++;         // ✅ listed as writable
+state.name = "Grace"; // ❌ compile error; throws at runtime
+```
+
+**Parameters**
+
+- `initial`: The initial value, object, or computation function
+
+**Returns** A signal for primitives and functions, a store for objects
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1246)
+
+
+### `$e` {#$e}
+
+```ts nocheck
+function $e(fn: EffectFn): () => void;
+```
+
+Create a reactive effect: runs `fn` now, and again (synchronously)
+whenever a signal it read changes.
+
+```ts
+const stop = $e(() => {
+  document.title = `Count: ${count.value}`;
+});
+stop(); // never runs again
+```
+
+Effects created inside another effect (or inside a Show/Each/Match branch)
+are owned by it and disposed automatically when it re-runs or is disposed.
+
+**Parameters**
+
+- `fn`: The effect function to run
+
+**Returns** A dispose function to stop the effect
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L404)
+
+
+### `batch` {#batch}
+
+```ts nocheck
+function batch(fn: () => void): void;
+```
+
+Batch multiple signal updates into a single effect run: effects that
+depend on the written signals run once, after `fn` returns.
+
+```ts
+batch(() => {
+  count.value = 1;
+  name.value = "John";
+});
+// Effects run only once here
+```
+
+**Parameters**
+
+- `fn`: The function containing state updates to batch
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L378)
+
+
+### `isSignal` {#isSignal}
+
+```ts nocheck
+function isSignal(value: unknown): value is Signal<unknown>;
+```
+
+Checks if a value is a Signal.
+
+**Parameters**
+
+- `value`: The value to check
+
+**Returns** True if the value is a Signal
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1318)
+
+
+### `Mut` {#Mut}
+
+```ts nocheck
+function Mut<T>(value: T): Mutable<T>;
+```
+
+Opt in to mutability: `$(Mut(primitive))` creates a writable signal, and
+`$(Mut(object))` a store whose top-level keys are writable.
+
+```ts nocheck
+const count = $(Mut(0));
+count.value++; // ✅
+
+const fixed = $(0);
+fixed.value++; // ❌ compile error; throws at runtime
+```
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L790)
+
+
+### `onCleanup` {#onCleanup}
+
+```ts nocheck
+function onCleanup(fn: () => void): void;
+```
+
+Run `fn` when the current scope is torn down: before an effect re-runs or
+when it's disposed, when a Show/Match branch is swapped out, when an Each
+item leaves the list, or when a `root`/`mount` is disposed. Use it to
+release timers, subscriptions and listeners a component set up.
+
+```ts
+$e(() => {
+  const id = setInterval(tick, delay.value);
+  onCleanup(() => clearInterval(id));
+});
+```
+
+Outside any scope there is nothing to attach to and `fn` never runs.
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L162)
+
+
+### `root` {#root}
+
+```ts nocheck
+function root<T>(fn: (dispose: () => void) => T): T;
+```
+
+Create an independent scope. Everything created inside `fn` (effects,
+computeds, control flow, cleanups) is disposed by the `dispose` function
+passed to `fn`, and not by any enclosing scope. Reads inside `fn` are not
+tracked.
+
+```ts
+const stop = root((dispose) => {
+  $e(() => console.log(count.value));
+  return dispose;
+});
+stop(); // the effect stops
+```
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L190)
+
+
+### `signal` {#signal}
+
+```ts nocheck
+// exported as signal
+function $<T>(compute: () => T): Signal<T>;
+function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
+function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, keyof (T extends readonly (infer U)[] ? U[] : T)>;
+function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, keyof T>;
+function $<const T extends object>(initial: T): ReactiveStore<T>;
+function $<const T extends object, M extends keyof T>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
+function $<const T extends string | number | boolean | null | undefined>(initial: T): Signal<Widen<T>>;
+function $<const T extends readonly unknown[]>(initial: T): ReactiveStore<Readonly<T extends readonly (infer U)[] ? U[] : T>>;
+```
+
+Create a signal, a computed value, or a reactive store. Everything is
+read-only unless you opt in.
+
+- `$(primitive)` → a read-only `Signal<T>`
+- `$(Mut(primitive))` → a `WritableSignal<T>`
+- `$(() => expr)` → a computed `Signal<T>`, cached and recomputed lazily
+- `$(object)` → a frozen `ReactiveStore`; each property is reactive
+- `$(object, "key", …)` → a store whose listed keys are writable
+- `$(Mut(object))` → a store whose top-level keys are all writable
+
+```ts
+const count = $(Mut(0));
+count.value++;
+
+const double = $(() => count.value * 2);
+
+const state = $({ name: "Ada", age: 36 }, "age");
+state.age++;         // ✅ listed as writable
+state.name = "Grace"; // ❌ compile error; throws at runtime
+```
+
+**Parameters**
+
+- `initial`: The initial value, object, or computation function
+
+**Returns** A signal for primitives and functions, a store for objects
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1246)
+
+
+### `untrack` {#untrack}
+
+```ts nocheck
+function untrack<T>(fn: () => T): T;
+```
+
+Run `fn` without tracking any reactive reads: inside an effect or computed,
+signals read in `fn` don't become dependencies.
+
+```ts
+$e(() => {
+  // Re-runs when `query` changes, not when `settings` does
+  search(query.value, untrack(() => settings.value));
+});
+```
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L233)
+
+
+## Control flow {#control-flow}
+
+### `Each` {#Each}
+
+```ts nocheck
+function Each<T>(items: readonly T[] | (() => readonly T[]), render: (item: T, index: number) => void, keyFn?: (item: T, index: number) => string | number): void;
+```
+
+High-performance keyed list rendering with efficient reconciliation.
+Minimizes DOM operations by reusing existing nodes when possible.
+
+**Parameters**
+
+- `items`: Reactive list or static array
+- `render`: Render function for each item
+- `keyFn`: Optional function to extract unique key from item **Automatic Key Assignment:** The key function is **optional**. When not provided, Each automatically assigns stable keys: - **Objects/Arrays**: Each reference gets a unique stable internal ID via WeakMap (no memory leaks) - **Primitives**: Keyed by `type:value` (e.g., "number:42", "string:hello") - **Custom**: Provide keyFn for explicit control (e.g., database IDs) **When Automatic Keying Works:** - ✅ Object arrays (each object gets unique ID) - ✅ Unique primitive values ([1, 2, 3]) - ✅ Arrays of arrays (each array reference gets unique ID) **When to Provide Custom keyFn:** - ⚠️ Duplicate primitive values ([1, 2, 1] - both 1's share key "number:1") - ⚠️ Same object reference multiple times ([obj, obj] - duplicate keys) - 🎯 Explicit control needed (database IDs, debugging) Performance: - Add 1 item to 1000: O(1) - creates 1 node (~0.5ms) - Remove 1 item from 1000: O(1) - removes 1 node (~0.3ms) - Move 1 item in 1000: O(1) - moves 1 node (~0.2ms) - Preserves component state, focus, scroll position
+
+```ts nocheck
+// ✅ Automatic keying - objects get unique stable IDs
+Each(() => todos.items, (todo) => {
+  li({ textContent: todo.text });
+});
+```
+
+```ts nocheck
+// ✅ Automatic keying - unique primitives work great
+Each(() => [1, 2, 3], (num) => {
+  div({ textContent: num });
+});
+```
+
+```ts nocheck
+// ⚠️ Duplicate primitives - provide keyFn to distinguish them
+const tags = ["react", "vue", "react"];  // Duplicate "react"
+Each(() => tags, (tag) => {
+  span({ textContent: tag });
+}, (tag, index) => `${tag}-${index}`);  // Make keys unique
+```
+
+```ts nocheck
+// 🎯 Explicit key function (optional, useful for DB objects)
+Each(() => todos.items, (todo) => {
+  li({ textContent: todo.text });
+}, (todo) => todo.id);
+```
+
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L232)
+
+
+### `Match` {#Match}
+
+```ts nocheck
+function Match<T extends object, D extends MatchDiscriminant<T>, Rs>(when: Signal<T> | (() => T), discriminant: D, cases: MatchCases<T, D, Rs>): Signal<Rs[keyof Rs]>;
+function Match<T, Rs>(when: Signal<T> | (() => T), cases: MatchCases<T, null, Rs>): Signal<Rs[keyof Rs]>;
+```
+
+Reactive pattern matching: renders the case that matches the current value
+and returns a signal of that case's result.
+
+Type-checked like a `switch` over a union:
+- case names must be values of the matched type (a misspelled case is an error);
+- a finite union (`"a" | "b"`, `boolean`, `0 | 1`) must list every value unless
+  `_` handles the rest; an open type (`string`, `number`) always needs `_`;
+- the result type is the union of what the cases return.
+
+Each case receives a signal of the matched value, narrowed to that case
+(`_` receives the full type). A case re-renders only when the matched case
+changes; read the signal inside a binding to follow changes within a case.
+
+For numbers, besides exact values, case names can be comparisons
+(`"<18"`, `">=65"`) or ranges (`"18..64"` inclusive; `"[18..65)"` with
+`[`/`]` inclusive and `(`/`)` exclusive ends). Exact names are tried first,
+then patterns in the order they are written.
+
+Pass a field name to match a discriminated union by its tag; each case then
+receives a signal of that union member. Replace the union value to change
+its tag rather than assigning the tag in place on a mutable store object:
+a case's signal holds the object itself, so an in-place change is visible
+through it before the case is replaced.
+
+```ts nocheck
+// Every status must be handled: leaving one out is a compile error
+Match(() => status.value, {
+  idle: () => p("Ready"),
+  loading: () => p("Loading..."),
+  error: () => p("Something went wrong"),
+});
+```
+
+```ts nocheck
+// Open types need a default; the result type is inferred
+const label = Match(age, {             // Signal<string>
+  "<18": () => "Minor",
+  "[18..65)": () => "Adult",
+  _: () => "Senior",
+});
+```
+
+```ts nocheck
+// Discriminated union: each case sees its own member
+type Load =
+  | { status: "loading" }
+  | { status: "ready"; items: string[] }
+  | { status: "error"; message: string };
+
+Match(load, "status", {
+  loading: () => p("Loading..."),
+  ready: (s) => p($(() => `${s.value.items.length} items`)),
+  error: (s) => p(s.value.message),
+});
+```
+
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L569)
+
+
+### `Show` {#Show}
+
+```ts nocheck
+function Show(when: () => boolean, options: (() => void) | { then: () => void; else?: () => void }): void;
+```
+
+Reactive conditional rendering.
+Swaps branches only when the condition flips between truthy and falsy;
+reads inside a branch update through their own bindings, not a re-render.
+
+```ts nocheck
+Show(() => data.loading, {
+  then: () => p({ textContent: "Loading..." }),
+  else: () => ul(() => items.forEach(i => li({ textContent: i }))),
+});
+
+// Or simpler without else:
+Show(() => isVisible.value, () => div({ textContent: "Hello!" }));
+```
+
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L124)
+
+
+## Execution context {#execution-context}
+
+### `debugContext` {#debugContext}
+
+```ts nocheck
+function debugContext(): void;
+```
+
+Debug the current execution context stack
+Logs the current stack state to the console
+
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L60)
+
+
+### `fragment` {#fragment}
+
+```ts nocheck
+function fragment(children: () => void): DocumentFragment;
+```
+
+Execute a callback with a DocumentFragment as the context.
+All elements created inside the callback are batched into the fragment,
+then appended to the current parent context in a single DOM operation.
+
+This avoids layout thrashing when creating many sibling elements.
+
+```ts nocheck
+ul(() => {
+  fragment(() => {
+    // These 100 items are batched into one DOM insertion
+    items.forEach(item => li(item.name));
+  });
+});
+```
+
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L90)
+
+
+## Types {#types}
+
+### `AnchorElementFactory` {#AnchorElementFactory}
+
+```ts nocheck
+interface AnchorElementFactory {
+  /** Create an empty anchor */
+  (): HTMLAnchorElement;
+
+
+  /** Create anchor with children callback only */
+  (children: ChildrenCallback<HTMLAnchorElement>): HTMLAnchorElement;
+
+
+  /** Create anchor with href shorthand */
+  (href: string): HTMLAnchorElement;
+
+  /** Create anchor with href and text shorthand */
+  (href: string, text: TextContent): HTMLAnchorElement;
+
+  /** Create anchor with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<"a">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"a">, "a">,
+  ): SmartElement<"a", P>;
+
+  /** Create anchor with props and children (generic) */
+  <const P extends LooseElementProps<"a">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"a">, "a">,
+    children: ChildrenCallback<SmartElement<"a", P>>,
+  ): SmartElement<"a", P>;
+
+  /** Create anchor with href, text, and additional props */
+  <const P extends Omit<LooseElementProps<"a">, "href">>(
+    href: string,
+    text: TextContent,
+    props: P &
+      ContextualValidateProps<P, Omit<LooseElementProps<"a">, "href">, "a">,
+  ): SmartElement<"a", P & { href: string }>;
+}
+```
+
+Factory for anchor elements with href/text shorthand.
+Overloads: a(), a(href), a(href, text), a(href, text, props), plus existing patterns
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/AnchorElementFactory.ts#L26)
+
+
+### `AssignableString` {#AssignableString}
+
+```ts nocheck
+type AssignableString = string & {
+  readonly __assignable?: unique symbol;
+};
+```
+
+Branded string type that prevents union simplification.
+This allows `"1rem" | AssignableString` to remain as-is instead of
+being simplified to just `string` or `CSSLength`.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L222)
+
+
+### `Bindable` {#Bindable}
+
+```ts nocheck
+type Bindable<T> = T | Signal<T | null | undefined>;
+```
+
+An attribute/property value: a static value, or a signal that may also be
+`null`/`undefined` — which removes the attribute (or resets the property).
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1301)
+
+
+### `Child` {#Child}
+
+```ts nocheck
+type Child =
+  | string
+  | number
+  | boolean
+  | Signal<Renderable>
+  | (() => void)
+  | HTMLElement
+  | Child[]
+  | null
+  | undefined;
+```
+
+Valid child types for element content.
+Can be text, numbers, booleans, reactive signals, elements, or render callbacks.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L202)
+
+
+### `ChildrenCallback` {#ChildrenCallback}
+
+```ts nocheck
+type ChildrenCallback<E> = (el: E, onMount: OnMountCallback) => void;
+```
+
+Callback for creating child elements within a parent.
+Receives the parent element reference and an onMount helper.
+
+```ts nocheck
+div((el, onMount) => {
+  p({ textContent: "Child element" });
+  onMount(() => console.log("Mounted!"));
+});
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L196)
+
+
+### `Context` {#Context}
+
+```ts nocheck
+// exported as Context
+interface ExecutionContext {
+  appendChild(node: Node): Node;
+}
+```
+
+Interface for any object that can act as a parent context.
+Usually an HTMLElement, but can be a proxy for reactive blocks.
+
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L14)
+
+
+### `ContextualValidateProps` {#ContextualValidateProps}
+
+```ts nocheck
+type ContextualValidateProps<P, Target, K = never> = {
+  [Key in keyof P]: Key extends keyof Target
+  ? Key extends "style"
+    ? ValidateStyle<P[Key], Target[Key]>
+    : Target[Key]
+  : Key extends `data-${string}`
+  ? P[Key]
+  : never;
+} & AriaRoleRequirements<K, P>;
+```
+
+Validates that all properties in P are present in Target or match allowable
+patterns (data-*). Non-matching keys map to `never`, poisoning the
+intersection so excess props are rejected.
+
+Event handlers deliberately pass through the Target type untouched: the
+generic constraint is then the single contextual source for handler
+parameters, which keeps editor hovers clean — re-typing handlers here
+would union a second, near-identical event type onto the parameter.
+
+K (the tag) enables role checks: a literal `role` must come with the ARIA
+attributes WAI-ARIA requires for it, unless the element supplies them
+natively — see AriaRoleRequirements.
+
+Style objects are validated one level deeper: `const P` inference means the
+object is checked by assignability, not as a fresh literal, so without this
+misspelled CSS properties (`colr`, `widht`) would slip through silently.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L76)
+
+
+### `DistributiveOmit` {#DistributiveOmit}
+
+```ts nocheck
+type DistributiveOmit<T, K extends keyof any> = T extends any
+  ? Omit<T, K>
+  : never;
+```
+
+Helper to make Omit distributive over unions.
+This ensures that keys unique to specific union members (like 'capture' on file input)
+are preserved, and discriminated unions stay discriminated.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L48)
+
+
+### `DOMPropertyKey` {#DOMPropertyKey}
+
+```ts nocheck
+type DOMPropertyKey =
+  | "value"
+  | "checked"
+  | "selected"
+  | "muted"
+  | "currentTime"
+  | "volume"
+  | "indeterminate"
+  | "defaultValue"
+  | "defaultChecked"
+  | "textContent"
+  | "innerText";
+```
+
+Properties that should be set as DOM properties rather than attributes.
+These properties have special behavior and must be set directly on the element.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L304)
+
+
+### `ElementFactory` {#ElementFactory}
+
+```ts nocheck
+interface ElementFactory<K extends keyof HTMLElementTagNameMap> {
+  /**
+   * Create an empty element.
+   * @example div()
+   */
+  (): E<K>;
+
+  /**
+   * Create element with props only.
+   * @param props - Element attributes, styles, and event handlers
+   * @example div({ style: { color: "red" } })
+   * @example input({ type: "email", placeholder: "Enter email" })
+   */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /**
+   * Create element with children callback only.
+   * @param children - Function that creates child elements (runs in parent context)
+   * @example div(() => { h2("Title"); p("Content"); })
+   */
+  (children: ChildrenCallback<E<K>>): E<K>;
+
+  /**
+   * Create element with props and children (most common pattern).
+   * @param props - Element attributes, styles, and event handlers
+   * @param children - Function that creates child elements
+   * @example div({ class: "card" }, () => { h3("Title"); p("Body"); })
+   */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+}
+```
+
+Factory function for creating HTML elements with auto-mounting to parent context.
+
+Provides 8 flexible overloads covering all common element creation patterns.
+Supports reactive content, type-safe props, and nested children.
+
+```ts nocheck
+// 1. Empty element
+div();
+```
+
+```ts nocheck
+// 2. Text content (static or reactive)
+h1("Hello World");
+h1($(() => `Count: ${count.value}`));
+```
+
+```ts nocheck
+// 3. Props only (with full type safety and IntelliSense)
+div({
+  id: "main",
+  class: "container",
+  style: { color: "red", padding: "1rem" }
+});
+```
+
+```ts nocheck
+// 4. Children callback (automatic parent context)
+div(() => {
+  h2("Nested heading");
+  p("Nested paragraph");
+});
+```
+
+```ts nocheck
+// 5. Props + children (most common pattern)
+div({ class: "card" }, () => {
+  h3("Card Title");
+  p("Card content");
+});
+
+// 6. Content + props - Use textContent prop
+button({
+  textContent: "Click me",
+  onclick: () => alert("Clicked!"),
+  class: "btn-primary"
+});
+```
+
+```ts nocheck
+// 7. Content + children - Use textContent prop
+section({ textContent: "Header" }, () => {
+  p({ textContent: "Additional content" });
+});
+```
+
+```ts nocheck
+// 8. All three: content + props + children - Use textContent prop
+article({ textContent: "Title", class: "post" }, () => {
+  p({ textContent: "Post body" });
+  span({ textContent: "Footer" });
+});
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L79)
+
+
+### `ElementProps` {#ElementProps}
+
+```ts nocheck
+type ElementProps<K extends keyof HTMLElementTagNameMap> =
+    & (K extends keyof ElementPropsMap ? ElementPropsMap[K] : GlobalAttributes)
+    & EventHandlers<HTMLElementTagNameMap[K]>
+    & DataAttributes
+    & AriaAttributes;
+```
+
+Union of all attributes and event handlers for a given element.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L529)
+
+
+### `ImgElementFactory` {#ImgElementFactory}
+
+```ts nocheck
+interface ImgElementFactory {
+  /** Create empty img */
+  (): HTMLImageElement;
+
+
+  /** Create img with src shorthand */
+  (src: string): HTMLImageElement;
+
+  /** Create img with src and alt shorthand */
+  (src: string, alt: string): HTMLImageElement;
+
+  /** Create img with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<"img">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"img">, "img">,
+  ): SmartElement<"img", P>;
+
+  /** Create img with src, alt, and additional props */
+  <const P extends Omit<LooseElementProps<"img">, "src" | "alt">>(
+    src: string,
+    alt: string,
+    props: P &
+      ContextualValidateProps<
+        P,
+        Omit<LooseElementProps<"img">, "src" | "alt">,
+        "img"
+      >,
+  ): SmartElement<"img", P & { src: string; alt: string }>;
+}
+```
+
+Factory for img elements with src/alt shorthand.
+Overloads: img(), img(props), img(src), img(src, alt), img(src, alt, props)
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ImgElementFactory.ts#L15)
+
+
+### `InteractiveElementFactory` {#InteractiveElementFactory}
+
+```ts nocheck
+interface InteractiveElementFactory<
+  K extends keyof HTMLElementTagNameMap,
+> {
+  /** Create an empty element */
+  (): E<K>;
+
+
+  /** Create element with children callback only */
+  (children: ChildrenCallback<E<K>>): E<K>;
+
+
+  /** Create element with text content */
+  (text: TextContent): E<K>;
+
+  /** Create element with text and click handler shorthand */
+  (text: TextContent, onclick: (e: TypedEvent<E<K>, PointerEvent>) => void): E<K>;
+
+  /** Create element with text content and children */
+  (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
+
+  /** Create element with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create element with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content and props */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content, props, and children */
+  // … see source
+}
+```
+
+Factory for interactive elements with text + handler shorthand.
+Adds: el(text), el(text, onclick), el(text, props)
+
+Elements: button, summary, option, optgroup
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L32)
+
+
+### `MaybeSignal` {#MaybeSignal}
+
+```ts nocheck
+type MaybeSignal<T> = T | Signal<T>;
+```
+
+A value that can be either a static value `T` or a `Signal<T>`.
+Used for reactive properties and content.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1295)
+
+
+### `Mutable` {#Mutable}
+
+```ts nocheck
+type Mutable<T> = { value: T;[MUTABLE]: true };
+```
+
+Wrapper for mutable primitive values
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L775)
+
+
+### `OnMountCallback` {#OnMountCallback}
+
+```ts nocheck
+type OnMountCallback = (cb: () => void | (() => void)) => void;
+```
+
+Callback that executes after an element is mounted to the DOM.
+Use this to access layout properties like `offsetHeight`.
+
+```ts nocheck
+div((el, onMount) => {
+  onMount(() => console.log(el.offsetHeight));
+});
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L182)
+
+
+### `Renderable` {#Renderable}
+
+```ts nocheck
+type Renderable = string | number | boolean | null | undefined;
+```
+
+Types that can be rendered as text content in an element.
+Includes primitives that will be converted to strings.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L110)
+
+
+### `Signal` {#Signal}
+
+```ts nocheck
+interface Signal<T> {
+  /** Call the signal as a function to read its value (tracks dependencies). */
+  (): Readable<T>;
+  /** Read the current value (tracks dependencies). */
+  readonly value: Readable<T>;
+  /** Read the current value without tracking dependencies. */
+  peek(): Readable<T>;
+}
+```
+
+A read-only reactive signal.
+
+Signals track their dependencies automatically and update when dependencies change.
+Read the value by calling the signal or accessing `.value`.
+
+```ts nocheck
+const count = $(Mut(0));
+const double = $(() => count.value * 2); // Signal<number>
+
+double.value; // 0
+count.value = 5;
+double.value; // 10
+```
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L549)
+
+
+### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
+
+```ts nocheck
+interface SVGAnimationEventHandlers<E extends Element = SVGElement> {
+    onbegin?: (event: TypedEvent<E, Event>) => void;
+    onend?: (event: TypedEvent<E, Event>) => void;
+    onrepeat?: (event: TypedEvent<E, Event>) => void;
+}
+```
+
+SMIL timing events on animate/animateMotion/animateTransform/set
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L218)
+
+
+### `SVGElementFactory` {#SVGElementFactory}
+
+```ts nocheck
+interface SVGElementFactory<K extends keyof SVGElementPropsMap> {
+    (props: SVGProps<K>, children: () => void): SVGElementOf<K>;
+    (children: () => void): SVGElementOf<K>;
+    (props: SVGProps<K>): SVGElementOf<K>;
+    (): SVGElementOf<K>;
+}
+```
+
+An SVG container element factory (`svg`, `g`, `defs`, …): call it with
+props, a children callback, both, or nothing. Creates the element in the
+SVG namespace and appends it to the current parent.
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L849)
+
+
+### `SVGElementOf` {#SVGElementOf}
+
+```ts nocheck
+type SVGElementOf<K extends keyof SVGElementPropsMap> = K extends keyof SVGElementTagNameMap
+    ? SVGElementTagNameMap[K]
+    : SVGElement;
+```
+
+The DOM element type for an SVG tag (SVGCircleElement for "circle", ...)
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L835)
+
+
+### `SVGEventHandlers` {#SVGEventHandlers}
+
+```ts nocheck
+type SVGEventHandlers<E extends Element = SVGElement> = PreciseEventHandlers<E>;
+```
+
+UI event handlers for an SVG element: the same map as HTML elements
+(SVGElementEventMap = element + global event maps), element-typed.
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L215)
+
+
+### `SVGProps` {#SVGProps}
+
+```ts nocheck
+type SVGProps<K extends keyof SVGElementPropsMap> = SVGElementPropsMap[K] &
+    (SVGElementPropsMap[K] extends SVGEventTarget ? SVGEventHandlers<SVGElementOf<K>> : unknown) &
+    (SVGElementPropsMap[K] extends SVGAnimationTarget ? SVGAnimationEventHandlers<SVGElementOf<K>> : unknown);
+```
+
+Props for an SVG tag: its attributes plus element-typed event handlers
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L840)
+
+
+### `SVGTextElementFactory` {#SVGTextElementFactory}
+
+```ts nocheck
+interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
+    (props: SVGProps<K>, text: string | number | Signal<unknown>): SVGElementOf<K>;
+    (props: SVGProps<K>, children: () => void): SVGElementOf<K>;
+    (props: SVGProps<K>): SVGElementOf<K>;
+    (text: string | number | Signal<unknown>): SVGElementOf<K>;
+    (): SVGElementOf<K>;
+}
+```
+
+An SVG element factory for elements that hold text (`text`, `tspan`,
+`title`, …): pass the text (or a signal of it) with or without props.
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L865)
+
+
+### `SVGVoidElementFactory` {#SVGVoidElementFactory}
+
+```ts nocheck
+interface SVGVoidElementFactory<K extends keyof SVGElementPropsMap> {
+    (props?: SVGProps<K>): SVGElementOf<K>;
+}
+```
+
+An SVG element factory that takes props only (`circle`, `rect`, `path`, …).
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L857)
+
+
+### `TextContent` {#TextContent}
+
+```ts nocheck
+type TextContent = string | number | Signal<string | number>;
+```
+
+Text content that can be passed as a shorthand first argument.
+Supports static strings, numbers, or reactive signals.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L116)
+
+
+### `TextElementFactory` {#TextElementFactory}
+
+```ts nocheck
+interface TextElementFactory<K extends keyof HTMLElementTagNameMap> {
+  /** Create an empty element */
+  (): E<K>;
+
+
+  /** Create element with children callback only */
+  (children: ChildrenCallback<E<K>>): E<K>;
+
+
+  /** Create element with text content */
+  (text: TextContent): E<K>;
+
+  /** Create element with text content and children */
+  (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
+
+  /** Create element with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create element with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content and props */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content, props, and children */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+}
+```
+
+Factory for elements that commonly hold text content.
+Adds text shorthand overloads: el(text), el(text, props), el(text, children), el(text, props, children)
+
+Elements: h1-h6, p, div, span, article, section, aside, header, footer,
+          main, blockquote, figcaption, label, legend, caption, strong,
+          em, small, mark, code, pre, samp, kbd, var_, i, b, u, s, del,
+          ins, sub, sup, li, td, th, output
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L32)
+
+
+### `TypedEvent` {#TypedEvent}
+
+```ts nocheck
+type TypedEvent<E, Ev extends Event = Event> = Ev & {
+    readonly currentTarget: E;
+    /**
+     * On childless elements (input, textarea, img) `target` is the element
+     * itself — `e.target.value` is sound. Everywhere else the target may be
+     * any descendant, so it is `Element`; narrow with `instanceof`.
+     */
+    readonly target: E extends NarrowableTarget ? EventTarget & E : Element;
+};
+```
+
+The event an element's `on*` handler receives: the DOM event `Ev` with
+`currentTarget` typed as the element `E` itself, so handlers read
+`e.currentTarget.value` without a cast.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L344)
+
+
+### `VoidElementFactory` {#VoidElementFactory}
+
+```ts nocheck
+interface VoidElementFactory<K extends keyof HTMLElementTagNameMap> {
+  /**
+   * Create an empty void element.
+   * @example br()
+   */
+  (): E<K>;
+
+  /**
+   * Create a void element with props.
+   * @param props - Element attributes and event handlers
+   * @example input({ type: "email", placeholder: "you@example.com" })
+   */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+}
+```
+
+Factory function for void elements (no children).
+
+Uses the same smart-props typing as `ElementFactory`: literal props are
+captured (`const P`), excess keys are rejected, event handlers are
+contextually typed with the concrete element, and the returned element
+reflects the narrowed props.
+
+The `P extends LooseElementProps<K>` constraint (unlike the rich factories)
+is what enforces discriminated-union checking for elements like `input` —
+e.g. `input({ type: "checkbox", checked: true })` narrows to the checkbox
+variant, while `input({ type: "email", value: 123 })` is rejected.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/VoidElementFactory.ts#L24)
+
+
+### `WritableSignal` {#WritableSignal}
+
+```ts nocheck
+interface WritableSignal<T> extends Signal<T> {
+  /** Call with a value to update the signal. */
+  (newValue: Widen<T>): void;
+  /** Get: returns readable type (mutable arrays, literal primitives). Set: accepts widened type. */
+  get value(): Readable<T>;
+  set value(v: Widen<T>);
+}
+```
+
+A writable reactive signal for primitives.
+
+Create with `$(Mut(initialValue))`, where the initial value is a primitive
+(string, number, boolean, null or undefined); `$(value)` alone is read-only.
+Write by setting `.value` or by calling the signal with a new value.
+
+```ts nocheck
+const name = $(Mut("Ada"));
+name.value = "Grace"; // update via .value
+name("Hedy");         // or call with the new value
+name.value;           // "Hedy"
+```
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L575)
+
+
+### SVG attribute types {#svg-attribute-types}
+
+Props accepted by each SVG element factory, exported from `fia/svg`:
+
+`SVGAAttributes` `SVGAnimateAttributes` `SVGAnimateMotionAttributes` `SVGAnimateTransformAttributes` `SVGCircleAttributes` `SVGClipPathAttributes` `SVGConditionalProcessingAttributes` `SVGCoreAttributes` `SVGDefsAttributes` `SVGEllipseAttributes` `SVGFeBlendAttributes` `SVGFeColorMatrixAttributes` `SVGFeCompositeAttributes` `SVGFeDropShadowAttributes` `SVGFeGaussianBlurAttributes` `SVGFeOffsetAttributes` `SVGFilterAttributes` `SVGFilterPrimitiveAttributes` `SVGForeignObjectAttributes` `SVGGAttributes` `SVGImageAttributes` `SVGLinearGradientAttributes` `SVGLineAttributes` `SVGMarkerAttributes` `SVGMaskAttributes` `SVGPathAttributes` `SVGPatternAttributes` `SVGPolygonAttributes` `SVGPolylineAttributes` `SVGPresentationAttributes` `SVGRadialGradientAttributes` `SVGRectAttributes` `SVGSetAttributes` `SVGStopAttributes` `SVGSvgAttributes` `SVGSymbolAttributes` `SVGTextAttributes` `SVGTextPathAttributes` `SVGTspanAttributes` `SVGUseAttributes` `SVGViewAttributes`
+
+## HTML elements {#html-elements}
+
+One factory per HTML tag, all with the call shapes described in [Elements](guide/elements.md). Exported from `fia` and `fia/elements`.
+
+`a` `abbr` `address` `area` `article` `aside` `audio` `b` `base` `bdi` `bdo` `blockquote` `body` `br` `button` `canvas` `caption` `cite` `code` `col` `colgroup` `data` `datalist` `dd` `del` `details` `dfn` `dialog` `div` `dl` `dt` `em` `embed` `fieldset` `figcaption` `figure` `footer` `form` `h1` `h2` `h3` `h4` `h5` `h6` `head` `header` `hgroup` `hr` `html` `i` `iframe` `img` `input` `ins` `kbd` `label` `legend` `li` `link` `main` `map` `mark` `menu` `meta` `meter` `nav` `noscript` `object` `ol` `optgroup` `option` `output` `p` `picture` `pre` `progress` `q` `rp` `rt` `ruby` `s` `samp` `script` `search` `section` `select` `slot` `small` `source` `span` `strong` `style` `sub` `summary` `sup` `table` `tbody` `td` `template` `textarea` `tfoot` `th` `thead` `time` `title` `tr` `track` `u` `ul` `var_` `video` `wbr`
+
+## SVG elements {#svg-elements}
+
+Exported from `fia/svg` under their tag names. See [SVG](guide/svg.md).
+
+`a` `animate` `animateMotion` `animateTransform` `circle` `clipPath` `defs` `desc` `ellipse` `feBlend` `feColorMatrix` `feComponentTransfer` `feComposite` `feConvolveMatrix` `feDiffuseLighting` `feDisplacementMap` `feDistantLight` `feDropShadow` `feFlood` `feFuncA` `feFuncB` `feFuncG` `feFuncR` `feGaussianBlur` `feImage` `feMerge` `feMergeNode` `feMorphology` `feOffset` `fePointLight` `feSpecularLighting` `feSpotLight` `feTile` `feTurbulence` `foreignObject` `g` `image` `line` `linearGradient` `marker` `metadata` `mpath` `path` `pattern` `polygon` `polyline` `radialGradient` `rect` `stop` `svg` `svgFilter` `svgMask` `svgSet` `svgSwitch` `svgTitle` `symbol` `text` `textPath` `tspan` `use` `view`
+
+The main `fia` entry re-exports common ones with an `svg` prefix, so they don't clash with HTML names:
+
+`svgAnimate` `svgAnimateMotion` `svgAnimateTransform` `svgCircle` `svgClipPath` `svgDefs` `svgDesc` `svgEllipse` `svgFeBlend` `svgFeColorMatrix` `svgFeDropShadow` `svgFeGaussianBlur` `svgFeMerge` `svgFeMergeNode` `svgFeOffset` `svgForeignObject` `svgG` `svgImage` `svgLine` `svgLinearGradient` `svgMarker` `svgMetadata` `svgPath` `svgPattern` `svgPolygon` `svgPolyline` `svgRadialGradient` `svgRect` `svgStop` `svgSymbol` `svgText` `svgTextPath` `svgTspan` `svgUse`

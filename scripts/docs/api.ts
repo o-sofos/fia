@@ -176,8 +176,13 @@ function jsDocBefore(src: string, index: number): string | null {
       continue;
     }
     if (!trimmed.endsWith("*/")) return null;
-    const start = trimmed.lastIndexOf("/**");
-    if (start < 0) return null;
+    // The comment that ends here opens at the first "/*" after the previous
+    // "*/"; it's JSDoc only if that opener is "/**". (Searching back for
+    // "/**" alone would reach an earlier declaration's JSDoc past a plain
+    // block comment.)
+    const prevClose = trimmed.lastIndexOf("*/", trimmed.length - 3);
+    const start = trimmed.indexOf("/*", prevClose < 0 ? 0 : prevClose + 2);
+    if (start < 0 || start >= trimmed.length - 2 || !trimmed.startsWith("/**", start)) return null;
     return trimmed.slice(start);
   }
 }

@@ -30,7 +30,10 @@ import { apiMarkdown } from "../src/docs/lib/api-md";
 import { resolveLink } from "../src/docs/lib/links";
 import { CHECKED_LANGS, collectLinks, parse, parseInline, type Block } from "../src/docs/lib/markdown";
 import { buildPages, type Page } from "../src/docs/lib/site-model";
-import { OUTPUTS, buildDocs } from "./build-docs";
+import { buildDocs } from "./build-docs";
+
+/** Files in docs/ that belong to GitHub Pages, not to the build */
+const PAGES_FILES = new Set(["CNAME", ".nojekyll"]);
 import { ENTRY_POINTS, ROOT, extractApi } from "./docs/api";
 
 const errors: string[] = [];
@@ -110,15 +113,19 @@ await time("api", async () => {
     for (const n of parsed) if (!runtime.has(n)) fail(file, `scripts/docs/api.ts reports "${n}" for ${spec}, which isn't a runtime export`);
   }
 
-  // Names mentioned in code (inline or blocks) on hand-written pages
+  // Names mentioned in code (inline or blocks) on hand-written pages. A name a
+  // code block declares itself (`const count = ...`) isn't a mention of an
+  // export that happens to share it.
   const mentioned = new Set<string>();
-  const addCode = (text: string) => {
-    for (const m of text.matchAll(/[A-Za-z_$][\w$]*/g)) mentioned.add(m[0]);
+  const addCode = (text: string, own = new Set<string>()) => {
+    for (const m of text.matchAll(/[A-Za-z_$][\w$]*/g)) if (!own.has(m[0])) mentioned.add(m[0]);
   };
+  const declared = (code: string) =>
+    new Set([...code.matchAll(/\b(?:const|let|var|function|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
   for (const p of pages) {
     if (!p.file) continue;
     walk(p.blocks, (b) => {
-      if (b.type === "code") addCode(b.code);
+      if (b.type === "code") addCode(b.code, declared(b.code));
       const texts = b.type === "paragraph" || b.type === "heading" ? [b.text] : b.type === "table" ? [...b.head, ...b.rows.flat()] : [];
       for (const t of texts) {
         const visit = (nodes: ReturnType<typeof parseInline>) => {
@@ -247,15 +254,14 @@ await time("build", async () => {
   rmSync(fresh, { recursive: true, force: true });
   try {
     await buildDocs(fresh);
+    // Every file in the folder, not just the build's outputs: GitHub Pages
+    // serves a stray file as readily as a built one
     const list = (base: string): string[] =>
-      OUTPUTS.flatMap((name) => {
-        const p = join(base, name);
-        if (!existsSync(p)) return [];
-        if (!statSync(p).isDirectory()) return [name];
-        return readdirSync(p, { recursive: true })
-          .map((f) => join(name, String(f)))
-          .filter((f) => !statSync(join(base, f)).isDirectory() && !f.includes(":Zone.Identifier"));
-      });
+      existsSync(base)
+        ? readdirSync(base, { recursive: true })
+            .map(String)
+            .filter((f) => !statSync(join(base, f)).isDirectory() && !f.includes(":Zone.Identifier") && !PAGES_FILES.has(f))
+        : [];
     const want = list(fresh);
     const have = new Set(list(join(ROOT, "docs")));
     const stale = want.filter((f) => !have.has(f) || !readFileSync(join(fresh, f)).equals(readFileSync(join(ROOT, "docs", f))));

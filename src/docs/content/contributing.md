@@ -6,7 +6,7 @@ Fia is developed in the open at [github.com/o-sofos/fia](https://github.com/o-so
 
 **A change isn't done until the docs describe it.** If a change adds, removes or alters anything a user can observe (an export, a signature, a behaviour, an error message they might search for), update the docs in the same commit:
 
-- the JSDoc on the declaration, which becomes the [API reference](api.md);
+- the JSDoc on the declaration, which becomes the [API reference](../../../docs/api.md);
 - the guide page that explains the feature, and any tutorial step or example that uses it;
 - the built site in `docs/`, with `bun run build:docs`.
 

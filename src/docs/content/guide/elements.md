@@ -135,4 +135,4 @@ Fia keeps a stack of parents. An element function appends its element to the top
 | Interactive | `button`, `summary`, `option`, `optgroup` | text + click handler |
 | Void | `input`, `img`, `br`, `hr`, `meta`, `link` | props only |
 
-The [API reference](../api.md#html-elements) lists every element function.
+The [API reference](../../../../docs/api.md#html-elements) lists every element function.

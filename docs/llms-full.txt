@@ -51,7 +51,7 @@ Three ideas carry the library:
 - New to Fia? Start the [tutorial](tutorial/1-first-app.md): it builds a small app in six steps.
 - Setting up a project? See [Installation](installation.md).
 - Coming from another framework? Read [Reactivity](guide/reactivity.md) and [Best practices](best-practices.md); a few habits differ.
-- Looking for a function? The [API reference](api.md) lists every export.
+- Looking for a function? The [API reference](../../../docs/api.md) lists every export.
 
 ---
 
@@ -809,7 +809,7 @@ Fia keeps a stack of parents. An element function appends its element to the top
 | Interactive | `button`, `summary`, `option`, `optgroup` | text + click handler |
 | Void | `input`, `img`, `br`, `hr`, `meta`, `link` | props only |
 
-The [API reference](../api.md#html-elements) lists every element function.
+The [API reference](../../../../docs/api.md#html-elements) lists every element function.
 
 ---
 
@@ -1615,7 +1615,7 @@ svg({ width: 200, height: 20, viewBox: "0 0 200 20" }, () => {
 
 Attributes accept both their SVG spelling and camel case: `stroke-width` and `strokeWidth` are the same prop. Text-bearing elements (`text`, `tspan`, `textPath`, `svgTitle`) take their text as an argument. Unlike HTML text elements, props come **first** when you pass both: `text({ x: 10, y: 20 }, "Label")`.
 
-The [API reference](../api.md#svg-elements) lists every SVG element.
+The [API reference](../../../../docs/api.md#svg-elements) lists every SVG element.
 
 ---
 
@@ -1735,7 +1735,7 @@ Agents trained mostly on React and similar libraries will guess at Fia from habi
 |---|---|---|
 | [`llms.txt`](https://o-sofos.github.io/fia/llms.txt) | An index: one line per page, each linking to the page's Markdown | The agent fetches pages on demand |
 | [`llms-full.txt`](https://o-sofos.github.io/fia/llms-full.txt) | Every page in one Markdown file, with the API reference | The agent should read everything once |
-| The installed package | Fia's type declarations, with the same JSDoc as the [API reference](api.md) | The project pins a version other than the latest |
+| The installed package | Fia's type declarations, with the same JSDoc as the [API reference](../../../docs/api.md) | The project pins a version other than the latest |
 
 The site always describes the latest version; `llms.txt` states which one. Fia is before 1.0 and APIs can change between minor versions, so when the project's installed version differs, the installed types win.
 
@@ -1828,7 +1828,7 @@ Fia's types encode its rules, so its errors usually point at the fix. An agent s
 |---|---|---|
 | `Cannot assign to 'x' because it is a read-only property` | The state wasn't declared mutable | `Mut(...)`, or list the key: `$(obj, "x")` |
 | A `Match` case is missing (`property 'error' is missing`) | The union gained a member, or a case was forgotten | Handle the case, or add `_` for open types |
-| A prop name or value is rejected | A typo, or a prop that element doesn't have | Use the element's real prop; check the [API reference](api.md) |
+| A prop name or value is rejected | A typo, or a prop that element doesn't have | Use the element's real prop; check the [API reference](../../../docs/api.md) |
 | An ARIA prop or role is rejected | Invalid `aria-*` value, or a role missing a required name | Fix the markup |
 
 At runtime, a write to a read-only store throws an error that starts with `[Fia]` and says how to opt in. Writing a read-only signal throws `Cannot update a read-only signal.`; create it with `$(Mut(value))` instead.
@@ -2126,7 +2126,7 @@ function Stopwatch() {
 
 ---
 
-<!-- generated: https://o-sofos.github.io/fia/#/api -->
+<!-- generated: https://o-sofos.github.io/fia/api.md -->
 
 # API reference
 
@@ -3382,7 +3382,7 @@ Fia is developed in the open at [github.com/o-sofos/fia](https://github.com/o-so
 
 **A change isn't done until the docs describe it.** If a change adds, removes or alters anything a user can observe (an export, a signature, a behaviour, an error message they might search for), update the docs in the same commit:
 
-- the JSDoc on the declaration, which becomes the [API reference](api.md);
+- the JSDoc on the declaration, which becomes the [API reference](../../../docs/api.md);
 - the guide page that explains the feature, and any tutorial step or example that uses it;
 - the built site in `docs/`, with `bun run build:docs`.
 

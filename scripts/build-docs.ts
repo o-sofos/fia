@@ -10,9 +10,9 @@
  * src/core) and the demo sources (src/docs/demos).
  */
 
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, watch, writeFileSync } from "fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, watch, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { join, resolve, sep } from "path";
 import { SECTIONS } from "../src/docs/content/pages";
 import { apiMarkdown } from "../src/docs/lib/api-md";
 import { visibleCode } from "../src/docs/lib/markdown";
@@ -27,7 +27,7 @@ const RAW = "https://raw.githubusercontent.com/o-sofos/fia/main";
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 /** Files and folders in docs/ that this build owns */
-export const OUTPUTS = ["index.html", "main.js", "styles.css", "assets", "llms.txt", "llms-full.txt"];
+export const OUTPUTS = ["index.html", "main.js", "styles.css", "assets", "llms.txt", "llms-full.txt", "api.md"];
 
 export function siteData(): SiteData {
   const demosDir = join(ROOT, "src/docs/demos");
@@ -48,9 +48,14 @@ export function siteData(): SiteData {
   };
 }
 
-/** llms.txt (an index for coding agents) and llms-full.txt (every page as Markdown) */
-function llmsFiles(site: SiteData): { index: string; full: string } {
-  const pages = buildPages(SECTIONS, { api: apiMarkdown(site.api, REPO) });
+/**
+ * llms.txt (an index for coding agents), llms-full.txt (every page as
+ * Markdown) and api.md (the generated API reference as Markdown, which the
+ * site shows as #/api and pages link to on GitHub)
+ */
+function llmsFiles(site: SiteData): { index: string; full: string; api: string } {
+  const api = apiMarkdown(site.api, REPO);
+  const pages = buildPages(SECTIONS, { api });
   const index = [
     "# Fia",
     "",
@@ -64,7 +69,8 @@ function llmsFiles(site: SiteData): { index: string; full: string } {
     index.push(`## ${section.title}`, "");
     for (const def of section.pages) {
       const page = pages.find((p) => p.slug === def.slug)!;
-      const url = page.file ? `${RAW}/${page.file}` : `${SITE_URL}#/${page.slug}`;
+      // Generated pages are written next to the site as <slug>.md
+      const url = page.file ? `${RAW}/${page.file}` : `${SITE_URL}${page.slug}.md`;
       const lead = page.blocks.find((b) => b.type === "paragraph");
       const summary = lead && lead.type === "paragraph" ? `: ${lead.text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")}` : "";
       index.push(`- [${page.title}](${url})${summary}`);
@@ -74,27 +80,33 @@ function llmsFiles(site: SiteData): { index: string; full: string } {
   const full = pages
     .map((p) => {
       const md = p.source.replace(/```(\w*)[^\n]*\n([\s\S]*?)```/g, (_m, lang: string, code: string) => "```" + lang + "\n" + visibleCode(code, lang) + "```");
-      return `<!-- ${p.file ?? `generated: ${SITE_URL}#/${p.slug}`} -->\n\n${md.trim()}\n`;
+      return `<!-- ${p.file ?? `generated: ${SITE_URL}${p.slug}.md`} -->\n\n${md.trim()}\n`;
     })
     .join("\n---\n\n");
-  return { index: index.join("\n"), full };
+  return { index: index.join("\n"), full, api };
 }
 
 /** Build the site into `outDir` (default docs/). Throws on a bundling error. */
 export async function buildDocs(outDir = join(ROOT, "docs"), extraHead = ""): Promise<void> {
   const site = siteData();
-  mkdirSync(outDir, { recursive: true });
-  for (const name of OUTPUTS) rmSync(join(outDir, name), { recursive: true, force: true });
-
-  const result = await Bun.build({
-    entrypoints: [join(ROOT, "src/docs/main.ts")],
-    outdir: outDir,
-    target: "browser",
-    minify: true,
-    define: { __SITE__: JSON.stringify(site) },
-  });
-  if (!result.success) {
-    throw new Error(`docs build failed:\n${result.logs.map(String).join("\n")}`);
+  // Bundle first, so a failed build leaves the previous docs/ in place
+  const bundleDir = mkdtempSync(join(tmpdir(), "fia-docs-bundle-"));
+  try {
+    const result = await Bun.build({
+      entrypoints: [join(ROOT, "src/docs/main.ts")],
+      outdir: bundleDir,
+      target: "browser",
+      minify: true,
+      define: { __SITE__: JSON.stringify(site) },
+    });
+    if (!result.success) {
+      throw new Error(`docs build failed:\n${result.logs.map(String).join("\n")}`);
+    }
+    mkdirSync(outDir, { recursive: true });
+    for (const name of OUTPUTS) rmSync(join(outDir, name), { recursive: true, force: true });
+    cpSync(bundleDir, outDir, { recursive: true });
+  } finally {
+    rmSync(bundleDir, { recursive: true, force: true });
   }
 
   const html = read("src/docs/index.html").replace("</head>", `${extraHead}</head>`);
@@ -107,6 +119,7 @@ export async function buildDocs(outDir = join(ROOT, "docs"), extraHead = ""): Pr
   const llms = llmsFiles(site);
   writeFileSync(join(outDir, "llms.txt"), llms.index);
   writeFileSync(join(outDir, "llms-full.txt"), llms.full);
+  writeFileSync(join(outDir, "api.md"), llms.api);
 }
 
 if (import.meta.main) {
@@ -120,13 +133,23 @@ if (import.meta.main) {
   console.log(`${serve ? outDir : "docs/"} built in ${Math.round(performance.now() - t0)}ms`);
 
   if (serve) {
+    const root = resolve(outDir);
     const server = Bun.serve({
+      // Local preview only: not reachable from other machines
+      hostname: "127.0.0.1",
       port: Number(process.env.PORT ?? 4001),
       fetch(req, srv) {
         const url = new URL(req.url);
         if (url.pathname === "/_reload") return srv.upgrade(req) ? undefined : new Response("upgrade failed", { status: 400 });
-        const path = join(outDir, url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname));
-        return path.startsWith(outDir) && existsSync(path) ? new Response(Bun.file(path)) : new Response("Not found", { status: 404 });
+        let path: string;
+        try {
+          path = resolve(join(root, url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname)));
+        } catch {
+          return new Response("Bad request", { status: 400 });
+        }
+        // Inside the output folder itself, not a sibling that shares its name as a prefix
+        const inside = path.startsWith(root + sep);
+        return inside && existsSync(path) ? new Response(Bun.file(path)) : new Response("Not found", { status: 404 });
       },
       websocket: {
         open: (ws) => {

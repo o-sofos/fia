@@ -2,7 +2,8 @@
  * Link targets in the docs content. Pages link to each other with relative
  * Markdown paths (`../guide/reactivity.md#effects`), which also work when
  * the files are read on GitHub; the site turns them into hash routes
- * (`#/guide/reactivity#effects`). check-docs.ts validates every one.
+ * (`#/guide/reactivity#effects`). check-docs.ts validates every one. The
+ * generated API reference is linked as the built file, `docs/api.md`.
  */
 
 export type LinkTarget =
@@ -23,6 +24,9 @@ export function resolveLink(href: string, fromSlug: string): LinkTarget {
     return { kind: "internal", slug: fromSlug, anchor, route: routeOf(fromSlug, anchor) };
   }
   const [path, anchor = ""] = href.split("#");
+  // The API reference is generated (docs/api.md): pages link to that file so
+  // the link also works on GitHub, and the site shows it as its #/api page
+  if (/(^|\/)docs\/api\.md$/.test(path)) return { kind: "internal", slug: "api", anchor, route: routeOf("api", anchor) };
   const parts = fromSlug.split("/").slice(0, -1);
   for (const seg of path.replace(/\.md$/, "").split("/")) {
     if (seg === "..") parts.pop();
