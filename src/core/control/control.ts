@@ -107,38 +107,93 @@ function longestIncreasing(seq: readonly number[]): Set<number> {
   return out;
 }
 
+/** `T` without its falsy members: what a branch of `Show` can see. */
+export type Truthy<T> = Exclude<T, false | 0 | 0n | "" | null | undefined>;
+
+/**
+ * The branches of `Show`: one function, or `then` and an optional `else`.
+ * `then` receives a signal of the shown value, narrowed to `V`.
+ */
+export type ShowBranches<V> =
+  | ((value: Signal<V>) => void)
+  | { then: (value: Signal<V>) => void; else?: () => void };
+
 /**
  * Reactive conditional rendering.
- * Swaps branches only when the condition flips between truthy and falsy;
+ * Swaps branches only when the condition flips between shown and hidden;
  * reads inside a branch update through their own bindings, not a re-render.
+ *
+ * The `then` branch receives a signal of the value, narrowed: without its
+ * falsy members (`null`, `undefined`, `false`, `0`, `""`), or to the type a
+ * predicate guards. Read it inside a binding to follow changes while the
+ * branch stays shown. After the branch is removed it keeps its last value.
+ *
+ * @example
+ * // A nullable value: `u` is a Signal<User>, never null
+ * Show(() => state.user, (u) => p($(() => `Hello, ${u.value.name}`)));
+ *
+ * @example
+ * // A type predicate narrows to what it guards
+ * const isAdmin = (u: User | null): u is Admin => u?.role === "admin";
+ * Show(() => state.user, isAdmin, (admin) => p(admin.value.permissions.join(", ")));
  *
  * @example
  * Show(() => data.loading, {
- *   then: () => p({ textContent: "Loading..." }),
- *   else: () => ul(() => items.forEach(i => li({ textContent: i }))),
+ *   then: () => p("Loading..."),
+ *   else: () => ul(() => items.forEach((i) => li(i))),
  * });
- *
- * // Or simpler without else:
- * Show(() => isVisible.value, () => div({ textContent: "Hello!" }));
  */
+export function Show<T, U extends T>(
+  when: Signal<T> | (() => T),
+  is: (value: T) => value is U,
+  branches: ShowBranches<U>,
+): void;
+export function Show<T>(when: Signal<T> | (() => T), branches: ShowBranches<Truthy<T>>): void;
 export function Show(
-  when: () => boolean,
-  options: (() => void) | { then: () => void; else?: () => void },
+  when: Signal<unknown> | (() => unknown),
+  isOrBranches: ((value: unknown) => boolean) | ShowBranches<unknown>,
+  maybeBranches?: ShowBranches<unknown>,
 ): void {
   const region = createRegion("Show");
 
+  const predicate = maybeBranches === undefined ? undefined : (isOrBranches as (value: unknown) => boolean);
+  const options = (maybeBranches ?? isOrBranches) as ShowBranches<unknown>;
   const thenFn = typeof options === "function" ? options : options.then;
   const elseFn = typeof options === "function" ? undefined : options.else;
+  const passes = (value: unknown): boolean => (predicate ? !!predicate(value) : !!value);
 
-  // Only a flip of truthiness swaps branches, not every re-evaluation
-  const condition = $(() => !!when());
+  // Only a flip swaps branches, not every re-evaluation; the computed also
+  // records the value it last saw, for the branch's signal
+  let latest: unknown;
+  const condition = $(() => {
+    const value = when();
+    latest = value;
+    return passes(value);
+  });
 
   $e(() => {
-    const branch = condition.value ? thenFn : elseFn;
+    const shown = condition.value;
     clearRegion(region);
-    if (!branch) return;
-    const { frag } = renderFragment(branch);
-    region.end.parentNode?.insertBefore(frag, region.end);
+    if (!shown) {
+      if (elseFn) region.end.parentNode?.insertBefore(renderFragment(elseFn).frag, region.end);
+      return;
+    }
+
+    // The branch's view of the value: the current value while it passes, and
+    // the last passing value otherwise, so it never holds a value outside its
+    // narrowed type. Once the branch is gone it tracks nothing.
+    const arm = { last: latest, retired: false };
+    onCleanup(() => {
+      arm.retired = true;
+    });
+    const value = $(() => {
+      if (arm.retired) return arm.last;
+      const now = when();
+      if (passes(now)) arm.last = now;
+      return arm.last;
+    });
+
+    region.end.parentNode?.insertBefore(renderFragment(() => thenFn(value)).frag, region.end);
   });
 }
 

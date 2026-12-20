@@ -23,7 +23,7 @@ Gaps found:
 | ~~`Match`~~ | ~~Case names not checked, no exhaustiveness check, wrong result type~~ | Fixed, see item 1 |
 | ~~Stores~~ | ~~A store holding a union merges its members, so a union-typed state can't be read with its fields~~ | Fixed, see item 8 |
 | ~~Stores~~ | ~~Replacing an object held in a writable store field doesn't type-check; existing tests use `as any`~~ | Fixed, see item 8 |
-| `Show` | The branch can't see the narrowed value: `user.value` is still `T \| null` inside | `when: () => boolean`, branches take no arguments |
+| ~~`Show`~~ | ~~The branch can't see the narrowed value: `user.value` is still `T \| null` inside~~ | Fixed, see item 2 |
 | Elements | Overloads are picked by guessing: a function with 0–1 parameters is a click handler, with 2 a children callback; string shape decides `href`/`src` | `isClickHandler` (`fn.length <= 1`), `looksLikeHref`, `looksLikeImgSrc` |
 | ~~Elements~~ | ~~`button("Save", props, fn)` type-checks, but `fn` runs once at render, not on click~~ | Fixed: after text, a 0–1 parameter function is the click handler in both shapes |
 | Errors | Read-only signal writes throw `"Cannot update a read-only signal."`, with no `[Fia]` prefix and no fix hint (store errors have both) | `reactivity.ts`, two places |
@@ -40,10 +40,10 @@ Gaps found:
    - Each case receives a signal narrowed to that case; `Match(when, "status", cases)` matches a discriminated union by its tag.
    - Gates: `src/core/control/match.types.test.ts` (type claims) and the `Match` tests in `control.test.ts` (runtime, including leaks).
    - Holding the union in a store works too (item 8).
-2. **Narrowing `Show`.**
-   - Pass the value to the branch: `Show(() => user.value, (u) => …)` with `u` non-null.
-   - Accept a type predicate: `Show(() => isAdmin(user), (admin) => …)`.
-   - Done when: the probe above compiles without `!` or casts.
+2. **Narrowing `Show`.** ✅ Done.
+   - The branch receives a signal of the value: `Show(() => user.value, (u) => …)` with `u: Signal<User>`, falsy members removed.
+   - A type predicate goes before the branches: `Show(() => user.value, isAdmin, (admin) => …)`. (A zero-argument `() => isAdmin(user)` carries no narrowing, so the predicate takes the value.)
+   - Gates: `src/core/control/show.types.test.ts` and the `Show` tests in `control.test.ts` (runtime, including leaks).
 3. **No guessing in element overloads.**
    - ~~`button(text, props, fn)` ran `fn` at render~~: fixed, it is the click handler like `button(text, fn)`. Still open: give every element one unambiguous signature for handlers and children; after text, an `(el, onMount)` callback needs annotated parameters because TypeScript can't pick an overload by arity.
    - Keep the arity and string-shape heuristics only behind deprecated overloads, then remove them before 1.0.

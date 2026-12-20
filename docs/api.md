@@ -337,7 +337,7 @@ Each(() => todos.items, (todo) => {
 }, (todo) => todo.id);
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L232)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L287)
 
 
 ### `Match` {#Match}
@@ -403,30 +403,44 @@ Match(load, "status", {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L569)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L624)
 
 
 ### `Show` {#Show}
 
 ```ts nocheck
-function Show(when: () => boolean, options: (() => void) | { then: () => void; else?: () => void }): void;
+function Show<T, U extends T>(when: Signal<T> | (() => T), is: (value: T) => value is U, branches: ShowBranches<U>): void;
+function Show<T>(when: Signal<T> | (() => T), branches: ShowBranches<Truthy<T>>): void;
 ```
 
 Reactive conditional rendering.
-Swaps branches only when the condition flips between truthy and falsy;
+Swaps branches only when the condition flips between shown and hidden;
 reads inside a branch update through their own bindings, not a re-render.
+
+The `then` branch receives a signal of the value, narrowed: without its
+falsy members (`null`, `undefined`, `false`, `0`, `""`), or to the type a
+predicate guards. Read it inside a binding to follow changes while the
+branch stays shown. After the branch is removed it keeps its last value.
+
+```ts nocheck
+// A nullable value: `u` is a Signal<User>, never null
+Show(() => state.user, (u) => p($(() => `Hello, ${u.value.name}`)));
+```
+
+```ts nocheck
+// A type predicate narrows to what it guards
+const isAdmin = (u: User | null): u is Admin => u?.role === "admin";
+Show(() => state.user, isAdmin, (admin) => p(admin.value.permissions.join(", ")));
+```
 
 ```ts nocheck
 Show(() => data.loading, {
-  then: () => p({ textContent: "Loading..." }),
-  else: () => ul(() => items.forEach(i => li({ textContent: i }))),
+  then: () => p("Loading..."),
+  else: () => ul(() => items.forEach((i) => li(i))),
 });
-
-// Or simpler without else:
-Show(() => isVisible.value, () => div({ textContent: "Hello!" }));
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L124)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L146)
 
 
 ## Execution context {#execution-context}

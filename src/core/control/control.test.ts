@@ -67,6 +67,68 @@ describe("Show", () => {
         name.value = "b";
         expect(renders).toBe(1);
     });
+
+    test("passes the branch a signal of the shown value", () => {
+        type User = { name: string };
+        const state = $({ user: null as User | null }, "user");
+        let renders = 0;
+        Show(() => state.user, (u) => {
+            renders++;
+            p($(() => `Hello, ${u.value.name}`));
+        });
+
+        expect(document.body.textContent).toBe("");
+        state.user = { name: "Ada" };
+        expect(document.body.textContent).toBe("Hello, Ada");
+        // Another truthy value: no re-render, the binding follows
+        state.user = { name: "Grace" };
+        expect(document.body.textContent).toBe("Hello, Grace");
+        expect(renders).toBe(1);
+        state.user = null;
+        expect(document.body.textContent).toBe("");
+    });
+
+    test("narrows with a type predicate", () => {
+        type Shape = { kind: "circle"; r: number } | { kind: "square"; side: number };
+        const state = $({ shape: { kind: "circle", r: 2 } as Shape }, "shape");
+        const isCircle = (s: Shape): s is Extract<Shape, { kind: "circle" }> => s.kind === "circle";
+        Show(() => state.shape, isCircle, {
+            then: (c) => p($(() => `r=${c.value.r}`)),
+            else: () => p("not a circle"),
+        });
+
+        expect(document.body.textContent).toBe("r=2");
+        state.shape = { kind: "circle", r: 3 };
+        expect(document.body.textContent).toBe("r=3");
+        state.shape = { kind: "square", side: 1 };
+        expect(document.body.textContent).toBe("not a circle");
+    });
+
+    test("a removed branch's signal keeps its last value and tracks nothing", () => {
+        const n = $(Mut<number | null>(1));
+        let kept: Signal<number> | undefined;
+        Show(n, (v) => {
+            kept = v;
+        });
+        n.value = 2;
+        expect(kept!.value).toBe(2);
+        n.value = null;
+        expect(kept!.value).toBe(2);
+        n.value = 5; // a new branch renders; the old signal stays retired
+        expect(kept!.value).toBe(5); // `kept` is now the new branch's signal
+    });
+
+    test("leaves nothing subscribed after disposal", () => {
+        const state = $({ user: { name: "Ada" } as { name: string } | null }, "user");
+        expectNoLeaks(() => {
+            const view = render(() => {
+                Show(() => state.user, (u) => p($(() => u.value.name)));
+            });
+            state.user = null;
+            state.user = { name: "Grace" };
+            view.dispose();
+        });
+    });
 });
 
 describe("Each", () => {

@@ -30,6 +30,37 @@ Show(() => loggedIn.value, {
 
 A branch re-renders only when the condition flips between truthy and falsy. Changes inside a branch flow through that branch's own bindings. When a branch is removed, its effects and cleanups are disposed.
 
+### The shown value
+
+The branch receives a signal of the value, **narrowed**: `null`, `undefined`, `false`, `0` and `""` are removed from its type, so a nullable value needs no `!`:
+
+```ts
+type User = { name: string; role: "admin" | "member" };
+const session = $({ user: null as User | null }, "user");
+
+Show(() => session.user, (user) => {
+  p($(() => `Signed in as ${user.value.name}`)); // user: Signal<User>
+});
+```
+
+It's a signal rather than a plain value because the branch doesn't re-render while the value stays truthy: when `session.user` changes to another user, bindings that read `user.value` update. After the branch is removed, the signal keeps its last value.
+
+### Narrowing with a type predicate
+
+Pass a type predicate before the branches to show only values it accepts, narrowed to the type it guards:
+
+```ts
+type User = { name: string; role: "admin" | "member" }; // @hide
+const session = $({ user: null as User | null }, "user"); // @hide
+type Admin = User & { role: "admin" };
+const isAdmin = (u: User | null): u is Admin => u?.role === "admin";
+
+Show(() => session.user, isAdmin, {
+  then: (admin) => p($(() => `${admin.value.name} can manage users`)), // admin: Signal<Admin>
+  else: () => p("Ask an admin for access"),
+});
+```
+
 ## Each
 
 `Each(items, render, key?)` renders one block per item and keeps the blocks in sync with the array. `items` can be an array, a function that returns one, or a signal.

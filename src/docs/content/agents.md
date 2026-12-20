@@ -75,6 +75,9 @@ installed version of Fia differs from the docs, its type declarations win.
   identify items by index.
 - Use `Match` over a union instead of several `Show`s; for a discriminated
   union, `Match(value, "tag", { ... })`.
+- `Show`'s branch receives the value narrowed: `Show(() => state.user, (u) =>
+  ...)` gives `u: Signal<User>`, so don't add `!`. A type predicate narrows
+  further: `Show(value, isAdmin, (admin) => ...)`.
 - Replace nested objects and unions as a whole (`state.load = { status:
   "ready", items }`); their own keys are read-only.
 - Semantic elements: `button` for actions, `a` for navigation, a `label` for
