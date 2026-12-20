@@ -3,9 +3,23 @@
  * fire events, check for leaks and run property tests, in any test runner
  * with a DOM (happy-dom, jsdom or a browser).
  *
- * In this repo the preload (src/testing/setup.ts, wired via bunfig.toml)
- * gives every test a fresh DOM and runtime-idle checks; apps call
- * `resetDom()` and `assertRuntimeIdle()` from their own hooks.
+ * Call `resetDom()` before each test and `assertRuntimeIdle()` after it, from
+ * your runner's hooks, so every test starts from a clean DOM and fails if it
+ * leaves the runtime mid-update (an open context or batch, or queued effects).
+ *
+ * @example
+ * ```ts
+ * import { render, fire } from "@fia/core/testing";
+ * import { $, Mut, button } from "@fia/core";
+ *
+ * const count = $(Mut(0));
+ * const view = render(() => button($(() => `Clicked ${count.value}`), () => count.value++));
+ * fire.click(view.get("button"));
+ * // view.text() === "Clicked 1"
+ * view.dispose();
+ * ```
+ *
+ * @module
  */
 
 export { render, nextFrame, type RenderResult } from "./render";

@@ -1335,7 +1335,7 @@ Branded string type that prevents union simplification.
 This allows `"1rem" | AssignableString` to remain as-is instead of
 being simplified to just `string` or `CSSLength`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L194)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L200)
 
 
 ### `Bindable` {#Bindable}
@@ -1368,7 +1368,7 @@ type Child =
 Valid child types for element content.
 Can be text, numbers, booleans, reactive signals, elements, or render callbacks.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L174)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L180)
 
 
 ### `ChildrenCallback` {#ChildrenCallback}
@@ -1387,7 +1387,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L168)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L174)
 
 
 ### `Context` {#Context}
@@ -1456,7 +1456,7 @@ Style objects are validated one level deeper: `const P` inference means the
 object is checked by assignability, not as a fresh literal, so without this
 misspelled CSS properties (`colr`, `widht`) would slip through silently.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L76)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L82)
 
 
 ### `DistributiveOmit` {#DistributiveOmit}
@@ -1494,7 +1494,7 @@ type DOMPropertyKey =
 Properties that should be set as DOM properties rather than attributes.
 These properties have special behavior and must be set directly on the element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L276)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L285)
 
 
 ### `ElementFactory` {#ElementFactory}
@@ -1751,7 +1751,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L154)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L160)
 
 
 ### `Renderable` {#Renderable}
@@ -1763,7 +1763,7 @@ type Renderable = string | number | boolean | null | undefined;
 Types that can be rendered as text content in an element.
 Includes primitives that will be converted to strings.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L110)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L116)
 
 
 ### `RenderToStringAsyncOptions` {#RenderToStringAsyncOptions}
@@ -1885,7 +1885,7 @@ interface SVGAnimationEventHandlers<E extends Element = SVGElement> {
 
 SMIL timing events on animate/animateMotion/animateTransform/set
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L218)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L240)
 
 
 ### `SVGElementFactory` {#SVGElementFactory}
@@ -1903,7 +1903,7 @@ An SVG container element factory (`svg`, `g`, `defs`, …): call it with
 props, a children callback, both, or nothing. Creates the element in the
 SVG namespace and appends it to the current parent.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L849)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L943)
 
 
 ### `SVGElementOf` {#SVGElementOf}
@@ -1916,7 +1916,7 @@ type SVGElementOf<K extends keyof SVGElementPropsMap> = K extends keyof SVGEleme
 
 The DOM element type for an SVG tag (SVGCircleElement for "circle", ...)
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L835)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L929)
 
 
 ### `SVGEventHandlers` {#SVGEventHandlers}
@@ -1928,7 +1928,7 @@ type SVGEventHandlers<E extends Element = SVGElement> = PreciseEventHandlers<E>;
 UI event handlers for an SVG element: the same map as HTML elements
 (SVGElementEventMap = element + global event maps), element-typed.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L215)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L237)
 
 
 ### `SVGProps` {#SVGProps}
@@ -1941,7 +1941,7 @@ type SVGProps<K extends keyof SVGElementPropsMap> = SVGElementPropsMap[K] &
 
 Props for an SVG tag: its attributes plus element-typed event handlers
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L840)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L934)
 
 
 ### `SVGTextElementFactory` {#SVGTextElementFactory}
@@ -1959,7 +1959,7 @@ interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
 An SVG element factory for elements that hold text (`text`, `tspan`,
 `title`, …): pass the text (or a signal of it) with or without props.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L865)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L959)
 
 
 ### `SVGVoidElementFactory` {#SVGVoidElementFactory}
@@ -1972,7 +1972,7 @@ interface SVGVoidElementFactory<K extends keyof SVGElementPropsMap> {
 
 An SVG element factory that takes props only (`circle`, `rect`, `path`, …).
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L857)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L951)
 
 
 ### `TextContent` {#TextContent}
@@ -1984,7 +1984,7 @@ type TextContent = string | number | Signal<string | number>;
 Text content that can be passed as a shorthand first argument.
 Supports static strings, numbers, or reactive signals.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L116)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L122)
 
 
 ### `TextElementFactory` {#TextElementFactory}

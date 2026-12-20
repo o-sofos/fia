@@ -16,49 +16,67 @@ import type { PreciseEventHandlers, TypedEvent } from "../attributes/html-attrib
 // SVG PRESENTATION ATTRIBUTES
 // =============================================================================
 
+/** A color value: a keyword, or any CSS color string. */
 type SVGColor = "currentColor" | "inherit" | "none" | "transparent" | (string & {});
 
+/** A paint value for `fill` and `stroke`: a color, or a `url(#id)` reference to a gradient or pattern. */
 type SVGPaint = SVGColor | `url(#${string})`;
 
+/** Shape at the ends of open stroked paths (`stroke-linecap`). */
 type StrokeLinecap = "butt" | "round" | "square" | "inherit";
 
+/** Shape at the corners of stroked paths (`stroke-linejoin`). */
 type StrokeLinejoin = "miter" | "round" | "bevel" | "inherit";
 
+/** How the inside of a shape is determined (`fill-rule`). */
 type FillRule = "nonzero" | "evenodd" | "inherit";
 
+/** How the inside of a clipping path is determined (`clip-rule`). */
 type ClipRule = FillRule;
 
+/** Alignment of text relative to its anchor point (`text-anchor`). */
 type TextAnchor = "start" | "middle" | "end" | "inherit";
 
+/** The baseline used to align text (`dominant-baseline`). */
 type DominantBaseline =
     | "auto" | "text-bottom" | "alphabetic" | "ideographic" | "middle"
     | "central" | "mathematical" | "hanging" | "text-top" | "inherit";
 
+/** Font style (`font-style`). */
 type FontStyle = "normal" | "italic" | "oblique" | "inherit";
 
+/** Font weight (`font-weight`), as a keyword or a numeric string. */
 type FontWeight =
     | "normal" | "bold" | "bolder" | "lighter"
     | "100" | "200" | "300" | "400" | "500" | "600" | "700" | "800" | "900"
     | "inherit";
 
+/** Whether an element is drawn (`visibility`). */
 type Visibility = "visible" | "hidden" | "collapse" | "inherit";
 
+/** Whether and how an element is rendered (`display`). */
 type Display = "inline" | "block" | "none" | "inherit";
 
 
 
+/** Which parts of an element receive pointer events (`pointer-events`). */
 type PointerEvents =
     | "visiblePainted" | "visibleFill" | "visibleStroke" | "visible"
     | "painted" | "fill" | "stroke" | "all" | "none" | "inherit";
 
+/** Rendering trade-offs for shapes (`shape-rendering`). */
 type ShapeRendering = "auto" | "optimizeSpeed" | "crispEdges" | "geometricPrecision" | "inherit";
 
+/** Rendering trade-offs for text (`text-rendering`). */
 type TextRendering = "auto" | "optimizeSpeed" | "optimizeLegibility" | "geometricPrecision" | "inherit";
 
+/** Rendering trade-offs for images (`image-rendering`). */
 type ImageRendering = "auto" | "optimizeSpeed" | "optimizeQuality" | "inherit";
 
+/** Color space for gradient and compositing interpolation (`color-interpolation`). */
 type ColorInterpolation = "auto" | "sRGB" | "linearRGB" | "inherit";
 
+/** Vector effects applied when drawing (`vector-effect`), such as `non-scaling-stroke`. */
 type VectorEffect = "none" | "non-scaling-stroke" | "non-scaling-size" | "non-rotation" | "fixed-position";
 
 /**
@@ -167,6 +185,7 @@ interface SVGPresentationAttributes {
 // SVG CORE ATTRIBUTES
 // =============================================================================
 
+/** Attributes every SVG element accepts: `id`, `class`, `style`, `tabindex` and language. */
 interface SVGCoreAttributes {
     id?: MaybeSignal<string>;
     class?: MaybeSignal<string>;
@@ -181,6 +200,7 @@ interface SVGCoreAttributes {
 // SVG CONDITIONAL PROCESSING ATTRIBUTES
 // =============================================================================
 
+/** Attributes that render an element only when the user agent meets a condition. */
 interface SVGConditionalProcessingAttributes {
     requiredFeatures?: MaybeSignal<string>;
     requiredExtensions?: MaybeSignal<string>;
@@ -191,7 +211,9 @@ interface SVGConditionalProcessingAttributes {
 // SVG EVENT HANDLERS
 // =============================================================================
 
+/** Brand key for attribute types of elements that dispatch UI events. */
 declare const svgEventTarget: unique symbol;
+/** Brand key for attribute types of animation elements. */
 declare const svgAnimationTarget: unique symbol;
 
 /**
@@ -225,29 +247,38 @@ export interface SVGAnimationEventHandlers<E extends Element = SVGElement> {
 // SVG ELEMENT-SPECIFIC ATTRIBUTES
 // =============================================================================
 
+/** How a viewBox is aligned within its viewport (the first part of `preserveAspectRatio`). */
 type PreserveAspectRatioAlign =
     | "none"
     | "xMinYMin" | "xMidYMin" | "xMaxYMin"
     | "xMinYMid" | "xMidYMid" | "xMaxYMid"
     | "xMinYMax" | "xMidYMax" | "xMaxYMax";
 
+/** Whether a viewBox is scaled to fit (`meet`) or to cover (`slice`) its viewport. */
 type PreserveAspectRatioMeetOrSlice = "meet" | "slice";
 
+/** How a viewBox fits its viewport (`preserveAspectRatio`): alignment, then optionally `meet` or `slice`. */
 type PreserveAspectRatio =
     | PreserveAspectRatioAlign
     | `${PreserveAspectRatioAlign} ${PreserveAspectRatioMeetOrSlice}`;
 
+/** The coordinate system for gradient, pattern, clip and mask units. */
 type Units = "userSpaceOnUse" | "objectBoundingBox";
 
+/** How a gradient fills the area outside its bounds (`spreadMethod`). */
 type SpreadMethod = "pad" | "reflect" | "repeat";
 
+/** How text is stretched to `textLength` (`lengthAdjust`). */
 type LengthAdjust = "spacing" | "spacingAndGlyphs";
 
+/** CORS mode for fetching an external resource (`crossorigin`). */
 type CrossOrigin = "anonymous" | "use-credentials" | "";
 
+/** Image decoding hint (`decoding`). */
 type Decoding = "sync" | "async" | "auto";
 
 // SVG Root Element
+/** Attributes of the SVG `<svg>` element. */
 interface SVGSvgAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGEventTarget {
     width?: MaybeSignal<number | string>;
     height?: MaybeSignal<number | string>;
@@ -265,6 +296,7 @@ interface SVGSvgAttributes extends SVGCoreAttributes, SVGPresentationAttributes,
 }
 
 // Anchor Element (NEW)
+/** Attributes of the SVG `<a>` element. */
 interface SVGAAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     href?: MaybeSignal<string>;
     "xlink:href"?: MaybeSignal<string>;
@@ -278,6 +310,7 @@ interface SVGAAttributes extends SVGCoreAttributes, SVGPresentationAttributes, S
 }
 
 // View Element (NEW)
+/** Attributes of the SVG `<view>` element. */
 interface SVGViewAttributes extends SVGCoreAttributes {
     viewBox?: MaybeSignal<string>;
     preserveAspectRatio?: MaybeSignal<PreserveAspectRatio>;
@@ -285,6 +318,7 @@ interface SVGViewAttributes extends SVGCoreAttributes {
 }
 
 // Basic Shapes
+/** Attributes of the SVG `<rect>` element. */
 interface SVGRectAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     x?: MaybeSignal<number | string>;
     y?: MaybeSignal<number | string>;
@@ -295,6 +329,7 @@ interface SVGRectAttributes extends SVGCoreAttributes, SVGPresentationAttributes
     pathLength?: MaybeSignal<number>;
 }
 
+/** Attributes of the SVG `<circle>` element. */
 interface SVGCircleAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     cx?: MaybeSignal<number | string>;
     cy?: MaybeSignal<number | string>;
@@ -302,6 +337,7 @@ interface SVGCircleAttributes extends SVGCoreAttributes, SVGPresentationAttribut
     pathLength?: MaybeSignal<number>;
 }
 
+/** Attributes of the SVG `<ellipse>` element. */
 interface SVGEllipseAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     cx?: MaybeSignal<number | string>;
     cy?: MaybeSignal<number | string>;
@@ -310,6 +346,7 @@ interface SVGEllipseAttributes extends SVGCoreAttributes, SVGPresentationAttribu
     pathLength?: MaybeSignal<number>;
 }
 
+/** Attributes of the SVG `<line>` element. */
 interface SVGLineAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     x1?: MaybeSignal<number | string>;
     y1?: MaybeSignal<number | string>;
@@ -318,22 +355,26 @@ interface SVGLineAttributes extends SVGCoreAttributes, SVGPresentationAttributes
     pathLength?: MaybeSignal<number>;
 }
 
+/** Attributes of the SVG `<polyline>` element. */
 interface SVGPolylineAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     points?: MaybeSignal<string>;
     pathLength?: MaybeSignal<number>;
 }
 
+/** Attributes of the SVG `<polygon>` element. */
 interface SVGPolygonAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     points?: MaybeSignal<string>;
     pathLength?: MaybeSignal<number>;
 }
 
+/** Attributes of the SVG `<path>` element. */
 interface SVGPathAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     d?: MaybeSignal<string>;
     pathLength?: MaybeSignal<number>;
 }
 
 // Text Elements
+/** Attributes of the SVG `<text>` element. */
 interface SVGTextAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     x?: MaybeSignal<number | string>;
     y?: MaybeSignal<number | string>;
@@ -344,6 +385,7 @@ interface SVGTextAttributes extends SVGCoreAttributes, SVGPresentationAttributes
     textLength?: MaybeSignal<number | string>;
 }
 
+/** Attributes of the SVG `<tspan>` element. */
 interface SVGTspanAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     x?: MaybeSignal<number | string>;
     y?: MaybeSignal<number | string>;
@@ -354,6 +396,7 @@ interface SVGTspanAttributes extends SVGCoreAttributes, SVGPresentationAttribute
     textLength?: MaybeSignal<number | string>;
 }
 
+/** Attributes of the SVG `<textPath>` element. */
 interface SVGTextPathAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     href?: MaybeSignal<string>;
     "xlink:href"?: MaybeSignal<string>;
@@ -367,10 +410,13 @@ interface SVGTextPathAttributes extends SVGCoreAttributes, SVGPresentationAttrib
 }
 
 // Container Elements
+/** Attributes of the SVG `<g>` element. */
 interface SVGGAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget { }
 
+/** Attributes of the SVG `<defs>` element. */
 interface SVGDefsAttributes extends SVGCoreAttributes, SVGPresentationAttributes { }
 
+/** Attributes of the SVG `<symbol>` element. */
 interface SVGSymbolAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
     viewBox?: MaybeSignal<string>;
     preserveAspectRatio?: MaybeSignal<PreserveAspectRatio>;
@@ -382,6 +428,7 @@ interface SVGSymbolAttributes extends SVGCoreAttributes, SVGPresentationAttribut
     refY?: MaybeSignal<number | string>;
 }
 
+/** Attributes of the SVG `<use>` element. */
 interface SVGUseAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     href?: MaybeSignal<string>;
     "xlink:href"?: MaybeSignal<string>;
@@ -391,6 +438,7 @@ interface SVGUseAttributes extends SVGCoreAttributes, SVGPresentationAttributes,
     height?: MaybeSignal<number | string>;
 }
 
+/** Attributes of the SVG `<image>` element. */
 interface SVGImageAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     href?: MaybeSignal<string>;
     "xlink:href"?: MaybeSignal<string>;
@@ -403,8 +451,10 @@ interface SVGImageAttributes extends SVGCoreAttributes, SVGPresentationAttribute
     decoding?: MaybeSignal<Decoding>;
 }
 
+/** Attributes of the SVG `<switch>` element. */
 interface SVGSwitchAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget { }
 
+/** Attributes of the SVG `<foreignObject>` element. */
 interface SVGForeignObjectAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
     x?: MaybeSignal<number | string>;
     y?: MaybeSignal<number | string>;
@@ -413,6 +463,7 @@ interface SVGForeignObjectAttributes extends SVGCoreAttributes, SVGPresentationA
 }
 
 // Gradient Elements
+/** Attributes of the SVG `<linearGradient>` element. */
 interface SVGLinearGradientAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
     x1?: MaybeSignal<number | string>;
     y1?: MaybeSignal<number | string>;
@@ -425,6 +476,7 @@ interface SVGLinearGradientAttributes extends SVGCoreAttributes, SVGPresentation
     "xlink:href"?: MaybeSignal<string>;
 }
 
+/** Attributes of the SVG `<radialGradient>` element. */
 interface SVGRadialGradientAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
     cx?: MaybeSignal<number | string>;
     cy?: MaybeSignal<number | string>;
@@ -439,6 +491,7 @@ interface SVGRadialGradientAttributes extends SVGCoreAttributes, SVGPresentation
     "xlink:href"?: MaybeSignal<string>;
 }
 
+/** Attributes of the SVG `<stop>` element. */
 interface SVGStopAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
     offset?: MaybeSignal<number | string>;
     "stop-color"?: MaybeSignal<SVGColor>;
@@ -448,6 +501,7 @@ interface SVGStopAttributes extends SVGCoreAttributes, SVGPresentationAttributes
 }
 
 // Pattern
+/** Attributes of the SVG `<pattern>` element. */
 interface SVGPatternAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
     x?: MaybeSignal<number | string>;
     y?: MaybeSignal<number | string>;
@@ -463,10 +517,12 @@ interface SVGPatternAttributes extends SVGCoreAttributes, SVGPresentationAttribu
 }
 
 // Clipping & Masking
+/** Attributes of the SVG `<clipPath>` element. */
 interface SVGClipPathAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes {
     clipPathUnits?: MaybeSignal<Units>;
 }
 
+/** Attributes of the SVG `<mask>` element. */
 interface SVGMaskAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes {
     x?: MaybeSignal<number | string>;
     y?: MaybeSignal<number | string>;
@@ -477,6 +533,7 @@ interface SVGMaskAttributes extends SVGCoreAttributes, SVGPresentationAttributes
 }
 
 // Marker
+/** Attributes of the SVG `<marker>` element. */
 interface SVGMarkerAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
     viewBox?: MaybeSignal<string>;
     preserveAspectRatio?: MaybeSignal<PreserveAspectRatio>;
@@ -492,6 +549,7 @@ interface SVGMarkerAttributes extends SVGCoreAttributes, SVGPresentationAttribut
 // FILTER ELEMENTS (with proper presentation attributes)
 // =============================================================================
 
+/** Input of a filter primitive (`in`, `in2`): a keyword source or another primitive's `result`. */
 type FilterIn = "SourceGraphic" | "SourceAlpha" | "BackgroundImage" | "BackgroundAlpha" | "FillPaint" | "StrokePaint" | string;
 
 /**
@@ -505,6 +563,7 @@ interface SVGFilterPrimitiveAttributes extends SVGCoreAttributes {
     result?: MaybeSignal<string>;
 }
 
+/** Attributes of the SVG `<filter>` element. */
 interface SVGFilterAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
     x?: MaybeSignal<number | string>;
     y?: MaybeSignal<number | string>;
@@ -514,22 +573,26 @@ interface SVGFilterAttributes extends SVGCoreAttributes, SVGPresentationAttribut
     primitiveUnits?: MaybeSignal<Units>;
 }
 
+/** Attributes of the SVG `<feBlend>` element. */
 interface SVGFeBlendAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
     in2?: MaybeSignal<FilterIn>;
     mode?: MaybeSignal<"normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity">;
 }
 
+/** Attributes of the SVG `<feColorMatrix>` element. */
 interface SVGFeColorMatrixAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
     type?: MaybeSignal<"matrix" | "saturate" | "hueRotate" | "luminanceToAlpha">;
     values?: MaybeSignal<string>;
 }
 
+/** Attributes of the SVG `<feComponentTransfer>` element. */
 interface SVGFeComponentTransferAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
 }
 
+/** Attributes of the SVG `<feFuncR>`, `<feFuncG>`, `<feFuncB>` and `<feFuncA>` elements. */
 interface SVGFeFuncAttributes extends SVGCoreAttributes {
     type?: MaybeSignal<"identity" | "table" | "discrete" | "linear" | "gamma">;
     tableValues?: MaybeSignal<string>;
@@ -540,6 +603,7 @@ interface SVGFeFuncAttributes extends SVGCoreAttributes {
     offset?: MaybeSignal<number | string>;
 }
 
+/** Attributes of the SVG `<feComposite>` element. */
 interface SVGFeCompositeAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
     in2?: MaybeSignal<FilterIn>;
@@ -550,6 +614,7 @@ interface SVGFeCompositeAttributes extends SVGFilterPrimitiveAttributes, SVGPres
     k4?: MaybeSignal<number | string>;
 }
 
+/** Attributes of the SVG `<feConvolveMatrix>` element. */
 interface SVGFeConvolveMatrixAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
     order?: MaybeSignal<string>;
@@ -562,6 +627,7 @@ interface SVGFeConvolveMatrixAttributes extends SVGFilterPrimitiveAttributes, SV
     preserveAlpha?: MaybeSignal<boolean | "true" | "false">;
 }
 
+/** Attributes of the SVG `<feDiffuseLighting>` element. */
 interface SVGFeDiffuseLightingAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
     surfaceScale?: MaybeSignal<number | string>;
@@ -570,6 +636,7 @@ interface SVGFeDiffuseLightingAttributes extends SVGFilterPrimitiveAttributes, S
     lightingColor?: MaybeSignal<SVGColor>;
 }
 
+/** Attributes of the SVG `<feDisplacementMap>` element. */
 interface SVGFeDisplacementMapAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
     in2?: MaybeSignal<FilterIn>;
@@ -578,6 +645,7 @@ interface SVGFeDisplacementMapAttributes extends SVGFilterPrimitiveAttributes, S
     yChannelSelector?: MaybeSignal<"R" | "G" | "B" | "A">;
 }
 
+/** Attributes of the SVG `<feDropShadow>` element. */
 interface SVGFeDropShadowAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
     dx?: MaybeSignal<number | string>;
@@ -589,6 +657,7 @@ interface SVGFeDropShadowAttributes extends SVGFilterPrimitiveAttributes, SVGPre
     floodOpacity?: MaybeSignal<number | string>;
 }
 
+/** Attributes of the SVG `<feFlood>` element. */
 interface SVGFeFloodAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     "flood-color"?: MaybeSignal<SVGColor>;
     floodColor?: MaybeSignal<SVGColor>;
@@ -596,12 +665,14 @@ interface SVGFeFloodAttributes extends SVGFilterPrimitiveAttributes, SVGPresenta
     floodOpacity?: MaybeSignal<number | string>;
 }
 
+/** Attributes of the SVG `<feGaussianBlur>` element. */
 interface SVGFeGaussianBlurAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
     stdDeviation?: MaybeSignal<number | string>;
     edgeMode?: MaybeSignal<"duplicate" | "wrap" | "none">;
 }
 
+/** Attributes of the SVG `<feImage>` element. */
 interface SVGFeImageAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     href?: MaybeSignal<string>;
     "xlink:href"?: MaybeSignal<string>;
@@ -609,24 +680,29 @@ interface SVGFeImageAttributes extends SVGFilterPrimitiveAttributes, SVGPresenta
     crossorigin?: MaybeSignal<CrossOrigin>;
 }
 
+/** Attributes of the SVG `<feMerge>` element. */
 interface SVGFeMergeAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes { }
 
+/** Attributes of the SVG `<feMergeNode>` element. */
 interface SVGFeMergeNodeAttributes extends SVGCoreAttributes {
     in?: MaybeSignal<FilterIn>;
 }
 
+/** Attributes of the SVG `<feMorphology>` element. */
 interface SVGFeMorphologyAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
     operator?: MaybeSignal<"erode" | "dilate">;
     radius?: MaybeSignal<number | string>;
 }
 
+/** Attributes of the SVG `<feOffset>` element. */
 interface SVGFeOffsetAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
     dx?: MaybeSignal<number | string>;
     dy?: MaybeSignal<number | string>;
 }
 
+/** Attributes of the SVG `<feSpecularLighting>` element. */
 interface SVGFeSpecularLightingAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
     surfaceScale?: MaybeSignal<number | string>;
@@ -636,10 +712,12 @@ interface SVGFeSpecularLightingAttributes extends SVGFilterPrimitiveAttributes, 
     lightingColor?: MaybeSignal<SVGColor>;
 }
 
+/** Attributes of the SVG `<feTile>` element. */
 interface SVGFeTileAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     in?: MaybeSignal<FilterIn>;
 }
 
+/** Attributes of the SVG `<feTurbulence>` element. */
 interface SVGFeTurbulenceAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
     baseFrequency?: MaybeSignal<number | string>;
     numOctaves?: MaybeSignal<number>;
@@ -649,17 +727,20 @@ interface SVGFeTurbulenceAttributes extends SVGFilterPrimitiveAttributes, SVGPre
 }
 
 // Light source elements
+/** Attributes of the SVG `<feDistantLight>` element. */
 interface SVGFeDistantLightAttributes extends SVGCoreAttributes {
     azimuth?: MaybeSignal<number | string>;
     elevation?: MaybeSignal<number | string>;
 }
 
+/** Attributes of the SVG `<fePointLight>` element. */
 interface SVGFePointLightAttributes extends SVGCoreAttributes {
     x?: MaybeSignal<number | string>;
     y?: MaybeSignal<number | string>;
     z?: MaybeSignal<number | string>;
 }
 
+/** Attributes of the SVG `<feSpotLight>` element. */
 interface SVGFeSpotLightAttributes extends SVGCoreAttributes {
     x?: MaybeSignal<number | string>;
     y?: MaybeSignal<number | string>;
@@ -675,6 +756,7 @@ interface SVGFeSpotLightAttributes extends SVGCoreAttributes {
 // ANIMATION ELEMENTS (with href support)
 // =============================================================================
 
+/** Timing attributes of SVG animation elements: `begin`, `dur`, `end`, `repeatCount` and more. */
 interface SVGAnimationTimingAttributes {
     begin?: MaybeSignal<string>;
     dur?: MaybeSignal<string>;
@@ -687,6 +769,7 @@ interface SVGAnimationTimingAttributes {
     fill?: MaybeSignal<"freeze" | "remove">;
 }
 
+/** Value attributes of SVG animation elements: `values`, `from`, `to`, `by` and interpolation. */
 interface SVGAnimationValueAttributes {
     calcMode?: MaybeSignal<"discrete" | "linear" | "paced" | "spline">;
     values?: MaybeSignal<string>;
@@ -697,21 +780,25 @@ interface SVGAnimationValueAttributes {
     by?: MaybeSignal<string>;
 }
 
+/** Whether an SVG animation adds to the underlying value and accumulates over repeats. */
 interface SVGAnimationAdditionAttributes {
     additive?: MaybeSignal<"replace" | "sum">;
     accumulate?: MaybeSignal<"none" | "sum">;
 }
 
+/** The element an SVG animation targets (`href`); by default, its parent. */
 interface SVGAnimationTargetAttributes {
     href?: MaybeSignal<string>;
     "xlink:href"?: MaybeSignal<string>;
 }
 
+/** Attributes of the SVG `<animate>` element. */
 interface SVGAnimateAttributes extends SVGCoreAttributes, SVGAnimationTimingAttributes, SVGAnimationValueAttributes, SVGAnimationAdditionAttributes, SVGAnimationTargetAttributes, SVGAnimationTarget {
     attributeName?: MaybeSignal<string>;
     attributeType?: MaybeSignal<"CSS" | "XML" | "auto">;
 }
 
+/** Attributes of the SVG `<animateMotion>` element. */
 interface SVGAnimateMotionAttributes extends SVGCoreAttributes, SVGAnimationTimingAttributes, SVGAnimationValueAttributes, SVGAnimationAdditionAttributes, SVGAnimationTargetAttributes, SVGAnimationTarget {
     path?: MaybeSignal<string>;
     keyPoints?: MaybeSignal<string>;
@@ -719,30 +806,37 @@ interface SVGAnimateMotionAttributes extends SVGCoreAttributes, SVGAnimationTimi
     origin?: MaybeSignal<string>;
 }
 
+/** Attributes of the SVG `<animateTransform>` element. */
 interface SVGAnimateTransformAttributes extends SVGCoreAttributes, SVGAnimationTimingAttributes, SVGAnimationValueAttributes, SVGAnimationAdditionAttributes, SVGAnimationTargetAttributes, SVGAnimationTarget {
     attributeName?: MaybeSignal<string>;
     type?: MaybeSignal<"translate" | "scale" | "rotate" | "skewX" | "skewY">;
 }
 
+/** Attributes of the SVG `<mpath>` element. */
 interface SVGMpathAttributes extends SVGCoreAttributes {
     href?: MaybeSignal<string>;
     "xlink:href"?: MaybeSignal<string>;
 }
 
+/** Attributes of the SVG `<set>` element. */
 interface SVGSetAttributes extends SVGCoreAttributes, SVGAnimationTimingAttributes, SVGAnimationTargetAttributes, SVGAnimationTarget {
     attributeName?: MaybeSignal<string>;
     to?: MaybeSignal<string>;
 }
 
 // Descriptive Elements
+/** Attributes of the SVG `<desc>` element. */
 interface SVGDescAttributes extends SVGCoreAttributes { }
+/** Attributes of the SVG `<title>` element. */
 interface SVGTitleAttributes extends SVGCoreAttributes { }
+/** Attributes of the SVG `<metadata>` element. */
 interface SVGMetadataAttributes extends SVGCoreAttributes { }
 
 // =============================================================================
 // SVG ELEMENT PROPS MAP
 // =============================================================================
 
+/** Maps each SVG tag name to the attribute type its factory accepts. */
 interface SVGElementPropsMap {
     svg: SVGSvgAttributes;
     g: SVGGAttributes;

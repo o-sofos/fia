@@ -49,7 +49,13 @@ export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
   ? Omit<T, K>
   : never;
 
-/** @internal Used by the element factories; exported for them, not part of the public API. */
+/**
+
+ * Used by the element factories; exported for them, not part of the public API.
+
+ * @internal
+
+ */
 export type LooseElementProps<K extends keyof HTMLElementTagNameMap> =
   DistributiveOmit<ElementProps<K>, "style"> & {
     style?: string | ReactiveCSSProperties | Signal<string>;
@@ -196,7 +202,10 @@ export type AssignableString = string & {
 };
 
 // Shorthand for simple element type (no specific props inference needed for return usually)
-/** @internal Used by the element factories; exported for them, not part of the public API. */
+/**
+ * Used by the element factories; exported for them, not part of the public API.
+ * @internal
+ */
 export type E<K extends keyof HTMLElementTagNameMap> = HTMLElementTagNameMap[K];
 
 // =============================================================================
@@ -303,7 +312,13 @@ const DOM_PROPERTY_KEYS: Record<string, true> = {
   innerText: true,
 };
 
-/** @internal Used by the element factories; exported for them, not part of the public API. */
+/**
+
+ * Used by the element factories; exported for them, not part of the public API.
+
+ * @internal
+
+ */
 export function isDOMPropertyKey(key: string): key is DOMPropertyKey {
   return DOM_PROPERTY_KEYS[key] === true;
 }
@@ -398,7 +413,13 @@ function attributeName(key: string): string {
   return key;
 }
 
-/** @internal Used by the element factories; exported for them, not part of the public API. */
+/**
+
+ * Used by the element factories; exported for them, not part of the public API.
+
+ * @internal
+
+ */
 export function assignProp(
   element: HTMLElement,
   key: string,
@@ -431,7 +452,13 @@ export function assignProp(
   }
 }
 
-/** @internal Used by the element factories; exported for them, not part of the public API. */
+/**
+
+ * Used by the element factories; exported for them, not part of the public API.
+
+ * @internal
+
+ */
 export function applyProps<K extends keyof HTMLElementTagNameMap>(
   element: HTMLElementTagNameMap[K],
   props: ElementProps<K>,
@@ -452,7 +479,13 @@ export function applyProps<K extends keyof HTMLElementTagNameMap>(
   }
 }
 
-/** @internal Used by the element factories; exported for them, not part of the public API. */
+/**
+
+ * Used by the element factories; exported for them, not part of the public API.
+
+ * @internal
+
+ */
 export function applyClass(element: HTMLElement, value: unknown): void {
   if (value === null || value === undefined || value === false) {
     element.removeAttribute("class");
@@ -735,7 +768,13 @@ export function setStyleProperty(
   }
 }
 
-/** @internal Used by the element factories; exported for them, not part of the public API. */
+/**
+
+ * Used by the element factories; exported for them, not part of the public API.
+
+ * @internal
+
+ */
 export function applyStyle(element: HTMLElement, value: unknown): void {
   if (typeof value === "string") {
     element.setAttribute("style", value);
@@ -797,7 +836,13 @@ export function applyTextContent(
 // HELPER: TYPE GUARDS
 // =============================================================================
 
-/** @internal Used by the element factories; exported for them, not part of the public API. */
+/**
+
+ * Used by the element factories; exported for them, not part of the public API.
+
+ * @internal
+
+ */
 export function isProps<K extends keyof HTMLElementTagNameMap>(
   value: unknown,
 ): value is ElementProps<K> {
@@ -809,7 +854,13 @@ export function isProps<K extends keyof HTMLElementTagNameMap>(
   );
 }
 
-/** @internal Used by the element factories; exported for them, not part of the public API. */
+/**
+
+ * Used by the element factories; exported for them, not part of the public API.
+
+ * @internal
+
+ */
 export function isChildrenCallback<E extends HTMLElement>(
   value: unknown,
 ): value is ChildrenCallback<E> {
@@ -823,21 +874,27 @@ export function isChildrenCallback<E extends HTMLElement>(
 // -----------------------------------------------------------------------------
 // Special elements with custom factories
 // -----------------------------------------------------------------------------
+/** Creates `<a>`: a link. Takes the href first: `a("/about", "About")`, or `a({ href }, () => …)`. */
 export const a = /*#__PURE__*/ createAnchorElement() as AnchorElementFactory;
+/** Creates `<img>`: an image. Shorthand: `img(src, alt)`. */
 export const img = /*#__PURE__*/ createImgElement() as ImgElementFactory;
 
 // -----------------------------------------------------------------------------
 // Interactive elements (text + handler shorthand)
 // -----------------------------------------------------------------------------
+/** Creates `<button>`: a button. A function after the text is the click handler: `button("Save", () => save())`. */
 export const button = /*#__PURE__*/ createInteractiveElement(
   "button",
 ) as InteractiveElementFactory<"button">;
+/** Creates `<summary>`: the visible heading of a `<details>` disclosure. A function after the text is the click handler. */
 export const summary = /*#__PURE__*/ createInteractiveElement(
   "summary",
 ) as InteractiveElementFactory<"summary">;
+/** Creates `<option>`: an option of a `<select>` or `<datalist>`. */
 export const option = /*#__PURE__*/ createInteractiveElement(
   "option",
 ) as InteractiveElementFactory<"option">;
+/** Creates `<optgroup>`: a labelled group of options in a `<select>`. */
 export const optgroup = /*#__PURE__*/ createInteractiveElement(
   "optgroup",
 ) as InteractiveElementFactory<"optgroup">;
@@ -846,159 +903,265 @@ export const optgroup = /*#__PURE__*/ createInteractiveElement(
 // Text-holding elements (text shorthand)
 // -----------------------------------------------------------------------------
 // Headings
+/** Creates `<h1>`: a level 1 heading. */
 export const h1 = /*#__PURE__*/ createTextElement("h1") as TextElementFactory<"h1">;
+/** Creates `<h2>`: a level 2 heading. */
 export const h2 = /*#__PURE__*/ createTextElement("h2") as TextElementFactory<"h2">;
+/** Creates `<h3>`: a level 3 heading. */
 export const h3 = /*#__PURE__*/ createTextElement("h3") as TextElementFactory<"h3">;
+/** Creates `<h4>`: a level 4 heading. */
 export const h4 = /*#__PURE__*/ createTextElement("h4") as TextElementFactory<"h4">;
+/** Creates `<h5>`: a level 5 heading. */
 export const h5 = /*#__PURE__*/ createTextElement("h5") as TextElementFactory<"h5">;
+/** Creates `<h6>`: a level 6 heading. */
 export const h6 = /*#__PURE__*/ createTextElement("h6") as TextElementFactory<"h6">;
 
 // Block elements
+/** Creates `<p>`: a paragraph. */
 export const p = /*#__PURE__*/ createTextElement("p") as TextElementFactory<"p">;
+/** Creates `<div>`: a generic block container. */
 export const div = /*#__PURE__*/ createTextElement("div") as TextElementFactory<"div">;
+/** Creates `<article>`: a self-contained composition, such as a post or a card. */
 export const article = /*#__PURE__*/ createTextElement(
   "article",
 ) as TextElementFactory<"article">;
+/** Creates `<section>`: a generic section of a document, usually with a heading. */
 export const section = /*#__PURE__*/ createTextElement(
   "section",
 ) as TextElementFactory<"section">;
+/** Creates `<aside>`: content related to the main content, such as a sidebar. */
 export const aside = /*#__PURE__*/ createTextElement("aside") as TextElementFactory<"aside">;
+/** Creates `<header>`: introductory content or navigation for its section or the page. */
 export const header = /*#__PURE__*/ createTextElement(
   "header",
 ) as TextElementFactory<"header">;
+/** Creates `<footer>`: a footer for its section or the page. */
 export const footer = /*#__PURE__*/ createTextElement(
   "footer",
 ) as TextElementFactory<"footer">;
+/** Creates `<main>`: the dominant content of the page. */
 export const main = /*#__PURE__*/ createTextElement("main") as TextElementFactory<"main">;
+/** Creates `<blockquote>`: an extended quotation. */
 export const blockquote = /*#__PURE__*/ createTextElement(
   "blockquote",
 ) as TextElementFactory<"blockquote">;
+/** Creates `<figcaption>`: the caption of a `<figure>`. */
 export const figcaption = /*#__PURE__*/ createTextElement(
   "figcaption",
 ) as TextElementFactory<"figcaption">;
+/** Creates `<pre>`: preformatted text, shown as written. */
 export const pre = /*#__PURE__*/ createTextElement("pre") as TextElementFactory<"pre">;
+/** Creates `<address>`: contact information. */
 export const address = /*#__PURE__*/ createTextElement(
   "address",
 ) as TextElementFactory<"address">;
 
 // Inline elements
+/** Creates `<span>`: a generic inline container. */
 export const span = /*#__PURE__*/ createTextElement("span") as TextElementFactory<"span">;
+/** Creates `<strong>`: strongly important text. */
 export const strong = /*#__PURE__*/ createTextElement(
   "strong",
 ) as TextElementFactory<"strong">;
+/** Creates `<em>`: stressed (emphasised) text. */
 export const em = /*#__PURE__*/ createTextElement("em") as TextElementFactory<"em">;
+/** Creates `<small>`: side comments and small print. */
 export const small = /*#__PURE__*/ createTextElement("small") as TextElementFactory<"small">;
+/** Creates `<mark>`: highlighted text. */
 export const mark = /*#__PURE__*/ createTextElement("mark") as TextElementFactory<"mark">;
+/** Creates `<code>`: a fragment of computer code. */
 export const code = /*#__PURE__*/ createTextElement("code") as TextElementFactory<"code">;
+/** Creates `<samp>`: sample output from a program. */
 export const samp = /*#__PURE__*/ createTextElement("samp") as TextElementFactory<"samp">;
+/** Creates `<kbd>`: keyboard input. */
 export const kbd = /*#__PURE__*/ createTextElement("kbd") as TextElementFactory<"kbd">;
+/** Creates `<var>`: a variable in a mathematical or programming context (`<var>`; `var` is a reserved word). */
 export const var_ = /*#__PURE__*/ createTextElement("var") as TextElementFactory<"var">; // var is reserved
+/** Creates `<i>`: text set off from its surroundings, such as a term or a phrase in another language. */
 export const i = /*#__PURE__*/ createTextElement("i") as TextElementFactory<"i">;
+/** Creates `<b>`: text drawn to attention without extra importance. */
 export const b = /*#__PURE__*/ createTextElement("b") as TextElementFactory<"b">;
+/** Creates `<u>`: text with a non-textual annotation, such as a spelling error. */
 export const u = /*#__PURE__*/ createTextElement("u") as TextElementFactory<"u">;
+/** Creates `<s>`: text that is no longer accurate or relevant. */
 export const s = /*#__PURE__*/ createTextElement("s") as TextElementFactory<"s">;
+/** Creates `<del>`: text removed from a document. */
 export const del = /*#__PURE__*/ createTextElement("del") as TextElementFactory<"del">;
+/** Creates `<ins>`: text added to a document. */
 export const ins = /*#__PURE__*/ createTextElement("ins") as TextElementFactory<"ins">;
+/** Creates `<sub>`: subscript text. */
 export const sub = /*#__PURE__*/ createTextElement("sub") as TextElementFactory<"sub">;
+/** Creates `<sup>`: superscript text. */
 export const sup = /*#__PURE__*/ createTextElement("sup") as TextElementFactory<"sup">;
+/** Creates `<abbr>`: an abbreviation or acronym. */
 export const abbr = /*#__PURE__*/ createTextElement("abbr") as TextElementFactory<"abbr">;
+/** Creates `<cite>`: the title of a creative work. */
 export const cite = /*#__PURE__*/ createTextElement("cite") as TextElementFactory<"cite">;
+/** Creates `<dfn>`: the defining instance of a term. */
 export const dfn = /*#__PURE__*/ createTextElement("dfn") as TextElementFactory<"dfn">;
+/** Creates `<q>`: a short inline quotation. */
 export const q = /*#__PURE__*/ createTextElement("q") as TextElementFactory<"q">;
+/** Creates `<time>`: a time or date, with a machine-readable `datetime`. */
 export const time = /*#__PURE__*/ createTextElement("time") as TextElementFactory<"time">;
+/** Creates `<data>`: content with a machine-readable `value`. */
 export const data = /*#__PURE__*/ createTextElement("data") as TextElementFactory<"data">;
+/** Creates `<bdi>`: text isolated from its surroundings for bidirectional formatting. */
 export const bdi = /*#__PURE__*/ createTextElement("bdi") as TextElementFactory<"bdi">;
+/** Creates `<bdo>`: text with an explicit direction (`dir`). */
 export const bdo = /*#__PURE__*/ createTextElement("bdo") as TextElementFactory<"bdo">;
+/** Creates `<ruby>`: a ruby annotation, for East Asian pronunciation guides. */
 export const ruby = /*#__PURE__*/ createTextElement("ruby") as TextElementFactory<"ruby">;
+/** Creates `<rp>`: fallback parentheses for browsers without ruby support. */
 export const rp = /*#__PURE__*/ createTextElement("rp") as TextElementFactory<"rp">;
+/** Creates `<rt>`: the text of a ruby annotation. */
 export const rt = /*#__PURE__*/ createTextElement("rt") as TextElementFactory<"rt">;
 
 // Form-adjacent
+/** Creates `<label>`: a caption for a form control. */
 export const label = /*#__PURE__*/ createTextElement("label") as TextElementFactory<"label">;
+/** Creates `<legend>`: the caption of a `<fieldset>`. */
 export const legend = /*#__PURE__*/ createTextElement(
   "legend",
 ) as TextElementFactory<"legend">;
+/** Creates `<output>`: the result of a calculation or user action. */
 export const output = /*#__PURE__*/ createTextElement(
   "output",
 ) as TextElementFactory<"output">;
 
 // Table cells
+/** Creates `<caption>`: the title of a table. */
 export const caption = /*#__PURE__*/ createTextElement(
   "caption",
 ) as TextElementFactory<"caption">;
+/** Creates `<td>`: a table data cell. */
 export const td = /*#__PURE__*/ createTextElement("td") as TextElementFactory<"td">;
+/** Creates `<th>`: a table header cell. */
 export const th = /*#__PURE__*/ createTextElement("th") as TextElementFactory<"th">;
 
 // List items
+/** Creates `<li>`: a list item. */
 export const li = /*#__PURE__*/ createTextElement("li") as TextElementFactory<"li">;
+/** Creates `<dd>`: the description of a term in a `<dl>`. */
 export const dd = /*#__PURE__*/ createTextElement("dd") as TextElementFactory<"dd">;
+/** Creates `<dt>`: a term in a description list (`<dl>`). */
 export const dt = /*#__PURE__*/ createTextElement("dt") as TextElementFactory<"dt">;
 
 // Title
+/** Creates `<title>`: the document title shown in the tab. */
 export const title = /*#__PURE__*/ createTextElement("title") as TextElementFactory<"title">;
 
 // -----------------------------------------------------------------------------
 // Void elements (no children, props only)
 // -----------------------------------------------------------------------------
+/** Creates `<input>`: a form input. Its props are typed by `type`, so a literal `type` is required. */
 export const input = /*#__PURE__*/ createVoidElement("input") as VoidElementFactory<"input">;
+/** Creates `<br>`: a line break. */
 export const br = /*#__PURE__*/ createVoidElement("br") as VoidElementFactory<"br">;
+/** Creates `<hr>`: a thematic break between paragraphs. */
 export const hr = /*#__PURE__*/ createVoidElement("hr") as VoidElementFactory<"hr">;
+/** Creates `<meta>`: document metadata. */
 export const meta = /*#__PURE__*/ createVoidElement("meta") as VoidElementFactory<"meta">;
+/** Creates `<link>`: a link to an external resource, such as a stylesheet. */
 export const link = /*#__PURE__*/ createVoidElement("link") as VoidElementFactory<"link">;
+/** Creates `<area>`: a clickable area inside an image map. */
 export const area = /*#__PURE__*/ createVoidElement("area") as VoidElementFactory<"area">;
+/** Creates `<base>`: the base URL for relative URLs in the document. */
 export const base = /*#__PURE__*/ createVoidElement("base") as VoidElementFactory<"base">;
+/** Creates `<col>`: a column within a `<colgroup>`. */
 export const col = /*#__PURE__*/ createVoidElement("col") as VoidElementFactory<"col">;
+/** Creates `<embed>`: external content embedded at this point. */
 export const embed = /*#__PURE__*/ createVoidElement("embed") as VoidElementFactory<"embed">;
+/** Creates `<source>`: a media or image source for `<video>`, `<audio>` or `<picture>`. */
 export const source = /*#__PURE__*/ createVoidElement(
   "source",
 ) as VoidElementFactory<"source">;
+/** Creates `<track>`: a timed text track, such as subtitles, for `<video>` or `<audio>`. */
 export const track = /*#__PURE__*/ createVoidElement("track") as VoidElementFactory<"track">;
+/** Creates `<wbr>`: a line break opportunity. */
 export const wbr = /*#__PURE__*/ createVoidElement("wbr") as VoidElementFactory<"wbr">;
 
 // -----------------------------------------------------------------------------
 // Container elements (no text shorthand, props + children only)
 // -----------------------------------------------------------------------------
+/** Creates `<ul>`: an unordered list. */
 export const ul = /*#__PURE__*/ createElement("ul") as ElementFactory<"ul">;
+/** Creates `<ol>`: an ordered list. */
 export const ol = /*#__PURE__*/ createElement("ol") as ElementFactory<"ol">;
+/** Creates `<menu>`: a list of commands, semantically an unordered list. */
 export const menu = /*#__PURE__*/ createElement("menu") as ElementFactory<"menu">;
+/** Creates `<table>`: a table. */
 export const table = /*#__PURE__*/ createElement("table") as ElementFactory<"table">;
+/** Creates `<tbody>`: the body rows of a table. */
 export const tbody = /*#__PURE__*/ createElement("tbody") as ElementFactory<"tbody">;
+/** Creates `<thead>`: the header rows of a table. */
 export const thead = /*#__PURE__*/ createElement("thead") as ElementFactory<"thead">;
+/** Creates `<tfoot>`: the footer rows of a table. */
 export const tfoot = /*#__PURE__*/ createElement("tfoot") as ElementFactory<"tfoot">;
+/** Creates `<tr>`: a table row. */
 export const tr = /*#__PURE__*/ createElement("tr") as ElementFactory<"tr">;
+/** Creates `<colgroup>`: a group of table columns. */
 export const colgroup = /*#__PURE__*/ createElement("colgroup") as ElementFactory<"colgroup">;
+/** Creates `<form>`: a form. */
 export const form = /*#__PURE__*/ createElement("form") as ElementFactory<"form">;
+/** Creates `<fieldset>`: a group of form controls. */
 export const fieldset = /*#__PURE__*/ createElement("fieldset") as ElementFactory<"fieldset">;
+/** Creates `<details>`: a disclosure widget that opens to show its content. */
 export const details = /*#__PURE__*/ createElement("details") as ElementFactory<"details">;
+/** Creates `<dialog>`: a dialog box or modal. */
 export const dialog = /*#__PURE__*/ createElement("dialog") as ElementFactory<"dialog">;
+/** Creates `<nav>`: a section of navigation links. */
 export const nav = /*#__PURE__*/ createElement("nav") as ElementFactory<"nav">;
+/** Creates `<figure>`: self-contained content, such as an illustration, with an optional caption. */
 export const figure = /*#__PURE__*/ createElement("figure") as ElementFactory<"figure">;
+/** Creates `<select>`: a drop-down or list box of options. */
 export const select = /*#__PURE__*/ createElement("select") as ElementFactory<"select">;
+/** Creates `<datalist>`: predefined options for an `<input>`. */
 export const datalist = /*#__PURE__*/ createElement("datalist") as ElementFactory<"datalist">;
+/** Creates `<dl>`: a description list of terms and descriptions. */
 export const dl = /*#__PURE__*/ createElement("dl") as ElementFactory<"dl">;
 
 // Media/embedded
+/** Creates `<audio>`: an audio player. */
 export const audio = /*#__PURE__*/ createElement("audio") as ElementFactory<"audio">;
+/** Creates `<video>`: a video player. */
 export const video = /*#__PURE__*/ createElement("video") as ElementFactory<"video">;
+/** Creates `<picture>`: an image with alternative sources for different displays. */
 export const picture = /*#__PURE__*/ createElement("picture") as ElementFactory<"picture">;
+/** Creates `<iframe>`: a nested browsing context. */
 export const iframe = /*#__PURE__*/ createElement("iframe") as ElementFactory<"iframe">;
+/** Creates `<object>`: an external resource, such as a plugin. */
 export const object = /*#__PURE__*/ createElement("object") as ElementFactory<"object">;
+/** Creates `<canvas>`: a canvas for scripted 2D or WebGL drawing. */
 export const canvas = /*#__PURE__*/ createElement("canvas") as ElementFactory<"canvas">;
+/** Creates `<map>`: an image map with clickable areas. */
 export const map = /*#__PURE__*/ createElement("map") as ElementFactory<"map">;
 
 // Document structure
+/** Creates `<body>`: the document body. */
 export const body = /*#__PURE__*/ createElement("body") as ElementFactory<"body">;
+/** Creates `<head>`: the document head. */
 export const head = /*#__PURE__*/ createElement("head") as ElementFactory<"head">;
+/** Creates `<html>`: the root of an HTML document. */
 export const html = /*#__PURE__*/ createElement("html") as ElementFactory<"html">;
+/** Creates `<hgroup>`: a heading grouped with subtitles or taglines. */
 export const hgroup = /*#__PURE__*/ createElement("hgroup") as ElementFactory<"hgroup">;
 
 // Other container-like
+/** Creates `<template>`: inert markup that is not rendered. */
 export const template = /*#__PURE__*/ createElement("template") as ElementFactory<"template">;
+/** Creates `<slot>`: a placeholder in a shadow tree. */
 export const slot = /*#__PURE__*/ createElement("slot") as ElementFactory<"slot">;
+/** Creates `<noscript>`: content shown when scripting is off. */
 export const noscript = /*#__PURE__*/ createElement("noscript") as ElementFactory<"noscript">;
+/** Creates `<script>`: a script. */
 export const script = /*#__PURE__*/ createElement("script") as ElementFactory<"script">;
+/** Creates `<style>`: a stylesheet. */
 export const style = /*#__PURE__*/ createElement("style") as ElementFactory<"style">;
+/** Creates `<textarea>`: a multi-line text input. */
 export const textarea = /*#__PURE__*/ createElement("textarea") as ElementFactory<"textarea">;
+/** Creates `<meter>`: a scalar value within a known range. */
 export const meter = /*#__PURE__*/ createElement("meter") as ElementFactory<"meter">;
+/** Creates `<progress>`: the progress of a task. */
 export const progress = /*#__PURE__*/ createElement("progress") as ElementFactory<"progress">;
+/** Creates `<search>`: a container for search or filtering controls. */
 export const search = /*#__PURE__*/ createElement("search") as ElementFactory<"search">;
