@@ -92,7 +92,7 @@ p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
 | A timer without `onCleanup` | It keeps running after the component is gone | `onCleanup(() => clearInterval(id))` |
 | `Show` for a condition that never changes | Needless bookkeeping | Plain `if` |
 
-In development, [`enableDiagnostics()`](errors.md#dev-diagnostics) from `fia/dev` warns about the first row and other mistakes the types can't catch: effects nobody disposes, writes inside computeds, elements with no parent.
+In development, [`enableDiagnostics()`](errors.md#dev-diagnostics) from `fia/dev` warns about the first row, effects that write what they read, `Show` over a condition that never changes, and other mistakes the types can't catch: effects nobody disposes, writes inside computeds, elements with no parent.
 
 ## For coding agents
 

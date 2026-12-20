@@ -180,4 +180,67 @@ describe("dev diagnostics", () => {
     }
     expect(seen).toEqual(["W103"]);
   });
+
+  test("W106: an effect writes a signal it read", () => {
+    const count = $(Mut(0));
+    const ds = diagnose(() => {
+      root((dispose) => {
+        $e(() => {
+          if (count.value < 1) count.value = count.value + 1;
+        });
+        dispose();
+      });
+    });
+    expect(codes(ds)).toEqual(["W106"]);
+    expect(ds[0]!.message).toContain("re-runs itself");
+  });
+
+  test("no W106 when the effect writes what it didn't read, or peeks", () => {
+    const a = $(Mut(0));
+    const b = $(Mut(0));
+    const ds = diagnose(() => {
+      root((dispose) => {
+        $e(() => {
+          b.value = a.value + 1;
+        });
+        $e(() => {
+          void a.value;
+          b.value = b.peek() + 1;
+        });
+        dispose();
+      });
+    });
+    expect(ds).toEqual([]);
+  });
+
+  test("W107: Show, Match and Each over something that never changes", () => {
+    const config = { compact: true };
+    const ds = diagnose(() => {
+      const r = render(() => {
+        Show(() => config.compact, () => p("compact"));
+        Match(() => (config.compact ? "a" : "b"), { a: () => p("a"), b: () => p("b") });
+        Each([1, 2], (n) => p(String(n)));
+      });
+      r.dispose();
+    });
+    expect(codes(ds)).toEqual(["W107", "W107", "W107"]);
+    expect(ds.map((d) => d.subject)).toEqual(["Show", "Match", "Each"]);
+  });
+
+  test("no W107 for signals, functions that read them, or store arrays", () => {
+    const on = $(Mut(true));
+    const list = $(Mut([1, 2]));
+    const state = $({ items: [1] }, "items");
+    const ds = diagnose(() => {
+      const r = render(() => {
+        Show(on, () => p("on"));
+        Match(() => (on.value ? "a" : "b"), { a: () => p("a"), b: () => p("b") });
+        Each(() => state.items, (n) => p(String(n)));
+        Each(list, (n) => p(String(n)));
+        Each(() => list, (n) => p(String(n)));
+      });
+      r.dispose();
+    });
+    expect(ds).toEqual([]);
+  });
 });

@@ -14,10 +14,11 @@ import {
   onCleanup,
   runWithOwner,
   untracked,
+  readsSignals,
   type Owner,
   type Signal,
 } from "../reactivity/reactivity";
-import { fiaMessage } from "../errors";
+import { diagnoseHook, fiaMessage } from "../errors";
 import {
   pushExecutionContext,
   popExecutionContext,
@@ -158,6 +159,7 @@ export function Show(
   maybeBranches?: ShowBranches<unknown>,
 ): void {
   const region = createRegion("Show");
+  if (diagnoseHook !== undefined && !readsSignals(when)) diagnoseHook("W107", "Show");
 
   const predicate = maybeBranches === undefined ? undefined : (isOrBranches as (value: unknown) => boolean);
   const options = (maybeBranches ?? isOrBranches) as ShowBranches<unknown>;
@@ -435,6 +437,11 @@ export function Each<T>(
     const pending = first !== null && first === frag.lastChild ? first : frag;
     return { key, item, first, pending, owner };
   };
+
+  // A store array tracks when it's iterated, so the probe reads its length too
+  if (diagnoseHook !== undefined && !readsSignals(() => (typeof items === "function" ? (items as () => T[])() : items).length)) {
+    diagnoseHook("W107", "Each");
+  }
 
   $e(() => {
     const list =
@@ -778,6 +785,7 @@ export function Match(
   // matched case changes, not on every new value within the same case.
   // It re-evaluates on every new value, so it also records the value the
   // rendered case last matched.
+  if (diagnoseHook !== undefined && !readsSignals(getter)) diagnoseHook("W107", "Match");
   const selected = $(() => {
     const value = getter();
     latest = value;

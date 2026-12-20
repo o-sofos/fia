@@ -9,7 +9,7 @@ Two development-only entry points help you see what the reactive runtime is doin
 
 ## Diagnostics
 
-`enableDiagnostics()` warns, once per call site and with a stack, when an effect has no owner (W101), a computed writes state (W102), an element has no parent (W103), a writable signal is read once while rendering (W104), or a deprecated call shape is used (W105). The [errors page](../errors.md#dev-diagnostics) explains each warning and its fix.
+`enableDiagnostics()` warns, once per call site and with a stack, when an effect has no owner (W101), a computed writes state (W102), an element has no parent (W103), a writable signal is read once while rendering (W104), a deprecated call shape is used (W105), an effect writes a signal it read (W106), or `Show`/`Each`/`Match` is given something that never changes (W107). The [errors page](../errors.md#dev-diagnostics) explains each warning and its fix.
 
 ```ts
 import { enableDiagnostics } from "fia/dev";

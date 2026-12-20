@@ -43,6 +43,10 @@ const MESSAGES: Record<string, string> = {
     "An element was created with no parent context, so it was appended to document.body. Create it inside a parent element's children callback, or inside a component passed to mount().",
   W104:
     "A writable signal was read once while rendering, so the DOM won't follow later changes. Pass the signal itself (p(count)), read it in a function (Show(() => count.value > 0, ...)) or $e(), or wrap a deliberate one-time read in untrack().",
+  W106:
+    "An effect wrote a signal or store key it read in the same run, so it re-runs itself. Derive the value with $(() => ...) instead, or read it with untrack()/peek() if the effect shouldn't depend on it.",
+  W107:
+    "Show, Each or Match got a condition or list that reads no signals, so it can never change. Use a plain if or for loop for static structure; pass a signal or a function that reads one if it should update.",
   W105:
     "A children callback was passed after text to button/summary/option/optgroup. This shape is deprecated (after text, a function is the click handler) and is removed before 1.0. Pass the text in props: button({ textContent: \"Save\" }, (el, onMount) => { ... }).",
 };
@@ -55,6 +59,8 @@ const MESSAGES: Record<string, string> = {
  * - **W103**: an element created with no parent context (it lands in `document.body`).
  * - **W104**: a writable signal read once while rendering where a reactive binding was meant.
  * - **W105**: a deprecated call shape (children after text on `button` and the other interactive elements).
+ * - **W106**: an effect that writes a signal it read in the same run (it re-runs itself).
+ * - **W107**: `Show`, `Each` or `Match` over something that reads no signals (static structure).
  *
  * Each code is reported once per call site. Returns a function that turns
  * the warnings off again.

@@ -431,6 +431,27 @@ function untrackedRead(subject: unknown): void {
 }
 
 /**
+ * Dev diagnostics: whether `fn` reads any signal or store key. Runs it once
+ * under a throwaway subscriber, then unsubscribes it.
+ * @internal
+ */
+export function readsSignals(fn: () => unknown): boolean {
+  const probe: Subscriber = { notify() {}, deps: [], depVersions: [], depSlots: [], runStart: ++trackClock };
+  const prev = activeSubscriber;
+  activeSubscriber = probe;
+  try {
+    fn();
+  } catch {
+    // The real evaluation reports it
+  } finally {
+    activeSubscriber = prev;
+  }
+  const reads = probe.deps.length > 0;
+  cleanupSubscriber(probe);
+  return reads;
+}
+
+/**
  * Track a dependency - called when reading a reactive value
  */
 function track(node: ReactiveNode): void {
@@ -471,9 +492,11 @@ function trackIn(sub: Subscriber, node: ReactiveNode): void {
  */
 function trigger(node: ReactiveNode): void {
   // Effects are owners; computeds aren't. A write while a computed runs
-  // makes its value depend on evaluation order.
-  if (diagnoseHook !== undefined && activeSubscriber !== undefined && !("owned" in activeSubscriber)) {
-    diagnoseHook("W102", node);
+  // makes its value depend on evaluation order (W102); an effect writing what
+  // it read this run re-runs itself (W106).
+  if (diagnoseHook !== undefined && activeSubscriber !== undefined) {
+    if (!("owned" in activeSubscriber)) diagnoseHook("W102", node);
+    else if (activeSubscriber.deps.includes(node)) diagnoseHook("W106", node);
   }
   node.version = ++globalVersion;
 

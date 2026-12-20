@@ -116,7 +116,7 @@ if (isDev) enableDiagnostics();
 mount(() => div("App"), "#app");
 ```
 
-Each code is reported once per call site, with the stack where it happened. Pass `onWarning` to collect the `Diagnostic` objects yourself (for example, to fail a test on any warning), and `untrackedReads: false` in the `DiagnosticsOptions` to turn W104 off. The function returns one that turns diagnostics off again. Without `fia/dev`, the library holds one unset hook and none of the warning text.
+Each code is reported once per call site, with the stack where it happened. Pass `onWarning` to collect the `Diagnostic` objects yourself (for example, to fail a test on any warning), and `untrackedReads: false` in the `DiagnosticsOptions` to turn W104 off. W106 and W107 catch two mistakes a linter would otherwise look for: an effect that writes what it reads, and control flow over static values. The function returns one that turns diagnostics off again. Without `fia/dev`, the library holds one unset hook and none of the warning text.
 
 ```ts
 import { enableDiagnostics, type Diagnostic } from "fia/dev";
@@ -190,3 +190,30 @@ button({ textContent: "Save", class: "primary" }, () => {
   span(" ⌘S");
 });
 ```
+
+### W106
+
+**An effect wrote a signal or store key it read in the same run.** The write notifies the effect itself, so it runs again, and again until the value settles. It's usually a value that should be derived, not stored:
+
+```ts
+const price = $(Mut(10));
+const qty = $(Mut(2));
+
+// ❌ $e(() => { total.value = price.value * qty.value; total.value += tax.value; })
+const total = $(() => price.value * qty.value); // ✅ derived, no effect
+```
+
+If the effect really must update what it reads (a counter of its own runs, say), read it with `peek()` or `untrack()` so it isn't a dependency.
+
+### W107
+
+**`Show`, `Each` or `Match` got a condition or list that reads no signals**, so it can never change. These blocks exist to update the DOM when state changes. For structure fixed when the component renders, use plain `if` and `for`:
+
+```ts
+const config = { compact: true };
+
+// ❌ Show(() => config.compact, () => p("Compact view"))
+if (config.compact) p("Compact view"); // ✅ static structure
+```
+
+If it should update, make the value reactive (`$(Mut(…))` or a store field) and read it inside the function.
