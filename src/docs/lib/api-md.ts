@@ -14,6 +14,7 @@ const ORDER = [
   "Execution context",
   "Element utilities",
   "Testing",
+  "Diagnostics",
   "Types",
   "HTML elements",
   "SVG elements",

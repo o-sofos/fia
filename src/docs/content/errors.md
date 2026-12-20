@@ -101,3 +101,81 @@ const rows = $({ list: [] as Row[] }, "list");
 
 Each(() => rows.list, (row) => li(row.label), (row) => row.id);
 ```
+
+## Dev diagnostics
+
+Some mistakes type-check and throw nothing, but misbehave: a binding that never updates, an effect that is never disposed. `enableDiagnostics()` from `fia/dev` warns about them while you develop. Load it only in development builds, so production bundles leave it out:
+
+```ts
+import { mount, div } from "fia";
+import { enableDiagnostics } from "fia/dev";
+
+const isDev = location.hostname === "localhost"; // or your bundler's dev flag
+if (isDev) enableDiagnostics();
+
+mount(() => div("App"), "#app");
+```
+
+Each code is reported once per call site, with the stack where it happened. Pass `onWarning` to collect the `Diagnostic` objects yourself (for example, to fail a test on any warning), and `untrackedReads: false` in the `DiagnosticsOptions` to turn W104 off. The function returns one that turns diagnostics off again. Without `fia/dev`, the library holds one unset hook and none of the warning text.
+
+```ts
+import { enableDiagnostics, type Diagnostic } from "fia/dev";
+
+const warnings: Diagnostic[] = [];
+const stop = enableDiagnostics({ onWarning: (d) => warnings.push(d) });
+// ... render and exercise the app ...
+stop();
+if (warnings.length > 0) throw new Error(warnings.map((d) => d.message).join("\n"));
+```
+
+### W101
+
+**An effect was created outside any owner.** Nothing disposes it, so it keeps running and holds its signals for as long as the page lives. Effects created while a component renders (under `mount()` or `render()`) belong to it. For a deliberately long-lived effect, create it in a `root()` and keep the dispose function:
+
+```ts
+const theme = $(Mut("light"));
+
+const stopSync = root((dispose) => {
+  $e(() => localStorage.setItem("theme", theme.value));
+  return dispose;
+});
+```
+
+The first stack frame may be inside Fia, when the effect belongs to a binding (an element created outside a component). Look further down for your code.
+
+### W102
+
+**A signal or store was written while a computed ran.** Computeds should be pure: a write from one makes the result depend on when the computed happens to be read. Derive the value instead, or write it from an effect or an event handler:
+
+```ts
+const todos = $({ list: [] as string[] }, "list");
+
+// ❌ $(() => { total.value = todos.list.length; return todos.list; })
+const total = $(() => todos.list.length); // ✅ derive it
+```
+
+### W103
+
+**An element was created with no parent context**, so Fia appended it to `document.body`. Create elements inside a parent element's children callback, or inside the component you pass to `mount()`, which uses the mount target as the parent:
+
+```ts
+mount(() => div(() => {
+  p("inside the app"); // ✅ appended to the div
+}), "#app");
+```
+
+### W104
+
+**A writable signal was read once while rendering**, so the DOM shows its first value and never updates. Pass the signal itself, read it in a function Fia re-runs, or wrap a deliberate one-time read in `untrack()`:
+
+```ts
+const count = $(Mut(0));
+
+// ❌ p(`Count: ${count.value}`): the text never changes
+p(count); // ✅ bound to the signal
+p($(() => `Count: ${count.value}`)); // ✅ a computed re-runs
+Show(() => count.value > 0, () => p("positive")); // ✅ read inside a function
+const initial = untrack(() => count.value); // ✅ a one-time read on purpose
+```
+
+Read-only signals (`$(value)` without `Mut`) never change, so reading them while rendering is fine and isn't reported. Neither are the signals `Show` and `Match` pass to their branches.

@@ -1,0 +1,98 @@
+/**
+ * Dev-mode diagnostics: warnings for mistakes that type-check but misbehave
+ * at runtime. Import this entry only in development builds; production code
+ * carries none of it (the library keeps a single unset hook).
+ *
+ * @module
+ */
+
+import { fiaMessage, setDiagnoseHook } from "../errors";
+
+/** A diagnostic Fia reported. */
+export interface Diagnostic {
+  /** The warning code, e.g. `"W101"`; see the errors page. */
+  code: string;
+  /** The full message: code, what went wrong, how to fix it, and a docs link. */
+  message: string;
+  /** The value the warning is about: the signal read or written, the effect function, or `undefined`. */
+  subject: unknown;
+  /** Where it happened, captured when the warning fired. */
+  stack: string;
+}
+
+/** Options for {@link enableDiagnostics}. */
+export interface DiagnosticsOptions {
+  /**
+   * Warn when a writable signal is read once inside a render scope where a binding was
+   * probably meant (W104). Default `true`.
+   */
+  untrackedReads?: boolean;
+  /**
+   * Receives each diagnostic instead of the default `console.warn`. A given
+   * code at a given call site is reported once.
+   */
+  onWarning?: (diagnostic: Diagnostic) => void;
+}
+
+const MESSAGES: Record<string, string> = {
+  W101:
+    "An effect was created outside any owner, so nothing will ever dispose it. Create it inside a component (under mount() or render()), or wrap long-lived effects in root() and keep its dispose.",
+  W102:
+    "A signal or store was written while a computed ran. Computeds must be pure: derive the value instead, or write from an effect or an event handler.",
+  W103:
+    "An element was created with no parent context, so it was appended to document.body. Create it inside a parent element's children callback, or inside a component passed to mount().",
+  W104:
+    "A writable signal was read once while rendering, so the DOM won't follow later changes. Pass the signal itself (p(count)), read it in a function (Show(() => count.value > 0, ...)) or $e(), or wrap a deliberate one-time read in untrack().",
+};
+
+/**
+ * Turn on dev-mode warnings (`[Fia W1xx]`) for common mistakes:
+ *
+ * - **W101**: an effect created outside any owner, which leaks.
+ * - **W102**: a write inside a computed.
+ * - **W103**: an element created with no parent context (it lands in `document.body`).
+ * - **W104**: a writable signal read once while rendering where a reactive binding was meant.
+ *
+ * Each code is reported once per call site. Returns a function that turns
+ * the warnings off again.
+ *
+ * Load it only in development, so production bundles leave it out:
+ *
+ * @example
+ * ```ts
+ * if (import.meta.env?.DEV) {
+ *   const { enableDiagnostics } = await import("@fia/core/dev");
+ *   enableDiagnostics();
+ * }
+ * ```
+ *
+ * @param options - Which checks to run and where warnings go
+ * @returns A function that disables diagnostics
+ */
+export function enableDiagnostics(options: DiagnosticsOptions = {}): () => void {
+  const report = options.onWarning ?? ((d: Diagnostic) => console.warn(`${d.message}\n${d.stack}`));
+  const reads = options.untrackedReads ?? true;
+  const seen = new Set<string>();
+  let reporting = false;
+
+  const hook = (code: string, subject?: unknown): void => {
+    if (reporting || (code === "W104" && !reads)) return;
+    // Drop the frames of this hook and the library function that fired it
+    const stack = (new Error().stack ?? "").split("\n").slice(3).join("\n");
+    const key = code + stack;
+    if (seen.has(key)) return;
+    seen.add(key);
+    // A handler that reads signals must not report itself
+    reporting = true;
+    try {
+      report({ code, message: fiaMessage(code, MESSAGES[code] ?? ""), subject, stack });
+    } finally {
+      reporting = false;
+    }
+  };
+
+  const prev = setDiagnoseHook(hook);
+  return () => {
+    setDiagnoseHook(prev);
+  };
+}

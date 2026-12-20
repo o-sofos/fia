@@ -46,7 +46,7 @@ const unmount = mount(App, "#app");
 unmount();
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L30)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L31)
 
 
 ## Reactivity {#reactivity}
@@ -91,7 +91,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1426)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1464)
 
 
 ### `$e` {#$e}
@@ -119,7 +119,7 @@ are owned by it and disposed automatically when it re-runs or is disposed.
 
 **Returns** A dispose function to stop the effect
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L535)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L570)
 
 
 ### `batch` {#batch}
@@ -143,7 +143,7 @@ batch(() => {
 
 - `fn`: The function containing state updates to batch
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L509)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L544)
 
 
 ### `createContext` {#createContext}
@@ -188,7 +188,7 @@ Checks if a value is a Signal.
 
 **Returns** True if the value is a Signal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1498)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1536)
 
 
 ### `Mut` {#Mut}
@@ -208,7 +208,7 @@ const fixed = $(0);
 fixed.value++; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L948)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L986)
 
 
 ### `onCleanup` {#onCleanup}
@@ -360,7 +360,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1426)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1464)
 
 
 ### `untrack` {#untrack}
@@ -617,7 +617,7 @@ function debugContext(): void;
 Debug the current execution context stack
 Logs the current stack state to the console
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L60)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L63)
 
 
 ### `fragment` {#fragment}
@@ -641,7 +641,7 @@ ul(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L90)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L93)
 
 
 ## Testing {#testing}
@@ -903,6 +903,84 @@ the outer one, so both see the nodes created while it's active.
 Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L62)
 
 
+## Diagnostics {#diagnostics}
+
+### `Diagnostic` {#Diagnostic}
+
+```ts nocheck
+interface Diagnostic {
+  /** The warning code, e.g. `"W101"`; see the errors page. */
+  code: string;
+  /** The full message: code, what went wrong, how to fix it, and a docs link. */
+  message: string;
+  /** The value the warning is about: the signal read or written, the effect function, or `undefined`. */
+  subject: unknown;
+  /** Where it happened, captured when the warning fired. */
+  stack: string;
+}
+```
+
+A diagnostic Fia reported.
+
+Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L12)
+
+
+### `DiagnosticsOptions` {#DiagnosticsOptions}
+
+```ts nocheck
+interface DiagnosticsOptions {
+  /**
+   * Warn when a writable signal is read once inside a render scope where a binding was
+   * probably meant (W104). Default `true`.
+   */
+  untrackedReads?: boolean;
+  /**
+   * Receives each diagnostic instead of the default `console.warn`. A given
+   * code at a given call site is reported once.
+   */
+  onWarning?: (diagnostic: Diagnostic) => void;
+}
+```
+
+Options for {@link enableDiagnostics}.
+
+Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L24)
+
+
+### `enableDiagnostics` {#enableDiagnostics}
+
+```ts nocheck
+function enableDiagnostics(options: DiagnosticsOptions = {}): () => void;
+```
+
+Turn on dev-mode warnings (`[Fia W1xx]`) for common mistakes:
+
+- **W101**: an effect created outside any owner, which leaks.
+- **W102**: a write inside a computed.
+- **W103**: an element created with no parent context (it lands in `document.body`).
+- **W104**: a writable signal read once while rendering where a reactive binding was meant.
+
+Each code is reported once per call site. Returns a function that turns
+the warnings off again.
+
+Load it only in development, so production bundles leave it out:
+
+**Parameters**
+
+- `options`: Which checks to run and where warnings go
+
+**Returns** A function that disables diagnostics
+
+```ts nocheck
+if (import.meta.env?.DEV) {
+  const { enableDiagnostics } = await import("@fia/core/dev");
+  enableDiagnostics();
+}
+```
+
+Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L72)
+
+
 ## Types {#types}
 
 ### `AnchorElementFactory` {#AnchorElementFactory}
@@ -974,7 +1052,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1481)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1519)
 
 
 ### `Child` {#Child}
@@ -1029,7 +1107,7 @@ interface ExecutionContext {
 Interface for any object that can act as a parent context.
 Usually an HTMLElement, but can be a proxy for reactive blocks.
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L14)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L16)
 
 
 ### `ContextKey` {#ContextKey}
@@ -1349,7 +1427,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1475)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1513)
 
 
 ### `Mutable` {#Mutable}
@@ -1360,7 +1438,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L933)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L971)
 
 
 ### `OnMountCallback` {#OnMountCallback}
@@ -1450,7 +1528,7 @@ count.value = 5;
 double.value; // 10
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L696)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L732)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -1704,7 +1782,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L722)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L758)
 
 
 ### SVG attribute types {#svg-attribute-types}

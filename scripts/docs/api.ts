@@ -22,6 +22,7 @@ export const ENTRY_POINTS: readonly [specifier: string, file: string][] = [
   ["fia/elements", "src/core/elements-entry.ts"],
   ["fia/control", "src/core/control-entry.ts"],
   ["fia/svg", "src/core/svg/svg.ts"],
+  ["fia/dev", "src/core/dev/dev.ts"],
   ["fia/testing", "src/testing/mod.ts"],
 ];
 
@@ -301,6 +302,7 @@ function describe(ref: ExportRef, name: string): Omit<ApiEntry, "from" | "catego
 function categoryOf(ref: ExportRef, kind: ApiKind): string {
   if (kind === "element") return ref.file.includes("/svg/") ? "SVG elements" : "HTML elements";
   if (ref.file.startsWith("src/testing/")) return "Testing";
+  if (ref.file.includes("/dev/")) return "Diagnostics";
   if (kind === "type" || kind === "interface") return "Types";
   if (ref.file.includes("/reactivity/")) return "Reactivity";
   if (ref.file.includes("/control/")) return "Control flow";

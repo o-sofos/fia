@@ -8,7 +8,7 @@
  * - Lazy property definitions
  */
 
-import { fiaMessage } from "../errors";
+import { diagnoseHook, fiaMessage } from "../errors";
 
 /** Effect function type */
 type EffectFn = () => void;
@@ -204,7 +204,7 @@ export function getOwner(): Owner | undefined {
 export function root<T>(fn: (dispose: () => void) => T): T {
   // Disposed only by `dispose`, but contexts provided around it stay visible
   const owner = createOwner();
-  return runWithOwner(owner, () => untrack(() => fn(() => disposeOwner(owner))));
+  return runWithOwner(owner, () => untracked(() => fn(() => disposeOwner(owner))));
 }
 
 /**
@@ -362,6 +362,26 @@ export function useContext<T>(context: ContextKey<T>): T {
  * ```
  */
 export function untrack<T>(fn: () => T): T {
+  untrackDepth++;
+  try {
+    return untracked(fn);
+  } finally {
+    untrackDepth--;
+  }
+}
+
+/**
+ * Depth of explicit `untrack()` calls: a read inside one is deliberate, so
+ * diagnostics don't flag it (W104). Library render paths use `untracked`.
+ */
+let untrackDepth = 0;
+
+/**
+ * Run `fn` with no tracking subscriber, like `untrack`, but without marking
+ * its reads as deliberate. For library code that renders user content.
+ * @internal
+ */
+export function untracked<T>(fn: () => T): T {
   const prevSubscriber = activeSubscriber;
   activeSubscriber = undefined;
   try {
@@ -369,6 +389,16 @@ export function untrack<T>(fn: () => T): T {
   } finally {
     activeSubscriber = prevSubscriber;
   }
+}
+
+/**
+ * Dev diagnostics for a writable signal read with no subscriber: inside a
+ * render scope (an owner) and outside `untrack`, the read happens once and
+ * never updates. Computeds aren't checked: Show/Match hand branches one, and
+ * a one-time read of it there is the documented idiom.
+ */
+function untrackedRead(subject: unknown): void {
+  if (currentOwner !== undefined && untrackDepth === 0) diagnoseHook!("W104", subject);
 }
 
 /**
@@ -411,6 +441,11 @@ function trackIn(sub: Subscriber, node: ReactiveNode): void {
  * Trigger updates - called when a reactive value changes
  */
 function trigger(node: ReactiveNode): void {
+  // Effects are owners; computeds aren't. A write while a computed runs
+  // makes its value depend on evaluation order.
+  if (diagnoseHook !== undefined && activeSubscriber !== undefined && !("owned" in activeSubscriber)) {
+    diagnoseHook("W102", node);
+  }
   node.version = ++globalVersion;
 
   // notify() never runs user code or touches subs lists, so no copy is needed
@@ -533,6 +568,7 @@ export function batch(fn: () => void): void {
  * @returns A dispose function to stop the effect
  */
 export function $e(fn: EffectFn): () => void {
+  if (diagnoseHook !== undefined && currentOwner === undefined) diagnoseHook("W101", fn);
   let active = true;
   let queued = false;
 
@@ -756,12 +792,14 @@ function createSignal<T>(initial: T, readonly: boolean = false): Signal<T> | Wri
 
     // Read path
     track(node);
+    if (activeSubscriber === undefined && diagnoseHook !== undefined && !readonly) untrackedRead(signal);
     return currentValue;
   } as WritableSignal<T>;
 
   Object.defineProperty(signal, "value", {
     get() {
       track(node);
+      if (activeSubscriber === undefined && diagnoseHook !== undefined && !readonly) untrackedRead(signal);
       return currentValue;
     },
     set(newValue: T) {

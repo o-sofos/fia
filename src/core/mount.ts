@@ -1,5 +1,6 @@
 import { root } from "./reactivity/reactivity";
 import { fiaMessage } from "./errors";
+import { popExecutionContext, pushExecutionContext } from "./context/context";
 
 /**
  * Mount a Fia application to a DOM element.
@@ -45,7 +46,14 @@ export function mount(
     el.innerHTML = "";
 
     return root((dispose) => {
-        const node = component();
+        // The target is the parent context, so the app's root element has one
+        pushExecutionContext(el);
+        let node: HTMLElement;
+        try {
+            node = component();
+        } finally {
+            popExecutionContext();
+        }
         el.appendChild(node);
         let mounted = true;
         return () => {

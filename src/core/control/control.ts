@@ -13,7 +13,7 @@ import {
   disposeOwner,
   onCleanup,
   runWithOwner,
-  untrack,
+  untracked,
   type Owner,
   type Signal,
 } from "../reactivity/reactivity";
@@ -75,7 +75,7 @@ function renderFragment<R>(fn: () => R): { frag: DocumentFragment; result: R } {
   pushExecutionContext(frag);
   try {
     // Reads inside belong to the content's own bindings, not to the block
-    return { frag, result: untrack(fn) };
+    return { frag, result: untracked(fn) };
   } finally {
     popExecutionContext();
   }
@@ -290,7 +290,7 @@ export function Portal(target: Element | string, render: () => void): void {
   frag.appendChild(start);
   pushExecutionContext(frag);
   try {
-    untrack(render);
+    untracked(render);
   } finally {
     popExecutionContext();
   }
@@ -426,7 +426,7 @@ export function Each<T>(
     const frag = document.createDocumentFragment();
     pushExecutionContext(frag);
     try {
-      runWithOwner(owner, () => untrack(() => render(item, index)));
+      runWithOwner(owner, () => untracked(() => render(item, index)));
     } finally {
       popExecutionContext();
     }

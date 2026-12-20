@@ -7,6 +7,8 @@
  * Stack based LIFO system
  */
 
+import { diagnoseHook } from "../errors";
+
 /**
  * Interface for any object that can act as a parent context.
  * Usually an HTMLElement, but can be a proxy for reactive blocks.
@@ -40,9 +42,10 @@ export function popExecutionContext(): void {
  * @internal
  */
 export function getCurrentExecutionContext(): ExecutionContext {
-  return (
-    executionContextStack[executionContextStack.length - 1] ?? document.body
-  );
+  const top = executionContextStack[executionContextStack.length - 1];
+  if (top !== undefined) return top;
+  if (diagnoseHook !== undefined) diagnoseHook("W103");
+  return document.body;
 }
 
 /**
@@ -60,7 +63,7 @@ export function hasExecutionContext(): boolean {
 export function debugContext(): void {
   console.group("Fia Execution Context");
   console.log("Stack Depth:", executionContextStack.length);
-  console.log("Current Context:", getCurrentExecutionContext());
+  console.log("Current Context:", executionContextStack[executionContextStack.length - 1] ?? document.body);
   console.table(executionContextStack.map((ctx, i) => ({
     depth: i,
     element: ctx instanceof HTMLElement ? ctx.tagName : "Unknown Context",

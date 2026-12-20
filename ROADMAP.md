@@ -82,13 +82,10 @@ Gaps found:
 12. **Publish the test harness** as `@fia/core/testing`: `render`, `fire`, `trackLeaks`/`expectNoLeaks`, `checkProperty`. ✅ Done (ships with the next release).
     - App authors and their agents can then check their own work, including leaks, which few UI libraries offer.
     - The harness type-checks under the library's no-Bun config, so it runs in any runner with a DOM; only the repo's `bun:test` preload stays out of the package. The docs gate covers it like the other entry points ([Testing guide](https://o-sofos.github.io/fia/#/guide/testing)).
-13. **Dev-mode diagnostics.**
-    - Warnings for the common mistakes:
-      - effect created outside an owner (a leak);
-      - write inside a computed;
-      - element created with no parent context;
-      - reading a signal's value once where a reactive binding was meant.
-    - Stripped from production builds without breaking `sideEffects: false`.
+13. **Dev-mode diagnostics.** ✅ Done.
+    - `enableDiagnostics()` from `fia/dev` warns, once per call site and with the stack: W101 effect created outside an owner (a leak), W102 write inside a computed, W103 element created with no parent context, W104 a writable signal read once while rendering where a binding was meant (`untrack()` marks a deliberate read; read-only signals and the branch signals of `Show`/`Match` aren't reported).
+    - The library keeps one unset hook (`diagnoseHook` in `errors.ts`) and an `undefined` check at each hook point; the warning text lives only in `fia/dev`, so production bundles that don't import it carry none of it. `mount()` now makes its target the parent context, so a normal app raises no W103.
+    - Gate: `src/core/dev/dev.test.ts` (each warning, and no warning for the correct form of each).
 14. **JSDoc with an example on every export.** Agents read hover docs and `.d.ts` files; JSR scores it. Gate it in CI.
 
 ## Later: larger bets

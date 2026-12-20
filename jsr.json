@@ -9,6 +9,7 @@
     "./elements": "./src/core/elements-entry.ts",
     "./control": "./src/core/control-entry.ts",
     "./svg": "./src/core/svg/svg.ts",
+    "./dev": "./src/core/dev/dev.ts",
     "./testing": "./src/testing/mod.ts"
   },
   "publish": {

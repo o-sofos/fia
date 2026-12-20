@@ -92,6 +92,8 @@ p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
 | A timer without `onCleanup` | It keeps running after the component is gone | `onCleanup(() => clearInterval(id))` |
 | `Show` for a condition that never changes | Needless bookkeeping | Plain `if` |
 
+In development, [`enableDiagnostics()`](errors.md#dev-diagnostics) from `fia/dev` warns about the first row and other mistakes the types can't catch: effects nobody disposes, writes inside computeds, elements with no parent.
+
 ## For coding agents
 
 [Coding agents](agents.md) has a block of these rules to paste into your repository's `AGENTS.md`, along with where agents find the docs, how they should check their work, and what to look for when reviewing their code.

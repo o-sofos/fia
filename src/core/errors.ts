@@ -15,3 +15,29 @@ const ERRORS_PAGE = "https://o-sofos.github.io/fia/#/errors#";
 export function fiaMessage(code: string, message: string): string {
   return `[Fia ${code}] ${message} See ${ERRORS_PAGE}${code.toLowerCase()}`;
 }
+
+/**
+ * Receives a diagnostic code and the value it's about (a signal, an effect
+ * function, or nothing). Set by `enableDiagnostics()` from `fia/dev`.
+ * @internal
+ */
+export type DiagnoseHook = (code: string, subject?: unknown) => void;
+
+/**
+ * The dev-mode diagnostics hook: unset unless `enableDiagnostics()` ran, so
+ * production code pays one `undefined` check at each hook point and carries
+ * none of the warning text.
+ * @internal
+ */
+export let diagnoseHook: DiagnoseHook | undefined = undefined;
+
+/**
+ * Install (or clear, with `undefined`) the diagnostics hook. Returns the
+ * previous one.
+ * @internal
+ */
+export function setDiagnoseHook(hook: DiagnoseHook | undefined): DiagnoseHook | undefined {
+  const prev = diagnoseHook;
+  diagnoseHook = hook;
+  return prev;
+}
