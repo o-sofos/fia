@@ -49,6 +49,70 @@ unmount();
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L31)
 
 
+### `renderToString` {#renderToString}
+
+```ts nocheck
+function renderToString(component: () => unknown, options: RenderToStringOptions = {}): string;
+```
+
+Render a component to HTML. Everything runs once, synchronously: effects
+and bindings produce their current values, then the whole tree is
+disposed. No event handlers are registered and `onMount` callbacks don't
+run. A `resource` still loading renders its loading state; use
+{@link renderToStringAsync} to wait for data.
+
+Control-flow blocks leave comment markers (`<!--Show-->`) in the output.
+Elements are created through the global `document` while it runs, so
+create one `window` at startup and use it for every render.
+
+**Parameters**
+
+- `component`: Renders the UI, as you'd pass it to `mount`
+- `options`: The DOM window to render with, if there's no global `document`
+
+**Returns** The rendered HTML
+
+```ts nocheck
+import { Window } from "happy-dom";
+import { renderToString } from "@fia/core/server";
+
+const html = renderToString(() => App(), { window: new Window() });
+return new Response(`<!doctype html><main id="app">${html}</main>`, {
+  headers: { "content-type": "text/html" },
+});
+```
+
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L111)
+
+
+### `renderToStringAsync` {#renderToStringAsync}
+
+```ts nocheck
+async function renderToStringAsync(component: () => unknown, options: RenderToStringAsyncOptions = {}): Promise<string>;
+```
+
+Render a component to HTML once its data has loaded: like
+{@link renderToString}, but waits until every `resource` request started
+while rendering (including ones started as the data arrives) has settled,
+so async data renders in its `ready` or `error` state.
+
+**Parameters**
+
+- `component`: Renders the UI, as you'd pass it to `mount`
+- `options`: The DOM window, and how long to wait for data
+
+**Returns** The rendered HTML
+
+```ts nocheck
+import { Window } from "happy-dom";
+import { renderToStringAsync } from "@fia/core/server";
+
+const html = await renderToStringAsync(() => UserPage(), { window: new Window(), timeout: 5000 });
+```
+
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L141)
+
+
 ## Reactivity {#reactivity}
 
 ### `$` {#$}
@@ -299,7 +363,7 @@ Match(user, "status", {
 userId.value = 2; // aborts request 1, loads user 2
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L55)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L66)
 
 
 ### `root` {#root}
@@ -628,7 +692,7 @@ div(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L70)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L86)
 
 
 ### `fragment` {#fragment}
@@ -652,7 +716,7 @@ ul(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L100)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L116)
 
 
 ## Testing {#testing}
@@ -1702,6 +1766,38 @@ Includes primitives that will be converted to strings.
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L110)
 
 
+### `RenderToStringAsyncOptions` {#RenderToStringAsyncOptions}
+
+```ts nocheck
+interface RenderToStringAsyncOptions extends RenderToStringOptions {
+  /** Give up waiting for resources after this many milliseconds and render what's there. Default 10000. */
+  timeout?: number;
+}
+```
+
+Options for {@link renderToStringAsync}.
+
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L34)
+
+
+### `RenderToStringOptions` {#RenderToStringOptions}
+
+```ts nocheck
+interface RenderToStringOptions {
+  /**
+   * A DOM window to build the elements in, e.g. `new Window()` from
+   * happy-dom or `parseHTML("")` from linkedom. Omit it where a global
+   * `document` already exists (a browser, or tests with a DOM).
+   */
+  window?: ServerWindow;
+}
+```
+
+Options for {@link renderToString} and {@link renderToStringAsync}.
+
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L24)
+
+
 ### `Resource` {#Resource}
 
 ```ts nocheck
@@ -1730,6 +1826,21 @@ The state of a `resource`: loading (with the last data, if any), ready
 with its data, or failed with the error. Match it by `status`.
 
 Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L11)
+
+
+### `ServerWindow` {#ServerWindow}
+
+```ts nocheck
+interface ServerWindow {
+  readonly document: object;
+}
+```
+
+The part of a DOM `window` server rendering uses: its `document`, which
+becomes the global `document` while rendering. Typed loosely so windows
+from happy-dom, linkedom or jsdom fit without casts.
+
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L19)
 
 
 ### `Signal` {#Signal}

@@ -7,6 +7,8 @@
  * handler based on the target.
  */
 
+import { serverRendering } from "../context/context";
+
 // Events that should be delegated
 const DELEGATED_EVENTS = new Set([
     "click",
@@ -79,6 +81,8 @@ export function registerEventHandler(
     eventType: string,
     handler: EventListener
 ): void {
+    // Server-rendered HTML has no listeners
+    if (serverRendering) return;
     // If it's a known delegated event
     if (DELEGATED_EVENTS.has(eventType)) {
         // 1. Ensure global listener is attached

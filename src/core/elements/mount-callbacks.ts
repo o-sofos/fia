@@ -3,6 +3,7 @@
  */
 
 import { getOwner, onCleanup, runWithOwner, untrack } from "../reactivity/reactivity";
+import { serverRendering } from "../context/context";
 
 /** A mount callback may return a cleanup, run when the element's scope is torn down. */
 export type MountCallback = () => void | (() => void);
@@ -17,6 +18,8 @@ export type MountCallback = () => void | (() => void);
  * disposed first (the element was removed), they never run.
  */
 export function scheduleMount(element: Element, callbacks: MountCallback[]): void {
+    // Server-rendered elements are never mounted
+    if (serverRendering) return;
     const owner = getOwner();
     let cancelled = false;
     if (owner) onCleanup(() => (cancelled = true));

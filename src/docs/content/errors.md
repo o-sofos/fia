@@ -89,6 +89,19 @@ or give the context a default, `createContext<User>("User", guest)`. If a provid
 
 **`Portal` found no element for the selector.** As with [E101](#e101), the selector matches nothing, usually because the element doesn't exist yet. Pass the element itself (`Portal(document.body, …)`), or render the portal after its target exists.
 
+### E104
+
+**`renderToString()` has no DOM to build elements in.** Fia creates real DOM nodes, and server runtimes (Bun, Node, Deno) have no `document`. Pass a window from a DOM implementation, created once when the server starts:
+
+```ts
+import { Window } from "happy-dom";
+import { p } from "fia";
+import { renderToString } from "fia/server";
+
+const window = new Window();
+const html = renderToString(() => p("Hello"), { window });
+```
+
 ## Warnings
 
 ### W001

@@ -121,6 +121,7 @@ Without `mount`, elements created at the top level append to `document.body`. Th
 | `fia/svg` | SVG elements, under their tag names (`svgTitle`, `svgMask`, `svgFilter`, `svgSwitch`, `svgSet` keep a prefix) | Graphics |
 | `fia/testing` | `render`, `fire`, `expectNoLeaks`, `checkProperty` and the rest of the [test harness](guide/testing.md) | Tests |
 | `fia/dev` | `enableDiagnostics` ([dev diagnostics](errors.md#dev-diagnostics)) | Development builds only |
+| `fia/server` | `renderToString`, `renderToStringAsync` ([server rendering](guide/server-rendering.md)) | Rendering HTML on the server |
 | `fia/devtools` | `startInspector` (the reactive graph and owner tree as JSON, see [Debugging](guide/debugging.md)) | Development builds only |
 
 ```ts nocheck

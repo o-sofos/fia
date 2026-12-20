@@ -12,6 +12,7 @@
     "./svg": "./src/core/svg/svg.ts",
     "./dev": "./src/core/dev/dev.ts",
     "./devtools": "./src/core/devtools/devtools.ts",
+    "./server": "./src/core/server/server.ts",
     "./testing": "./src/testing/mod.ts"
   },
   "sideEffects": false,

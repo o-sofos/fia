@@ -179,6 +179,7 @@ Without `mount`, elements created at the top level append to `document.body`. Th
 | `fia/svg` | SVG elements, under their tag names (`svgTitle`, `svgMask`, `svgFilter`, `svgSwitch`, `svgSet` keep a prefix) | Graphics |
 | `fia/testing` | `render`, `fire`, `expectNoLeaks`, `checkProperty` and the rest of the [test harness](guide/testing.md) | Tests |
 | `fia/dev` | `enableDiagnostics` ([dev diagnostics](errors.md#dev-diagnostics)) | Development builds only |
+| `fia/server` | `renderToString`, `renderToStringAsync` ([server rendering](guide/server-rendering.md)) | Rendering HTML on the server |
 | `fia/devtools` | `startInspector` (the reactive graph and owner tree as JSON, see [Debugging](guide/debugging.md)) | Development builds only |
 
 ```ts
@@ -1748,6 +1749,79 @@ Use `"strict": true`. Fia's guarantees about `null`, read-only state and narrowi
 
 ---
 
+<!-- src/docs/content/guide/server-rendering.md -->
+
+# Server rendering
+
+`fia/server` renders components to HTML on the server, for a fast first paint, for pages search engines read, and for static sites. Fia builds real DOM nodes, so the server needs a DOM implementation; Fia doesn't bundle one, so you choose it ([happy-dom](https://github.com/capricorn86/happy-dom), [linkedom](https://github.com/WebReflection/linkedom), jsdom).
+
+```ts
+import { Window } from "happy-dom";
+import { div, h1 } from "fia";
+import { renderToString } from "fia/server";
+
+const window = new Window(); // one for the whole process
+
+function App() {
+  return div({ class: "app" }, () => {
+    h1("Hello from the server");
+  });
+}
+
+// A request handler, for Bun.serve, Deno.serve or any fetch-style server
+export function handle(): Response {
+  const html = renderToString(App, { window });
+  return new Response(`<!doctype html><main id="app">${html}</main>`, {
+    headers: { "content-type": "text/html" },
+  });
+}
+```
+
+`renderToString` runs the component once, synchronously: bindings and control flow produce their current values, then everything it created is disposed. Event handlers aren't registered and `onMount` callbacks don't run, since nothing is mounted. Control-flow blocks leave comment markers (`<!--Show-->`) in the HTML.
+
+Elements are created through the global `document` while a render runs, so create one `window` when the server starts and pass it to every render. Where a global `document` already exists (a browser, or tests with a DOM), leave `window` out of the `RenderToStringOptions`.
+
+## Async data
+
+A `resource` still loading renders its loading state. `renderToStringAsync` waits until every resource request started during the render has settled, including requests that start as earlier data arrives, so the HTML has the data:
+
+```ts
+import { Window } from "happy-dom";
+import { $, Match, div, h1, p, resource } from "fia";
+import { renderToStringAsync } from "fia/server";
+
+const window = new Window();
+type User = { name: string };
+
+function Profile() {
+  const user = resource(() => fetch("https://example.com/api/me").then((r) => r.json() as Promise<User>));
+  return div(() => {
+    Match(user, "status", {
+      loading: () => p("Loading…"),
+      ready: (u) => h1($(() => u.value.data.name)),
+      error: () => p("Couldn't load your profile"),
+    });
+  });
+}
+
+const html = await renderToStringAsync(Profile, { window, timeout: 5000 });
+```
+
+After `timeout` milliseconds (default 10 000, set in `RenderToStringAsyncOptions`) it stops waiting and renders whatever has loaded. The `ServerWindow` type accepts any object with a `document`.
+
+## On the client
+
+Mount the same component over the server's HTML. `mount` replaces the target's content with a fresh render, which takes over the page:
+
+```ts
+mount(() => div({ class: "app" }, () => h1("Hello from the server")), "#app");
+```
+
+> [!NOTE]
+> Fia doesn't hydrate yet: the client renders again instead of adopting the server's nodes, and a resource fetches its data again. The server HTML still gives users and crawlers the content before the script runs. Hydration is on the [roadmap](https://github.com/o-sofos/fia/blob/main/ROADMAP.md).
+
+---
+
 <!-- src/docs/content/guide/testing.md -->
 
 # Testing
@@ -2529,6 +2603,70 @@ unmount();
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L31)
 
 
+### `renderToString` {#renderToString}
+
+```ts
+function renderToString(component: () => unknown, options: RenderToStringOptions = {}): string;
+```
+
+Render a component to HTML. Everything runs once, synchronously: effects
+and bindings produce their current values, then the whole tree is
+disposed. No event handlers are registered and `onMount` callbacks don't
+run. A `resource` still loading renders its loading state; use
+{@link renderToStringAsync} to wait for data.
+
+Control-flow blocks leave comment markers (`<!--Show-->`) in the output.
+Elements are created through the global `document` while it runs, so
+create one `window` at startup and use it for every render.
+
+**Parameters**
+
+- `component`: Renders the UI, as you'd pass it to `mount`
+- `options`: The DOM window to render with, if there's no global `document`
+
+**Returns** The rendered HTML
+
+```ts
+import { Window } from "happy-dom";
+import { renderToString } from "@fia/core/server";
+
+const html = renderToString(() => App(), { window: new Window() });
+return new Response(`<!doctype html><main id="app">${html}</main>`, {
+  headers: { "content-type": "text/html" },
+});
+```
+
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L111)
+
+
+### `renderToStringAsync` {#renderToStringAsync}
+
+```ts
+async function renderToStringAsync(component: () => unknown, options: RenderToStringAsyncOptions = {}): Promise<string>;
+```
+
+Render a component to HTML once its data has loaded: like
+{@link renderToString}, but waits until every `resource` request started
+while rendering (including ones started as the data arrives) has settled,
+so async data renders in its `ready` or `error` state.
+
+**Parameters**
+
+- `component`: Renders the UI, as you'd pass it to `mount`
+- `options`: The DOM window, and how long to wait for data
+
+**Returns** The rendered HTML
+
+```ts
+import { Window } from "happy-dom";
+import { renderToStringAsync } from "@fia/core/server";
+
+const html = await renderToStringAsync(() => UserPage(), { window: new Window(), timeout: 5000 });
+```
+
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L141)
+
+
 ## Reactivity {#reactivity}
 
 ### `$` {#$}
@@ -2779,7 +2917,7 @@ Match(user, "status", {
 userId.value = 2; // aborts request 1, loads user 2
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L55)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L66)
 
 
 ### `root` {#root}
@@ -3108,7 +3246,7 @@ div(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L70)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L86)
 
 
 ### `fragment` {#fragment}
@@ -3132,7 +3270,7 @@ ul(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L100)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L116)
 
 
 ## Testing {#testing}
@@ -4182,6 +4320,38 @@ Includes primitives that will be converted to strings.
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L110)
 
 
+### `RenderToStringAsyncOptions` {#RenderToStringAsyncOptions}
+
+```ts
+interface RenderToStringAsyncOptions extends RenderToStringOptions {
+  /** Give up waiting for resources after this many milliseconds and render what's there. Default 10000. */
+  timeout?: number;
+}
+```
+
+Options for {@link renderToStringAsync}.
+
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L34)
+
+
+### `RenderToStringOptions` {#RenderToStringOptions}
+
+```ts
+interface RenderToStringOptions {
+  /**
+   * A DOM window to build the elements in, e.g. `new Window()` from
+   * happy-dom or `parseHTML("")` from linkedom. Omit it where a global
+   * `document` already exists (a browser, or tests with a DOM).
+   */
+  window?: ServerWindow;
+}
+```
+
+Options for {@link renderToString} and {@link renderToStringAsync}.
+
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L24)
+
+
 ### `Resource` {#Resource}
 
 ```ts
@@ -4210,6 +4380,21 @@ The state of a `resource`: loading (with the last data, if any), ready
 with its data, or failed with the error. Match it by `status`.
 
 Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L11)
+
+
+### `ServerWindow` {#ServerWindow}
+
+```ts
+interface ServerWindow {
+  readonly document: object;
+}
+```
+
+The part of a DOM `window` server rendering uses: its `document`, which
+becomes the global `document` while rendering. Typed loosely so windows
+from happy-dom, linkedom or jsdom fit without casts.
+
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L19)
 
 
 ### `Signal` {#Signal}
@@ -4610,6 +4795,19 @@ or give the context a default, `createContext<User>("User", guest)`. If a provid
 ### E103
 
 **`Portal` found no element for the selector.** As with [E101](#e101), the selector matches nothing, usually because the element doesn't exist yet. Pass the element itself (`Portal(document.body, …)`), or render the portal after its target exists.
+
+### E104
+
+**`renderToString()` has no DOM to build elements in.** Fia creates real DOM nodes, and server runtimes (Bun, Node, Deno) have no `document`. Pass a window from a DOM implementation, created once when the server starts:
+
+```ts
+import { Window } from "happy-dom";
+import { p } from "fia";
+import { renderToString } from "fia/server";
+
+const window = new Window();
+const html = renderToString(() => p("Hello"), { window });
+```
 
 ## Warnings
 

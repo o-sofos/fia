@@ -24,6 +24,7 @@ export const ENTRY_POINTS: readonly [specifier: string, file: string][] = [
   ["fia/svg", "src/core/svg/svg.ts"],
   ["fia/dev", "src/core/dev/dev.ts"],
   ["fia/devtools", "src/core/devtools/devtools.ts"],
+  ["fia/server", "src/core/server/server.ts"],
   ["fia/testing", "src/testing/mod.ts"],
 ];
 
@@ -307,7 +308,7 @@ function categoryOf(ref: ExportRef, kind: ApiKind): string {
   if (kind === "type" || kind === "interface") return "Types";
   if (ref.file.includes("/reactivity/")) return "Reactivity";
   if (ref.file.includes("/control/")) return "Control flow";
-  if (ref.file.endsWith("/mount.ts")) return "Mounting";
+  if (ref.file.endsWith("/mount.ts") || ref.file.includes("/server/")) return "Mounting";
   if (ref.file.includes("/context/")) return "Execution context";
   return "Element utilities";
 }

@@ -17,6 +17,22 @@ export interface ExecutionContext {
   appendChild(node: Node): Node;
 }
 
+/**
+ * Non-zero while `renderToString` runs (a depth, so overlapping async
+ * renders nest): elements are built for their HTML only, so event handlers
+ * aren't registered and `onMount` callbacks don't run.
+ * @internal
+ */
+export let serverRendering = 0;
+
+/**
+ * Enter (`true`) or leave (`false`) server rendering.
+ * @internal
+ */
+export function setServerRendering(on: boolean): void {
+  serverRendering += on ? 1 : -1;
+}
+
 /** Stack of parent elements/contexts */
 const executionContextStack: ExecutionContext[] = [];
 

@@ -22,6 +22,17 @@ export interface Resource<T> extends Signal<ResourceState<T>> {
   refetch(): void;
 }
 
+/** Requests started by resources that haven't settled or been aborted yet. */
+let inFlight = 0;
+
+/**
+ * How many resource requests are in flight (server rendering waits for 0).
+ * @internal
+ */
+export function resourcesInFlight(): number {
+  return inFlight;
+}
+
 /**
  * Load async data into a signal of `loading | ready | error`.
  *
@@ -76,12 +87,15 @@ export function resource(
 
   const runs = $(Mut(0));
   let controller: AbortController | undefined;
+  /** Closes the current request's slot in `inFlight` (once) */
+  let finish: (() => void) | undefined;
 
   $e(() => {
     runs.value; // refetch()
     const input = source ? source() : undefined;
 
     controller?.abort();
+    finish?.();
     const mine = new AbortController();
     controller = mine;
     if (current.status !== "loading" || current.previous !== lastData) set({ status: "loading", previous: lastData });
@@ -93,13 +107,24 @@ export function resource(
       set({ status: "error", error });
       return;
     }
+    inFlight++;
+    let open = true;
+    const done = (): void => {
+      if (open) {
+        open = false;
+        inFlight--;
+      }
+    };
+    finish = done;
     Promise.resolve(pending).then(
       (data) => {
+        done();
         if (controller !== mine) return; // superseded or disposed
         lastData = data;
         set({ status: "ready", data });
       },
       (error: unknown) => {
+        done();
         if (controller !== mine) return;
         set({ status: "error", error });
       },
@@ -109,6 +134,7 @@ export function resource(
   onCleanup(() => {
     controller?.abort();
     controller = undefined;
+    finish?.();
   });
 
   const state = $(() => (version.value, current)) as Resource<unknown>;
