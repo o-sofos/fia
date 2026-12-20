@@ -62,12 +62,14 @@ export function App(): HTMLElement {
                   input({ type: "checkbox", checked: todo.done, onchange: () => toggle(todo.id) });
                   span(` ${todo.text} `);
                 });
-                button("Remove", () => remove(todo.id));
+                // Every row has a Remove button: name each one after its todo
+                button("Remove", { ariaLabel: `Remove ${todo.text}` }, () => remove(todo.id));
               }),
             (todo) => todo.id,
           );
         });
-        p($(() => `${remaining.value} left`));
+        // role="status" announces the count to screen readers when it changes
+        p($(() => `${remaining.value} left`), { role: "status" });
       },
       else: () => p("Nothing to do."),
     });

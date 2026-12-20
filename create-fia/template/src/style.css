@@ -20,5 +20,4 @@ input[type="text"] {
 }
 li.done span {
   text-decoration: line-through;
-  opacity: 0.6;
 }
