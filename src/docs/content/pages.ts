@@ -28,6 +28,7 @@ import bestPractices from "./best-practices.md" with { type: "text" };
 import agents from "./agents.md" with { type: "text" };
 import errors from "./errors.md" with { type: "text" };
 import testing from "./guide/testing.md" with { type: "text" };
+import debugging from "./guide/debugging.md" with { type: "text" };
 import examples from "./examples.md" with { type: "text" };
 import contributing from "./contributing.md" with { type: "text" };
 
@@ -72,6 +73,7 @@ export const SECTIONS: SectionDef[] = [
       { slug: "guide/performance", source: performance },
       { slug: "guide/type-safety", source: typeSafety },
       { slug: "guide/testing", source: testing },
+      { slug: "guide/debugging", source: debugging },
       { slug: "guide/svg", source: svg },
     ],
   },

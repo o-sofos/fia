@@ -10,6 +10,7 @@
     "./control": "./src/core/control-entry.ts",
     "./svg": "./src/core/svg/svg.ts",
     "./dev": "./src/core/dev/dev.ts",
+    "./devtools": "./src/core/devtools/devtools.ts",
     "./testing": "./src/testing/mod.ts"
   },
   "publish": {

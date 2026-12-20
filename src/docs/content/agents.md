@@ -91,6 +91,7 @@ installed version of Fia differs from the docs, its type declarations win.
 
 ### Testing
 - Test components with `@fia/core/testing`: `render(() => App())`, `fire.click(view.get("button"))`, assert on `view.text()`, then `view.dispose()`. Wrap stateful tests in `expectNoLeaks`.
+- In development, call `enableDiagnostics()` from `@fia/core/dev` and fix every `[Fia W…]` warning. To see why something re-ran or leaked in a running page, use `startInspector({ global: "__fia" })` from `@fia/core/devtools` and read `__fia.snapshot()`.
 
 ### Before finishing
 - `npx tsc --noEmit` passes in strict mode. Fix errors at their cause.

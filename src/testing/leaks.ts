@@ -72,9 +72,9 @@ export function trackLeaks(options: { stacks?: boolean } = {}): LeakTracker {
     const nodes: { kind: "effect" | "computed"; node: { readonly deps: readonly unknown[] }; stack: string }[] = [];
     let active = true;
 
-    const hook: DevHook = (kind, node) => {
-        nodes.push({ kind, node, stack: captureStacks ? userStack() : "" });
-        prev?.(kind, node);
+    const hook: DevHook = (event, node, output) => {
+        if (event !== "run") nodes.push({ kind: event, node, stack: captureStacks ? userStack() : "" });
+        prev?.(event, node, output);
     };
     const prev = setDevHook(hook);
 

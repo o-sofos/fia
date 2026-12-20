@@ -162,6 +162,7 @@ Without `mount`, elements created at the top level append to `document.body`. Th
 | `fia/svg` | SVG elements, under their tag names (`svgTitle`, `svgMask`, `svgFilter`, `svgSwitch`, `svgSet` keep a prefix) | Graphics |
 | `fia/testing` | `render`, `fire`, `expectNoLeaks`, `checkProperty` and the rest of the [test harness](guide/testing.md) | Tests |
 | `fia/dev` | `enableDiagnostics` ([dev diagnostics](errors.md#dev-diagnostics)) | Development builds only |
+| `fia/devtools` | `startInspector` (the reactive graph and owner tree as JSON, see [Debugging](guide/debugging.md)) | Development builds only |
 
 ```ts
 import { $, $e, batch } from "fia/signals";
@@ -1840,6 +1841,63 @@ test("property: the list always shows the items, in order", () => {
 
 ---
 
+<!-- src/docs/content/guide/debugging.md -->
+
+# Debugging
+
+Two development-only entry points help you see what the reactive runtime is doing. Neither is in the main `fia` import, so production bundles leave them out.
+
+| Import | What it does |
+|---|---|
+| `fia/dev` | `enableDiagnostics()`: warnings for mistakes that type-check but misbehave |
+| `fia/devtools` | `startInspector()`: the reactive graph and owner tree as JSON |
+
+## Diagnostics
+
+`enableDiagnostics()` warns, once per call site and with a stack, when an effect has no owner (W101), a computed writes state (W102), an element has no parent (W103), a writable signal is read once while rendering (W104), or a deprecated call shape is used (W105). The [errors page](../errors.md#dev-diagnostics) explains each warning and its fix.
+
+```ts
+import { enableDiagnostics } from "fia/dev";
+
+enableDiagnostics();
+```
+
+## Inspecting the graph
+
+`startInspector()` records every effect and computed created after it starts. `snapshot()` returns plain data you can log, diff or send to an agent:
+
+- `nodes`: each effect and computed, with its owner, the ids of what it read (`deps`), how many times it ran (`runs`), which dependencies had changed when it last re-ran (`cause`), whether it still listens to anything (`subscribed`), and where it was created (`stack`).
+- `sources`: each signal or store key those nodes read, with its version and subscriber count.
+- `owners`: the owner tree: `root`/`mount` scopes, control-flow branches and list items, and effects, each with its children and the nodes created directly under it.
+- `runtime`: the scheduler state; between operations every count is 0.
+
+Start it before mounting, so it sees the whole app:
+
+```ts
+import { mount, div } from "fia";
+import { startInspector } from "fia/devtools";
+
+const inspector = startInspector({ global: "__fia" });
+mount(() => div("App"), "#app");
+
+const snap = inspector.snapshot();
+// Why did this effect run? The ids in `cause` point into `nodes` or `sources`.
+const reruns = snap.nodes.filter((n) => n.runs > 1).map((n) => ({ id: n.id, cause: n.cause, at: n.stack }));
+// What will never be disposed? Effects still subscribed with no owner.
+const leaks = snap.nodes.filter((n) => n.kind === "effect" && n.subscribed && n.owner === null);
+console.log(JSON.stringify({ reruns, leaks }, null, 2));
+```
+
+With `global`, the inspector is also on `globalThis`, so the browser console or a coding agent driving the page (for example through `page.evaluate`) can read it: `JSON.stringify(__fia.snapshot())`. The inspector holds every node it saw until `inspector.stop()`, so keep it to development. Pass `stacks: false` to skip stack capture on large apps.
+
+Each snapshot is an `InspectorSnapshot` of `InspectedNode`, `InspectedSource` and `InspectedOwner` records; `InspectorOptions` and `Inspector` type the options and the returned object.
+
+## Leaks in tests
+
+In tests, [`expectNoLeaks`](testing.md#leaks) from `fia/testing` checks that everything a component created is disposed when it unmounts, and reports where each leaked node was created.
+
+---
+
 <!-- src/docs/content/guide/svg.md -->
 
 # SVG
@@ -2090,6 +2148,7 @@ installed version of Fia differs from the docs, its type declarations win.
 
 ### Testing
 - Test components with `@fia/core/testing`: `render(() => App())`, `fire.click(view.get("button"))`, assert on `view.text()`, then `view.dispose()`. Wrap stateful tests in `expectNoLeaks`.
+- In development, call `enableDiagnostics()` from `@fia/core/dev` and fix every `[Fia W…]` warning. To see why something re-ran or leaked in a running page, use `startInspector({ global: "__fia" })` from `@fia/core/devtools` and read `__fia.snapshot()`.
 
 ### Before finishing
 - `npx tsc --noEmit` passes in strict mode. Fix errors at their cause.
@@ -2495,7 +2554,7 @@ state.age++;         // ✅ listed as writable
 state.name = "Grace"; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1473)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1498)
 
 
 ### `$e` {#$e}
@@ -2523,7 +2582,7 @@ const stop = $e(() => {
 stop(); // never runs again
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L578)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L601)
 
 
 ### `batch` {#batch}
@@ -2547,7 +2606,7 @@ batch(() => {
 // Effects run only once here
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L551)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L574)
 
 
 ### `createContext` {#createContext}
@@ -2575,7 +2634,7 @@ provide(UserContext, currentUser, () => {
 });
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L277)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L300)
 
 
 ### `isSignal` {#isSignal}
@@ -2597,7 +2656,7 @@ isSignal($(Mut(0))); // true
 isSignal(() => 0);    // false: a plain function
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1551)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1576)
 
 
 ### `Mut` {#Mut}
@@ -2617,7 +2676,7 @@ const fixed = $(0);
 fixed.value++; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L994)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1019)
 
 
 ### `onCleanup` {#onCleanup}
@@ -2640,7 +2699,7 @@ $e(() => {
 });
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L177)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L200)
 
 
 ### `provide` {#provide}
@@ -2665,7 +2724,7 @@ provide(ThemeContext, "dark", () => {
 });
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L301)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L324)
 
 
 ### `resource` {#resource}
@@ -2725,7 +2784,7 @@ const stop = root((dispose) => {
 stop(); // the effect stops
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L206)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L229)
 
 
 ### `signal` {#signal}
@@ -2769,7 +2828,7 @@ state.age++;         // ✅ listed as writable
 state.name = "Grace"; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1473)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1498)
 
 
 ### `untrack` {#untrack}
@@ -2788,7 +2847,7 @@ $e(() => {
 });
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L370)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L393)
 
 
 ### `useContext` {#useContext}
@@ -2811,7 +2870,7 @@ function Avatar() {
 }
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L343)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L366)
 
 
 ## Control flow {#control-flow}
@@ -3461,6 +3520,159 @@ if (import.meta.env?.DEV) {
 Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L75)
 
 
+### `InspectedNode` {#InspectedNode}
+
+```ts
+interface InspectedNode {
+  /** Id within this inspector, the same in every snapshot. Sources and owners share the id space; an effect's owner entry has its node's id. */
+  id: number;
+  kind: "effect" | "computed";
+  /** Id of the owner it was created under (see `owners`), or `null` if none: an effect with no owner is never disposed. */
+  owner: number | null;
+  /** `false` once it no longer listens to anything: disposed, or a computed nobody reads. */
+  subscribed: boolean;
+  /** Ids of what it read on its last run: sources and computeds. */
+  deps: number[];
+  /** How many times it has run, the first run included. */
+  runs: number;
+  /** Ids of the dependencies that had changed when it last re-ran: why it ran. Empty for the first run. */
+  cause: number[];
+  /** Where it was created (empty with `stacks: false`). */
+  stack: string;
+}
+```
+
+An effect or computed the inspector saw created.
+
+Exported from `fia/devtools` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/devtools/devtools.ts#L20)
+
+
+### `InspectedOwner` {#InspectedOwner}
+
+```ts
+interface InspectedOwner {
+  id: number;
+  /** `"effect"` when the owner is an effect; `"scope"` for every other owner. */
+  kind: "effect" | "scope";
+  /** Owners created under this one. */
+  children: InspectedOwner[];
+  /** Ids of the effects and computeds created directly under it. */
+  nodes: number[];
+}
+```
+
+A scope in the owner tree: a `root`/`mount`/`render`, a control-flow branch or list item, or an effect.
+
+Exported from `fia/devtools` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/devtools/devtools.ts#L49)
+
+
+### `InspectedSource` {#InspectedSource}
+
+```ts
+interface InspectedSource {
+  id: number;
+  kind: "source";
+  /** Bumped on every write. */
+  version: number;
+  /** How many effects and computeds currently depend on it. */
+  subscribers: number;
+}
+```
+
+Something effects and computeds read: a signal or a store key. Computeds appear in `nodes` instead.
+
+Exported from `fia/devtools` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/devtools/devtools.ts#L39)
+
+
+### `Inspector` {#Inspector}
+
+```ts
+interface Inspector {
+  /** The graph and owner tree right now, as plain JSON-safe data. */
+  snapshot(): InspectorSnapshot;
+  /** Stop recording and release every node it held. Idempotent. */
+  stop(): void;
+}
+```
+
+A running inspector; see {@link startInspector}.
+
+Exported from `fia/devtools` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/devtools/devtools.ts#L72)
+
+
+### `InspectorOptions` {#InspectorOptions}
+
+```ts
+interface InspectorOptions {
+  /** Capture a creation stack for each node. Default `true`. */
+  stacks?: boolean;
+  /**
+   * Also expose the inspector as `globalThis[global]`, so a browser console
+   * or an agent driving the page can call `snapshot()` on it.
+   */
+  global?: string;
+}
+```
+
+Options for {@link startInspector}.
+
+Exported from `fia/devtools` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/devtools/devtools.ts#L80)
+
+
+### `InspectorSnapshot` {#InspectorSnapshot}
+
+```ts
+interface InspectorSnapshot {
+  /** The scheduler's global state; between operations every count is 0 and every flag false. */
+  runtime: ReturnType<typeof inspectRuntime>;
+  /** Every effect and computed created since the inspector started, in creation order. */
+  nodes: InspectedNode[];
+  /** Every source those nodes currently read. */
+  sources: InspectedSource[];
+  /** The owner tree: the outermost owners of the nodes, each with its subtree. */
+  owners: InspectedOwner[];
+}
+```
+
+One JSON-serializable picture of the reactive runtime.
+
+Exported from `fia/devtools` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/devtools/devtools.ts#L60)
+
+
+### `startInspector` {#startInspector}
+
+```ts
+function startInspector(options: InspectorOptions = {}): Inspector;
+```
+
+Start recording effects and computeds as they're created and run. Call it
+before mounting the app; `snapshot()` then returns the reactive graph and
+owner tree as JSON: who reads what, who owns whom, how often each node
+ran, and which dependency change caused its last run.
+
+It holds every node it saw until `stop()`, so use it in development only.
+
+**Parameters**
+
+- `options`: Stack capture, and a global name to expose it under
+
+**Returns** The inspector: `snapshot()` and `stop()`
+
+```ts
+import { startInspector } from "@fia/core/devtools";
+
+const inspector = startInspector({ global: "__fia" });
+mount(App, "#app");
+
+// later, e.g. from the browser console or an agent's page.evaluate():
+const { nodes, owners } = inspector.snapshot();
+const unowned = nodes.filter((n) => n.subscribed && n.owner === null);
+console.log(JSON.stringify(owners, null, 2));
+```
+
+Exported from `fia/devtools` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/devtools/devtools.ts#L135)
+
+
 ## Types {#types}
 
 ### `AnchorElementFactory` {#AnchorElementFactory}
@@ -3532,7 +3744,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1528)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1553)
 
 
 ### `Child` {#Child}
@@ -3607,7 +3819,7 @@ A value passed down the component tree without threading it through every
 call: `provide` it around a subtree, read it anywhere inside with
 `useContext`. Create one with `createContext`.
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L248)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L271)
 
 
 ### `ContextualValidateProps` {#ContextualValidateProps}
@@ -3907,7 +4119,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1522)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1547)
 
 
 ### `Mutable` {#Mutable}
@@ -3918,7 +4130,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L979)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1004)
 
 
 ### `OnMountCallback` {#OnMountCallback}
@@ -4008,7 +4220,7 @@ count.value = 5;
 double.value; // 10
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L740)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L764)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -4262,7 +4474,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L766)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L790)
 
 
 ### SVG attribute types {#svg-attribute-types}

@@ -94,9 +94,10 @@ Gaps found:
 
 ## Later: larger bets
 
-15. **Inspection API** (`@fia/core/devtools`).
-    - Dump the signal graph and owner tree of a running app as JSON (builds on `inspectRuntime` and `setDevHook`).
-    - An agent driving a browser can then see *why* something re-rendered or leaked.
+15. **Inspection API** (`@fia/core/devtools`). ✅ Done.
+    - `startInspector({ global?, stacks? })` records every effect and computed; `snapshot()` returns JSON: nodes (owner, deps, run count, the deps whose change caused the last run, still subscribed, creation stack), sources (version, subscriber count), the owner tree, and the scheduler state. Ids are stable across snapshots.
+    - With `global`, an agent driving a browser reads `__fia.snapshot()` to see *why* something re-ran or leaked. Builds on the internal dev hook, which gained a `"run"` event (an `undefined` check per run when no inspector is installed).
+    - Gate: `src/core/devtools/devtools.test.ts`. Docs: [Debugging guide](https://o-sofos.github.io/fia/#/guide/debugging).
 16. **Server rendering and hydration.** Render to string, resume on the client. Needed for "best in class", but large: design it after context and resources.
 17. **Agent eval suite.**
     - A fixed set of app tasks (todo list, form with validation, async list) that coding agents solve using only the published docs.

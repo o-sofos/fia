@@ -83,12 +83,35 @@ let flushing = false;
 // =============================================================================
 
 /**
- * Observer for reactive nodes. `deps` is the live dependency list: it's empty
- * once the node is disposed or detached, so anything still subscribed after
- * its scope was torn down is a leak.
+ * A dependency as instrumentation sees it: a signal, a store key or a
+ * computed's output.
  * @internal
  */
-export type DevHook = (kind: "effect" | "computed", node: { readonly deps: readonly unknown[] }) => void;
+export interface DevSource {
+  readonly version: number;
+  readonly subs: readonly unknown[];
+}
+
+/**
+ * An effect or computed as instrumentation sees it. `deps` is the live
+ * dependency list: it's empty once the node is disposed or detached, so
+ * anything still subscribed after its scope was torn down is a leak.
+ * `depVersions` holds each dep's version as of the last run.
+ * @internal
+ */
+export interface DevSubscriber {
+  readonly deps: readonly DevSource[];
+  readonly depVersions: readonly number[];
+}
+
+/**
+ * Observer for reactive nodes: `"effect"` and `"computed"` when one is
+ * created (for a computed, `output` is the source its readers depend on),
+ * `"run"` just before one re-runs, while `depVersions` still says what it
+ * last saw.
+ * @internal
+ */
+export type DevHook = (event: "effect" | "computed" | "run", node: DevSubscriber, output?: DevSource) => void;
 
 let devHook: DevHook | undefined = undefined;
 
@@ -597,6 +620,7 @@ export function $e(fn: EffectFn): () => void {
   };
 
   function run(): void {
+    if (devHook !== undefined) devHook("run", subscriber);
     // Dispose effects/computeds created by the previous run
     disposeOwner(subscriber);
 
@@ -880,6 +904,7 @@ function createComputed<T>(compute: () => T): Signal<T> {
     stale = false;
     if (initialized && !detached && !depsChanged(subscriber)) return;
     detached = false;
+    if (devHook !== undefined) devHook("run", subscriber);
 
     // Clean up old dependencies
     cleanupSubscriber(subscriber);
@@ -925,7 +950,7 @@ function createComputed<T>(compute: () => T): Signal<T> {
     stale = true;
     detached = true;
   });
-  if (devHook !== undefined) devHook("computed", subscriber);
+  if (devHook !== undefined) devHook("computed", subscriber, node);
 
   // Initial computation
   refresh();
