@@ -8,9 +8,19 @@
     "./signals": "./src/core/signals.ts",
     "./elements": "./src/core/elements-entry.ts",
     "./control": "./src/core/control-entry.ts",
-    "./svg": "./src/core/svg/svg.ts"
+    "./svg": "./src/core/svg/svg.ts",
+    "./testing": "./src/testing/mod.ts"
   },
   "publish": {
-    "exclude": ["benchmark_repo", "bench", "src/examples", "src/playground", "drawing", "src/testing", "test_*.ts"]
+    "include": [
+      "src/core/**/*.ts",
+      "src/testing/**/*.ts",
+      "README.md"
+    ],
+    "exclude": [
+      "src/**/*.test.ts",
+      "src/testing/setup.ts",
+      "**/*:Zone.Identifier"
+    ]
   }
 }

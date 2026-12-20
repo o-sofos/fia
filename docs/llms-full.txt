@@ -156,10 +156,11 @@ Without `mount`, elements created at the top level append to `document.body`. Th
 | Import | Contains | Use it for |
 |---|---|---|
 | `fia` | Everything | Apps |
-| `fia/signals` | `$`, `$e`, `batch`, `Mut`, `untrack`, `onCleanup`, `root` | Reactive state without the DOM |
+| `fia/signals` | `$`, `$e`, `batch`, `Mut`, `untrack`, `onCleanup`, `root`, context and `resource` | Reactive state without the DOM |
 | `fia/elements` | Signals, HTML elements and `mount` | UI code that doesn't need control flow |
-| `fia/control` | Signals and `Show`, `Each`, `Match` | Control-flow helpers |
+| `fia/control` | Signals and `Show`, `Each`, `Match`, `Catch`, `Portal` | Control-flow helpers |
 | `fia/svg` | SVG elements, under their tag names (`svgTitle`, `svgMask`, `svgFilter`, `svgSwitch`, `svgSet` keep a prefix) | Graphics |
+| `fia/testing` | `render`, `fire`, `expectNoLeaks`, `checkProperty` and the rest of the [test harness](guide/testing.md) | Tests |
 
 ```ts
 import { $, $e, batch } from "fia/signals";
@@ -1725,6 +1726,116 @@ Use `"strict": true`. Fia's guarantees about `null`, read-only state and narrowi
 
 ---
 
+<!-- src/docs/content/guide/testing.md -->
+
+# Testing
+
+`@fia/core/testing` is the harness Fia tests itself with: render a component, fire events, check that nothing leaks, and run property tests. It works in any test runner with a DOM: Bun or Vitest with happy-dom or jsdom, or a browser runner.
+
+## Setup
+
+Install a DOM for your runner. With Bun and happy-dom:
+
+```sh
+bun add -d @happy-dom/global-registrator
+```
+
+Register the DOM in a preload, and reset Fia's state around every test:
+
+```ts
+// test/setup.ts (in bunfig.toml: [test] preload = ["./test/setup.ts"])
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { afterEach, beforeEach } from "bun:test";
+import { assertRuntimeIdle, resetDom } from "@fia/core/testing";
+
+GlobalRegistrator.register();
+beforeEach(resetDom);
+afterEach(assertRuntimeIdle);
+```
+
+`resetDom()` empties the document and drains Fia's element stack. `assertRuntimeIdle()` fails the test that left Fia's runtime dirty (an open batch, queued effects, an unbalanced element stack), instead of letting it break the next test. With Vitest, use `environment: "jsdom"` and the same two hooks in a setup file.
+
+## Rendering
+
+`render(ui)` renders into a fresh container under its own scope. Query the result, fire events, and `dispose()` at the end, which tears down every effect and binding the UI created:
+
+```ts
+import { $, Mut, button, div, span } from "fia";
+import { fire, render } from "fia/testing";
+
+function Counter() {
+  const count = $(Mut(0));
+  return div(() => {
+    span({ class: "count", textContent: count });
+    button("+", () => count.value++);
+  });
+}
+
+test("counts clicks", () => {
+  const view = render(() => Counter());
+  fire.click(view.get("button"));
+  fire.click(view.get("button"));
+  expect(view.get(".count").textContent).toBe("2");
+  view.dispose();
+});
+```
+
+- `get(selector)` returns the first match or throws with the rendered HTML, so a test never asserts on `null` by accident. `query` returns `null` instead, and `all` returns every match.
+- `text()` and `html()` read the container.
+- `fire.click`, `fire.input(el, value)`, `fire.change`, `fire.keydown(el, key)`, `fire.submit` and the rest dispatch bubbling events, so they reach Fia's delegated listeners just like real input. `fire(el, type)` dispatches any other event.
+- `onMount` callbacks run on the next animation frame: `await nextFrame()` before checking what they did.
+
+## Leaks
+
+`expectNoLeaks(fn)` fails if an effect or computed created inside `fn` is still subscribed after `fn` disposed what it rendered. The error lists each leak with the stack that created it. Pass an async function to check code that awaits:
+
+```ts
+import { $, Mut, Show, p } from "fia";
+import { expectNoLeaks, render } from "fia/testing";
+
+test("the panel releases its bindings", () => {
+  const open = $(Mut(true));
+  expectNoLeaks(() => {
+    const view = render(() => Show(open, () => p("panel")));
+    open.value = false;
+    open.value = true;
+    view.dispose();
+  });
+});
+```
+
+Create long-lived signals (like `open`) before the check starts: they outlive it on purpose. For finer control, `trackLeaks()` returns a tracker with `leaked()`, `stop()` and `expectNone()`.
+
+## Property tests
+
+`checkProperty(name, spec)` runs a check over many generated cases. When one fails, it shrinks the case to a minimal one and throws with a seed that replays it:
+
+```ts
+import { $, Each, Mut, li, ul } from "fia";
+import { checkProperty, render, shrinkArray } from "fia/testing";
+
+test("property: the list always shows the items, in order", () => {
+  checkProperty("list matches items", {
+    generate: (rng) => rng.shuffle(rng.subset(["a", "b", "c", "d", "e"])),
+    shrink: (items) => shrinkArray(items),
+    check: (items) => {
+      const list = $({ items: [] as string[] }, "items");
+      const view = render(() => ul(() => Each(() => list.items, (x) => li(x))));
+      list.items = items;
+      expect(view.all("li").map((el) => el.textContent)).toEqual(items);
+      view.dispose();
+    },
+  });
+});
+```
+
+- `rng` (the generator passed to `generate`) has `int`, `range`, `bool`, `pick`, `weighted`, `shuffle` and `subset`; `rng(seed)` creates one directly.
+- `shrinkArray(items, shrinkItem?)` and `shrinkInt(n)` produce smaller candidates; `shrink` returns any iterable of them.
+- Set `FIA_FUZZ_SEED=<seed> FIA_FUZZ_RUNS=1` to replay a failure, and `FIA_FUZZ_SCALE=20` to run 20× the cases (Fia's CI does this with a random seed).
+- `checkProperty` calls `resetDom()` before every attempt; pass `reset` to use your own.
+
+---
+
 <!-- src/docs/content/guide/svg.md -->
 
 # SVG
@@ -1970,6 +2081,9 @@ installed version of Fia differs from the docs, its type declarations win.
   `useContext(key)` in the component body, never in a handler.
 - Semantic elements: `button` for actions, `a` for navigation, a `label` for
   every input, `ariaLabel` on icon-only buttons.
+
+### Testing
+- Test components with `@fia/core/testing`: `render(() => App())`, `fire.click(view.get("button"))`, assert on `view.text()`, then `view.dispose()`. Wrap stateful tests in `expectNoLeaks`.
 
 ### Before finishing
 - `npx tsc --noEmit` passes in strict mode. Fix errors at their cause.
@@ -2926,6 +3040,265 @@ ul(() => {
 ```
 
 Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L90)
+
+
+## Testing {#testing}
+
+### `assertRuntimeIdle` {#assertRuntimeIdle}
+
+```ts
+function assertRuntimeIdle(): void;
+```
+
+Throw if the runtime isn't idle: an unbalanced push/pop of the execution
+context, an unclosed batch, queued effects, or a leaked tracking/owner
+scope. Always leaves the context stack drained so one failure doesn't
+cascade into the following tests.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L25)
+
+
+### `checkProperty` {#checkProperty}
+
+```ts
+function checkProperty<C>(name: string, spec: PropertySpec<C>): void;
+```
+
+Check a property over many generated cases. On failure the case is shrunk
+and an error is thrown carrying the replay seed and the minimal case.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L176)
+
+
+### `expectNoLeaks` {#expectNoLeaks}
+
+```ts
+function expectNoLeaks(fn: () => Promise<void>): Promise<void>;
+function expectNoLeaks(fn: () => void): void;
+```
+
+Run `fn` with leak tracking, then assert nothing leaked. `fn` must tear
+down what it created (e.g. call `view.dispose()`). An async `fn` is
+awaited before the check: `await expectNoLeaks(async () => { ... })`.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L109)
+
+
+### `fire` {#fire}
+
+```ts
+function fire(target: Target, type: string, init: EventInit = {}): Event;
+```
+
+Dispatch an arbitrary bubbling event.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fire.ts#L20)
+
+
+### `LeakedNode` {#LeakedNode}
+
+```ts
+interface LeakedNode {
+    kind: "effect" | "computed";
+    /** Remaining subscription count */
+    deps: number;
+    /** Creation stack, harness/runtime frames removed */
+    stack: string;
+}
+```
+
+An effect or computed still subscribed after its scope was disposed.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L25)
+
+
+### `LeakTracker` {#LeakTracker}
+
+```ts
+interface LeakTracker {
+    /** Nodes created since tracking started that are still subscribed. */
+    leaked(): LeakedNode[];
+    /** Total nodes recorded. */
+    readonly created: number;
+    /** Stop recording (idempotent). Already-recorded nodes are kept. */
+    stop(): void;
+    /** Stop, then throw a descriptive error if anything leaked. */
+    expectNone(): void;
+}
+```
+
+Records the reactive nodes created while active; see `trackLeaks`.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L34)
+
+
+### `nextFrame` {#nextFrame}
+
+```ts
+function nextFrame(): Promise<void>;
+```
+
+Resolve after the next animation frame (for `onMount` callbacks).
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L75)
+
+
+### `PropertySpec` {#PropertySpec}
+
+```ts
+interface PropertySpec<C> {
+    /** Build a case from a seeded generator. */
+    generate(rng: Rng): C;
+    /** Throw (e.g. via `expect`) if the case violates the property. */
+    check(c: C): void;
+    /** Smaller variants of a failing case, tried greedily. */
+    shrink?(c: C): Iterable<C>;
+    /** Pretty-print a case for the failure message. */
+    show?(c: C): string;
+    /** Cases to run (scaled by FIA_FUZZ_SCALE, overridden by FIA_FUZZ_RUNS). */
+    runs?: number;
+    /** Base seed (overridden by FIA_FUZZ_SEED). */
+    seed?: number;
+    /** Run before every attempt, including shrink attempts. Default: `resetDom`. */
+    reset?(): void;
+    /** Max shrink attempts. */
+    shrinkBudget?: number;
+}
+```
+
+How `checkProperty` builds, checks, shrinks and prints cases of type `C`.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L126)
+
+
+### `render` {#render}
+
+```ts
+function render(ui: () => unknown, options: { container?: HTMLElement } = {}): RenderResult;
+```
+
+Render `ui` into a fresh container attached to `document.body`, under its
+own scope. `dispose()` tears down every effect, binding and control-flow
+block the UI created, and removes the container.
+
+```ts
+const view = render(() => Counter());
+fire.click(view.get("button"));
+expect(view.text()).toContain("1");
+view.dispose();
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L40)
+
+
+### `RenderResult` {#RenderResult}
+
+```ts
+interface RenderResult {
+    /** The `<div data-testid="root">` the UI was rendered into. */
+    readonly container: HTMLElement;
+    /** Dispose all owned effects/computeds and detach the container. */
+    dispose(): void;
+    /** `container.textContent` */
+    text(): string;
+    /** `container.innerHTML` */
+    html(): string;
+    /** First match or throw — keeps tests from silently asserting on `null`. */
+    get<E extends Element = HTMLElement>(selector: string): E;
+    /** First match or `null`. */
+    query<E extends Element = HTMLElement>(selector: string): E | null;
+    /** All matches. */
+    all<E extends Element = HTMLElement>(selector: string): E[];
+}
+```
+
+What `render` returns: the container, queries over it, and `dispose()`.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L11)
+
+
+### `resetDom` {#resetDom}
+
+```ts
+function resetDom(): void;
+```
+
+Drain the execution-context stack and empty the document.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L13)
+
+
+### `rng` {#rng}
+
+```ts
+function rng(seed: number): Rng;
+```
+
+mulberry32 — fast, decent distribution, 32-bit state.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L40)
+
+
+### `Rng` {#Rng}
+
+```ts
+interface Rng {
+    readonly seed: number;
+    /** Float in [0, 1) */
+    next(): number;
+    /** Integer in [0, n) */
+    int(n: number): number;
+    /** Integer in [min, max] */
+    range(min: number, max: number): number;
+    bool(probability?: number): boolean;
+    pick<T>(items: readonly T[]): T;
+    /** Pick by relative weight: `weighted([[3, "a"], [1, "b"]])` */
+    weighted<T>(choices: readonly (readonly [number, T])[]): T;
+    /** Fisher–Yates copy */
+    shuffle<T>(items: readonly T[]): T[];
+    /** A random subset (order preserved) */
+    subset<T>(items: readonly T[], probability?: number): T[];
+}
+```
+
+A seeded random generator, so a failing case can be replayed from its seed.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L21)
+
+
+### `shrinkArray` {#shrinkArray}
+
+```ts
+function* shrinkArray<T>(items: readonly T[], shrinkItem?: (item: T) => Iterable<T>): Generator<T[]>;
+```
+
+Smaller variants of an array: big chunks removed first (so a 200-op case
+collapses fast), then single elements, then per-element shrinks.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L91)
+
+
+### `shrinkInt` {#shrinkInt}
+
+```ts
+function* shrinkInt(n: number, toward = 0): Generator<number>;
+```
+
+Candidate smaller integers, closest-to-zero first.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L111)
+
+
+### `trackLeaks` {#trackLeaks}
+
+```ts
+function trackLeaks(options: { stacks?: boolean } = {}): LeakTracker;
+```
+
+Start recording reactive nodes. Trackers nest: an inner tracker forwards to
+the outer one, so both see the nodes created while it's active.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L62)
 
 
 ## Types {#types}

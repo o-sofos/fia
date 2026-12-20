@@ -31,8 +31,9 @@
     }
   },
   "include": ["src", "drawing"],
-  // No Bun types here ("types": []). src/testing (the bun:test harness) and
-  // src/examples (which use Bun's import.meta.main) are checked with Bun types
-  // by tsconfig.tests.json instead.
-  "exclude": ["node_modules", "dist", "benchmark_repo", "**/*.test.ts", "src/testing", "src/examples"]
+  // No Bun types here ("types": []). The published test harness (src/testing,
+  // fia/testing) is checked here too, so it runs in any test runner; only its
+  // bun:test preload (setup.ts) and src/examples (which use Bun's
+  // import.meta.main) are checked with Bun types by tsconfig.tests.json.
+  "exclude": ["node_modules", "dist", "benchmark_repo", "**/*.test.ts", "src/testing/setup.ts", "src/examples"]
 }

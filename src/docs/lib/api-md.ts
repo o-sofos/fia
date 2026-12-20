@@ -13,6 +13,7 @@ const ORDER = [
   "Control flow",
   "Execution context",
   "Element utilities",
+  "Testing",
   "Types",
   "HTML elements",
   "SVG elements",

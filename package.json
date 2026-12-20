@@ -9,7 +9,8 @@
     "./signals": "./src/core/signals.ts",
     "./elements": "./src/core/elements-entry.ts",
     "./control": "./src/core/control-entry.ts",
-    "./svg": "./src/core/svg/svg.ts"
+    "./svg": "./src/core/svg/svg.ts",
+    "./testing": "./src/testing/mod.ts"
   },
   "sideEffects": false,
   "engines": {

@@ -644,6 +644,265 @@ ul(() => {
 Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L90)
 
 
+## Testing {#testing}
+
+### `assertRuntimeIdle` {#assertRuntimeIdle}
+
+```ts nocheck
+function assertRuntimeIdle(): void;
+```
+
+Throw if the runtime isn't idle: an unbalanced push/pop of the execution
+context, an unclosed batch, queued effects, or a leaked tracking/owner
+scope. Always leaves the context stack drained so one failure doesn't
+cascade into the following tests.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L25)
+
+
+### `checkProperty` {#checkProperty}
+
+```ts nocheck
+function checkProperty<C>(name: string, spec: PropertySpec<C>): void;
+```
+
+Check a property over many generated cases. On failure the case is shrunk
+and an error is thrown carrying the replay seed and the minimal case.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L176)
+
+
+### `expectNoLeaks` {#expectNoLeaks}
+
+```ts nocheck
+function expectNoLeaks(fn: () => Promise<void>): Promise<void>;
+function expectNoLeaks(fn: () => void): void;
+```
+
+Run `fn` with leak tracking, then assert nothing leaked. `fn` must tear
+down what it created (e.g. call `view.dispose()`). An async `fn` is
+awaited before the check: `await expectNoLeaks(async () => { ... })`.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L109)
+
+
+### `fire` {#fire}
+
+```ts nocheck
+function fire(target: Target, type: string, init: EventInit = {}): Event;
+```
+
+Dispatch an arbitrary bubbling event.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fire.ts#L20)
+
+
+### `LeakedNode` {#LeakedNode}
+
+```ts nocheck
+interface LeakedNode {
+    kind: "effect" | "computed";
+    /** Remaining subscription count */
+    deps: number;
+    /** Creation stack, harness/runtime frames removed */
+    stack: string;
+}
+```
+
+An effect or computed still subscribed after its scope was disposed.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L25)
+
+
+### `LeakTracker` {#LeakTracker}
+
+```ts nocheck
+interface LeakTracker {
+    /** Nodes created since tracking started that are still subscribed. */
+    leaked(): LeakedNode[];
+    /** Total nodes recorded. */
+    readonly created: number;
+    /** Stop recording (idempotent). Already-recorded nodes are kept. */
+    stop(): void;
+    /** Stop, then throw a descriptive error if anything leaked. */
+    expectNone(): void;
+}
+```
+
+Records the reactive nodes created while active; see `trackLeaks`.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L34)
+
+
+### `nextFrame` {#nextFrame}
+
+```ts nocheck
+function nextFrame(): Promise<void>;
+```
+
+Resolve after the next animation frame (for `onMount` callbacks).
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L75)
+
+
+### `PropertySpec` {#PropertySpec}
+
+```ts nocheck
+interface PropertySpec<C> {
+    /** Build a case from a seeded generator. */
+    generate(rng: Rng): C;
+    /** Throw (e.g. via `expect`) if the case violates the property. */
+    check(c: C): void;
+    /** Smaller variants of a failing case, tried greedily. */
+    shrink?(c: C): Iterable<C>;
+    /** Pretty-print a case for the failure message. */
+    show?(c: C): string;
+    /** Cases to run (scaled by FIA_FUZZ_SCALE, overridden by FIA_FUZZ_RUNS). */
+    runs?: number;
+    /** Base seed (overridden by FIA_FUZZ_SEED). */
+    seed?: number;
+    /** Run before every attempt, including shrink attempts. Default: `resetDom`. */
+    reset?(): void;
+    /** Max shrink attempts. */
+    shrinkBudget?: number;
+}
+```
+
+How `checkProperty` builds, checks, shrinks and prints cases of type `C`.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L126)
+
+
+### `render` {#render}
+
+```ts nocheck
+function render(ui: () => unknown, options: { container?: HTMLElement } = {}): RenderResult;
+```
+
+Render `ui` into a fresh container attached to `document.body`, under its
+own scope. `dispose()` tears down every effect, binding and control-flow
+block the UI created, and removes the container.
+
+```ts
+const view = render(() => Counter());
+fire.click(view.get("button"));
+expect(view.text()).toContain("1");
+view.dispose();
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L40)
+
+
+### `RenderResult` {#RenderResult}
+
+```ts nocheck
+interface RenderResult {
+    /** The `<div data-testid="root">` the UI was rendered into. */
+    readonly container: HTMLElement;
+    /** Dispose all owned effects/computeds and detach the container. */
+    dispose(): void;
+    /** `container.textContent` */
+    text(): string;
+    /** `container.innerHTML` */
+    html(): string;
+    /** First match or throw — keeps tests from silently asserting on `null`. */
+    get<E extends Element = HTMLElement>(selector: string): E;
+    /** First match or `null`. */
+    query<E extends Element = HTMLElement>(selector: string): E | null;
+    /** All matches. */
+    all<E extends Element = HTMLElement>(selector: string): E[];
+}
+```
+
+What `render` returns: the container, queries over it, and `dispose()`.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L11)
+
+
+### `resetDom` {#resetDom}
+
+```ts nocheck
+function resetDom(): void;
+```
+
+Drain the execution-context stack and empty the document.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L13)
+
+
+### `rng` {#rng}
+
+```ts nocheck
+function rng(seed: number): Rng;
+```
+
+mulberry32 — fast, decent distribution, 32-bit state.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L40)
+
+
+### `Rng` {#Rng}
+
+```ts nocheck
+interface Rng {
+    readonly seed: number;
+    /** Float in [0, 1) */
+    next(): number;
+    /** Integer in [0, n) */
+    int(n: number): number;
+    /** Integer in [min, max] */
+    range(min: number, max: number): number;
+    bool(probability?: number): boolean;
+    pick<T>(items: readonly T[]): T;
+    /** Pick by relative weight: `weighted([[3, "a"], [1, "b"]])` */
+    weighted<T>(choices: readonly (readonly [number, T])[]): T;
+    /** Fisher–Yates copy */
+    shuffle<T>(items: readonly T[]): T[];
+    /** A random subset (order preserved) */
+    subset<T>(items: readonly T[], probability?: number): T[];
+}
+```
+
+A seeded random generator, so a failing case can be replayed from its seed.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L21)
+
+
+### `shrinkArray` {#shrinkArray}
+
+```ts nocheck
+function* shrinkArray<T>(items: readonly T[], shrinkItem?: (item: T) => Iterable<T>): Generator<T[]>;
+```
+
+Smaller variants of an array: big chunks removed first (so a 200-op case
+collapses fast), then single elements, then per-element shrinks.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L91)
+
+
+### `shrinkInt` {#shrinkInt}
+
+```ts nocheck
+function* shrinkInt(n: number, toward = 0): Generator<number>;
+```
+
+Candidate smaller integers, closest-to-zero first.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L111)
+
+
+### `trackLeaks` {#trackLeaks}
+
+```ts nocheck
+function trackLeaks(options: { stacks?: boolean } = {}): LeakTracker;
+```
+
+Start recording reactive nodes. Trackers nest: an inner tracker forwards to
+the outer one, so both see the nodes created while it's active.
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/leaks.ts#L62)
+
+
 ## Types {#types}
 
 ### `AnchorElementFactory` {#AnchorElementFactory}

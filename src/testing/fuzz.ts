@@ -17,6 +17,7 @@ import { resetDom } from "./runtime";
 // PRNG
 // =============================================================================
 
+/** A seeded random generator, so a failing case can be replayed from its seed. */
 export interface Rng {
     readonly seed: number;
     /** Float in [0, 1) */
@@ -121,6 +122,7 @@ export function* shrinkInt(n: number, toward = 0): Generator<number> {
 // RUNNER
 // =============================================================================
 
+/** How `checkProperty` builds, checks, shrinks and prints cases of type `C`. */
 export interface PropertySpec<C> {
     /** Build a case from a seeded generator. */
     generate(rng: Rng): C;
@@ -143,7 +145,9 @@ export interface PropertySpec<C> {
 const DEFAULT_SEED = 0xf1a;
 
 function envInt(name: string): number | undefined {
-    const raw = typeof process !== "undefined" ? process.env[name] : undefined;
+    // Runner-agnostic: Node, Bun and Deno (with node compat) expose process.env
+    const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+    const raw = env?.[name];
     if (raw === undefined || raw === "") return undefined;
     const n = Number(raw);
     if (!Number.isFinite(n)) throw new Error(`${name} must be a number, got "${raw}"`);

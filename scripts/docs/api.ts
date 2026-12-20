@@ -22,6 +22,7 @@ export const ENTRY_POINTS: readonly [specifier: string, file: string][] = [
   ["fia/elements", "src/core/elements-entry.ts"],
   ["fia/control", "src/core/control-entry.ts"],
   ["fia/svg", "src/core/svg/svg.ts"],
+  ["fia/testing", "src/testing/mod.ts"],
 ];
 
 interface ExportRef {
@@ -243,7 +244,7 @@ const tidy = (s: string) =>
 function describe(ref: ExportRef, name: string): Omit<ApiEntry, "from" | "category"> & { internal: boolean } {
   const src = read(ref.file);
   const re = new RegExp(
-    `^(?:export\\s+)?(?:declare\\s+)?(?:async\\s+)?(function|const|let|var|interface|type|class)\\s+${ref.orig.replace(/\$/g, "\\$")}(?![\\w$])`,
+    `^(?:export\\s+)?(?:declare\\s+)?(?:async\\s+)?(function(?:\\s*\\*)?|const|let|var|interface|type|class)\\s*${ref.orig.replace(/\$/g, "\\$")}(?![\\w$])`,
     "gm",
   );
   const all = [...src.matchAll(re)];
@@ -253,7 +254,7 @@ function describe(ref: ExportRef, name: string): Omit<ApiEntry, "from" | "catego
   if (!matches.length) throw new Error(`[api] no declaration for ${ref.orig} in ${ref.file}`);
 
   const first = matches[0];
-  const declKind = first[1];
+  const declKind = first[1].startsWith("function") ? "function" : first[1]; // generators too
   const line = src.slice(0, first.index).split("\n").length;
   const js = parseJsDoc(jsDocBefore(src, first.index!) ?? "/** */");
 
@@ -299,6 +300,7 @@ function describe(ref: ExportRef, name: string): Omit<ApiEntry, "from" | "catego
 
 function categoryOf(ref: ExportRef, kind: ApiKind): string {
   if (kind === "element") return ref.file.includes("/svg/") ? "SVG elements" : "HTML elements";
+  if (ref.file.startsWith("src/testing/")) return "Testing";
   if (kind === "type" || kind === "interface") return "Types";
   if (ref.file.includes("/reactivity/")) return "Reactivity";
   if (ref.file.includes("/control/")) return "Control flow";

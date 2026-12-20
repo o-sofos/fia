@@ -1,12 +1,13 @@
 /**
  * Render fixture: mounts UI into a fresh container under a root owner, so
- * `dispose()` tears down every binding the UI created — the same thing a
- * disposable `mount()` will do once it exists.
+ * `dispose()` tears down every binding the UI created, as `mount()`'s
+ * unmount function does for an app.
  */
 
 import { popExecutionContext, pushExecutionContext } from "../core/context/context";
 import { createOwner, disposeOwner, runWithOwner } from "../core/reactivity/reactivity";
 
+/** What `render` returns: the container, queries over it, and `dispose()`. */
 export interface RenderResult {
     /** The `<div data-testid="root">` the UI was rendered into. */
     readonly container: HTMLElement;
@@ -24,6 +25,18 @@ export interface RenderResult {
     all<E extends Element = HTMLElement>(selector: string): E[];
 }
 
+/**
+ * Render `ui` into a fresh container attached to `document.body`, under its
+ * own scope. `dispose()` tears down every effect, binding and control-flow
+ * block the UI created, and removes the container.
+ *
+ * ```ts
+ * const view = render(() => Counter());
+ * fire.click(view.get("button"));
+ * expect(view.text()).toContain("1");
+ * view.dispose();
+ * ```
+ */
 export function render(ui: () => unknown, options: { container?: HTMLElement } = {}): RenderResult {
     const container = options.container ?? document.createElement("div");
     if (!options.container) container.setAttribute("data-testid", "root");

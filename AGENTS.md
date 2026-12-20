@@ -26,13 +26,13 @@ Fia (`@fia/core` on JSR) is a zero-dependency, type-safe reactive UI library: fi
 | Docs gate (samples type-check, links, API coverage, docs/ fresh) | `bun run check:docs` |
 | js-framework-benchmark (real browser) | `bun run benchmark` (requires the gitignored `benchmark_repo/` clone; see benchmark_repo/INSTALL_DEPS.md) |
 
-Note: tsconfig.json loads no Bun types (`"types": []`), so library and browser code can't use Bun APIs by accident. It excludes `**/*.test.ts`, `src/testing` and `src/examples`; `tsconfig.tests.json` type-checks those with Bun types (this is what makes `@ts-expect-error` in `*.types.test.ts` a gate — `bun test` strips types), and `tsconfig.tools.json` covers `bench/`, `scripts/` gates and `.claude/hooks/`. `test:types` runs all three.
+Note: tsconfig.json loads no Bun types (`"types": []`), so library and browser code can't use Bun APIs by accident. It excludes `**/*.test.ts`, `src/testing/setup.ts` and `src/examples`, but includes the published harness (`src/testing`, so it stays runner-agnostic); `tsconfig.tests.json` type-checks the excluded files with Bun types (this is what makes `@ts-expect-error` in `*.types.test.ts` a gate — `bun test` strips types), and `tsconfig.tools.json` covers `bench/`, `scripts/` gates and `.claude/hooks/`. `test:types` runs all three.
 
 CI (`.github/workflows/ci.yml`, every push/PR): types, tests+coverage, size, check:pure, check:escapes, check:docs; a deep-fuzz job with a random seed (printed in the job summary); an informational A/B bench vs the base ref.
 
 ## Publishing
 
-Push a `v*` tag → GitHub Actions (`.github/workflows/publish.yml`) runs `tsc --noEmit`, `bun test`, then `bunx jsr publish`. **The published version lives in `jsr.json`** — bump it there (package.json's `version` is not what JSR publishes and has drifted). `jsr.json` exposes the same entry points as package.json (`.`, `./signals`, `./elements`, `./control`, `./svg`); keep the two in sync. The docs site shows jsr.json's version, so a bump needs `bun run build:docs` too. It excludes `benchmark_repo`, `bench`, `src/examples`, `src/playground`, `src/testing`, `drawing`. `.claude/skills/release/SKILL.md` walks through it.
+Push a `v*` tag → GitHub Actions (`.github/workflows/publish.yml`) runs `tsc --noEmit`, `bun test`, then `bunx jsr publish`. **The published version lives in `jsr.json`** — bump it there (package.json's `version` is not what JSR publishes and has drifted). `jsr.json` exposes the same entry points as package.json (`.`, `./signals`, `./elements`, `./control`, `./svg`, `./testing`); keep the two in sync, and add a new one to `ENTRY_POINTS` in `scripts/docs/api.ts` so the docs gate covers it. The docs site shows jsr.json's version, so a bump needs `bun run build:docs` too. Its `publish.include` allowlist ships only `src/core`, `src/testing` and the README, minus `*.test.ts` and `src/testing/setup.ts`; check with `bun x jsr publish --dry-run`. `.claude/skills/release/SKILL.md` walks through it.
 
 ## Architecture
 
@@ -89,7 +89,7 @@ Global event delegation: one `document`-level listener per event type in `DELEGA
 
 ### Entry points
 
-`src/core/mod.ts` (full), `signals.ts` (reactivity only), `elements-entry.ts`, `control-entry.ts`, `svg/svg.ts` (separate namespace; also re-exported from mod.ts with `svg`-prefixed names to avoid HTML collisions). package.json `exports` maps these to `fia`, `fia/signals`, `fia/elements`, `fia/control`, `fia/svg`. If you add a public API, wire it through the appropriate entry point(s).
+`src/core/mod.ts` (full), `signals.ts` (reactivity only), `elements-entry.ts`, `control-entry.ts`, `svg/svg.ts` (separate namespace; also re-exported from mod.ts with `svg`-prefixed names to avoid HTML collisions), and `src/testing/mod.ts` (the test harness). package.json `exports` maps these to `fia`, `fia/signals`, `fia/elements`, `fia/control`, `fia/svg`, `fia/testing`. If you add a public API, wire it through the appropriate entry point(s).
 
 ## Documentation (the official docs)
 
@@ -114,7 +114,7 @@ README.md is the short package overview for GitHub and JSR. It links into the si
 
 ## Tests
 
-`bun:test` with happy-dom, via the harness in `src/testing/` (not published). `bunfig.toml` preloads `src/testing/setup.ts`, which registers happy-dom, resets the DOM + execution-context stack before **every** test, and **fails any test that leaves the runtime dirty** (unbalanced push/pop, open batch, queued effects, leaked tracking/owner scope). New test files need no setup boilerplate.
+`bun:test` with happy-dom, via the harness in `src/testing/` (published as `@fia/core/testing`, so app authors get the same fixtures; keep it free of Bun APIs, only `setup.ts` may use them). `bunfig.toml` preloads `src/testing/setup.ts`, which registers happy-dom, resets the DOM + execution-context stack before **every** test, and **fails any test that leaves the runtime dirty** (unbalanced push/pop, open batch, queued effects, leaked tracking/owner scope). New test files need no setup boilerplate.
 
 Fixtures (`import { ... } from "../../testing/mod"`):
 

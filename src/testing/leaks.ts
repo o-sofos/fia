@@ -21,6 +21,7 @@
 
 import { setDevHook, type DevHook } from "../core/reactivity/reactivity";
 
+/** An effect or computed still subscribed after its scope was disposed. */
 export interface LeakedNode {
     kind: "effect" | "computed";
     /** Remaining subscription count */
@@ -29,6 +30,7 @@ export interface LeakedNode {
     stack: string;
 }
 
+/** Records the reactive nodes created while active; see `trackLeaks`. */
 export interface LeakTracker {
     /** Nodes created since tracking started that are still subscribed. */
     leaked(): LeakedNode[];

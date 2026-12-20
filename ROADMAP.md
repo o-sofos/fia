@@ -28,7 +28,7 @@ Gaps found:
 | ~~Elements~~ | ~~`button("Save", props, fn)` type-checks, but `fn` runs once at render, not on click~~ | Fixed: after text, a 0–1 parameter function is the click handler in both shapes |
 | ~~Errors~~ | ~~Read-only signal writes throw with no `[Fia]` prefix and no fix hint~~ | Fixed, see item 4 |
 | Features | No context (dependency injection), async data, error boundary, portal or server rendering | not in `src/core` |
-| Testing | The test harness (`render`, `fire`, `trackLeaks`, `checkProperty`) exists but isn't published for app authors | `src/testing` is excluded from `jsr.json` |
+| ~~Testing~~ | ~~The test harness isn't published for app authors~~ | Fixed, see item 12 |
 | ~~Agent docs~~ | ~~No docs written for agents that *use* Fia~~ | Fixed, see item 6 |
 
 ## Now: small changes, high leverage
@@ -79,8 +79,9 @@ Gaps found:
 11. **Error boundary and portal.** ✅ Done.
     - `Catch(fn, fallback)` scoped to the owner tree: errors thrown while rendering, and later by effects, bindings and control flow inside it, render `fallback(error, reset)`. Effects hand an error to the nearest boundary up the owner chain; with none it propagates as before.
     - `Portal(target, fn)` renders elsewhere but keeps ownership, context and cleanup (E103 for a missing target). Gate: `control/catch-portal.test.ts`.
-12. **Publish the test harness** as `@fia/core/testing`: `render`, `fire`, `trackLeaks`/`expectNoLeaks`, `checkProperty`.
+12. **Publish the test harness** as `@fia/core/testing`: `render`, `fire`, `trackLeaks`/`expectNoLeaks`, `checkProperty`. ✅ Done (ships with the next release).
     - App authors and their agents can then check their own work, including leaks, which few UI libraries offer.
+    - The harness type-checks under the library's no-Bun config, so it runs in any runner with a DOM; only the repo's `bun:test` preload stays out of the package. The docs gate covers it like the other entry points ([Testing guide](https://o-sofos.github.io/fia/#/guide/testing)).
 13. **Dev-mode diagnostics.**
     - Warnings for the common mistakes:
       - effect created outside an owner (a leak);

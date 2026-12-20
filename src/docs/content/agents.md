@@ -89,6 +89,9 @@ installed version of Fia differs from the docs, its type declarations win.
 - Semantic elements: `button` for actions, `a` for navigation, a `label` for
   every input, `ariaLabel` on icon-only buttons.
 
+### Testing
+- Test components with `@fia/core/testing`: `render(() => App())`, `fire.click(view.get("button"))`, assert on `view.text()`, then `view.dispose()`. Wrap stateful tests in `expectNoLeaks`.
+
 ### Before finishing
 - `npx tsc --noEmit` passes in strict mode. Fix errors at their cause.
 - The tests pass: `npm test`.
