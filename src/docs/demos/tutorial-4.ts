@@ -49,6 +49,7 @@ export default function App() {
     form({ onsubmit: (e) => (e.preventDefault(), add()) }, () => {
       input({
         type: "text",
+        ariaLabel: "New task",
         placeholder: "What needs doing?",
         value: $(() => state.draft),
         oninput: (e) => (state.draft = e.currentTarget.value),
@@ -69,7 +70,7 @@ export default function App() {
     ul(() => {
       Each(visible, (task) => {
         li({ class: task.done ? "done" : "" }, () => {
-          input({ type: "checkbox", checked: task.done, onchange: () => toggle(task.id) });
+          input({ type: "checkbox", ariaLabel: `Done: ${task.title}`, checked: task.done, onchange: () => toggle(task.id) });
           span(task.title);
           button({ textContent: "×", ariaLabel: `Delete ${task.title}`, onclick: () => remove(task.id) });
         });

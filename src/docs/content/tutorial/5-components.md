@@ -11,7 +11,7 @@ interface Task { id: number; title: string; done: boolean } // @hide
 function TaskItem(props: { task: Task; onToggle: () => void; onRemove: () => void }) {
   const { task } = props;
   return li({ class: task.done ? "done" : "" }, () => {
-    input({ type: "checkbox", checked: task.done, onchange: props.onToggle });
+    input({ type: "checkbox", ariaLabel: `Done: ${task.title}`, checked: task.done, onchange: props.onToggle });
     span(task.title);
     button({ textContent: "×", ariaLabel: `Delete ${task.title}`, onclick: props.onRemove });
   });

@@ -23,14 +23,14 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.06);
 
   --note: #2563eb;
-  --tip: #059669;
+  --tip: #047857;
   --important: #7c3aed;
   --warning: #b45309;
   --caution: #dc2626;
 
   --tok-k: #7c3aed;
   --tok-s: #0f766e;
-  --tok-c: #8a8a94;
+  --tok-c: #6b6b75;
   --tok-n: #c2410c;
   --tok-f: #2563eb;
   --tok-t: #a16207;
@@ -62,7 +62,7 @@
 
   --tok-k: #c4b5fd;
   --tok-s: #5eead4;
-  --tok-c: #6c6c78;
+  --tok-c: #8a8a96;
   --tok-n: #fdba74;
   --tok-f: #93c5fd;
   --tok-t: #fcd34d;

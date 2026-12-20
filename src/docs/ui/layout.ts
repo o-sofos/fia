@@ -1,4 +1,4 @@
-import { $, $e, Each, Mut, a, article, aside, button, div, footer, header, img, kbd, li, nav, onCleanup, p, span, ul } from "fia";
+import { $, $e, Each, Mut, a, article, aside, button, div, footer, header, img, kbd, li, main, nav, onCleanup, p, span, ul } from "fia";
 import type { WritableSignal } from "fia";
 import { SECTIONS } from "../content/pages";
 import type { Page } from "../lib/site-model";
@@ -157,7 +157,7 @@ function Pager(page: Page) {
 
 function Article(slug: string) {
   const page = pageBySlug.get(slug);
-  div({ class: "docs-main" }, () => {
+  main({ class: "docs-main" }, () => {
     if (!page) {
       article({ class: "prose" }, () => {
         p({ class: "eyebrow", textContent: "404" });

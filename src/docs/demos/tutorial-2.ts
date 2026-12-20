@@ -9,6 +9,7 @@ export default function App() {
 
     input({
       type: "text",
+      ariaLabel: "New task",
       placeholder: "What needs doing?",
       maxLength: 80,
       value: draft,

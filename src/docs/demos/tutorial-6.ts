@@ -40,6 +40,7 @@ function TaskInput(props: { onAdd: (title: string) => void }) {
     () => {
       input({
         type: "text",
+        ariaLabel: "New task",
         placeholder: "What needs doing?",
         value: draft,
         oninput: (e) => (draft.value = e.currentTarget.value),
@@ -64,7 +65,7 @@ function FilterBar(props: { filter: WritableSignal<Filter> }) {
 function TaskItem(props: { task: Task; onToggle: () => void; onRemove: () => void }) {
   const { task } = props;
   return li({ class: task.done ? "done" : "" }, () => {
-    input({ type: "checkbox", checked: task.done, onchange: props.onToggle });
+    input({ type: "checkbox", ariaLabel: `Done: ${task.title}`, checked: task.done, onchange: props.onToggle });
     span(task.title);
     button({ textContent: "×", ariaLabel: `Delete ${task.title}`, onclick: props.onRemove });
   });

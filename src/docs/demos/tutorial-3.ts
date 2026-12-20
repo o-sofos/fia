@@ -33,6 +33,7 @@ export default function App() {
       () => {
         input({
           type: "text",
+          ariaLabel: "New task",
           placeholder: "What needs doing?",
           value: $(() => state.draft),
           oninput: (e) => (state.draft = e.currentTarget.value),
