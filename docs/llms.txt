@@ -1,0 +1,42 @@
+# Fia
+
+> Fia (@fia/core on JSR) is a zero-dependency, type-safe reactive UI library for TypeScript: fine-grained signals and typed element functions, with no JSX, no virtual DOM and no compiler. State is immutable by default.
+
+Version 0.3.16. The pages below are Markdown. All of them in one file: https://o-sofos.github.io/fia/llms-full.txt
+Before writing Fia code, read the best practices page: it lists the idioms and the mistakes to avoid. The coding agents page has the working loop, how to read Fia's type errors, and how to test.
+
+## Getting started
+
+- [Introduction](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/introduction.md): Fia is a small library for building reactive user interfaces in TypeScript. You describe the DOM with plain functions (`div`, `button`, `ul`, …), keep state in signals, and Fia updates exactly the nodes that read the state that changed.
+- [Installation](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/installation.md): Fia is published on JSR as `@fia/core`. It ships as TypeScript source and works with Deno, Bun and any Node-based bundler.
+
+## Tutorial
+
+- [1. Your first app](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/tutorial/1-first-app.md): In this tutorial you'll build a small task list, one idea at a time: elements, signals, stores, lists, components and effects. Each step ends with the complete code running live, so you can compare it with yours.
+- [2. State with signals](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/tutorial/2-signals.md): A **signal** holds a value and remembers who reads it. When the value changes, everything that read it updates, and nothing else does.
+- [3. Stores and immutability](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/tutorial/3-stores.md): Pass an object to `$()` and you get a **store**: an object whose properties are each reactive. Read them like plain properties, with no `.value`.
+- [4. Lists and conditions](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/tutorial/4-lists-and-conditions.md): So far the structure of the page never changed. A task list does: tasks come and go, and an empty list needs a message. That's what Fia's three control-flow helpers are for.
+- [5. Components](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/tutorial/5-components.md): A component in Fia is a function that creates elements. There's no base class, no special return type and no hooks to order correctly: the function runs once, and the bindings it creates keep the DOM up to date.
+- [6. Effects and cleanup](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/tutorial/6-effects.md): Bindings keep the DOM in sync. For everything else that should follow your state, such as saving it, logging it or syncing it to another API, use an **effect**.
+
+## Guides
+
+- [Elements](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/elements.md): Every HTML tag has a function of the same name: `div`, `button`, `input`, `table`, … Calling one creates the element, applies its props, renders its children and appends it to the current parent.
+- [Reactivity](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/reactivity.md): Fia's reactivity is built from three things: **signals** hold values, **computed** signals derive values, and **effects** run code when values change. Everything reactive in the library, bindings and control flow included, is made of these.
+- [Stores and immutability](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/stores.md): Pass an object or array to `$()` and you get a **store**: a proxy whose properties are each reactive. Reading `store.key` inside a binding, computed value or effect subscribes to that key alone.
+- [Control flow](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/control-flow.md): `Show`, `Each` and `Match` change the **structure** of the page when state changes. Each drops a marker into the DOM and re-renders only its own region.
+- [Components](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/components.md): A component is a function that creates elements. There's no component type, no lifecycle class and no re-render: the function runs once, and its bindings keep the DOM current.
+- [Performance](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/performance.md): Fia is fast by construction: updates touch only the DOM that depends on what changed, and creating DOM is batched. This page explains the mechanisms, and the few habits that keep an app fast.
+- [Type safety](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/type-safety.md): Fia is designed so that the compiler catches UI mistakes: a typo in a prop, a write to state that shouldn't change, a missing case, an event handler that assumes the wrong element. This page tours what's checked.
+- [SVG](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/svg.md): SVG elements live in their own entry point, `fia/svg`, because several SVG tag names (`a`, `title`, `style`, `script`) clash with HTML ones. They're created in the SVG namespace and take typed SVG attributes.
+
+## Best practices
+
+- [Best practices](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/best-practices.md): The conventions that keep Fia apps fast, typed and free of leaks. Most of them follow from two rules: **state is read-only unless you say otherwise**, and **component code runs once**.
+- [Coding agents](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/agents.md): This page is for anyone who has an AI coding agent write Fia code. It covers where an agent finds the docs, the instructions to put in your repository, and the loop an agent should follow. Nothing here depends on a particular agent, model or vendor: it works with any tool that can read files or fetch a URL and run a command.
+- [Examples](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/examples.md): Small, complete patterns. Each one type-checks against the current version of Fia.
+
+## Reference
+
+- [API reference](https://o-sofos.github.io/fia/#/api): Everything the public entry points export, generated from the JSDoc in `src/core` on every docs build. To change an entry, edit the comment on its declaration.
+- [Contributing](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/contributing.md): Fia is developed in the open at github.com/o-sofos/fia. This page covers the parts of contributing that are about this site. The repository's `AGENTS.md` covers the library itself: architecture, tests, benchmarks and release.

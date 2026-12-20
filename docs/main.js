@@ -1,775 +1,2733 @@
-var je=0,Ee=[],ze=[],L=void 0,We=0,me=0,ve=[],Be=!1,Te=void 0;var W=void 0;function Q(e){if(W)(W.owned??=[]).push(e)}function lt(){return W}function ke(e,t){let n=W;W=e;try{return t()}finally{W=n}}function ie(e){let t=e.owned;if(!t)return;e.owned=void 0;for(let n=t.length-1;n>=0;n--)t[n]()}function se(e){let t=L;L=void 0;try{return e()}finally{L=t}}function oe(e){let t=L;if(t!==void 0)Lt(t,e)}function Lt(e,t){if(t.trackedAt>e.runStart){if(t.tracker===e||e.deps.includes(t)){t.tracker=e;return}}if(t.subs===Ee)t.subs=[],t.subSlots=[];let n=e.deps.length;e.deps.push(t),e.depVersions.push(t.version),e.depSlots.push(t.subs.length),t.subs.push(e),t.subSlots.push(n),t.tracker=e,t.trackedAt=++je}function fe(e){e.version=++We;let t=e.subs;for(let n=0;n<t.length;n++)t[n].notify();if(me===0)Ve()}function Ve(){if(Be)return;Be=!0;let e,t=!1;for(let n=0;n<ve.length;n++)try{ve[n]()}catch(o){if(!t)t=!0,e=o}if(ve.length=0,Be=!1,t)throw e}function ct(e){let{deps:t,depVersions:n}=e;for(let o=0;o<t.length;o++){let r=t[o];if(r.refresh)r.refresh();if(r.version!==n[o])return!0}return!1}function Ce(e){let{deps:t,depSlots:n}=e;for(let o=0;o<t.length;o++){let r=t[o],i=n[o],{subs:s,subSlots:l}=r,p=s.pop(),d=l.pop();if(i<s.length)s[i]=p,l[i]=d,p.depSlots[d]=i}t.length=0,e.depVersions.length=0,n.length=0}function H(e){let t=!0,n=!1,o={notify(){if(t&&!n)n=!0,ve.push(i)},deps:[],depVersions:[],depSlots:[],runStart:0,owned:void 0};function r(){ie(o),Ce(o);let l=L,p=W;o.runStart=++je,L=o,W=o;try{e()}finally{L=l,W=p}}function i(){if(n=!1,t&&ct(o))r()}let s=()=>{if(!t)return;t=!1,ie(o),Ce(o)};if(Q(s),Te!==void 0)Te("effect",o);return r(),s}function it(e,t=!1){let n={version:0,subs:Ee,subSlots:ze,tracker:void 0,trackedAt:0},o=e,r=function(i){if(arguments.length>0){if(t)throw TypeError("Cannot update a read-only signal.");if(!Object.is(o,i))o=i,fe(n);return}return oe(n),o};return Object.defineProperty(r,"value",{get(){return oe(n),o},set(i){if(t)throw TypeError("Cannot update a read-only signal.");if(!Object.is(o,i))o=i,fe(n)}}),r[Ue]=!0,r.peek=()=>o,r}function Dt(e){let t,n=!1,o=!0,r={version:0,subs:Ee,subSlots:ze,tracker:void 0,trackedAt:0,refresh:d},i={notify(){if(o)return;o=!0;let y=r.subs;for(let x=0;x<y.length;x++)y[x].notify()},deps:[],depVersions:[],depSlots:[],runStart:0},s=!1,l=!1,p=void 0;function d(){if(!o)return;if(o=!1,n&&!s&&!ct(i))return;s=!1,Ce(i);let y=L,x=W;i.runStart=++je,L=i,W=void 0;let h;try{h=e()}catch(g){p=g,l=!0,n=!0,r.version=++We;return}finally{L=y,W=x}if(!n||l||!Object.is(t,h))t=h,n=!0,l=!1,p=void 0,r.version=++We}if(Q(()=>{Ce(i),o=!0,s=!0}),Te!==void 0)Te("computed",i);d();let a=function(){if(d(),oe(r),l)throw p;return t};return Object.defineProperty(a,"value",{get(){return a()}}),a[Ue]=!0,a.peek=()=>{if(d(),l)throw p;return t},a}var dt=Symbol("mutable");function z(e){return{value:e,[dt]:!0}}function q(e){return e!==null&&typeof e==="object"&&e[dt]===!0}var He=Symbol("reactive-proxy"),xe=Symbol("raw"),Oe=Symbol("iterate"),Bt={push:!0,pop:!0,shift:!0,unshift:!0,splice:!0,sort:!0,reverse:!0,fill:!0,copyWithin:!0};function Ot(e){return function(...t){let n=L;L=void 0,me++;try{return e.apply(this,t)}finally{if(L=n,--me===0)Ve()}}}function st(e){if(e.length===1){fe(e[0]);return}me++;try{for(let t=0;t<e.length;t++)fe(e[t])}finally{if(--me===0)Ve()}}function Ne(e){return e!==null&&typeof e==="object"&&He in e}function ae(e,t=!1){let n=new Map,o=new WeakMap,r,i=Array.isArray(e);function s(d){let a=n.get(d);if(!a)a={version:0,subs:Ee,subSlots:ze,tracker:void 0,trackedAt:0},n.set(d,a);return a}if(t===!1||t instanceof Set&&t.size===0){let d=!1;for(let a in e)if(q(e[a])){d=!0;break}if(Array.isArray(e)&&!d){for(let a=0;a<e.length;a++)if(q(e[a])){d=!0;break}}if(!d){if(Array.isArray(e))for(let a=0;a<e.length;a++){let y=e[a];if(y&&typeof y==="object"&&!q(y)&&!Ne(y))e[a]=ae(y,!1)}else for(let a in e){let y=e[a];if(y&&typeof y==="object"&&!q(y)&&!Ne(y))e[a]=ae(y,!1)}Object.freeze(e)}}return new Proxy(e,{get(d,a,y){if(a===xe||a==="$raw")return d;if(a===He)return!0;let x=Reflect.get(d,a,y);if(i&&typeof x==="function"&&Bt[a]===!0)return(r??={})[a]??=Ot(x);if(oe(s(a)),q(x)){let h=o.get(x);if(h?.mutable)return h.mutable;let g=x.value;if(g!==null&&typeof g==="object"){let f=ae(g,!0);if(!h)h={},o.set(x,h);return h.mutable=f,f}return g}if(x!==null&&typeof x==="object"&&!Ne(x)){let h=typeof t==="boolean"&&t||t instanceof Set&&t.has(a),g=o.get(x);if(g){let C=h?g.mutable:g.readonly;if(C)return C}let f=ae(x,h);if(!g)g={},o.set(x,g);if(h)g.mutable=f;else g.readonly=f;return f}return x},set(d,a,y,x){let h=typeof t==="boolean"&&t||t instanceof Set&&t.has(a),g=Reflect.get(d,a,x);if(!h&&q(g)){if(g.value===null||typeof g.value!=="object"){if(t===!1)t=new Set;if(t instanceof Set)t.add(a);h=!0}}if(!h)throw TypeError(`[Fia] Cannot mutate immutable store property "${String(a)}". Opt in with $(obj, "${String(a)}") or wrap the value in Mut().`);let f=y!==null&&typeof y==="object"&&xe in y?y[xe]:y,C=g!==void 0||Object.prototype.hasOwnProperty.call(d,a);if(C&&Object.is(g,f))return!0;let S=i?d.length:0;Reflect.set(d,a,f,x);let P=n.get(a);if(C&&!i){if(P)fe(P);return!0}let M=[];if(P)M.push(P);if(!C){let I=n.get(Oe);if(I)M.push(I)}if(i){let I=d.length;if(a!=="length"&&I!==S){let N=n.get("length");if(N)M.push(N)}else if(a==="length"&&I<S)for(let N=I;N<S;N++){let ue=n.get(String(N));if(ue)M.push(ue)}}if(M.length>0)st(M);return!0},has(d,a){if(a===He||a===xe||a==="$raw")return!0;return oe(s(a)),Reflect.has(d,a)},ownKeys(d){if(oe(s(Oe)),Array.isArray(d))oe(s("length"));return Reflect.ownKeys(d)},getOwnPropertyDescriptor(d,a){return Reflect.getOwnPropertyDescriptor(d,a)},deleteProperty(d,a){let y=typeof t==="boolean"&&t||t instanceof Set&&t.has(a);if(!y){let g=Reflect.get(d,a);if(q(g)){if(g.value===null||typeof g.value!=="object"){if(t===!1)t=new Set;if(t instanceof Set)t.add(a);y=!0}}}if(!y)throw TypeError(`[Fia] Cannot delete immutable store property "${String(a)}". Opt in with $(obj, "${String(a)}") or wrap the value in Mut().`);let x=Reflect.has(d,a),h=Reflect.deleteProperty(d,a);if(x&&h){let g=[],f=n.get(a);if(f)g.push(f);let C=n.get(Oe);if(C)g.push(C);if(g.length>0)st(g)}return h}})}function b(e,...t){if(typeof e==="function")return Dt(e);if(e!==null&&typeof e==="object"&&!q(e))return ae(e,new Set(t));if(q(e)){if(typeof e.value==="object"&&e.value!==null)return ae(e.value,!0);return it(e.value,!1)}return it(e,!0)}var Ue=Symbol("signal");function V(e){return typeof e==="function"&&e[Ue]===!0}var we=[];function U(e){we.push(e)}function _(){we.pop()}function F(){return we[we.length-1]??document.body}function Nt(e){let t=F(),n=document.createComment(e),o=document.createComment(`/${e}`);return t.appendChild(n),t.appendChild(o),{start:n,end:o}}function Wt(e){let t=e.end.parentNode;if(!t)return;if(t.firstChild===e.start&&t.lastChild===e.end&&t.nodeType===1){if(e.start.nextSibling===e.end)return;t.textContent="",t.appendChild(e.start),t.appendChild(e.end);return}let n=e.start.nextSibling;while(n&&n!==e.end){let o=n.nextSibling;t.removeChild(n),n=o}}function Ht(e){let t=[],n=Array(e.length);for(let i=0;i<e.length;i++){let s=e[i];if(s<0)continue;let l=0,p=t.length;while(l<p){let d=l+p>>1;if(e[t[d]]<s)l=d+1;else p=d}n[i]=l>0?t[l-1]:-1,t[l]=i}let o=new Set,r=t.length>0?t[t.length-1]:-1;while(r>=0)o.add(r),r=n[r];return o}var _e=new WeakMap,jt=0;function zt(e,t,n){if(n)return n(e,t);if(typeof e==="object"&&e!==null){if(!_e.has(e))_e.set(e,jt++);return`_o:${_e.get(e)}`}return`${typeof e}:${e}`}function Se(e,t,n){let o=Nt("Each"),r=[],i=new Map;Q(()=>{for(let l of r)ie(l.owner)});let s=(l,p,d)=>{let a={owned:void 0},y=document.createDocumentFragment();U(y);try{ke(a,()=>se(()=>t(l,p)))}finally{_()}let x=y.firstChild,h=x!==null&&x===y.lastChild?x:y;return{key:d,item:l,first:x,pending:h,owner:a}};H(()=>{let l=typeof e==="function"&&!Array.isArray(e)?e():e,p=Array(l.length),d=new Set,a=new Set;for(let h=0;h<l.length;h++){let g=l[h],f=zt(g,h,n);if(a.has(f)){console.warn(`[Each] Duplicate key: "${String(f)}". Keys must be unique.`),p[h]=s(g,h,Symbol());continue}a.add(f);let C=i.get(f);if(C&&!d.has(C)&&(!n||C.item===g))d.add(C),p[h]=C;else p[h]=s(g,h,f)}let y=o.end.parentNode,x=new Map;if(r.length>0){let h=new Set;for(let g of r)if(g.first)h.add(g.first);for(let g of r){let f=[],C=g.first;while(C&&C!==o.end)if(f.push(C),C=C.nextSibling,C&&h.has(C))break;x.set(g,f)}}if(d.size===0&&r.length>0){for(let h of r)ie(h.owner);Wt(o)}else for(let h of r){if(d.has(h))continue;ie(h.owner);for(let g of x.get(h)??[])g.parentNode?.removeChild(g)}if(y)if(d.size===0){let h=o.end;for(let g=0;g<p.length;g++){let f=p[g].pending;if(f)y.insertBefore(f,h)}}else{let h=new Map;for(let S=0;S<r.length;S++)h.set(r[S],S);let g=p.map((S)=>S.pending?-1:h.get(S)??-1),f=Ht(g),C=o.end;for(let S=p.length-1;S>=0;S--){let P=p[S];if(P.pending)y.insertBefore(P.pending,C);else if(!f.has(S)){let M=x.get(P)??[];if(M.length===1)y.insertBefore(M[0],C);else if(M.length>1){let I=document.createDocumentFragment();for(let N of M)I.appendChild(N);y.insertBefore(I,C)}}if(P.first)C=P.first}}for(let h of p)h.pending=null;r=p,i.clear();for(let h of p)i.set(h.key,h)})}var Vt=new Set(["click","dblclick","input","change","keydown","keyup","keypress","mousedown","mouseup","mouseover","mouseout","mousemove","touchstart","touchend","touchmove","focusin","focusout","submit"]),Ge=new WeakMap,pt=new Set;function Ut(e){let t=e.type,n=e.composedPath(),o=!1;try{for(let r=0;r<n.length;r++){let i=n[r];if(!(i instanceof Element))continue;let l=Ge.get(i)?.[t];if(!l)continue;if(Object.defineProperty(e,"currentTarget",{configurable:!0,value:i}),o=!0,l(e),e.cancelBubble)break}}finally{if(o)delete e.currentTarget}}function Me(e,t,n){if(Vt.has(t)){if(!pt.has(t))document.addEventListener(t,Ut,{capture:!1,passive:!1}),pt.add(t);let o=Ge.get(e);if(!o)o={},Ge.set(e,o);o[t]=n}else e.addEventListener(t,n)}function ee(e,t){let n=lt(),o=!1;if(n)Q(()=>o=!0);let r=()=>{if(o)return;o=!0;let i=()=>{for(let s of t){let l=s();if(typeof l==="function")Q(l)}};if(n)ke(n,()=>se(i));else se(i)};queueMicrotask(()=>{if(o)return;if(e.isConnected)r();else requestAnimationFrame(r)})}function te(e){return(t,n)=>{let o=document.createElement(e),r,i;if(t===void 0);else if(D(t))i=t;else if(R(t)){if(r=t,n!==void 0)i=n}if(r)G(o,r);let s=[],l=(p)=>s.push(p);if(i){let p=document.createDocumentFragment();U(p);try{i(o,l)}finally{_()}o.appendChild(p)}if(F().appendChild(o),s.length>0)ee(o,s);return o}}function A(e){return(t,n,o)=>{let r=document.createElement(e),i,s,l;if(t===void 0);else if(le(t)){if(i=t,n===void 0);else if(D(n))l=n;else if(R(n)){if(s=n,o!==void 0)l=o}}else if(D(t))l=t;else if(R(t)){if(s=t,n!==void 0&&D(n))l=n}if(i!==void 0)ce(r,i);if(s)G(r,s);let p=[],d=(a)=>p.push(a);if(l){let a=document.createDocumentFragment();U(a);try{l(r,d)}finally{_()}r.appendChild(a)}if(F().appendChild(r),p.length>0)ee(r,p);return r}}function ut(e){return(t,n,o)=>{let r=document.createElement(e),i,s,l,p;if(t===void 0);else if(le(t)){if(i=t,n===void 0);else if(mt(n))s=n;else if(D(n))p=n;else if(R(n)){if(l=n,o!==void 0)p=o}}else if(D(t))p=t;else if(R(t)){if(l=t,n!==void 0&&D(n))p=n}if(i!==void 0)ce(r,i);if(s)Me(r,"click",s);if(l)G(r,l);let d=[],a=(y)=>d.push(y);if(p){let y=document.createDocumentFragment();U(y);try{p(r,a)}finally{_()}r.appendChild(y)}if(F().appendChild(r),d.length>0)ee(r,d);return r}}function ft(){return(e,t,n)=>{let o=document.createElement("img"),r,i,s;if(e===void 0);else if(typeof e==="string"){if(r=e,t===void 0);else if(typeof t==="string"){if(i=t,n!==void 0)s=n}else if(R(t))s=t}else if(R(e))s=e;if(r!==void 0)o.src=r;if(i!==void 0)o.alt=i;if(s)G(o,s);return F().appendChild(o),o}}function gt(){return(e,t,n)=>{let o=document.createElement("a"),r,i,s,l;if(e===void 0);else if(typeof e==="string"){if(r=e,t===void 0);else if(le(t)){if(i=t,n!==void 0)s=n}else if(R(t))s=t}else if(D(e))l=e;else if(R(e)){if(s=e,t!==void 0&&D(t))l=t}if(r!==void 0)o.href=r;if(i!==void 0)ce(o,i);if(s)G(o,s);let p=[],d=(a)=>p.push(a);if(l){let a=document.createDocumentFragment();U(a);try{l(o,d)}finally{_()}o.appendChild(a)}if(F().appendChild(o),p.length>0)ee(o,p);return o}}function le(e){return typeof e==="string"||typeof e==="number"||V(e)&&(typeof e.peek()==="string"||typeof e.peek()==="number")}function mt(e){if(typeof e!=="function")return!1;if(V(e))return!1;return e.length<=1}var _t={className:"class",htmlFor:"for",httpEquiv:"http-equiv",acceptCharset:"accept-charset",accessKey:"accesskey",autoCapitalize:"autocapitalize",autoComplete:"autocomplete",autoFocus:"autofocus",autoPlay:"autoplay",colSpan:"colspan",contentEditable:"contenteditable",crossOrigin:"crossorigin",dateTime:"datetime",defaultChecked:"checked",defaultValue:"value",encType:"enctype",enterKeyHint:"enterkeyhint",fetchPriority:"fetchpriority",formAction:"formaction",formEnctype:"formenctype",formMethod:"formmethod",formNoValidate:"formnovalidate",formTarget:"formtarget",hrefLang:"hreflang",inputMode:"inputmode",isMap:"ismap",maxLength:"maxlength",minLength:"minlength",noModule:"nomodule",noValidate:"novalidate",playsInline:"playsinline",readOnly:"readonly",referrerPolicy:"referrerpolicy",rowSpan:"rowspan",srcDoc:"srcdoc",srcLang:"srclang",srcSet:"srcset",tabIndex:"tabindex",useMap:"usemap",itemScope:"itemscope",itemType:"itemtype",itemId:"itemid",itemProp:"itemprop",itemRef:"itemref",popoverTarget:"popovertarget",popoverTargetAction:"popovertargetaction",shadowRootMode:"shadowrootmode",shadowRootDelegatesFocus:"shadowrootdelegatesfocus",shadowRootClonable:"shadowrootclonable",shadowRootSerializable:"shadowrootserializable",controlsList:"controlslist",disablePictureInPicture:"disablepictureinpicture",disableRemotePlayback:"disableremoteplayback",allowFullscreen:"allowfullscreen",attributionSrc:"attributionsrc",elementTiming:"elementtiming"},Gt={value:!0,checked:!0,selected:!0,muted:!0,currentTime:!0,volume:!0,indeterminate:!0,defaultValue:!0,defaultChecked:!0,textContent:!0,innerText:!0};function qt(e){return Gt[e]===!0}function Yt(e,t,n){switch(t){case"value":if("value"in e)e.value=String(n??"");break;case"checked":if("checked"in e)e.checked=Boolean(n);break;case"selected":if("selected"in e)e.selected=Boolean(n);break;case"muted":if("muted"in e)e.muted=Boolean(n);break;case"currentTime":if("currentTime"in e)e.currentTime=Number(n??0);break;case"volume":if("volume"in e)e.volume=Number(n??1);break;case"indeterminate":if("indeterminate"in e)e.indeterminate=Boolean(n);break;case"defaultValue":if("defaultValue"in e)e.defaultValue=String(n??"");break;case"defaultChecked":if("defaultChecked"in e)e.defaultChecked=Boolean(n);break;case"textContent":e.textContent=String(n??"");break;case"innerText":e.innerText=String(n??"");break}}var Zt=new Set(["draggable","spellcheck"]);function Jt(e){let t=_t[e];if(t!==void 0)return t;if(e.length>4&&e.startsWith("aria")){let n=e.charCodeAt(4);if(n>=65&&n<=90)return"aria-"+e.slice(4).toLowerCase()}return e}function ht(e,t,n){if(t==="class"||t==="className"||t==="classList")Xt(e,n);else if(t==="style")tn(e,n);else if(qt(t))Yt(e,t,n);else{let o=Jt(t);if(n===null||n===void 0)e.removeAttribute(o);else if(typeof n==="boolean")if(Zt.has(o)||o.startsWith("aria-"))e.setAttribute(o,String(n));else if(n)e.setAttribute(o,"");else e.removeAttribute(o);else e.setAttribute(o,String(n))}}function G(e,t){for(let n in t){let o=t[n];if(o===null||o===void 0)continue;if(n.startsWith("on")&&typeof o==="function"){let r=n.slice(2).toLowerCase();Me(e,r,o)}else if(V(o))H(()=>ht(e,n,o.value));else ht(e,n,o)}}function Xt(e,t){if(t===null||t===void 0||t===!1)e.removeAttribute("class");else if(typeof t==="string")e.className=t;else if(Array.isArray(t))e.className=t.filter(Boolean).join(" ");else if(typeof t==="object"&&t!==null){let n=!1;for(let r in t)if(V(t[r])){n=!0;break}let o=()=>{let r=[];for(let i in t){let s=t[i];if(V(s)?s.value:s)r.push(i)}e.className=r.join(" ")};if(n)H(o);else o()}}function Qt(e){return typeof e==="object"&&e!==null&&"type"in e&&typeof e.type==="string"}function qe(e){switch(e.type){case"rgb":return e.a!==void 0?`rgba(${e.r}, ${e.g}, ${e.b}, ${e.a})`:`rgb(${e.r}, ${e.g}, ${e.b})`;case"hsl":return e.a!==void 0?`hsla(${e.h}, ${e.s}%, ${e.l}%, ${e.a})`:`hsl(${e.h}, ${e.s}%, ${e.l}%)`;case"hwb":return e.a!==void 0?`hwb(${e.h} ${e.w}% ${e.b}% / ${e.a})`:`hwb(${e.h} ${e.w}% ${e.b}%)`;case"oklch":return e.a!==void 0?`oklch(${e.l}% ${e.c} ${e.h} / ${e.a})`:`oklch(${e.l}% ${e.c} ${e.h})`;case"lab":return e.alpha!==void 0?`lab(${e.l}% ${e.a} ${e.b} / ${e.alpha})`:`lab(${e.l}% ${e.a} ${e.b})`;case"lch":return e.alpha!==void 0?`lch(${e.l}% ${e.c} ${e.h} / ${e.alpha})`:`lch(${e.l}% ${e.c} ${e.h})`;case"oklab":return e.alpha!==void 0?`oklab(${e.l}% ${e.a} ${e.b} / ${e.alpha})`:`oklab(${e.l}% ${e.a} ${e.b})`;case"hex":return e.value;case"color":{let t=e.components.join(" ");return e.alpha!==void 0?`color(${e.space} ${t} / ${e.alpha})`:`color(${e.space} ${t})`}case"color-mix":{let t=typeof e.color1==="object"?qe(e.color1):e.color1,n=typeof e.color2==="object"?qe(e.color2):e.color2,o=e.percentage1!==void 0?`${e.percentage1}%`:"",r=e.percentage2!==void 0?`${e.percentage2}%`:"";return`color-mix(${e.method}, ${t} ${o}, ${n} ${r})`}}}var en=new Set(["animationIterationCount","aspectRatio","borderImageOutset","borderImageSlice","borderImageWidth","columnCount","flex","flexGrow","flexShrink","fontSizeAdjust","fontWeight","gridArea","gridColumn","gridColumnEnd","gridColumnStart","gridRow","gridRowEnd","gridRowStart","lineClamp","lineHeight","opacity","order","orphans","scale","tabSize","webkitLineClamp","widows","zIndex","zoom","fillOpacity","floodOpacity","stopOpacity","strokeDasharray","strokeDashoffset","strokeMiterlimit","strokeOpacity"]);function yt(e,t){if(t===null||t===void 0)return"";if(typeof t==="number")return en.has(e)||e.startsWith("--")?String(t):`${t}px`;if(Qt(t))return qe(t);return String(t)}function bt(e,t,n){if(t.startsWith("--")){e.setProperty(t,n);return}if(/^(webkit|moz|ms|o)[A-Z]/.test(t)){let o="-"+t.replace(/([A-Z])/g,"-$1").toLowerCase();e.setProperty(o,n);return}try{e[t]=n}catch{e.setProperty(t,n)}}function tn(e,t){if(typeof t==="string")e.setAttribute("style",t);else if(typeof t==="object"&&t!==null){let n=!1;for(let o in t)if(V(t[o])){n=!0;break}if(n)H(()=>{for(let o in t){let r=t[o],i=V(r)?r.value:r;bt(e.style,o,yt(o,i))}});else for(let o in t){let r=t[o];bt(e.style,o,yt(o,r))}}}function ce(e,t){if(V(t))H(()=>{e.textContent=String(t.value)});else e.textContent=String(t)}function R(e){return typeof e==="object"&&e!==null&&!V(e)&&!Array.isArray(e)}function D(e){return typeof e==="function"&&!V(e)}var B=gt(),ge=ft(),ne=ut("button");var Ye=A("h1"),xt=A("h2"),he=A("h3"),ye=A("h4");var Fe=A("p"),u=A("div");var Pe=A("section");var vt=A("header"),Tt=A("footer");var Ke=A("pre");var T=A("span");var w=A("td"),Y=A("th"),Z=A("li");var de=te("ul");var Ze=te("table"),Je=te("tbody"),Xe=te("thead");var J=te("tr");var Ct=te("nav");var Et=te("canvas");var nn=()=>{if(typeof localStorage<"u"&&localStorage.getItem("fia-theme"))return localStorage.getItem("fia-theme");if(typeof window<"u"&&window.matchMedia("(prefers-color-scheme: dark)").matches)return"dark";return"dark"},X=b(z({current:nn()}));H(()=>{let e=X.current;if(typeof localStorage<"u")localStorage.setItem("fia-theme",e);if(typeof document<"u")if(document.documentElement.setAttribute("data-theme",e),e==="dark")document.body.classList.add("dark"),document.body.classList.remove("light");else document.body.classList.add("light"),document.body.classList.remove("dark")});var kt=()=>{X.current=X.current==="dark"?"light":"dark"};var wt={en:{nav:{docs:"Docs",github:"GitHub",examples:"Examples"},hero:{title:"Bare Metal JavaScript",subtitle:"Value Native.",getStarted:"Get Started",viewDocs:"View Docs",features:{reactive:{title:"Fine-Grained",desc:"Signals update only what changes"},performance:{title:"Fast",desc:"Direct DOM, no virtual DOM overhead"},typescript:{title:"Type-Safe",desc:"Full TypeScript support with inference"},bundle:{title:"Tiny",desc:"~4KB gzipped, tree-shakeable"}}},features:{title:"Why Fia?",subtitle:"Everything you need, nothing you don't",items:{noVdom:{title:"Zero Virtual DOM",desc:"Fia updates the DOM directly. No diffing, no overhead, no reconciliation cost. Just pure performance."},signals:{title:"Fine-Grained Reactivity",desc:"Signals track dependencies automatically. Only what changes updates."},typescript:{title:"Type Safe",desc:"Built with TypeScript, for TypeScript. Enjoy full autocomplete and type inference for all HTML attributes and events."},accessibility:{title:"Accessibility First",desc:"WCAG compliance built-in. Advanced ARIA types with literal values and role-specific attribute suggestions."},zeroDeps:{title:"Zero Dependencies",desc:"No npm packages. No supply chain risk. No version conflicts. Just pure JavaScript."},tiny:{title:"Tiny Bundle",desc:"Only ~4KB gzipped. Smaller than most utility libraries. Fast to download, fast to parse."},delegation:{title:"Event Delegation",desc:"Single delegated listener per event type."},batching:{title:"Fragment Batching",desc:"Automatic DocumentFragment batching. No more intermediate nodes or layout thrashing."}}},demo:{tryIt:"Try it yourself",interactive:"Interactive counter demo"},docs:{tableOfContents:"Table of Contents",introduction:"Introduction",whyFia:"Why Fia?",gettingStarted:"Getting Started",elementApi:"Element API",elementFactoryTypes:"Element Factory Types",reactivity:"Reactivity",immutability:"Immutability",controlFlow:"Control Flow",components:"Component Composition",performance:"Performance",installation:{title:"Installation",npm:"npm",bun:"Bun",deno:"Deno"},quickStart:{title:"Quick Start"},coreApi:{title:"Core API",signals:"Signals",elements:"Elements",control:"Control Flow"},examples:{title:"Examples",counter:"Counter",todoList:"Todo List",form:"Form Validation"},bundleSizes:{title:"Bundle Sizes",description:"Fia is designed to be incredibly small while remaining feature-complete.",minimal:"Minimal",full:"Full App",notes:"Notes",tableHeaders:{framework:"Framework",minimal:"Minimal (gzip)",full:"Full App (gzip)",notes:"Notes"}},copyCode:"Copy",copied:"Copied!"},footer:{tagline:"Fine-grained reactivity for modern web",madeWith:"Made with",by:"by Evan"},common:{language:"Language",darkMode:"Dark Mode",lightMode:"Light Mode"}},de:{nav:{docs:"Dokumentation",github:"GitHub",examples:"Beispiele"},hero:{title:"Feinkörnige Reaktivität für das moderne Web",subtitle:"Keine Abhängigkeiten. Reines TypeScript. Blitzschnell.",getStarted:"Loslegen",viewDocs:"Dokumentation",features:{reactive:{title:"Feinkörnig",desc:"Signals aktualisieren nur Änderungen"},performance:{title:"Schnell",desc:"Direktes DOM, kein Virtual DOM Overhead"},typescript:{title:"Typsicher",desc:"Vollständige TypeScript-Unterstützung"},bundle:{title:"Klein",desc:"~4KB gzipped, tree-shakeable"}}},features:{title:"Warum Fia?",subtitle:"Alles was Sie brauchen, nichts was Sie nicht brauchen",items:{noVdom:{title:"Kein Virtual DOM",desc:"Fia aktualisiert das DOM direkt. Kein Diffing, kein Overhead, keine Reconciliation-Kosten. Nur pure Performance."},signals:{title:"Feinkörnige Reaktivität",desc:"Signals verfolgen Abhängigkeiten automatisch. Nur was sich ändert, wird aktualisiert."},typescript:{title:"Typsicher",desc:"Mit TypeScript gebaut, für TypeScript. Genießen Sie vollständige Autovervollständigung und Typinferenz für alle HTML-Attribute und Events."},accessibility:{title:"Barrierefreiheit Zuerst",desc:"WCAG-Konformität eingebaut. Erweiterte ARIA-Typen mit Literalwerten und rollenspezifischen Attributvorschlägen."},zeroDeps:{title:"Keine Abhängigkeiten",desc:"Keine npm-Pakete. Kein Supply-Chain-Risiko. Keine Versionskonflikte. Nur pures JavaScript."},tiny:{title:"Winziges Bundle",desc:"Nur ~4KB gzipped. Kleiner als die meisten Utility-Bibliotheken. Schnell zu laden, schnell zu parsen."},delegation:{title:"Event-Delegation",desc:"Ein einziger delegierter Listener pro Event-Typ."},batching:{title:"Fragment-Batching",desc:"Automatisches DocumentFragment-Batching. Keine Zwischenknoten oder Layout-Thrashing mehr."}}},demo:{tryIt:"Probieren Sie es selbst aus",interactive:"Interaktive Zähler-Demo"},docs:{tableOfContents:"Inhaltsverzeichnis",introduction:"Einführung",whyFia:"Warum Fia?",gettingStarted:"Erste Schritte",elementApi:"Element-API",elementFactoryTypes:"Element-Factory-Typen",reactivity:"Reaktivität",immutability:"Unveränderlichkeit",controlFlow:"Kontrollfluss",components:"Komponentenkomposition",performance:"Leistung",installation:{title:"Installation",npm:"npm",bun:"Bun",deno:"Deno"},quickStart:{title:"Schnellstart"},coreApi:{title:"Kern-API",signals:"Signals",elements:"Elemente",control:"Kontrollfluss"},examples:{title:"Beispiele",counter:"Zähler",todoList:"Aufgabenliste",form:"Formularvalidierung"},bundleSizes:{title:"Bundle-Größen",description:"Fia ist so konzipiert, dass es unglaublich klein und dennoch funktional vollständig ist.",minimal:"Minimal",full:"Vollständige App",notes:"Hinweise",tableHeaders:{framework:"Framework",minimal:"Minimal (gzip)",full:"Vollständige App (gzip)",notes:"Hinweise"}},copyCode:"Kopieren",copied:"Kopiert!"},footer:{tagline:"Feinkörnige Reaktivität für das moderne Web",madeWith:"Gemacht mit",by:"von Evan"},common:{language:"Sprache",darkMode:"Dunkler Modus",lightMode:"Heller Modus"}},el:{nav:{docs:"Τεκμηρίωση",github:"GitHub",examples:"Παραδείγματα"},hero:{title:"Λεπτομερής Αντιδραστικότητα για το Σύγχρονο Web",subtitle:"Χωρίς εξαρτήσεις. Καθαρό TypeScript. Αστραπιαία ταχύτητα.",getStarted:"Ξεκινήστε",viewDocs:"Τεκμηρίωση",features:{reactive:{title:"Λεπτομερής",desc:"Τα Signals ενημερώνουν μόνο τις αλλαγές"},performance:{title:"Γρήγορο",desc:"Άμεσο DOM, χωρίς Virtual DOM overhead"},typescript:{title:"Τυποασφαλές",desc:"Πλήρης υποστήριξη TypeScript"},bundle:{title:"Μικρό",desc:"~4KB gzipped, tree-shakeable"}}},features:{title:"Γιατί Fia;",subtitle:"Όλα όσα χρειάζεστε, τίποτα που δεν χρειάζεστε",items:{noVdom:{title:"Χωρίς Virtual DOM",desc:"Το Fia ενημερώνει το DOM απευθείας. Χωρίς diffing, χωρίς overhead, χωρίς κόστος συμφωνίας. Μόνο καθαρή απόδοση."},signals:{title:"Λεπτομερής Αντιδραστικότητα",desc:"Τα Signals παρακολουθούν τις εξαρτήσεις αυτόματα. Μόνο αυτό που αλλάζει ενημερώνεται."},typescript:{title:"Τυποασφαλές",desc:"Χτισμένο με TypeScript, για TypeScript. Απολαύστε πλήρη αυτόματη συμπλήρωση και συμπερασμό τύπων για όλα τα χαρακτηριστικά και συμβάντα HTML."},accessibility:{title:"Προσβασιμότητα Πρώτα",desc:"Ενσωματωμένη συμμόρφωση WCAG. Προηγμένοι τύποι ARIA με κυριολεκτικές τιμές και προτάσεις χαρακτηριστικών ανά ρόλο."},zeroDeps:{title:"Χωρίς Εξαρτήσεις",desc:"Χωρίς πακέτα npm. Χωρίς κίνδυνο εφοδιαστικής αλυσίδας. Χωρίς συγκρούσεις εκδόσεων. Μόνο καθαρό JavaScript."},tiny:{title:"Μικροσκοπικό Bundle",desc:"Μόνο ~4KB gzipped. Μικρότερο από τις περισσότερες βιβλιοθήκες εργαλείων. Γρήγορο στη λήψη, γρήγορο στην ανάλυση."},delegation:{title:"Ανάθεση Συμβάντων",desc:"Ένας μόνο ανατεθειμένος ακροατής ανά τύπο συμβάντος."},batching:{title:"Ομαδοποίηση Fragment",desc:"Αυτόματη ομαδοποίηση DocumentFragment. Όχι άλλοι ενδιάμεσοι κόμβοι ή thrashing διάταξης."}}},demo:{tryIt:"Δοκιμάστε το μόνοι σας",interactive:"Διαδραστική επίδειξη μετρητή"},docs:{tableOfContents:"Πίνακας Περιεχομένων",introduction:"Εισαγωγή",whyFia:"Γιατί Fia;",gettingStarted:"Ξεκινώντας",elementApi:"Element API",elementFactoryTypes:"Τύποι Element Factory",reactivity:"Αντιδραστικότητα",immutability:"Αμεταβλητότητα",controlFlow:"Ροή Ελέγχου",components:"Σύνθεση Στοιχείων",performance:"Απόδοση",installation:{title:"Εγκατάσταση",npm:"npm",bun:"Bun",deno:"Deno"},quickStart:{title:"Γρήγορη Έναρξη"},coreApi:{title:"Κύριο API",signals:"Signals",elements:"Στοιχεία",control:"Ροή Ελέγχου"},examples:{title:"Παραδείγματα",counter:"Μετρητής",todoList:"Λίστα Εργασιών",form:"Επικύρωση Φόρμας"},bundleSizes:{title:"Μεγέθη Bundle",description:"Το Fia είναι σχεδιασμένο να είναι απίστευτα μικρό ενώ παραμένει πλήρως λειτουργικό.",minimal:"Ελάχιστο",full:"Πλήρης Εφαρμογή",notes:"Σημειώσεις",tableHeaders:{framework:"Framework",minimal:"Ελάχιστο (gzip)",full:"Πλήρης Εφαρμογή (gzip)",notes:"Σημειώσεις"}},copyCode:"Αντιγραφή",copied:"Αντιγράφηκε!"},footer:{tagline:"Λεπτομερής αντιδραστικότητα για το σύγχρονο web",madeWith:"Φτιαγμένο με",by:"από τον Evan"},common:{language:"Γλώσσα",darkMode:"Σκοτεινή Λειτουργία",lightMode:"Φωτεινή Λειτουργία"}}};var on=()=>{if(typeof localStorage<"u"){let e=localStorage.getItem("fia-language");if(e&&(e==="en"||e==="de"||e==="el"))return e}if(typeof navigator<"u"){let e=navigator.language.toLowerCase();if(e.startsWith("de"))return"de";if(e.startsWith("el"))return"el"}return"en"},St=b(z({currentLanguage:on()})),E=b(()=>wt[St.currentLanguage]);H(()=>{let e=St.currentLanguage;if(typeof localStorage<"u")localStorage.setItem("fia-language",e);if(typeof document<"u")document.documentElement.setAttribute("lang",e)});var Mt=()=>Ct({class:"container animate-fade-up delay-100",style:{display:"flex",justifyContent:"space-between",alignItems:"center",height:"100px"}},()=>{B({href:"/",style:{display:"flex",alignItems:"center",gap:"0.5rem",textDecoration:"none"}},()=>{ge({src:"assets/logo.svg",alt:"Fia Logo",style:{width:"32px",height:"32px"}}),u({style:{fontSize:"1.5rem",fontWeight:"700",display:"flex",alignItems:"center",gap:"0.5rem",cursor:"pointer"}},()=>{T({style:{color:"var(--fia-primary)"},textContent:"fia"})})}),u({style:{display:"flex",gap:"2rem",alignItems:"center"}},()=>{B({href:"#docs",style:{fontWeight:"500"},textContent:b(()=>E.value.nav.docs)}),B({href:"https://github.com/o-sofos/fia",target:"_blank",style:{fontWeight:"500"},textContent:b(()=>E.value.nav.github)}),ne({style:{background:"none",border:"none",cursor:"pointer",padding:"0.5rem",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"1.2rem",color:b(()=>X.current==="dark"?"var(--text-primary)":"var(--fia-primary)")},onclick:kt,title:b(()=>X.current==="dark"?E.value.common.lightMode:E.value.common.darkMode)},()=>{T({textContent:b(()=>X.current==="dark"?"\uD83C\uDF19":"☀️")})})})});var Ft=()=>Et({style:{position:"fixed",top:"0",left:"0",width:"100%",height:"100%",zIndex:"-1",pointerEvents:"none"}},(e)=>{let t=e.getContext("2d"),n=0,o=0,r=-1000,i=-1000,s=40,l=1.5,p=400,d=()=>{n=window.innerWidth,o=window.innerHeight,e.width=n,e.height=o};window.addEventListener("resize",d),d();let{scrollY:a,scrollY:y}=window;window.addEventListener("scroll",()=>{a=window.scrollY});let x=(g,f,C)=>g*(1-C)+f*C,h=()=>{t.clearRect(0,0,n,o);let g=X.current==="dark";t.fillStyle=g?"rgba(45, 212, 191, 0.4)":"rgba(13, 148, 136, 0.5)";let f=0.5;y=x(y,a,0.1);let S=y*f%s,P=Math.ceil(n/s),M=Math.ceil(o/s)+1;for(let I=0;I<=P;I++)for(let N=-1;N<=M;N++){let ue=I*s,et=N*s-S,Ie=ue-r,Le=et-i,tt=Math.sqrt(Ie*Ie+Le*Le),nt=ue,ot=et,rt=l;if(tt<p){let De=1-tt/p,be=De*De*De;if(be>0){let at=Math.atan2(Le,Ie);if(nt+=Math.cos(at)*be*15,ot+=Math.sin(at)*be*15,rt=l+be*2,g)t.fillStyle="rgba(45, 212, 191, 1)";else t.fillStyle="rgba(13, 148, 136, 1)"}}else t.fillStyle=g?"rgba(45, 212, 191, 0.4)":"rgba(13, 148, 136, 0.5)";t.beginPath(),t.arc(nt,ot,rt,0,Math.PI*2),t.fill()}requestAnimationFrame(h)};h()});var Pt=()=>vt({class:"container",style:{padding:"var(--spacing-xl) 0",textAlign:"center",maxWidth:"900px",position:"relative"}},()=>{Ye({style:{fontSize:"clamp(3rem, 8vw, 5rem)",lineHeight:"1.1",marginBottom:"var(--spacing-sm)",fontWeight:"800",letterSpacing:"-0.02em",position:"relative",zIndex:"1",color:"var(--text-primary)"}},()=>{u({textContent:"Immutability by Design"})}),Ye({class:"text-gradient",style:{fontSize:"clamp(2.5rem, 6vw, 4rem)",lineHeight:"1.2",marginBottom:"var(--spacing-md)",fontWeight:"800",letterSpacing:"-0.02em",position:"relative",zIndex:"1"}},()=>{u({textContent:"Bare Metal JavaScript"})}),u({style:{fontSize:"1.2rem",color:"var(--text-secondary)",marginBottom:"var(--spacing-lg)",display:"flex",flexWrap:"wrap",gap:"1.5rem",justifyContent:"center",alignItems:"center",position:"relative",zIndex:"1"}},()=>{["No JSX","No Virtual DOM","No Dependencies"].forEach((t)=>{T({style:{display:"flex",alignItems:"center",gap:"0.5rem"}},()=>{T({style:{color:"var(--fia-primary)"},textContent:"✦"}),T({textContent:t})})})}),u({style:{display:"flex",gap:"1.5rem",justifyContent:"center",marginTop:"var(--spacing-lg)",position:"relative",zIndex:"1"}},()=>{ne({class:"btn btn-primary",style:{padding:"1rem 2.5rem",fontSize:"1.1rem",borderRadius:"2rem"},textContent:b(()=>E.value.hero.getStarted)}),B({href:"https://github.com/o-sofos/fia",target:"_blank",class:"btn btn-outline",style:{padding:"1rem 2.5rem",fontSize:"1.1rem",borderRadius:"2rem"},textContent:"View Source"})}),u({class:"animate-float",style:{position:"absolute",top:"10%",left:"5%",width:"60px",height:"60px",borderRadius:"1rem",background:"linear-gradient(135deg, var(--fia-primary), var(--fia-accent))",opacity:"0.2",boxShadow:"0 10px 30px rgba(var(--fia-brand-rgb),0.2)",zIndex:"0",transform:"rotate(45deg)"}}),u({class:"animate-float-delayed",style:{position:"absolute",bottom:"10%",right:"5%",width:"80px",height:"80px",borderRadius:"50%",border:"2px solid var(--fia-primary)",opacity:"0.1",zIndex:"0"}}),u({class:"animate-float",style:{position:"absolute",top:"15%",right:"15%",width:"20px",height:"20px",borderRadius:"50%",background:"var(--fia-primary)",opacity:"0.2",boxShadow:"0 0 20px var(--fia-primary)",zIndex:"0",animationDelay:"1s"}}),u({class:"animate-float-delayed",style:{position:"absolute",bottom:"25%",left:"10%",width:"120px",height:"120px",borderRadius:"50%",background:"radial-gradient(circle, var(--fia-primary) 0%, transparent 70%)",opacity:"0.1",zIndex:"0",filter:"blur(20px)",animationDelay:"2s"}}),u({class:"animate-float",style:{position:"absolute",top:"45%",right:"8%",width:"40px",height:"40px",border:"1px solid rgba(255,255,255,0.1)",borderRadius:"8px",transform:"rotate(15deg) translateZ(-20px)",opacity:"0.3",zIndex:"0",animationDelay:"3s"}})});function Ae(e,t=10){let n,o=()=>{n=e.getBoundingClientRect(),e.style.transition="transform 0.1s ease-out"},r=(s)=>{if(!n)n=e.getBoundingClientRect();let l=s.clientX-n.left,p=s.clientY-n.top,d=n.width/2,a=n.height/2,y=(p-a)/a*-t,x=(l-d)/d*t;e.style.transform=`
-            perspective(1000px)
-            rotateX(${y}deg)
-            rotateY(${x}deg)
-            scale3d(1.02, 1.02, 1.02)
-        `},i=()=>{e.style.transition="transform 0.5s ease-out",e.style.transform="perspective(1000px) rotateX(0) rotateY(0) scale3d(1, 1, 1)"};return e.addEventListener("mouseenter",o),e.addEventListener("mousemove",r),e.addEventListener("mouseleave",i),()=>{e.removeEventListener("mouseenter",o),e.removeEventListener("mousemove",r),e.removeEventListener("mouseleave",i)}}var O=(e)=>{F().appendChild(document.createTextNode(e))},Kt=()=>u({class:"container animate-fade-up delay-200",style:{margin:"var(--spacing-xl) auto",maxWidth:"800px"}},()=>{u({style:{background:"var(--bg-code)",borderRadius:"1rem",padding:"2rem",boxShadow:"0 20px 50px rgba(0,0,0,0.5)",border:"1px solid var(--fia-slate)",fontFamily:"'JetBrains Mono', monospace",fontSize:"0.95rem",overflow:"hidden",lineHeight:"1.6",transformStyle:"preserve-3d"}},(e)=>{Ae(e,5),u({style:{display:"flex",gap:"0.5rem",marginBottom:"1.5rem",opacity:"0.7",transform:"translateZ(20px)"}},()=>{u({style:{width:"12px",height:"12px",borderRadius:"50%",background:"#ff5f56"}}),u({style:{width:"12px",height:"12px",borderRadius:"50%",background:"#ffbd2e"}}),u({style:{width:"12px",height:"12px",borderRadius:"50%",background:"#27c93f"}})});let t=(r)=>T({style:{color:"var(--syntax-keyword)"},textContent:r}),n=(r)=>T({style:{color:"var(--syntax-function)"},textContent:r}),o=(r)=>T({style:{color:"var(--syntax-string)"},textContent:r});Ke({style:{transform:"translateZ(40px)"}},()=>{u(()=>{t("import"),O(" { $, div, button, Mut } "),t("from"),o(' "fia"'),O(";")}),O(" "),u(()=>{t("const"),O(" count = "),n("$"),O("("),n("Mut"),O("(0));")}),O(" "),u(()=>{n("button"),O("("),o('"Increment"'),O(", () => count.value++);")}),O(" "),u(()=>{n("div"),O("("),n("$"),O("(() => "),o("`Count: ${count.value}`"),O("));")})})})});var At=()=>Pe({id:"features",class:"container",style:{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(300px, 1fr))",gap:"2rem",marginBottom:"var(--spacing-xl)",paddingTop:"var(--spacing-lg)"}},()=>{b(()=>[{key:"noVdom",icon:"⚡"},{key:"signals",icon:"\uD83C\uDFAF"},{key:"typescript",icon:"\uD83D\uDEE1️"},{key:"accessibility",icon:"♿"},{key:"zeroDeps",icon:"\uD83D\uDCE6"},{key:"tiny",icon:"⚖️"},{key:"delegation",icon:"\uD83C\uDFAA"},{key:"batching",icon:"\uD83D\uDE80"}]).value.forEach(({key:t,icon:n})=>{let o=b(()=>E.value.features.items[t].title),r=b(()=>E.value.features.items[t].desc);u({style:{padding:"2rem",background:"rgba(255,255,255,0.03)",borderRadius:"1rem",border:"1px solid rgba(255,255,255,0.05)",transition:"transform 0.1s ease-out",transformStyle:"preserve-3d"}},(i)=>{Ae(i,15),u({style:{fontSize:"2.5rem",marginBottom:"1rem",transform:"translateZ(20px)"},textContent:n}),he({style:{fontSize:"1.25rem",marginBottom:"0.75rem",color:"var(--fia-primary)",fontWeight:"600",transform:"translateZ(10px)"},textContent:o}),Fe({style:{color:"var(--text-secondary)",lineHeight:"1.6",transform:"translateZ(5px)"},textContent:r})})})});var $t=()=>Tt({style:{borderTop:"1px solid var(--fia-slate)",marginTop:"auto",padding:"var(--spacing-lg) 0",background:"rgba(0,0,0,0.2)"}},()=>{u({class:"container",style:{textAlign:"center",color:"var(--text-secondary)",fontSize:"0.9rem"}},()=>{u({style:{marginBottom:"0.5rem",fontWeight:"500"},textContent:b(()=>E.value.footer.tagline)}),u({style:{marginBottom:"1rem"},textContent:b(()=>`${E.value.footer.madeWith} ❤️ ${E.value.footer.by}`)}),u({textContent:"© 2026 Fia Framework. Open Source under MIT License."})})});var rn=(e)=>{F().appendChild(document.createTextNode(e))},$e=(e)=>{let a=new Set(["const","let","var","import","from","export","default","function","return","if","else","for","while","do","switch","case","break","continue","new","delete","typeof","instanceof","class","extends","implements","interface","type","enum","async","await","yield","throw","try","catch","finally","true","false","null","undefined","void","this","super","of","in","as"]),y=new Set(["string","number","boolean","object","any","never","unknown","Array","Promise","Map","Set","Record","Partial","Required","Signal","Mut","MaybeSignal"]),x=new Set(["div","button","h1","h2","h3","h4","h5","h6","p","ul","ol","li","input","span","section","article","nav","form","table","tr","td","th","a","img","pre","code","header","footer","main","aside","label","select","option","textarea","strong","em","canvas","video","audio","console","document","window","navigator","Show","Each","Match","$","Mut","setTimeout","setInterval","requestAnimationFrame","map","filter","forEach","reduce","find","some","every","push","pop","splice","slice","join","split","JSON","Math","Object","Number","String"]),h=/\/\/[^\n]*|\/\*[\s\S]*?\*\/|`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|=>|[{}()\[\];,.]|\b\d+(?:\.\d+)?\b|\b[a-zA-Z_$][a-zA-Z0-9_$]*\b|[+\-*/%=!<>&|?:~^]+|\s+|./g,g=e.match(h)||[];g.forEach((f,C)=>{if(f.startsWith("//")||f.startsWith("/*"))T({style:{color:"var(--syntax-comment)",fontStyle:"italic"},textContent:f});else if(f.startsWith("`"))f.split(/(\$\{[^}]*\})/).forEach((P)=>{if(P.startsWith("${")){T({style:{color:"#89ddff"},textContent:"${"});let M=P.slice(2,-1);if(x.has(M)||a.has(M))T({style:{color:x.has(M)?"var(--syntax-function)":"var(--syntax-keyword)"},textContent:M});else T({style:{color:"var(--text-primary)"},textContent:M});T({style:{color:"#89ddff"},textContent:"}"})}else T({style:{color:"var(--syntax-string)"},textContent:P})});else if(f.startsWith('"')||f.startsWith("'"))T({style:{color:"var(--syntax-string)"},textContent:f});else if(f==="=>")T({style:{color:"#89ddff"},textContent:f});else if(/^\d+(\.\d+)?$/.test(f))T({style:{color:"#f78c6c"},textContent:f});else if(a.has(f))T({style:{color:"var(--syntax-keyword)",fontStyle:f==="this"?"italic":"normal"},textContent:f});else if(y.has(f))T({style:{color:"#ffcb6b"},textContent:f});else if(/^[a-zA-Z_$]/.test(f)&&g[C+1]?.trim()==="(")if(x.has(f))T({style:{color:"var(--syntax-function)"},textContent:f});else T({style:{color:"var(--syntax-function)"},textContent:f});else if(x.has(f))T({style:{color:"var(--syntax-function)"},textContent:f});else if(C>0&&g[C-1]==="."&&/^[a-zA-Z_$]/.test(f))T({style:{color:"#82aaff"},textContent:f});else if(/^[{}()\[\];,.]$/.test(f))T({style:{color:"#89ddff"},textContent:f});else if(/^[+\-*/%=!<>&|?:~^]+$/.test(f))T({style:{color:"#89ddff"},textContent:f});else rn(f)})};var Re=(e)=>{let t=b(z(0));u({style:{marginBottom:"1.5rem"}},()=>{u({style:{display:"flex",gap:"4px",borderBottom:"1px solid var(--fia-slate)",marginBottom:"1rem"}},()=>{Se(e,(n,o)=>{let r=()=>t.value===o;ne({textContent:n.label,style:{padding:"8px 16px",background:b(()=>r()?"var(--fia-primary)":"transparent"),color:b(()=>r()?"white":"var(--text-secondary)"),border:"none",borderRadius:"4px 4px 0 0",cursor:"pointer",fontSize:"0.9rem",fontWeight:b(()=>r()?"600":"400"),transition:"all 0.2s"},onclick:()=>t.value=o})})}),u({style:{position:"relative"}},()=>{Se(e,(n,o)=>{u({style:{display:b(()=>t.value===o?"block":"none"),background:"var(--bg-code)",color:"var(--text-primary)",padding:"1.5rem",borderRadius:"0.5rem",border:"1px solid var(--fia-slate)",overflowX:"auto",fontFamily:"'JetBrains Mono', monospace",fontSize:"0.9rem",whiteSpace:"pre"}},()=>{$e(n.code)})})})})};var pe=(e)=>{F().appendChild(document.createTextNode(e))},m=(e)=>u({class:"code-block animate-fade-up",style:{background:"var(--bg-code)",borderRadius:"0.75rem",padding:"1.5rem",margin:"1.5rem 0",border:"1px solid var(--fia-slate)",boxShadow:"0 10px 30px rgba(0,0,0,0.3)",fontFamily:"'JetBrains Mono', monospace",fontSize:"0.9rem",lineHeight:"1.6",overflow:"hidden"}},()=>{u({style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"1rem"}},()=>{u({style:{display:"flex",gap:"0.5rem",opacity:"0.6"}},()=>{u({style:{width:"10px",height:"10px",borderRadius:"50%",background:"#ff5f56"}}),u({style:{width:"10px",height:"10px",borderRadius:"50%",background:"#ffbd2e"}}),u({style:{width:"10px",height:"10px",borderRadius:"50%",background:"#27c93f"}})});let t=b(z(!1));ne({textContent:b(()=>t.value?E.value.docs.copied:E.value.docs.copyCode),style:{background:"transparent",border:"1px solid var(--fia-slate)",color:b(()=>t.value?"var(--fia-primary)":"var(--text-secondary)"),borderRadius:"4px",padding:"2px 8px",fontSize:"0.75rem",cursor:"pointer",transition:"all 0.2s",opacity:"0.8"},onclick:()=>{navigator.clipboard.writeText(e),t.value=!0,setTimeout(()=>t.value=!1,2000)}})}),Ke({style:{margin:"0",overflowX:"auto"}},()=>{$e(e)})}),an=(e)=>{let t=document.createElement("div");t.textContent=e,Object.assign(t.style,{position:"fixed",bottom:"2rem",left:"50%",transform:"translateX(-50%) translateY(20px)",background:"var(--fia-primary)",color:"var(--fia-dark)",padding:"0.75rem 1.5rem",borderRadius:"8px",fontWeight:"600",fontSize:"0.875rem",zIndex:"9999",opacity:"0",transition:"opacity 0.3s, transform 0.3s",pointerEvents:"none",boxShadow:"0 4px 20px rgba(var(--fia-brand-rgb), 0.3)"}),document.body.appendChild(t),requestAnimationFrame(()=>{t.style.opacity="1",t.style.transform="translateX(-50%) translateY(0)"}),setTimeout(()=>{t.style.opacity="0",t.style.transform="translateX(-50%) translateY(20px)",setTimeout(()=>t.remove(),300)},2000)},Qe=(e)=>{B({href:`#${e}`,ariaLabel:"Link to this section",style:{opacity:"0",marginLeft:"0.5rem",color:"var(--text-tertiary)",textDecoration:"none",fontSize:"0.75em",transition:"opacity 0.2s, color 0.2s",cursor:"pointer",flexShrink:"0"},className:"anchor-link",textContent:"\uD83D\uDD17",onclick:(t)=>{t.preventDefault(),history.replaceState(null,"",`#${e}`);let n=window.location.href;navigator.clipboard.writeText(n).then(()=>{an("✓ Link copied to clipboard")});let o=document.getElementById(e);if(o){let i=o.getBoundingClientRect().top+window.scrollY-100;window.scrollTo({top:i,behavior:"smooth"})}}})},j=(e,t,n)=>{Pe({id:t,class:"animate-fade-up heading-group",style:{marginBottom:"var(--spacing-xl)",scrollMarginTop:"120px"}},()=>{u({style:{display:"flex",alignItems:"center",gap:"0.75rem",marginBottom:"1.5rem"}},()=>{u({style:{width:"4px",height:"32px",background:"var(--fia-primary)",borderRadius:"2px"}}),xt({style:{fontSize:"2rem",color:"var(--fia-white)",letterSpacing:"-0.5px"},textContent:typeof e==="function"?b(e):e}),Qe(t)}),n()})},k=(e,t,n)=>{let o=typeof t==="string"?t:e.toLowerCase().replace(/\s+/g,"-"),r=typeof t==="function"?t:n;u({class:"heading-group",style:{marginBottom:"3rem",paddingBottom:"2rem",borderBottom:"1px solid var(--border-subtle)"}},()=>{u({style:{display:"flex",alignItems:"center",marginBottom:"1.5rem"}},()=>{he({id:o,style:{color:"var(--fia-primary)",fontSize:"1.5rem",scrollMarginTop:"120px"},textContent:e}),Qe(o)}),r()})},v=(e,t,n)=>{let o=typeof t==="string"?t:e.toLowerCase().replace(/\s+/g,"-"),r=typeof t==="function"?t:n;u({class:"heading-group",style:{marginBottom:"1.5rem"}},()=>{u({style:{display:"flex",alignItems:"center",marginBottom:"0.75rem"}},()=>{ye({id:o,style:{fontSize:"1.2rem",color:"var(--fia-white)",fontWeight:"600",scrollMarginTop:"120px"},textContent:e}),Qe(o)}),r()})},c=(e)=>Fe({style:{marginBottom:"1rem",lineHeight:"1.8",color:"var(--text-secondary)",fontSize:"1.05rem"}},()=>pe(e)),re=(e)=>de({style:{marginLeft:"1.5rem",marginBottom:"1.5rem",color:"var(--text-secondary)",lineHeight:"1.8"}},()=>{e.forEach((t)=>Z(t))}),K=(e,t="info")=>u({style:{background:t==="warning"?"rgba(255, 189, 46, 0.1)":"rgba(var(--fia-brand-rgb), 0.05)",borderLeft:`4px solid ${t==="warning"?"#ffbd2e":"var(--fia-primary)"}`,padding:"1rem",borderRadius:"0 0.5rem 0.5rem 0",marginBottom:"1.5rem",color:t==="warning"?"#ffbd2e":"var(--fia-primary)"}},()=>pe(e)),Rt=[{id:"intro",title:"Introduction"},{id:"why-fia",title:"Why Fia?"},{id:"bundle-sizes",title:"Bundle Sizes"},{id:"getting-started",title:"Getting Started"},{id:"element-api",title:"Element API"},{id:"element-factory-types",title:"Element Factory Types"},{id:"reactivity",title:"Reactivity"},{id:"immutability",title:"Immutability"},{id:"control-flow",title:"Control Flow",children:[{id:"control-flow-show",title:"Show"},{id:"control-flow-each",title:"Each"},{id:"control-flow-match",title:"Match",children:[{id:"match-unions",title:"Unions"},{id:"match-strings",title:"Strings"},{id:"match-booleans",title:"Booleans"},{id:"match-numbers",title:"Numbers"},{id:"match-discriminated",title:"Discriminated Unions"},{id:"match-case-value",title:"The Case's Value"}]}]},{id:"components",title:"Components"},{id:"performance",title:"Performance"},{id:"examples",title:"Examples"}],sn=()=>{let e=b(z("intro")),t=[];for(let o of Rt)if(t.push(o.id),o.children){for(let r of o.children)if(t.push(r.id),r.children)for(let i of r.children)t.push(i.id)}let n=()=>{let o=window.scrollY+150,r=t[0];for(let i of t){let s=document.getElementById(i);if(s){if(s.getBoundingClientRect().top+window.scrollY<=o)r=i}}e.value=r};if(typeof window<"u")setTimeout(()=>{window.addEventListener("scroll",n),n()},0);return u({class:"toc-container",style:{position:"sticky",top:"120px",height:"fit-content",maxHeight:"calc(100vh - 140px)",overflowY:"auto",paddingRight:"1rem",width:"220px",flexShrink:"0"}},()=>{u({style:{borderLeft:"2px solid var(--fia-slate)",paddingLeft:"1rem"}},()=>{he({style:{fontSize:"0.875rem",color:"var(--text-secondary)",marginBottom:"1rem",textTransform:"uppercase",letterSpacing:"0.05em",fontWeight:"600"}}),de({style:{listStyle:"none",padding:"0",margin:"0"}},()=>{let o=(r)=>{let i=[];if(r.children)for(let s of r.children)i.push(s.id),i.push(...o(s));return i};Rt.forEach((r)=>{let i=o(r),s=()=>e.value===r.id||i.includes(e.value);Z({style:{marginBottom:"0.5rem"}},()=>{if(B({href:`#${r.id}`,style:{color:b(()=>s()?"var(--fia-primary)":"var(--text-secondary)"),textDecoration:"none",fontSize:"0.875rem",display:"block",padding:"0.25rem 0",transition:"color 0.2s",fontWeight:b(()=>s()?"600":"400"),borderLeft:b(()=>s()?"2px solid var(--fia-primary)":"2px solid transparent"),paddingLeft:"0.5rem",marginLeft:"-0.5rem"},textContent:r.title,onclick:(l)=>{l.preventDefault();let p=document.getElementById(r.id);if(p){let a=p.getBoundingClientRect().top+window.scrollY-100;window.scrollTo({top:a,behavior:"smooth"}),e.value=r.id}}}),r.children)de({style:{listStyle:"none",padding:"0",marginTop:"0.5rem"}},()=>{r.children.forEach((l)=>{Z({style:{marginBottom:"0.25rem"}},()=>{if(B({href:`#${l.id}`,style:{color:b(()=>e.value===l.id?"var(--fia-primary)":"var(--text-tertiary)"),textDecoration:"none",fontSize:"0.8rem",display:"block",padding:"0.25rem 0 0.25rem 1.5rem",transition:"color 0.2s",fontWeight:b(()=>e.value===l.id?"600":"400")},textContent:l.title,onclick:(p)=>{p.preventDefault();let d=document.getElementById(l.id);if(d){let y=d.getBoundingClientRect().top+window.scrollY-100;window.scrollTo({top:y,behavior:"smooth"})}e.value=l.id}}),l.children)de({style:{listStyle:"none",padding:"0",marginTop:"0.25rem"}},()=>{l.children.forEach((p)=>{Z({style:{marginBottom:"0.25rem"}},()=>{B({href:`#${p.id}`,style:{color:b(()=>e.value===p.id?"var(--fia-primary)":"var(--text-tertiary)"),textDecoration:"none",fontSize:"0.75rem",display:"block",padding:"0.25rem 0 0.25rem 3rem",transition:"color 0.2s",fontWeight:b(()=>e.value===p.id?"600":"400")},textContent:p.title,onclick:(d)=>{d.preventDefault();let a=document.getElementById(p.id);if(a){let x=a.getBoundingClientRect().top+window.scrollY-100;window.scrollTo({top:x,behavior:"smooth"})}e.value=p.id}})})})})})})})})})})})})},It=()=>u({id:"docs",class:"container",style:{display:"flex",gap:"3rem",maxWidth:"1400px",margin:"0 auto",paddingBottom:"var(--spacing-xl)",paddingLeft:"2rem",paddingRight:"2rem"}},()=>{sn(),u({style:{flex:"1",minWidth:"0",maxWidth:"800px"}},()=>{u({style:{display:"flex",gap:"0.5rem",marginBottom:"2rem",marginTop:"1rem"}},()=>{B({href:"https://jsr.io/@fia/core",target:"_blank"},()=>{ge({src:"https://jsr.io/badges/@fia/core",alt:"jsr-badge"})}),B({href:"https://jsr.io/@fia/core",target:"_blank"},()=>{ge({src:"https://jsr.io/badges/@fia/core/score",alt:"score-badge"})})}),j(()=>E.value.docs.introduction,"intro",()=>{c("Fia is a lightweight, framework-agnostic library designed for high-performance UI development. By leveraging fine-grained signals, Fia bypasses the overhead of a Virtual DOM to update the DOM directly and precisely.")}),j(()=>E.value.docs.whyFia,"why-fia",()=>{c("While modern web development is often bogged down by complex reconciliation processes, Fia focuses on surgical precision."),de({style:{marginLeft:"1.5rem",marginBottom:"1.5rem",color:"var(--text-secondary)"}},()=>{Z({style:{marginBottom:"0.5rem"}},()=>{T({style:{color:"var(--fia-white)",fontWeight:"600"},textContent:"True Fine-Grained Reactivity: "}),pe("Only the parts of the DOM that actually change are updated. No component re-renders, no VDOM diffing—just targeted updates.")}),Z({style:{marginBottom:"0.5rem"}},()=>{T({style:{color:"var(--fia-white)",fontWeight:"600"},textContent:"End-to-End Type Safety: "}),pe("Built from the ground up with TypeScript, Fia ensures your signals and effects are predictable and catch errors at compile time, not runtime.")}),Z({style:{marginBottom:"0.5rem"}},()=>{T({style:{color:"var(--fia-white)",fontWeight:"600"},textContent:"Zero-Abstraction Feel: "}),pe("Fia stays out of your way. It provides the reactive primitives you need to build powerful interfaces without forcing a heavy framework architecture on you.")}),Z({style:{marginBottom:"0.5rem"}},()=>{T({style:{color:"var(--fia-white)",fontWeight:"600"},textContent:"Minimal Footprint: "}),pe("Designed for developers who value bundle size and execution speed, Fia provides a lean reactive core that scales from small widgets to full-scale applications.")})})}),j(()=>E.value.docs.bundleSizes.title,"bundle-sizes",()=>{c("Fia is designed to be lightweight with excellent tree-shaking support. Import only what you need:"),u({style:{marginTop:"2rem",marginBottom:"2rem",overflowX:"auto"}},()=>{Ze({style:{width:"100%",borderCollapse:"collapse",borderRadius:"0.75rem",overflow:"hidden"}},()=>{Xe(()=>{J({style:{background:"rgba(0, 237, 100, 0.1)"}},()=>{Y({style:{padding:"1rem",textAlign:"left",color:"var(--fia-white)",fontWeight:"600"},textContent:"Entry Point"}),Y({style:{padding:"1rem",textAlign:"center",color:"var(--fia-white)",fontWeight:"600"},textContent:"Gzip"}),Y({style:{padding:"1rem",textAlign:"center",color:"var(--fia-white)",fontWeight:"600"},textContent:"Brotli"}),Y({style:{padding:"1rem",textAlign:"left",color:"var(--fia-white)",fontWeight:"600"},textContent:"Use Case"})})}),Je(()=>{J({style:{borderBottom:"1px solid var(--fia-slate)"}},()=>{w({style:{padding:"1rem",fontFamily:"'JetBrains Mono', monospace",color:"var(--fia-primary)"}},()=>{T({textContent:"fia/signals"})}),w({style:{padding:"1rem",textAlign:"center",color:"var(--fia-white)",fontWeight:"600"},textContent:"1.46 KB"}),w({style:{padding:"1rem",textAlign:"center",color:"var(--text-secondary)"},textContent:"1.28 KB"}),w({style:{padding:"1rem",color:"var(--text-secondary)"},textContent:"Reactive state without DOM"})}),J({style:{borderBottom:"1px solid var(--fia-slate)"}},()=>{w({style:{padding:"1rem",fontFamily:"'JetBrains Mono', monospace",color:"var(--fia-primary)"}},()=>{T({textContent:"fia/control"})}),w({style:{padding:"1rem",textAlign:"center",color:"var(--fia-white)",fontWeight:"600"},textContent:"2.16 KB"}),w({style:{padding:"1rem",textAlign:"center",color:"var(--text-secondary)"},textContent:"1.90 KB"}),w({style:{padding:"1rem",color:"var(--text-secondary)"},textContent:"Control flow (Show, Each)"})}),J({style:{borderBottom:"1px solid var(--fia-slate)"}},()=>{w({style:{padding:"1rem",fontFamily:"'JetBrains Mono', monospace",color:"var(--fia-primary)"}},()=>{T({textContent:"fia/elements"})}),w({style:{padding:"1rem",textAlign:"center",color:"var(--fia-white)",fontWeight:"600"},textContent:"4.05 KB"}),w({style:{padding:"1rem",textAlign:"center",color:"var(--text-secondary)"},textContent:"3.58 KB"}),w({style:{padding:"1rem",color:"var(--text-secondary)"},textContent:"UI with 3 elements"})}),J({style:{borderBottom:"1px solid var(--fia-slate)"}},()=>{w({style:{padding:"1rem",fontFamily:"'JetBrains Mono', monospace",color:"var(--fia-primary)"}},()=>{T({textContent:"fia/svg"})}),w({style:{padding:"1rem",textAlign:"center",color:"var(--fia-white)",fontWeight:"600"},textContent:"~4 KB"}),w({style:{padding:"1rem",textAlign:"center",color:"var(--text-secondary)"},textContent:"~3.5 KB"}),w({style:{padding:"1rem",color:"var(--text-secondary)"},textContent:"SVG graphics"})}),J(()=>{w({style:{padding:"1rem",fontFamily:"'JetBrains Mono', monospace",color:"var(--fia-primary)"}},()=>{T({textContent:"fia"}),T({style:{marginLeft:"0.5rem",color:"var(--text-secondary)",fontSize:"0.875rem"},textContent:"(full)"})}),w({style:{padding:"1rem",textAlign:"center",color:"var(--fia-white)",fontWeight:"600"},textContent:"8.21 KB"}),w({style:{padding:"1rem",textAlign:"center",color:"var(--text-secondary)"},textContent:"7.25 KB"}),w({style:{padding:"1rem",color:"var(--text-secondary)"},textContent:"Complete library"})})})})}),k("Framework Comparison",()=>{c("How Fia compares to other popular frameworks (minified + gzipped):"),u({style:{marginTop:"1.5rem",marginBottom:"2rem",overflowX:"auto"}},()=>{Ze({style:{width:"100%",borderCollapse:"collapse",borderRadius:"0.75rem",overflow:"hidden"}},()=>{Xe(()=>{J({style:{background:"rgba(0, 237, 100, 0.1)"}},()=>{Y({style:{padding:"1rem",textAlign:"left",color:"var(--fia-white)",fontWeight:"600"},textContent:b(()=>E.value.docs.bundleSizes.tableHeaders.framework)}),Y({style:{padding:"1rem",textAlign:"center",color:"var(--fia-white)",fontWeight:"600"},textContent:b(()=>E.value.docs.bundleSizes.tableHeaders.minimal)}),Y({style:{padding:"1rem",textAlign:"center",color:"var(--fia-white)",fontWeight:"600"},textContent:b(()=>E.value.docs.bundleSizes.tableHeaders.full)}),Y({style:{padding:"1rem",textAlign:"left",color:"var(--fia-white)",fontWeight:"600"},textContent:b(()=>E.value.docs.bundleSizes.tableHeaders.notes)})})}),Je(()=>{let e=[{name:"Fia",minimal:"1.46 KB",full:"~3.9 KB",notes:"Zero dependencies",highlight:!0},{name:"Preact",minimal:"~3 KB",full:"~3.5 KB",notes:"Lightweight champion",highlight:!1},{name:"Svelte",minimal:"~2-3 KB",full:"~4 KB",notes:"Compiler magic",highlight:!1},{name:"Solid",minimal:"~6-7 KB",full:"~6.5 KB",notes:"Fine-grained reactivity",highlight:!1},{name:"Vue",minimal:"~17 KB",full:"~22 KB",notes:"Tree-shakable",highlight:!1},{name:"React",minimal:"~7 KB",full:"~42 KB",notes:"Standard + VDOM",highlight:!1},{name:"Angular",minimal:"N/A",full:"~85 KB",notes:"Full framework",highlight:!1}];e.forEach((t,n)=>{J({style:{borderBottom:n<e.length-1?"1px solid var(--fia-slate)":"none"}},()=>{w({style:{padding:"1rem",color:t.highlight?"var(--fia-primary)":"var(--fia-white)",fontWeight:t.highlight?"700":"600"},textContent:t.name}),w({style:{padding:"1rem",textAlign:"center",color:"var(--fia-white)",fontWeight:t.highlight?"600":"normal"},textContent:t.minimal}),w({style:{padding:"1rem",textAlign:"center",color:"var(--fia-white)",fontWeight:t.highlight?"600":"normal"},textContent:t.full}),w({style:{padding:"1rem",color:"var(--text-secondary)",fontSize:"0.875rem"},textContent:t.notes})})})})})}),K("All sizes are minified + gzipped. Fia's tree-shaking ensures you only bundle what you use.","info")})}),j(()=>E.value.docs.gettingStarted,"getting-started",()=>{k("Prerequisites",()=>{c("Fia is compatible with any modern JavaScript runtime."),re(["Node.js (v18.0.0+)","Bun (v1.0.0+)","Deno (v1.30.0+)"])}),k("Installation",()=>{c("Fia is published on JSR. Install it using your preferred package manager:"),u({style:{marginBottom:"1rem"}},()=>{ye({style:{color:"var(--fia-white)",marginBottom:"0.5rem"},textContent:"Deno"}),m("deno add jsr:@fia/core")}),u({style:{marginBottom:"1rem"}},()=>{ye({style:{color:"var(--fia-white)",marginBottom:"0.5rem"},textContent:"Bun"}),c('1. Create .npmrc file: echo "@jsr:registry=https://npm.jsr.io" > .npmrc'),c("2. Install (aliased as 'fia'):"),m("bun add fia@npm:@jsr/fia__core")}),u({style:{marginBottom:"1rem"}},()=>{ye({style:{color:"var(--fia-white)",marginBottom:"0.5rem"},textContent:"Node.js (npm/yarn/pnpm)"}),m("npx jsr add @fia/core")}),K("The 'bun' command above automatically aliases the package to 'fia'. For Node.js/Deno, mapping to 'fia' in package.json/deno.json is recommended for cleaner imports.","info")}),k("Updating",()=>{c("To update to the latest version, run the installation command again (or use your package manager's update command)."),m(`# Deno
+var _e=0,Fe=[],ze=[],P=void 0,Ue=0,se=0,Ae=[],He=!1,Ve=void 0;var j=void 0;function L(e){if(j)(j.owned??=[]).push(e)}function Ct(){return j}function Ye(e){let t={owned:void 0};return xe(t,()=>Q(()=>e(()=>ie(t))))}function xe(e,t){let n=j;j=e;try{return t()}finally{j=n}}function ie(e){let t=e.owned;if(!t)return;e.owned=void 0;for(let n=t.length-1;n>=0;n--)t[n]()}function Q(e){let t=P;P=void 0;try{return e()}finally{P=t}}function oe(e){let t=P;if(t!==void 0)la(t,e)}function la(e,t){if(t.trackedAt>e.runStart){if(t.tracker===e||e.deps.includes(t)){t.tracker=e;return}}if(t.subs===Fe)t.subs=[],t.subSlots=[];let n=e.deps.length;e.deps.push(t),e.depVersions.push(t.version),e.depSlots.push(t.subs.length),t.subs.push(e),t.subSlots.push(n),t.tracker=e,t.trackedAt=++_e}function Se(e){e.version=++Ue;let t=e.subs;for(let n=0;n<t.length;n++)t[n].notify();if(se===0)Pe()}function Pe(){if(He)return;He=!0;let e,t=!1;for(let n=0;n<Ae.length;n++)try{Ae[n]()}catch(a){if(!t)t=!0,e=a}if(Ae.length=0,He=!1,t)throw e}function At(e){let{deps:t,depVersions:n}=e;for(let a=0;a<t.length;a++){let r=t[a];if(r.refresh)r.refresh();if(r.version!==n[a])return!0}return!1}function Ge(e){let{deps:t,depSlots:n}=e;for(let a=0;a<t.length;a++){let r=t[a],o=n[a],{subs:s,subSlots:i}=r,p=s.pop(),c=i.pop();if(o<s.length)s[o]=p,i[o]=c,p.depSlots[c]=o}t.length=0,e.depVersions.length=0,n.length=0}function J(e){se++;try{e()}finally{if(--se===0)Pe()}}function T(e){let t=!0,n=!1,a={notify(){if(t&&!n)n=!0,Ae.push(o)},deps:[],depVersions:[],depSlots:[],runStart:0,owned:void 0};function r(){ie(a),Ge(a);let i=P,p=j;a.runStart=++_e,P=a,j=a;try{e()}finally{P=i,j=p}}function o(){if(n=!1,t&&At(a))r()}let s=()=>{if(!t)return;t=!1,ie(a),Ge(a)};if(L(s),Ve!==void 0)Ve("effect",a);return r(),s}function Tt(e,t=!1){let n={version:0,subs:Fe,subSlots:ze,tracker:void 0,trackedAt:0},a=e,r=function(o){if(arguments.length>0){if(t)throw TypeError("Cannot update a read-only signal.");if(!Object.is(a,o))a=o,Se(n);return}return oe(n),a};return Object.defineProperty(r,"value",{get(){return oe(n),a},set(o){if(t)throw TypeError("Cannot update a read-only signal.");if(!Object.is(a,o))a=o,Se(n)}}),r[Je]=!0,r.peek=()=>a,r}function ca(e){let t,n=!1,a=!0,r={version:0,subs:Fe,subSlots:ze,tracker:void 0,trackedAt:0,refresh:c},o={notify(){if(a)return;a=!0;let h=r.subs;for(let g=0;g<h.length;g++)h[g].notify()},deps:[],depVersions:[],depSlots:[],runStart:0},s=!1,i=!1,p=void 0;function c(){if(!a)return;if(a=!1,n&&!s&&!At(o))return;s=!1,Ge(o);let h=P,g=j;o.runStart=++_e,P=o,j=void 0;let u;try{u=e()}catch(d){p=d,i=!0,n=!0,r.version=++Ue;return}finally{P=h,j=g}if(!n||i||!Object.is(t,u))t=u,n=!0,i=!1,p=void 0,r.version=++Ue}if(L(()=>{Ge(o),a=!0,s=!0}),Ve!==void 0)Ve("computed",o);c();let l=function(){if(c(),oe(r),i)throw p;return t};return Object.defineProperty(l,"value",{get(){return l()}}),l[Je]=!0,l.peek=()=>{if(c(),i)throw p;return t},l}var Vt=Symbol("mutable");function v(e){return{value:e,[Vt]:!0}}function Y(e){return e!==null&&typeof e==="object"&&e[Vt]===!0}var qe=Symbol("reactive-proxy"),Ce=Symbol("raw"),Be=Symbol("iterate"),ua={push:!0,pop:!0,shift:!0,unshift:!0,splice:!0,sort:!0,reverse:!0,fill:!0,copyWithin:!0};function da(e){return function(...t){let n=P;P=void 0,se++;try{return e.apply(this,t)}finally{if(P=n,--se===0)Pe()}}}function Et(e){if(e.length===1){Se(e[0]);return}se++;try{for(let t=0;t<e.length;t++)Se(e[t])}finally{if(--se===0)Pe()}}function We(e){return e!==null&&typeof e==="object"&&qe in e}function pe(e,t=!1){let n=new Map,a=new WeakMap,r,o=Array.isArray(e);function s(c){let l=n.get(c);if(!l)l={version:0,subs:Fe,subSlots:ze,tracker:void 0,trackedAt:0},n.set(c,l);return l}if(t===!1||t instanceof Set&&t.size===0){let c=!1;for(let l in e)if(Y(e[l])){c=!0;break}if(Array.isArray(e)&&!c){for(let l=0;l<e.length;l++)if(Y(e[l])){c=!0;break}}if(!c){if(Array.isArray(e))for(let l=0;l<e.length;l++){let h=e[l];if(h&&typeof h==="object"&&!Y(h)&&!We(h))e[l]=pe(h,!1)}else for(let l in e){let h=e[l];if(h&&typeof h==="object"&&!Y(h)&&!We(h))e[l]=pe(h,!1)}Object.freeze(e)}}return new Proxy(e,{get(c,l,h){if(l===Ce||l==="$raw")return c;if(l===qe)return!0;let g=Reflect.get(c,l,h);if(o&&typeof g==="function"&&ua[l]===!0)return(r??={})[l]??=da(g);if(oe(s(l)),Y(g)){let u=a.get(g);if(u?.mutable)return u.mutable;let d=g.value;if(d!==null&&typeof d==="object"){let b=pe(d,!0);if(!u)u={},a.set(g,u);return u.mutable=b,b}return d}if(g!==null&&typeof g==="object"&&!We(g)){let u=typeof t==="boolean"&&t||t instanceof Set&&t.has(l),d=a.get(g);if(d){let S=u?d.mutable:d.readonly;if(S)return S}let b=pe(g,u);if(!d)d={},a.set(g,d);if(u)d.mutable=b;else d.readonly=b;return b}return g},set(c,l,h,g){let u=typeof t==="boolean"&&t||t instanceof Set&&t.has(l),d=Reflect.get(c,l,g);if(!u&&Y(d)){if(d.value===null||typeof d.value!=="object"){if(t===!1)t=new Set;if(t instanceof Set)t.add(l);u=!0}}if(!u)throw TypeError(`[Fia] Cannot mutate immutable store property "${String(l)}". Opt in with $(obj, "${String(l)}") or wrap the value in Mut().`);let b=h!==null&&typeof h==="object"&&Ce in h?h[Ce]:h,S=d!==void 0||Object.prototype.hasOwnProperty.call(c,l);if(S&&Object.is(d,b))return!0;let E=o?c.length:0;Reflect.set(c,l,b,g);let D=n.get(l);if(S&&!o){if(D)Se(D);return!0}let W=[];if(D)W.push(D);if(!S){let z=n.get(Be);if(z)W.push(z)}if(o){let z=c.length;if(l!=="length"&&z!==E){let Z=n.get("length");if(Z)W.push(Z)}else if(l==="length"&&z<E)for(let Z=z;Z<E;Z++){let Mt=n.get(String(Z));if(Mt)W.push(Mt)}}if(W.length>0)Et(W);return!0},has(c,l){if(l===qe||l===Ce||l==="$raw")return!0;return oe(s(l)),Reflect.has(c,l)},ownKeys(c){if(oe(s(Be)),Array.isArray(c))oe(s("length"));return Reflect.ownKeys(c)},getOwnPropertyDescriptor(c,l){return Reflect.getOwnPropertyDescriptor(c,l)},deleteProperty(c,l){let h=typeof t==="boolean"&&t||t instanceof Set&&t.has(l);if(!h){let d=Reflect.get(c,l);if(Y(d)){if(d.value===null||typeof d.value!=="object"){if(t===!1)t=new Set;if(t instanceof Set)t.add(l);h=!0}}}if(!h)throw TypeError(`[Fia] Cannot delete immutable store property "${String(l)}". Opt in with $(obj, "${String(l)}") or wrap the value in Mut().`);let g=Reflect.has(c,l),u=Reflect.deleteProperty(c,l);if(g&&u){let d=[],b=n.get(l);if(b)d.push(b);let S=n.get(Be);if(S)d.push(S);if(d.length>0)Et(d)}return u}})}function m(e,...t){if(typeof e==="function")return ca(e);if(e!==null&&typeof e==="object"&&!Y(e))return pe(e,new Set(t));if(Y(e)){if(typeof e.value==="object"&&e.value!==null)return pe(e.value,!0);return Tt(e.value,!1)}return Tt(e,!0)}var Je=Symbol("signal");function G(e){return typeof e==="function"&&e[Je]===!0}var $e=[];function I(e){$e.push(e)}function R(){$e.pop()}function C(){return $e[$e.length-1]??document.body}function Qe(e){let t=C(),n=document.createComment(e),a=document.createComment(`/${e}`);return t.appendChild(n),t.appendChild(a),{start:n,end:a}}function et(e){let t=e.end.parentNode;if(!t)return;if(t.firstChild===e.start&&t.lastChild===e.end&&t.nodeType===1){if(e.start.nextSibling===e.end)return;t.textContent="",t.appendChild(e.start),t.appendChild(e.end);return}let n=e.start.nextSibling;while(n&&n!==e.end){let a=n.nextSibling;t.removeChild(n),n=a}}function Gt(e){let t=document.createDocumentFragment();I(t);try{return{frag:t,result:Q(e)}}finally{R()}}function pa(e){let t=[],n=Array(e.length);for(let o=0;o<e.length;o++){let s=e[o];if(s<0)continue;let i=0,p=t.length;while(i<p){let c=i+p>>1;if(e[t[c]]<s)i=c+1;else p=c}n[o]=i>0?t[i-1]:-1,t[i]=o}let a=new Set,r=t.length>0?t[t.length-1]:-1;while(r>=0)a.add(r),r=n[r];return a}function H(e,t){let n=Qe("Show"),a=typeof t==="function"?t:t.then,r=typeof t==="function"?void 0:t.else,o=m(()=>!!e());T(()=>{let s=o.value?a:r;if(et(n),!s)return;let{frag:i}=Gt(s);n.end.parentNode?.insertBefore(i,n.end)})}var Xe=new WeakMap,ma=0;function ha(e,t,n){if(n)return n(e,t);if(typeof e==="object"&&e!==null){if(!Xe.has(e))Xe.set(e,ma++);return`_o:${Xe.get(e)}`}return`${typeof e}:${e}`}function U(e,t,n){let a=Qe("Each"),r=[],o=new Map;L(()=>{for(let i of r)ie(i.owner)});let s=(i,p,c)=>{let l={owned:void 0},h=document.createDocumentFragment();I(h);try{xe(l,()=>Q(()=>t(i,p)))}finally{R()}let g=h.firstChild,u=g!==null&&g===h.lastChild?g:h;return{key:c,item:i,first:g,pending:u,owner:l}};T(()=>{let i=typeof e==="function"&&!Array.isArray(e)?e():e,p=Array(i.length),c=new Set,l=new Set;for(let u=0;u<i.length;u++){let d=i[u],b=ha(d,u,n);if(l.has(b)){console.warn(`[Each] Duplicate key: "${String(b)}". Keys must be unique.`),p[u]=s(d,u,Symbol());continue}l.add(b);let S=o.get(b);if(S&&!c.has(S)&&(!n||S.item===d))c.add(S),p[u]=S;else p[u]=s(d,u,b)}let h=a.end.parentNode,g=new Map;if(r.length>0){let u=new Set;for(let d of r)if(d.first)u.add(d.first);for(let d of r){let b=[],S=d.first;while(S&&S!==a.end)if(b.push(S),S=S.nextSibling,S&&u.has(S))break;g.set(d,b)}}if(c.size===0&&r.length>0){for(let u of r)ie(u.owner);et(a)}else for(let u of r){if(c.has(u))continue;ie(u.owner);for(let d of g.get(u)??[])d.parentNode?.removeChild(d)}if(h)if(c.size===0){let u=a.end;for(let d=0;d<p.length;d++){let b=p[d].pending;if(b)h.insertBefore(b,u)}}else{let u=new Map;for(let E=0;E<r.length;E++)u.set(r[E],E);let d=p.map((E)=>E.pending?-1:u.get(E)??-1),b=pa(d),S=a.end;for(let E=p.length-1;E>=0;E--){let D=p[E];if(D.pending)h.insertBefore(D.pending,S);else if(!b.has(E)){let W=g.get(D)??[];if(W.length===1)h.insertBefore(W[0],S);else if(W.length>1){let z=document.createDocumentFragment();for(let Z of W)z.appendChild(Z);h.insertBefore(z,S)}}if(D.first)S=D.first}}for(let u of p)u.pending=null;r=p,o.clear();for(let u of p)o.set(u.key,u)})}var Ze=Object.prototype.hasOwnProperty;function Le(e){let t=e===""?NaN:Number(e);return Number.isNaN(t)?void 0:t}function ga(e){let t=Le(e);if(t!==void 0)return[t,t,!1,!1];let n=e.match(/^(?:([[(])?(.+?)\.\.(.+?)([\])])?|([<>])(=?)(.+))$/);if(!n)return;if(n[5]){let o=Le(n[7]);if(o===void 0)return;let s=!n[6];return n[5]==="<"?[-1/0,o,!1,s]:[o,1/0,s,!1]}let a=Le(n[2]),r=Le(n[3]);return a===void 0||r===void 0?void 0:[a,r,n[1]==="(",n[4]===")"]}function fa(e){let t,n=Ze.call(e,"_")?e._:void 0;return(a)=>{let r=String(a);if(Ze.call(e,r))return e[r];if(typeof a==="number"){if(!t){t=[];for(let o in e){let s=o!=="_"&&Ze.call(e,o)?ga(o):void 0;if(s)t.push([s,e[o]])}}for(let o=0;o<t.length;o++){let[s,i,p,c]=t[o][0];if((p?a>s:a>=s)&&(c?a<i:a<=i))return t[o][1]}}if(n)return n;throw TypeError(`[Fia] Match has no case for "${r}" and no "_" default. List every value of the matched type, or add _: () => ... for the rest.`)}}function le(e,t,n){let a=Qe("Match"),r=n!==void 0,o=r?n:t,s=t,i=fa(o),p=m(v({result:void 0})),c=typeof e==="function"?e:()=>e.value,l,h,g=m(()=>{let u=c();l=u;let d=r&&u!=null?u[s]:u,b=i(d);if(h?.handler===b)h.last=u;return b});return T(()=>{et(a);let u=g.value,d={handler:u,last:l,retired:!1};h=d,L(()=>{d.retired=!0});let b=m(()=>{if(d.retired)return d.last;let D=c();return g.value===u?D:d.last}),{frag:S,result:E}=Gt(()=>u(b));p.result=E,a.end.parentNode?.insertBefore(S,a.end)}),m(()=>p.result)}var ba=new Set(["click","dblclick","input","change","keydown","keyup","keypress","mousedown","mouseup","mouseover","mouseout","mousemove","touchstart","touchend","touchmove","focusin","focusout","submit"]),tt=new WeakMap,Ft=new Set;function ya(e){let t=e.type,n=e.composedPath(),a=!1;try{for(let r=0;r<n.length;r++){let o=n[r];if(!(o instanceof Element))continue;let i=tt.get(o)?.[t];if(!i)continue;if(Object.defineProperty(e,"currentTarget",{configurable:!0,value:o}),a=!0,i(e),e.cancelBubble)break}}finally{if(a)delete e.currentTarget}}function Ie(e,t,n){if(ba.has(t)){if(!Ft.has(t))document.addEventListener(t,ya,{capture:!1,passive:!1}),Ft.add(t);let a=tt.get(e);if(!a)a={},tt.set(e,a);a[t]=n}else e.addEventListener(t,n)}function ee(e,t){let n=Ct(),a=!1;if(n)L(()=>a=!0);let r=()=>{if(a)return;a=!0;let o=()=>{for(let s of t){let i=s();if(typeof i==="function")L(i)}};if(n)xe(n,()=>Q(o));else Q(o)};queueMicrotask(()=>{if(a)return;if(e.isConnected)r();else requestAnimationFrame(r)})}function _(e){return(t,n)=>{let a=document.createElement(e),r,o;if(t===void 0);else if(K(t))o=t;else if(F(t)){if(r=t,n!==void 0)o=n}if(r)B(a,r);let s=[],i=(p)=>s.push(p);if(o){let p=document.createDocumentFragment();I(p);try{o(a,i)}finally{R()}a.appendChild(p)}if(C().appendChild(a),s.length>0)ee(a,s);return a}}function w(e){return(t,n,a)=>{let r=document.createElement(e),o,s,i;if(t===void 0);else if(me(t)){if(o=t,n===void 0);else if(K(n))i=n;else if(F(n)){if(s=n,a!==void 0)i=a}}else if(K(t))i=t;else if(F(t)){if(s=t,n!==void 0&&K(n))i=n}if(o!==void 0)he(r,o);if(s)B(r,s);let p=[],c=(l)=>p.push(l);if(i){let l=document.createDocumentFragment();I(l);try{i(r,c)}finally{R()}r.appendChild(l)}if(C().appendChild(r),p.length>0)ee(r,p);return r}}function Pt(e){return(t,n,a)=>{let r=document.createElement(e),o,s,i,p;if(t===void 0);else if(me(t)){if(o=t,n===void 0);else if($t(n))s=n;else if(K(n))p=n;else if(F(n)){if(i=n,a!==void 0)p=a}}else if(K(t))p=t;else if(F(t)){if(i=t,n!==void 0&&K(n))p=n}if(o!==void 0)he(r,o);if(s)Ie(r,"click",s);if(i)B(r,i);let c=[],l=(h)=>c.push(h);if(p){let h=document.createDocumentFragment();I(h);try{p(r,l)}finally{R()}r.appendChild(h)}if(C().appendChild(r),c.length>0)ee(r,c);return r}}function nt(e){return(t)=>{let n=document.createElement(e);if(t)B(n,t);return C().appendChild(n),n}}function Lt(){return(e,t,n)=>{let a=document.createElement("img"),r,o,s;if(e===void 0);else if(typeof e==="string"){if(r=e,t===void 0);else if(typeof t==="string"){if(o=t,n!==void 0)s=n}else if(F(t))s=t}else if(F(e))s=e;if(r!==void 0)a.src=r;if(o!==void 0)a.alt=o;if(s)B(a,s);return C().appendChild(a),a}}function It(){return(e,t,n)=>{let a=document.createElement("a"),r,o,s,i;if(e===void 0);else if(typeof e==="string"){if(r=e,t===void 0);else if(me(t)){if(o=t,n!==void 0)s=n}else if(F(t))s=t}else if(K(e))i=e;else if(F(e)){if(s=e,t!==void 0&&K(t))i=t}if(r!==void 0)a.href=r;if(o!==void 0)he(a,o);if(s)B(a,s);let p=[],c=(l)=>p.push(l);if(i){let l=document.createDocumentFragment();I(l);try{i(a,c)}finally{R()}a.appendChild(l)}if(C().appendChild(a),p.length>0)ee(a,p);return a}}function me(e){return typeof e==="string"||typeof e==="number"||G(e)&&(typeof e.peek()==="string"||typeof e.peek()==="number")}function $t(e){if(typeof e!=="function")return!1;if(G(e))return!1;return e.length<=1}var Sa={className:"class",htmlFor:"for",httpEquiv:"http-equiv",acceptCharset:"accept-charset",accessKey:"accesskey",autoCapitalize:"autocapitalize",autoComplete:"autocomplete",autoFocus:"autofocus",autoPlay:"autoplay",colSpan:"colspan",contentEditable:"contenteditable",crossOrigin:"crossorigin",dateTime:"datetime",defaultChecked:"checked",defaultValue:"value",encType:"enctype",enterKeyHint:"enterkeyhint",fetchPriority:"fetchpriority",formAction:"formaction",formEnctype:"formenctype",formMethod:"formmethod",formNoValidate:"formnovalidate",formTarget:"formtarget",hrefLang:"hreflang",inputMode:"inputmode",isMap:"ismap",maxLength:"maxlength",minLength:"minlength",noModule:"nomodule",noValidate:"novalidate",playsInline:"playsinline",readOnly:"readonly",referrerPolicy:"referrerpolicy",rowSpan:"rowspan",srcDoc:"srcdoc",srcLang:"srclang",srcSet:"srcset",tabIndex:"tabindex",useMap:"usemap",itemScope:"itemscope",itemType:"itemtype",itemId:"itemid",itemProp:"itemprop",itemRef:"itemref",popoverTarget:"popovertarget",popoverTargetAction:"popovertargetaction",shadowRootMode:"shadowrootmode",shadowRootDelegatesFocus:"shadowrootdelegatesfocus",shadowRootClonable:"shadowrootclonable",shadowRootSerializable:"shadowrootserializable",controlsList:"controlslist",disablePictureInPicture:"disablepictureinpicture",disableRemotePlayback:"disableremoteplayback",allowFullscreen:"allowfullscreen",attributionSrc:"attributionsrc",elementTiming:"elementtiming"},xa={value:!0,checked:!0,selected:!0,muted:!0,currentTime:!0,volume:!0,indeterminate:!0,defaultValue:!0,defaultChecked:!0,textContent:!0,innerText:!0};function va(e){return xa[e]===!0}function ka(e,t,n){switch(t){case"value":if("value"in e)e.value=String(n??"");break;case"checked":if("checked"in e)e.checked=Boolean(n);break;case"selected":if("selected"in e)e.selected=Boolean(n);break;case"muted":if("muted"in e)e.muted=Boolean(n);break;case"currentTime":if("currentTime"in e)e.currentTime=Number(n??0);break;case"volume":if("volume"in e)e.volume=Number(n??1);break;case"indeterminate":if("indeterminate"in e)e.indeterminate=Boolean(n);break;case"defaultValue":if("defaultValue"in e)e.defaultValue=String(n??"");break;case"defaultChecked":if("defaultChecked"in e)e.defaultChecked=Boolean(n);break;case"textContent":e.textContent=String(n??"");break;case"innerText":e.innerText=String(n??"");break}}var wa=new Set(["draggable","spellcheck"]);function Ma(e){let t=Sa[e];if(t!==void 0)return t;if(e.length>4&&e.startsWith("aria")){let n=e.charCodeAt(4);if(n>=65&&n<=90)return"aria-"+e.slice(4).toLowerCase()}return e}function Rt(e,t,n){if(t==="class"||t==="className"||t==="classList")Ta(e,n);else if(t==="style")Aa(e,n);else if(va(t))ka(e,t,n);else{let a=Ma(t);if(n===null||n===void 0)e.removeAttribute(a);else if(typeof n==="boolean")if(wa.has(a)||a.startsWith("aria-"))e.setAttribute(a,String(n));else if(n)e.setAttribute(a,"");else e.removeAttribute(a);else e.setAttribute(a,String(n))}}function B(e,t){for(let n in t){let a=t[n];if(a===null||a===void 0)continue;if(n.startsWith("on")&&typeof a==="function"){let r=n.slice(2).toLowerCase();Ie(e,r,a)}else if(G(a))T(()=>Rt(e,n,a.value));else Rt(e,n,a)}}function Ta(e,t){if(t===null||t===void 0||t===!1)e.removeAttribute("class");else if(typeof t==="string")e.className=t;else if(Array.isArray(t))e.className=t.filter(Boolean).join(" ");else if(typeof t==="object"&&t!==null){let n=!1;for(let r in t)if(G(t[r])){n=!0;break}let a=()=>{let r=[];for(let o in t){let s=t[o];if(G(s)?s.value:s)r.push(o)}e.className=r.join(" ")};if(n)T(a);else a()}}function Ea(e){return typeof e==="object"&&e!==null&&"type"in e&&typeof e.type==="string"}function at(e){switch(e.type){case"rgb":return e.a!==void 0?`rgba(${e.r}, ${e.g}, ${e.b}, ${e.a})`:`rgb(${e.r}, ${e.g}, ${e.b})`;case"hsl":return e.a!==void 0?`hsla(${e.h}, ${e.s}%, ${e.l}%, ${e.a})`:`hsl(${e.h}, ${e.s}%, ${e.l}%)`;case"hwb":return e.a!==void 0?`hwb(${e.h} ${e.w}% ${e.b}% / ${e.a})`:`hwb(${e.h} ${e.w}% ${e.b}%)`;case"oklch":return e.a!==void 0?`oklch(${e.l}% ${e.c} ${e.h} / ${e.a})`:`oklch(${e.l}% ${e.c} ${e.h})`;case"lab":return e.alpha!==void 0?`lab(${e.l}% ${e.a} ${e.b} / ${e.alpha})`:`lab(${e.l}% ${e.a} ${e.b})`;case"lch":return e.alpha!==void 0?`lch(${e.l}% ${e.c} ${e.h} / ${e.alpha})`:`lch(${e.l}% ${e.c} ${e.h})`;case"oklab":return e.alpha!==void 0?`oklab(${e.l}% ${e.a} ${e.b} / ${e.alpha})`:`oklab(${e.l}% ${e.a} ${e.b})`;case"hex":return e.value;case"color":{let t=e.components.join(" ");return e.alpha!==void 0?`color(${e.space} ${t} / ${e.alpha})`:`color(${e.space} ${t})`}case"color-mix":{let t=typeof e.color1==="object"?at(e.color1):e.color1,n=typeof e.color2==="object"?at(e.color2):e.color2,a=e.percentage1!==void 0?`${e.percentage1}%`:"",r=e.percentage2!==void 0?`${e.percentage2}%`:"";return`color-mix(${e.method}, ${t} ${a}, ${n} ${r})`}}}var Ca=new Set(["animationIterationCount","aspectRatio","borderImageOutset","borderImageSlice","borderImageWidth","columnCount","flex","flexGrow","flexShrink","fontSizeAdjust","fontWeight","gridArea","gridColumn","gridColumnEnd","gridColumnStart","gridRow","gridRowEnd","gridRowStart","lineClamp","lineHeight","opacity","order","orphans","scale","tabSize","webkitLineClamp","widows","zIndex","zoom","fillOpacity","floodOpacity","stopOpacity","strokeDasharray","strokeDashoffset","strokeMiterlimit","strokeOpacity"]);function Kt(e,t){if(t===null||t===void 0)return"";if(typeof t==="number")return Ca.has(e)||e.startsWith("--")?String(t):`${t}px`;if(Ea(t))return at(t);return String(t)}function Ot(e,t,n){if(t.startsWith("--")){e.setProperty(t,n);return}if(/^(webkit|moz|ms|o)[A-Z]/.test(t)){let a="-"+t.replace(/([A-Z])/g,"-$1").toLowerCase();e.setProperty(a,n);return}try{e[t]=n}catch{e.setProperty(t,n)}}function Aa(e,t){if(typeof t==="string")e.setAttribute("style",t);else if(typeof t==="object"&&t!==null){let n=!1;for(let a in t)if(G(t[a])){n=!0;break}if(n)T(()=>{for(let a in t){let r=t[a],o=G(r)?r.value:r;Ot(e.style,a,Kt(a,o))}});else for(let a in t){let r=t[a];Ot(e.style,a,Kt(a,r))}}}function he(e,t){if(G(t))T(()=>{e.textContent=String(t.value)});else e.textContent=String(t)}function F(e){return typeof e==="object"&&e!==null&&!G(e)&&!Array.isArray(e)}function K(e){return typeof e==="function"&&!G(e)}var M=It(),Nt=Lt(),k=Pt("button");var A=w("h1"),ve=w("h2"),ke=w("h3"),Dt=w("h4");var x=w("p"),f=w("div"),rt=w("article"),X=w("section"),jt=w("aside"),Ht=w("header"),ot=w("footer"),Bt=w("main"),Wt=w("blockquote");var Ut=w("pre");var y=w("span");var qt=w("code");var ce=w("kbd");var _t=w("td"),zt=w("th"),O=w("li");var V=nt("input");var Yt=nt("hr");var N=_("ul"),Jt=_("ol");var Xt=_("table"),Zt=_("tbody"),Qt=_("thead");var st=_("tr");var te=_("form");var en=_("dialog"),Re=_("nav");function tn(e,t=document.body){let n=typeof t==="string"?document.querySelector(t):t;if(!n)throw Error(`[Fia] Mount target '${t}' not found.`);if(!(n instanceof HTMLElement))throw Error("[Fia] Mount target must be an HTMLElement.");return n.innerHTML="",Ye((a)=>{let r=e();n.appendChild(r);let o=!0;return()=>{if(!o)return;o=!1,a(),r.remove()}})}var rn="http://www.w3.org/2000/svg",nn="http://www.w3.org/1999/xlink";class on{nodes=[];appendChild(e){return this.nodes.push(e),e}}var an={fillOpacity:"fill-opacity",fillRule:"fill-rule",strokeOpacity:"stroke-opacity",strokeWidth:"stroke-width",strokeLinecap:"stroke-linecap",strokeLinejoin:"stroke-linejoin",strokeDasharray:"stroke-dasharray",strokeDashoffset:"stroke-dashoffset",strokeMiterlimit:"stroke-miterlimit",clipPath:"clip-path",clipRule:"clip-rule",colorInterpolation:"color-interpolation",colorInterpolationFilters:"color-interpolation-filters",fontFamily:"font-family",fontSize:"font-size",fontStyle:"font-style",fontWeight:"font-weight",fontVariant:"font-variant",fontStretch:"font-stretch",textAnchor:"text-anchor",dominantBaseline:"dominant-baseline",letterSpacing:"letter-spacing",wordSpacing:"word-spacing",textDecoration:"text-decoration",shapeRendering:"shape-rendering",textRendering:"text-rendering",imageRendering:"image-rendering",pointerEvents:"pointer-events",transformOrigin:"transform-origin",vectorEffect:"vector-effect",markerStart:"marker-start",markerMid:"marker-mid",markerEnd:"marker-end",stopColor:"stop-color",stopOpacity:"stop-opacity",floodColor:"flood-color",floodOpacity:"flood-opacity",lightingColor:"lighting-color"},Va={begin:"beginEvent",end:"endEvent",repeat:"repeatEvent"};function sn(e,t){for(let[n,a]of Object.entries(t)){if(a===null||a===void 0)continue;if(n.startsWith("on")&&typeof a==="function"){let r=n.slice(2).toLowerCase();e.addEventListener(Va[r]??r,a)}else if(G(a))T(()=>{let r=an[n]??n;if(n.startsWith("xlink:"))e.setAttributeNS(nn,n,String(a.value));else e.setAttribute(r,String(a.value))});else{let r=an[n]??n;if(n.startsWith("xlink:"))e.setAttributeNS(nn,n,String(a));else e.setAttribute(r,String(a))}}}function Ga(e){return typeof e==="object"&&e!==null&&!Array.isArray(e)&&!G(e)}function Fa(e){return(t,n)=>{let a=document.createElementNS(rn,e),r=null,o=null;if(typeof t==="function")o=t;else if(Ga(t)){if(r=t,typeof n==="function")o=n}if(r)sn(a,r);if(o){let s=new on;I(s);try{o()}finally{R()}for(let i of s.nodes)a.appendChild(i)}return C().appendChild(a),a}}function Pa(e){return(t)=>{let n=document.createElementNS(rn,e);if(t)sn(n,t);return C().appendChild(n),n}}var it=Fa("svg");var lt=Pa("path");function we(){let e=m(v(0)),t=m(()=>e.value*2);return f({class:"row"},()=>{k("−",()=>e.value--),x(m(()=>`${e.value} × 2 = ${t.value}`)),k("+",()=>e.value++)})}var $a=new Set(["const","let","var","import","from","export","default","function","return","if","else","for","while","do","switch","case","break","continue","new","delete","typeof","instanceof","class","extends","implements","interface","type","enum","async","await","yield","throw","try","catch","finally","true","false","null","undefined","void","this","super","of","in","as","keyof","readonly","declare","satisfies","infer","is"]),La=new Set(["string","number","boolean","object","any","never","unknown","bigint","symbol"]),Ia=/\/\/[^\n]*|\/\*[\s\S]*?\*\/|`(?:[^`\\]|\\[\s\S])*`|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\b\d[\d_]*(?:\.\d+)?\b|[A-Za-z_$][\w$]*|=>|[{}()[\];,.<>:?|&=+\-*/%!~^@]|\s+|./g;function Ra(e){let t=e.match(Ia)??[],n=[];for(let a=0;a<t.length;a++){let r=t[a],o="";if(r.startsWith("//")||r.startsWith("/*"))o="c";else if(r[0]==='"'||r[0]==="'"||r[0]==="`")o="s";else if(/^\d/.test(r))o="n";else if(/^[A-Za-z_$]/.test(r)){let s=a+1;while(s<t.length&&/^\s+$/.test(t[s]))s++;let i=t[s],p=t[a-1];if($a.has(r)&&p!==".")o="k";else if(La.has(r))o="t";else if(i==="("||i==="<"&&/^[a-z$]/.test(r)&&t[s+2]!=="=")o="f";else if(/^[A-Z]/.test(r))o="t"}else if(!/^\s/.test(r))o="o";n.push({text:r,cls:o})}return n}function Ka(e){let t=[];for(let n of e.split(/(\n)/)){if(n===`
+`){t.push({text:n,cls:""});continue}let a=/^(\s*)(#.*)$/.exec(n);if(a){t.push({text:a[1],cls:""},{text:a[2],cls:"c"});continue}let r=n.match(/"[^"]*"|'[^']*'|\s+|[^\s"']+/g)??[],o=!0;for(let s of r)if(/^\s+$/.test(s))t.push({text:s,cls:""});else t.push({text:s,cls:o?"f":s[0]==='"'||s[0]==="'"?"s":s.startsWith("-")?"k":""}),o=!1}return t}function ln(e,t){if(["ts","typescript","js","javascript","tsx","jsx","json"].includes(t))return Ra(e);if(["bash","sh","shell","console"].includes(t))return Ka(e);return[{text:e,cls:""}]}var un=/^(\s*)(`{3,}|~{3,})\s*([\w+-]*)\s*(.*)$/,dn=/^(#{1,4})\s+(.*?)\s*(?:\{#([\w$-]+)\})?\s*$/,Ke=/^(\s*)([-*]|\d+\.)\s+(.*)$/,cn=/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/,pn=/^:::demo\s+([\w-]+)\s*$/,mn=/^\s*(-{3,}|\*{3,}|_{3,})\s*$/;function Oa(e){return ne(e).toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu,"").trim().replace(/\s+/g,"-").replace(/-+/g,"-")}function ne(e){return e.replace(/`([^`]*)`/g,"$1").replace(/\[([^\]]*)\]\([^)]*\)/g,"$1").replace(/\*\*([^*]+)\*\*/g,"$1").replace(/(^|[^\w*])\*([^*\s][^*]*)\*/g,"$1$2")}var ut=(e)=>e.length-e.trimStart().length;function hn(e){return un.test(e)||dn.test(e)||Ke.test(e)||mn.test(e)||pn.test(e)||/^\s*>/.test(e)}function ct(e){let t=e.trim();if(t.startsWith("|"))t=t.slice(1);if(t.endsWith("|")&&!t.endsWith("\\|"))t=t.slice(0,-1);let n=[],a="",r=!1;for(let o=0;o<t.length;o++){let s=t[o];if(s==="`")r=!r;if(s==="\\"&&t[o+1]==="|"){a+="|",o++;continue}if(s==="|"&&!r){n.push(a.trim()),a="";continue}a+=s}return n.push(a.trim()),n}function gn(e){let t=new Map,n=(a)=>{let r=t.get(a)??0;return t.set(a,r+1),r===0?a:`${a}-${r}`};return dt(e.replace(/\r\n?/g,`
+`).split(`
+`),0,n)}function dt(e,t,n){let a=[],r=0;while(r<e.length){let o=e[r];if(!o.trim()){r++;continue}let s=un.exec(o);if(s){let h=s[1].length,g=s[2],u=r,d=[];r++;while(r<e.length&&!e[r].trimStart().startsWith(g)){let b=e[r];d.push(b.slice(Math.min(h,ut(b)))),r++}r++,a.push({type:"code",lang:s[3].toLowerCase(),meta:s[4].trim(),code:d.join(`
+`),line:t+u+1});continue}let i=dn.exec(o);if(i){let h=i[2];a.push({type:"heading",level:i[1].length,text:h,id:n(i[3]??Oa(h))}),r++;continue}if(mn.test(o)){a.push({type:"hr"}),r++;continue}let p=pn.exec(o);if(p){a.push({type:"demo",name:p[1]}),r++;continue}if(/^\s*>/.test(o)){let h=r,g=[];while(r<e.length&&/^\s*>/.test(e[r]))g.push(e[r].replace(/^\s*> ?/,"")),r++;let u=null,d=/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(g[0]??"");if(d)u=d[1].toLowerCase(),g.shift();a.push({type:"quote",callout:u,blocks:dt(g,t+h,n)});continue}if(o.includes("|")&&r+1<e.length&&cn.test(e[r+1])){let h=ct(o),g=ct(e[r+1]).map((d)=>d.startsWith(":")&&d.endsWith(":")?"center":d.endsWith(":")?"right":d.startsWith(":")?"left":"");r+=2;let u=[];while(r<e.length&&e[r].includes("|")&&e[r].trim())u.push(ct(e[r])),r++;a.push({type:"table",head:h,align:g,rows:u});continue}if(Ke.exec(o)){r=Na(e,r,t,n,a);continue}let l=[o.trim()];r++;while(r<e.length&&e[r].trim()&&!hn(e[r])&&!(e[r].includes("|")&&r+1<e.length&&cn.test(e[r+1])))l.push(e[r].trim()),r++;a.push({type:"paragraph",text:l.join(" ")})}return a}function Na(e,t,n,a,r){let o=Ke.exec(e[t]),s=o[1].length,i=/\d/.test(o[2]),p=[];while(t<e.length){let c=Ke.exec(e[t]);if(!c||c[1].length!==s||/\d/.test(c[2])!==i)break;let l=s+c[2].length+1,h=t,g=[c[3]];t++;while(t<e.length){let u=e[t];if(!u.trim()){let b=t;while(b<e.length&&!e[b].trim())b++;if(b<e.length&&ut(e[b])>=l){for(;t<b;t++)g.push("");continue}break}let d=ut(u);if(d>=l)g.push(u.slice(l));else if(d>s)g.push(u.slice(d));else if(!hn(u))g.push(u.trim());else break;t++}p.push(dt(g,n+h,a))}return r.push({type:"list",ordered:i,start:i?parseInt(o[2],10):1,items:p}),t}var Da=/(`+)([\s\S]*?[^`]|[^`])\1(?!`)|\*\*([\s\S]+?)\*\*|(?<![\w*])\*(?!\s)([^*]+?)\*(?![\w*])|\[([^\]]+)\]\(([^)\s]+)\)/g;function Me(e){let t=[],n=0,a=new RegExp(Da.source,"g");for(let r=a.exec(e);r;r=a.exec(e)){if(r.index>n)t.push({type:"text",text:e.slice(n,r.index)});if(r[1])t.push({type:"code",text:r[2].replace(/^ (.*) $/,"$1")});else if(r[3]!==void 0)t.push({type:"strong",children:Me(r[3])});else if(r[4]!==void 0)t.push({type:"em",children:Me(r[4])});else t.push({type:"link",href:r[6],children:Me(r[5])});n=a.lastIndex}if(n<e.length)t.push({type:"text",text:e.slice(n)});return t}var ja=new Set(["ts","typescript"]);function Ha(e){let t=e.trim();return t.startsWith("// @ts-expect-error")||/\/\/\s*@hide\s*$/.test(t)}function fn(e,t="ts"){if(!ja.has(t))return e;return e.split(`
+`).filter((n)=>!Ha(n)).join(`
+`)}var Ba={ts:"TypeScript",typescript:"TypeScript",js:"JavaScript",bash:"Terminal",sh:"Terminal",html:"HTML",json:"JSON",text:"Text"};function pt(e,t="Copy"){let n=m(v(!1));return k({type:"button",class:"copy",textContent:m(()=>n.value?"Copied":t),onclick:()=>{navigator.clipboard?.writeText(typeof e==="function"?e():e).then(()=>{n.value=!0,setTimeout(()=>n.value=!1,1500)})}})}function ge(e,t,n){let a=fn(e,t).replace(/\n+$/,"");return f({class:"code"},()=>{f({class:"code-head"},()=>{y({class:"code-lang",textContent:n??Ba[t]??t??""}),pt(a)}),Ut((r)=>{let o=document.createElement("code");for(let s of ln(a,t))if(!s.cls)o.append(s.text);else{let i=document.createElement("span");i.className=`tok-${s.cls}`,i.textContent=s.text,o.append(i)}r.append(o)})})}var Wa={search:"M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm10 2-4.35-4.35",sun:"M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72 1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42",moon:"M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z",menu:"M3 6h18M3 12h18M3 18h18",close:"M18 6 6 18M6 6l12 12",arrowRight:"M5 12h14m-6-6 6 6-6 6",arrowLeft:"M19 12H5m6 6-6-6 6-6",external:"M15 3h6v6m-11 5L21 3m-3 10v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",edit:"M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z",hash:"M4 9h16M4 15h16M10 3 8 21m8-18-2 18"},Ua="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z";function q(e,t=18){let n=it({class:"icon",width:t,height:t,viewBox:"0 0 24 24",fill:e==="github"?"currentColor":"none",stroke:e==="github"?"none":"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round"},()=>{lt({d:e==="github"?Ua:Wa[e]})});return n.setAttribute("aria-hidden","true"),n}var bn='# Introduction\n\nFia is a small library for building reactive user interfaces in TypeScript. You describe the DOM with plain functions (`div`, `button`, `ul`, …), keep state in signals, and Fia updates exactly the nodes that read the state that changed.\n\n```ts\nimport { $, Mut, button, div, p } from "fia";\n\nconst count = $(Mut(0));\n\ndiv(() => {\n  p($(() => `Clicked ${count.value} times`));\n  button("Click me", () => count.value++);\n});\n```\n\nThere\'s no JSX to compile, no virtual DOM to diff and no component re-render. The `p` above holds one binding to `count`; a click updates that one text node and nothing else runs.\n\n> [!WARNING]\n> Fia is under active development. APIs may change between minor versions until 1.0.\n\n## Why Fia\n\n- **Plain functions.** Elements are functions, components are functions, and static structure is ordinary `if` and `for`. Nothing to compile, nothing to learn twice.\n- **Fine-grained reactivity.** `$()` creates signals, computed values and stores. Effects track what they read and re-run only when that changes.\n- **Immutable by default.** State is read-only until you opt in, with `Mut()` or by naming the keys that may change. The types and the runtime both enforce it. See [Stores and immutability](guide/stores.md).\n- **A typed DOM.** Props, attributes, ARIA, CSS values and event handlers are typed per element. In an `input`\'s `oninput`, `e.currentTarget` is an `HTMLInputElement`.\n- **Exhaustive control flow.** `Match` checks at compile time that every member of a union is handled.\n- **Small, with no dependencies.** About 10 KB gzipped for everything and under 2.5 KB for signals alone. CI fails if a bundle outgrows its budget.\n\n## How it works\n\nThree ideas carry the library:\n\n1. **Signals hold state.** Reading `signal.value` inside an effect, a computed value or a reactive prop subscribes to it; writing it notifies the subscribers.\n2. **Elements append themselves.** Calling `div()` creates a `<div>` and appends it to the current parent. A children callback, `div(() => { … })`, makes the new element the parent of everything created inside it, so nesting in code is nesting in the DOM.\n3. **Bindings, not re-renders.** When you pass a signal as text or as a prop, Fia binds that one property to it. Your component function runs once.\n\n## Compared with other libraries\n\n| | Fia | React | Solid | Svelte |\n|---|---|---|---|---|\n| Templates | Function calls | JSX | JSX | Compiled templates |\n| Updates | Fine-grained signals | Re-render and diff a virtual DOM | Fine-grained signals | Compiled fine-grained updates |\n| Build step | None required | JSX transform | JSX compiler | Compiler |\n| Changing state | Read-only unless opted in | `setState` with new values | Setter functions | Assigning to `$state` |\n\n## Where to go next\n\n- New to Fia? Start the [tutorial](tutorial/1-first-app.md): it builds a small app in six steps.\n- Setting up a project? See [Installation](installation.md).\n- Coming from another framework? Read [Reactivity](guide/reactivity.md) and [Best practices](best-practices.md); a few habits differ.\n- Looking for a function? The [API reference](api.md) lists every export.\n';var yn=`# Installation
+
+Fia is published on [JSR](https://jsr.io/@fia/core) as \`@fia/core\`. It ships as TypeScript source and works with Deno, Bun and any Node-based bundler.
+
+## Requirements
+
+- Deno 1.30+, Bun 1.0+ or Node.js 18+
+- TypeScript in \`strict\` mode. Fia's types (immutability, typed events, exhaustive \`Match\`) assume it.
+
+## Install the package
+
+\`\`\`bash
+# Deno
 deno add jsr:@fia/core
 
 # Bun
-bun add fia@npm:@jsr/fia__core
+bunx jsr add @fia/core
 
-# Node.js
-npx jsr add @fia/core`)}),k("Quick Start",()=>{c("Create your first reactive app in seconds."),m(`import { $, div, h1, button, p } from "fia";
+# npm, pnpm or Yarn
+npx jsr add @fia/core
+pnpm dlx jsr add @fia/core
+yarn dlx jsr add @fia/core
+\`\`\`
 
-// Reactive store for state
-const state = $(Mut({ count: 0 }));
+Run the same command again to update to the latest version.
 
-div({ class: "app" }, () => {
-  h1("Counter App");
-  p($(() => \`Count: \${state.count}\`));
-  button("+", () => state.count++);
-  button("-", () => state.count--);
-});`)}),k("Mounting",()=>{c("For Single Page Apps (SPAs), use the mount helper to attach to a root element."),m(`import { mount, div } from "fia";
+## Import as \`fia\`
 
-const App = () => div(() => {
-  // Your app structure
+The examples in these docs import from \`"fia"\`. Either write \`"@fia/core"\` instead, or install the package under the name \`fia\`:
+
+\`\`\`bash
+# npm-compatible package managers: point @jsr at JSR's registry, then install with an alias
+echo "@jsr:registry=https://npm.jsr.io" >> .npmrc
+bun add fia@npm:@jsr/fia__core     # or: npm install fia@npm:@jsr/fia__core
+\`\`\`
+
+With Deno, map the name in \`deno.json\`:
+
+\`\`\`json
+{
+  "imports": {
+    "fia": "jsr:@fia/core",
+    "fia/": "jsr:/@fia/core/"
+  }
+}
+\`\`\`
+
+## Your first page
+
+Bun can serve an HTML file and bundle the TypeScript it references, so a project needs only two files.
+
+\`\`\`html title="index.html"
+<!doctype html>
+<html lang="en">
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
+\`\`\`
+
+\`\`\`ts title="main.ts"
+import { div, h1, mount, p } from "fia";
+
+const App = () =>
+  div(() => {
+    h1("Hello, Fia!");
+    p("Edit main.ts and save: the page reloads.");
+  });
+
+mount(App, "#app");
+\`\`\`
+
+\`\`\`bash
+bun ./index.html
+\`\`\`
+
+Vite works the same way: create a \`vanilla-ts\` project with \`npm create vite@latest\`, install Fia, and replace \`src/main.ts\`.
+
+## Mounting
+
+\`mount(component, target)\` clears \`target\`, renders the component inside its own scope and returns a function that unmounts it. Unmounting removes the app's element and disposes every effect, computed value and control-flow block the app created.
+
+\`\`\`ts
+declare const App: () => HTMLElement; // @hide
+const unmount = mount(App, "#app");
+
+// Later, e.g. in a test or before hot-reloading
+unmount();
+\`\`\`
+
+Without \`mount\`, elements created at the top level append to \`document.body\`. That's handy for experiments; real apps should mount into a container.
+
+## Entry points
+
+\`fia\` exports everything. Smaller entry points exist to say what a module uses:
+
+| Import | Contains | Use it for |
+|---|---|---|
+| \`fia\` | Everything | Apps |
+| \`fia/signals\` | \`$\`, \`$e\`, \`batch\`, \`Mut\`, \`untrack\`, \`onCleanup\`, \`root\` | Reactive state without the DOM |
+| \`fia/elements\` | Signals, HTML elements and \`mount\` | UI code that doesn't need control flow |
+| \`fia/control\` | Signals and \`Show\`, \`Each\`, \`Match\` | Control-flow helpers |
+| \`fia/svg\` | SVG elements, under their tag names | Graphics |
+
+\`\`\`ts nocheck
+import { $, $e, batch } from "fia/signals";
+import { svg, circle } from "fia/svg";
+\`\`\`
+
+All entry points tree-shake the same way: a bundle contains only what you use, whichever one you import from.
+
+## TypeScript settings
+
+A minimal \`tsconfig.json\` for a Fia app:
+
+\`\`\`json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noEmit": true
+  }
+}
+\`\`\`
+`;var Sn=`# 1. Your first app
+
+In this tutorial you'll build a small task list, one idea at a time: elements, signals, stores, lists, components and effects. Each step ends with the complete code running live, so you can compare it with yours.
+
+You need a project with Fia installed; [Installation](../installation.md#your-first-page) sets one up in two files. Then open \`main.ts\`.
+
+## Elements are functions
+
+Every HTML tag has a function with the same name. Calling it creates the element and appends it to the current parent:
+
+\`\`\`ts
+import { h1, p } from "fia";
+
+h1("My tasks");
+p("Nothing is reactive yet.");
+\`\`\`
+
+With no parent, elements go to \`document.body\`. To nest, pass a **children callback**: everything created inside it is appended to the new element.
+
+\`\`\`ts
+div({ class: "tasks" }, () => {
+  h1("My tasks");
+  ul(() => {
+    li("Read the tutorial");
+    li("Build something small");
+  });
 });
+\`\`\`
 
-mount(App, "#app"); // Clears #app and mounts App`)})}),j(()=>E.value.docs.elementApi,"element-api",()=>{c("Fia elements have a simple, consistent API. Functions match HTML tag names."),m(`el()                      // Empty element
-el({ props })             // Props only
-el(() => { ... })         // Children only
-el({ props }, () => { })  // Props + children`),v("Event Handlers",()=>{c("Event handlers are delegated automatically for performance."),m(`button("Click me", () => console.log("clicked!"));
+Every element accepts the same shapes: nothing, props, a children callback, or props followed by a children callback. Text elements such as \`h1\`, \`p\` and \`li\` also take their text first, as above. [Elements](../guide/elements.md) covers the full set.
+
+## Static structure is plain code
+
+Nothing here needs a special loop or condition. Fia doesn't re-run this code, so ordinary \`for\` and \`if\` are the right tools for structure that doesn't change:
+
+\`\`\`ts
+const titles = ["Read the tutorial", "Build something small"];
+
+ul(() => {
+  for (const title of titles) {
+    li(title);
+  }
+});
+\`\`\`
+
+You'll reach for reactive versions (\`Each\`, \`Show\`) only when the structure depends on state that changes, in step 4.
+
+## Mount the app
+
+Wrap the UI in a function that returns its root element, and \`mount\` it into the page:
+
+\`\`\`ts
+const App = () =>
+  div({ class: "tasks" }, () => {
+    h1("My tasks");
+  });
+
+mount(App, "#app");
+\`\`\`
+
+\`mount\` clears the target, renders \`App\` and returns a function that removes it again, disposing everything it set up.
+
+## The result
+
+:::demo tutorial-1
+
+Next, the list needs state: [2. State with signals](2-signals.md).
+`;var xn=`# 2. State with signals
+
+A **signal** holds a value and remembers who reads it. When the value changes, everything that read it updates, and nothing else does.
+
+## Create a signal
+
+\`$()\` creates one. Signals are **read-only by default**; wrap the initial value in \`Mut()\` to get a signal you can write:
+
+\`\`\`ts
+const title = $("My tasks"); // Signal<string>: read-only
+const draft = $(Mut(""));    // WritableSignal<string>
+
+draft.value = "Buy milk";    // ✅
+// @ts-expect-error
+title.value = "Other";       // ❌ compile error, and it throws at runtime
+\`\`\`
+
+Read-only by default makes every place that changes state explicit. You'll see the same rule for objects in the next step.
+
+## Show a signal
+
+Pass a signal where an element expects text or a prop value, and Fia keeps that spot up to date:
+
+\`\`\`ts
+const draft = $(Mut(""));
+
+p(draft);                                  // text follows the signal
+input({ value: draft, placeholder: "…" }); // so does the value property
+\`\`\`
+
+## Derive values
+
+\`$(() => …)\` creates a **computed** signal from other signals. It recalculates when something it read changes, and only when you read it:
+
+\`\`\`ts
+const draft = $(Mut(""));
+const length = $(() => draft.value.trim().length);
+const message = $(() => (length.value === 0 ? "Type a task above." : \`Next up: \${draft.value.trim()}\`));
+
+p(message);
+\`\`\`
+
+Prefer a computed signal to a hand-built string: it's cached, and it can't drift out of date.
+
+## Handle events
+
+Event handlers are props named \`on\` + the event: \`onclick\`, \`oninput\`, \`onsubmit\`, and so on. They're typed per element, so \`e.currentTarget\` is the element itself:
+
+\`\`\`ts
+const draft = $(Mut(""));
 
 input({
   type: "text",
-  oninput: (e) => console.log(e.currentTarget.value),
-});`)}),v("Nesting Elements",()=>{c("Use a callback function to nest elements."),m(`div({ class: "card" }, () => {
-  h1("Title");
-  p("Description");
-});`)}),v("Void Elements",()=>{c("Elements like input, img, br only accept props."),m(`input({ type: "email", placeholder: "you@example.com" });
-img("/photo.jpg", "Photo");
-br();`)}),v("onMount Callback",()=>{c("Access layout properties after the element is in the DOM."),m(`div((el, onMount) => {
-  el.style.height = "100vh";
-  onMount(() => {
-    console.log(el.offsetHeight);
+  value: draft,
+  oninput: (e) => (draft.value = e.currentTarget.value), // e.currentTarget: HTMLInputElement
+});
+\`\`\`
+
+Together, \`value: draft\` and \`oninput\` form a two-way binding: explicit, and no magic.
+
+## The result
+
+The input below drives two computed values. Only the two paragraphs update as you type; \`App\` itself ran once.
+
+:::demo tutorial-2
+
+Next: one signal per value doesn't scale to a whole app. [3. Stores and immutability](3-stores.md) groups state into an object.
+`;var vn=`# 3. Stores and immutability
+
+Pass an object to \`$()\` and you get a **store**: an object whose properties are each reactive. Read them like plain properties, with no \`.value\`.
+
+\`\`\`ts
+const state = $({ draft: "", tasks: [] as string[] });
+
+p($(() => \`\${state.tasks.length} tasks\`)); // reactive read of one property
+\`\`\`
+
+## Read-only unless you say so
+
+Like signals, stores are **immutable by default**. Name the keys that may change as extra arguments:
+
+\`\`\`ts
+interface Task {
+  id: number;
+  title: string;
+  done: boolean;
+}
+
+const state = $({ draft: "", nextId: 1, tasks: [] as Task[] }, "draft", "nextId", "tasks");
+
+state.draft = "Buy milk"; // ✅ listed as mutable
+state.nextId++;           // ✅
+\`\`\`
+
+A key you didn't list is read-only in the types, and assigning it at runtime throws an error that says how to opt in. To make every key writable, wrap the object instead: \`$(Mut({ … }))\`.
+
+## Update by replacing
+
+The tutorial treats each task as an immutable value: to change the list, assign a new array.
+
+\`\`\`ts
+interface Task { id: number; title: string; done: boolean } // @hide
+const state = $({ draft: "", nextId: 1, tasks: [] as Task[] }, "draft", "nextId", "tasks"); // @hide
+state.tasks = [...state.tasks, { id: state.nextId, title: "Buy milk", done: false }];
+\`\`\`
+
+Replacing is explicit and easy to follow: one assignment, one update. [Stores](../guide/stores.md) covers the alternatives, such as in-place \`push\` on a \`Mut\` store.
+
+## Batch related writes
+
+Adding a task writes three keys. Each write notifies its readers immediately, so wrap related writes in \`batch\` to run the effects once, after all of them:
+
+\`\`\`ts
+interface Task { id: number; title: string; done: boolean } // @hide
+const state = $({ draft: "", nextId: 1, tasks: [] as Task[] }, "draft", "nextId", "tasks"); // @hide
+const add = () => {
+  const title = state.draft.trim();
+  if (!title) return;
+  batch(() => {
+    state.tasks = [...state.tasks, { id: state.nextId, title, done: false }];
+    state.nextId++;
+    state.draft = "";
   });
-});`)})}),j(()=>E.value.docs.elementFactoryTypes,"element-factory-types",()=>{c("Fia provides different element factory types optimized for specific use cases. Each factory type has its own set of overloads tailored to common usage patterns."),k("Standard Elements",()=>{c("Used for semantic structure elements. Click each tab to see the different patterns for creating an article:"),Re([{label:"Empty",code:`// Empty element
-article();`},{label:"Props Only",code:`// Props only
-article({ 
-  id: "post-1", 
-  class: "article",
-  role: "article"
-});`},{label:"Children",code:`// Children callback only
-article(() => {
-  h2("Article Title");
-  p("Article content goes here...");
-});`},{label:"Props + Children",code:`// Props + children (most common) 
-article({ class: "post" }, () => {
-  h2("Article Title");
-  p("Article body...");
-  footer("Published: 2024");
-});`}]),K("Elements: article, section, nav, form, ul, ol, table, canvas, video, and more.")}),k("Text Elements",()=>{c("Optimized for elements that commonly hold text content. Click each tab to see different ways to create the same heading:"),Re([{label:"Empty",code:`// Empty element
-h1();`},{label:"Props Only",code:`// Props only
-h1({ 
-  class: "title", 
-  style: { color: "blue", fontSize: "32px" } 
-});`},{label:"Children",code:`// Children callback
-h1(() => {
-  span("Welcome ");
-  strong("User");
-});`},{label:"Props + Children",code:`// Props + children
-h1({ class: "hero" }, () => {
-  span("Welcome ", { class: "greeting" });
-  strong("User");
-});`},{label:"Text Content",code:`// Text content shorthand 
-h1("Welcome User");
+};
+\`\`\`
 
-// Also works with signals:
-const user = $(Mut("User"));
-h1($(() => \`Welcome \${user.value}\`));`},{label:"Text + Props",code:`// Text + props 
-h1("Welcome User", { 
-  class: "hero", 
-  id: "main-heading" 
-});`},{label:"Text + Children",code:`// Text + children
-h1("Welcome", () => {
-  strong(" User");
-});`},{label:"All Three",code:`// Text + props + children 
-h1("Welcome", { class: "hero" }, () => {
-  strong(" User");
-});`},{label:"onMount",code:`// With onMount callback
-h1((el, onMount) => {
-  el.textContent = "Welcome User";
-  onMount(() => {
-    console.log("Height:", el.offsetHeight);
+## Reactive props
+
+Any prop can take a signal, including a computed one. Here the button disables itself while the draft is empty:
+
+\`\`\`ts
+const state = $({ draft: "" }, "draft"); // @hide
+button({ type: "submit", textContent: "Add", disabled: $(() => !state.draft.trim()) });
+\`\`\`
+
+> [!WARNING]
+> Don't destructure a store: \`const { draft } = state\` copies the current value, and that copy never updates. Read \`state.draft\` where you need it.
+
+## The result
+
+Submitting the form adds a task, so the count updates. The list itself comes in the next step.
+
+:::demo tutorial-3
+
+Next: [4. Lists and conditions](4-lists-and-conditions.md).
+`;var kn="# 4. Lists and conditions\n\nSo far the structure of the page never changed. A task list does: tasks come and go, and an empty list needs a message. That's what Fia's three control-flow helpers are for.\n\n| Helper | Renders | Instead of |\n|---|---|---|\n| `Each` | One block per item, kept in sync with an array | `for` |\n| `Show` | One of two blocks, by a condition | `if` / `else` |\n| `Match` | The block for the current case of a value | `switch` |\n\nUse them only when the structure depends on state that changes. Static structure stays plain `for` and `if`.\n\n## Render a list with `Each`\n\n`Each` takes the items (an array, or a function or signal that returns one) and a function that renders one item:\n\n```ts\ninterface Task { id: number; title: string; done: boolean } // @hide\nconst state = $({ tasks: [] as Task[] }, \"tasks\"); // @hide\nul(() => {\n  Each(() => state.tasks, (task) => {\n    li(task.title);\n  });\n});\n```\n\nWhen the array changes, `Each` reconciles by key: items that stayed keep their DOM nodes (and focus, and scroll position); only new items render and only removed items are destroyed. Objects are keyed by identity and unique primitives by value, so you rarely need a key function. See [Control flow](../guide/control-flow.md#each).\n\n## Update items immutably\n\nTo toggle a task, replace it with a new object. Its old row is removed and a fresh row renders with the new state; every other row is untouched.\n\n```ts\ninterface Task { id: number; title: string; done: boolean } // @hide\nconst state = $({ tasks: [] as Task[] }, \"tasks\"); // @hide\nconst toggle = (id: number) => {\n  state.tasks = state.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t));\n};\nconst remove = (id: number) => {\n  state.tasks = state.tasks.filter((t) => t.id !== id);\n};\n```\n\nUse the task's `id`, not its index: the `index` argument `Each` passes is the position when the row rendered, and it doesn't change when rows move.\n\n## Filter with a computed list\n\n`Each` also accepts a signal, so a computed list is all a filter needs:\n\n```ts\ninterface Task { id: number; title: string; done: boolean } // @hide\nconst state = $({ tasks: [] as Task[] }, \"tasks\"); // @hide\ntype Filter = \"all\" | \"active\" | \"done\";\nconst filter = $(Mut<Filter>(\"all\"));\n\nconst visible = $(() =>\n  state.tasks.filter((t) => filter.value === \"all\" || t.done === (filter.value === \"done\")),\n);\n\nul(() => Each(visible, (task) => li(task.title)));\n```\n\n## Conditions with `Show`\n\n`Show` renders its block while the condition is true, and removes it (disposing its bindings) when it turns false. Pass `{ then, else }` for two branches.\n\n```ts\ndeclare const visible: Signal<readonly unknown[]>; // @hide\nShow(() => visible.value.length === 0, () => {\n  p(\"No tasks yet.\");\n});\n```\n\n## Cases with `Match`\n\nThe empty message should depend on the filter. `Match` picks a case by value, and because `Filter` is a union, it must handle every member: leave one out and it's a compile error.\n\n```ts\ntype Filter = \"all\" | \"active\" | \"done\"; // @hide\nconst filter = $(Mut<Filter>(\"all\")); // @hide\np(\n  Match(filter, {\n    all: () => \"No tasks yet.\",\n    active: () => \"Nothing left to do.\",\n    done: () => \"Nothing finished yet.\",\n  }),\n);\n```\n\n`Match` returns a signal of the case's result, so here it's simply the paragraph's text.\n\n## The result\n\nAdd a few tasks, tick them off, and switch filters. Watch the empty message change with the filter.\n\n:::demo tutorial-4\n\n`App` is getting long. Next: [5. Components](5-components.md).\n";var wn=`# 5. Components
+
+A component in Fia is a function that creates elements. There's no base class, no special return type and no hooks to order correctly: the function runs once, and the bindings it creates keep the DOM up to date.
+
+## Extract a component
+
+Move a piece of UI into a function and pass what it needs as an argument. Typing the argument gives you a typed "props" object for free:
+
+\`\`\`ts
+interface Task { id: number; title: string; done: boolean } // @hide
+function TaskItem(props: { task: Task; onToggle: () => void; onRemove: () => void }) {
+  const { task } = props;
+  return li({ class: task.done ? "done" : "" }, () => {
+    input({ type: "checkbox", checked: task.done, onchange: props.onToggle });
+    span(task.title);
+    button({ textContent: "×", ariaLabel: \`Delete \${task.title}\`, onclick: props.onRemove });
   });
-});
+}
+\`\`\`
 
-// Or with props:
-h1({ class: "hero" }, (el, onMount) => {
-  el.textContent = "Welcome User";
-  onMount(() => el.scrollIntoView());
-});`}]),K("Elements: h1-h6, p, div, span, label, li, td, th, strong, em, code, and more.")}),k("Interactive Elements",()=>{c("Special factories for interactive elements with convenient text + click handler shorthand:"),Re([{label:"Text + Click ",code:`// Text + click handler shorthand
-// The MOST convenient pattern!
-button("Delete", () => {
-  confirmDelete();
-});
+**Return the root element.** Callers can then hold a reference to it, and \`mount\` needs it.
 
-button("Save", () => save());
+Destructuring \`props\` is fine here because \`task\` is a plain value that never changes for this row. If a prop is a signal, pass the signal itself and read \`.value\` inside a binding.
 
-// Equivalent to:
-button({
-  textContent: "Delete",
-  onclick: () => confirmDelete()
-});`},{label:"Text + Props",code:`// Text + props
-button("Submit", { 
-  class: "btn-primary",
-  type: "submit",
-  disabled: false
-});
+## Local state
 
-// With reactive props
-button("Submit", {
-  class: "btn-primary",
-  disabled: $(() => !isValid.value)
-});`},{label:"Text + Children",code:`// Text + children callback
-button("Delete", () => {
-  span({ class: "icon" }, () => text("\uD83D\uDDD1️"));
-});
+A component can own state. \`TaskInput\` keeps its own draft, and reports new titles through a callback:
 
-button("Menu", () => {
-  span(menuIcon);
-  span("Options");
-});`},{label:"Text + Props + Children",code:`// Text + props + children
-button("Delete", { class: "btn-danger" }, () => {
-  span({ class: "icon" }, () => text("\uD83D\uDDD1️"));
-  span("Delete Item");
-});`},{label:"Props Only",code:`// Props only (standard element pattern)
-button({
-  textContent: "Click",
-  class: "btn",
-  onclick: () => handleClick()
-});`},{label:"Props + Children",code:`// Props + children (standard element pattern)
-button({ class: "btn-danger" }, () => {
-  span({ class: "icon" }, () => text("\uD83D\uDDD1️"));
-  span("Delete");
-});
+\`\`\`ts
+function TaskInput(props: { onAdd: (title: string) => void }) {
+  const draft = $(Mut(""));
+  return form(
+    {
+      onsubmit: (e) => {
+        e.preventDefault();
+        const title = draft.value.trim();
+        if (title) props.onAdd(title);
+        draft.value = "";
+      },
+    },
+    () => {
+      input({ type: "text", value: draft, oninput: (e) => (draft.value = e.currentTarget.value) });
+      button({ type: "submit", textContent: "Add" });
+    },
+  );
+}
+\`\`\`
 
-// Note: onclick goes in props, not as 3rd arg!
-button({ class: "btn", onclick: () => save() }, () => {
-  span("Save");
-});`}]),K("Elements: button, summary, option, optgroup.")}),k("Void Elements",()=>{c("Self-closing elements that cannot have children."),m(`// Props only (or empty)
-input();
-input({ type: "email", placeholder: "you@example.com" });
-br();
-hr({ style: { margin: "2rem 0" } });
-img({ src: "/photo.jpg", alt: "Description" });`),K("Elements: input, br, hr, img, area, base, col, link, meta, and more.")}),k("Type Safety Benefits",()=>{c("All factories provide full TypeScript support with autocomplete, event type inference, and ARIA attribute validation."),m(`// TypeScript knows this is an HTMLInputElement
-input({
-  type: "email",
-  oninput: (e) => {
-    // e.currentTarget is HTMLInputElement
-    console.log(e.currentTarget.value); // ✅ Type-safe
-  }
-});
+State lives where it's used. Each \`TaskInput\` gets its own \`draft\` because each call creates one.
 
-// ARIA attributes with autocomplete
-button({
-  textContent: "Menu",
-  ariaExpanded: $(false),      // "true" | "false" | "undefined"
-  ariaHasPopup: "menu",         // Autocomplete shows valid values!
-  onclick: () => console.log("Toggle menu")
-});`)})}),j(()=>E.value.docs.reactivity,"reactivity",()=>{k("Signals",()=>{c("Signals are the primitive units of reactivity."),m(`const count = $(Mut(0));
-console.log(count.value); // 0
-count.value++;`)}),k("Reactive Stores",()=>{c("Fia stores are immutable by default for predictability."),m(`// Immutable Store
-const config = $({ theme: "dark" });
-// config.theme = "light"; // Error!
+## Pass signals down
 
-// Mutable Store (Opt-in)
-const state = $(Mut({ count: 0 }));
-state.count++; // Works!`),K("Destructuring breaks reactivity. Always access properties directly: state.count","warning"),K("Immutable stores are physically frozen with Object.freeze(). Any attempt to mutate them via $raw or other means will fail.","info")}),k("Computed Values",()=>{c("Computed signals automatically track dependencies and update when they change."),m(`const count = $(0);
-const doubled = $(() => count.value * 2);`)}),k("Effects",()=>{c("Use $e() to run side effects when dependencies change."),m(`$e(() => {
-  console.log("Count changed to:", count.value);
-});`)})}),j(()=>E.value.docs.immutability,"immutability",()=>{c("Fia embraces an Immutable-by-Default philosophy for state management. This differs from many other signals-based frameworks but aligns with functional programming principles."),k("Data Types & Behavior",()=>{v("1. Primitives (String, Number, Boolean)",()=>{c("Primitives are immutable by default. To make them mutable, use Mut."),m(`// ❌ Error: Read-only
-const count = $(0);
-// count.value = 1;
+To let a child both read and write shared state, pass the signal. Its type documents the contract: \`Signal<T>\` to read, \`WritableSignal<T>\` to write.
 
-// ✅ Valid: Replace value (if using a distinct signal)
-const name = $("Evan");
-// name.value can't be set, but you can create a new signal
-
-// ✅ Valid: Mutable Primitive
-const score = $(Mut(0));
-score.value = 10;`)}),v("2. Objects",()=>{c("Objects are shallowly immutable by default. You cannot add, remove, or change properties."),m(`const user = $({ name: "Evan", age: 30 });
-
-// ❌ Error: Read-only property
-// user.age = 31;
-
-// ✅ Valid: Replace entire object
-// This triggers updates for all changed properties
-const userSignal = $(Mut({ name: "Evan" })); // If the signal itself is mutable
-// OR with stores, you often replace nested objects in a parent store.`),c("Mutable Objects:"),m(`// Option A: Specific keys
-const state = $({ count: 0 }, "count");
-state.count++;
-
-// Option B: Full object mutability
-const config = $(Mut({ theme: "dark", debug: false }));
-config.theme = "light";
-config.debug = true;
-
-// Option C: Selective Nested Mutability
-const user = $({
-  name: "Evan",
-  settings: {
-    notifications: Mut(true), // Mutable Primitive: can be replaced
-    theme: "dark"             // Read-only
-  }
-});
-user.settings.notifications = false; // Works!
-
-// Note: Mut({}) on an object makes its *properties* mutable,
-// unless the parent key is also mutable.`)}),v("Secure Immutability by Design",()=>{c("Fia's reactive stores are designed to prevent accidental leaks of reactivity. When you spread a store, you get a plain object snapshot, not a reactive clone."),m(`const original = $({ name: "Evan", details: { age: 30 } });
-const snapshot = { ...original };
-
-// To create a truly independent reactive copy:
-const clone = $({ ...original }); // New store with copied values`),K("This behavior ensures you never accidentally pass reactivity where a plain value was expected, maintaining explicit data flow.","info")}),v("3. Arrays",()=>{c("Arrays are immutable by default. Methods that mutate (push, pop, splice, sort) are typed to not exist or error."),m(`const list = $({ items: [1, 2, 3] });
-`+`// ❌ Error: Property 'push' does not exist on type 'readonly number[]'
-`+`// list.items.push(4);
-
-`+`// ✅ Valid: Replace array
-`+"// list.items = [...list.items, 4]; // Only works if 'items' key is mutable"),c("Mutable Arrays:"),m(`const todos = $(Mut({ list: [] as string[] }));
-
-`+`// ✅ Valid: Mutation methods work
-`+`todos.list.push("Buy milk");
-todos.list.splice(0, 1);`)}),v("4. Nested Objects (Deep Reactivity)",()=>{c("Deeply nested objects inherit the mutability context of their parent property assignment, but by default, Fia encourages replacing nested objects."),m(`const app = $(Mut({
-  settings: {
-    notifications: { email: true }
-  }
-}));
-
-`+`// ✅ Valid: Traverse and mutate (because app was wrapped in Mut)
-`+`app.settings.notifications.email = false;
-
-`+`// ℹ️ Pattern: Immutable Tree with Mutable Root
-`+`// If 'settings' wasn't mutable, you'd do:
-// app.settings = { ...app.settings, notifications: { ... } };`)})})}),j(()=>E.value.docs.controlFlow,"control-flow",()=>{k("Show","control-flow-show",()=>{c("Conditionally render content that updates when the condition changes."),m('Show(() => isVisible.value, () => div("Hello!"));')}),k("Each","control-flow-each",()=>{c("High-performance keyed list rendering with efficient reconciliation. Each automatically assigns stable keys to items - no key function needed! Minimizes DOM operations by reusing existing nodes instead of recreating them."),v("Automatic Key Assignment",()=>{c("Each automatically assigns stable keys to both primitives and objects:"),m(`// Primitives: automatically keyed by value
-const items = $({ list: ["Apple", "Banana", "Cherry"] });
-Each(() => items.list, (item, index) => {
-  li({ textContent: \`\${index + 1}. \${item}\` });
-});
-
-// Objects: automatically get stable internal IDs (via WeakMap)
-const todos = $({ items: [
-  { id: 1, text: "Learn Fia", completed: false },
-  { id: 2, text: "Build app", completed: false }
-] });
-
-Each(() => todos.items, (todo) => {
-  li(() => {
-    input({
-      type: "checkbox",
-      checked: todo.completed,
-      onchange: (e) => {
-        todo.completed = e.currentTarget.checked;
-      }
-    });
-    span({ textContent: todo.text });
-  });
-});
-// ✅ No key function needed - automatic stable IDs!
-// ✅ State, focus, scroll position preserved`)}),v("Custom Key Function (Optional)",()=>{c("For explicit control (e.g., database IDs), provide a custom key function:"),m(`// Optional: use database ID as key
-Each(
-  () => todos.items,
-  (todo) => {
-    li(() => {
-      input({
-        type: "checkbox",
-        checked: todo.completed,
-        onchange: (e) => {
-          todo.completed = e.currentTarget.checked;
-        }
+\`\`\`ts
+type Filter = "all" | "active" | "done"; // @hide
+function FilterBar(props: { filter: WritableSignal<Filter> }) {
+  return div({ class: "filters" }, () => {
+    for (const f of ["all", "active", "done"] as const) {
+      button({
+        textContent: f,
+        class: $(() => (props.filter.value === f ? "active" : "")),
+        onclick: () => (props.filter.value = f),
       });
-      span({ textContent: todo.text });
-    });
-  },
-  (todo) => todo.id  // Optional: custom key function
-);`),K("How automatic keying works: Objects/arrays get stable internal IDs via WeakMap (no memory leaks). Primitives are keyed by type:value. Custom keyFn takes precedence when provided.","info")}),v("When to Use Custom Keys",()=>{c("Automatic keying works great in most cases, but provide a custom keyFn when:"),m(`// ✅ Automatic keying works:
-// - Object arrays (each gets unique ID)
-// - Unique primitives: [1, 2, 3] or ["a", "b", "c"]
-// - Arrays of arrays (each array reference gets unique ID)
-
-// ⚠️ Provide custom keyFn for:
-// - Duplicate primitives
-const tags = ["react", "vue", "react"];  // Both "react" share key "string:react"
-Each(tags, span, (tag, idx) => \`\${tag}-\${idx}\`);
-
-// - Same object reference multiple times
-const item = { x: 1 };
-const items = [item, item];  // Both share same key!
-
-// - Explicit control (database IDs, debugging)
-Each(users, (user) => div(user.name), (user) => user.id);`),K(`Warning: If duplicate keys are detected, Each will log: '[Each] Duplicate key: "...". Keys must be unique.' Check the console and provide a custom keyFn if needed.`,"warning")}),v("Performance Characteristics",()=>{c("Each uses keyed reconciliation (automatic or custom) to achieve O(1) performance for common operations:"),K("Add 1 item to 1000: O(1) - creates 1 node (~0.5ms)","info"),K("Remove 1 item from 1000: O(1) - removes 1 node (~0.3ms)","info"),K("Move/reorder items: O(1) - moves nodes (~0.2ms)","info"),K("Preserves: input focus, scroll position, component state","info"),m(`// Performance comparison
-const items = Array(1000).fill(0).map((_, i) => ({ id: i, value: i }));
-
-// Old approach (no keying):
-// - Adding 1 item: Recreates all 1001 nodes (~150ms) - 300x slower!
-// - Input focus is lost ❌
-
-// Fia Each (automatic keying):
-// - Adding 1 item: Creates 1 node (~0.5ms)
-// - Input focus is preserved ✅
-// - State and scroll position preserved ✅`)}),v("Custom Key Function Best Practices",()=>{c("While automatic keying works great, you may want custom keys for specific use cases:"),m(`// ✅ Good: Database ID (explicit control)
-(item) => item.id
-
-// ✅ Good: UUID (distributed systems)
-(item) => item.uuid
-
-// ✅ Good: Composite key (multi-field uniqueness)
-(item) => \`\${item.category}-\${item.slug}\`
-
-// ❌ Bad: Index (automatic keying is better)
-(item, index) => index
-
-// ❌ Bad: Random number (never reuses nodes)
-(item) => Math.random()
-
-// ❌ Bad: Non-unique field (causes collisions)
-(item) => item.category`),K("When to use custom keys: Database objects with existing IDs, cross-system synchronization, debugging (readable keys in DevTools). When automatic keying is fine: Most common cases, primitive arrays, local component state.","info")}),v("Real-World Example",()=>{c("Complete todo list with add, remove, and toggle functionality:"),m(`const state = $({
-  todos: [],
-  nextId: 0
-}, "todos", "nextId");
-
-div(() => {
-  // Add todo form
-  input({
-    type: "text",
-    placeholder: "New todo",
-    onkeydown: (e) => {
-      if (e.key === "Enter") {
-        const input = e.currentTarget;
-        state.todos = [
-          ...state.todos,
-          { id: state.nextId++, text: input.value, completed: false }
-        ];
-        input.value = "";
-      }
     }
   });
+}
+\`\`\`
 
-  // Todo list with keyed Each
-  ul(() => {
-    Each(
-      () => state.todos,
-      (todo) => {
-        li(() => {
-          input({
-            type: "checkbox",
-            checked: todo.completed,
-            onchange: (e) => {
-              todo.completed = e.currentTarget.checked;
-            }
-          });
-          span({ textContent: todo.text });
-          button("×", () => {
-            state.todos = state.todos.filter(t => t.id !== todo.id);
-          });
-        });
-      },
-      (todo) => todo.id  // Preserves checkbox state when reordering
-    );
+## Layout components
+
+A wrapper takes a children callback and calls it where the content belongs, the same convention the element functions use:
+
+\`\`\`ts
+function Card(title: string, children: () => void) {
+  return section({ class: "card" }, () => {
+    h1(title);
+    children();
   });
-});`)}),v("Performance Tips",()=>{re(["Automatic keying works for most use cases (objects get stable IDs, primitives keyed by value)","Use custom key function for explicit control (database IDs, cross-system sync)","Custom keys are optional but useful for debugging (readable keys in DevTools)","Batch multiple updates with batch() for better performance","Same O(1) performance whether using automatic or custom keys"])})}),k("Match","control-flow-match",()=>{c("Reactive pattern matching: renders the case that matches the current value, and returns a signal of that case's result. Match accepts a signal or a getter function, and is type-checked like a switch over a union:"),re(["Case names must be values of the matched type. A misspelled case is a compile error.",'A finite union ("a" | "b", boolean, 0 | 1 | 2, T | null) must handle every value, unless _ handles the rest. Leaving a case out is a compile error that names the missing case.',"Open types (string, number) always need _, since their values can't all be listed.","The result type is inferred as the union of what the cases return."]),v("Unions","match-unions",()=>{m(`type Status = "idle" | "loading" | "error";
-const status = $(Mut<Status>("idle"));
+}
 
-Match(status, {
+Card("My tasks", () => {
+  p("Anything created here lands inside the card.");
+});
+\`\`\`
+
+## The result
+
+The same app, now as small functions. Behaviour is unchanged.
+
+:::demo tutorial-5
+
+Next: saving tasks across reloads, in [6. Effects and cleanup](6-effects.md).
+`;var Mn=`# 6. Effects and cleanup
+
+Bindings keep the DOM in sync. For everything else that should follow your state, such as saving it, logging it or syncing it to another API, use an **effect**.
+
+## Run code when state changes
+
+\`$e(fn)\` runs \`fn\` now, records the signals it reads, and runs it again whenever one of them changes:
+
+\`\`\`ts
+interface Task { id: number; title: string; done: boolean } // @hide
+const state = $({ tasks: [] as Task[] }, "tasks"); // @hide
+$e(() => {
+  localStorage.setItem("tasks", JSON.stringify(state.tasks));
+});
+\`\`\`
+
+That's the whole persistence layer: every change to \`state.tasks\`, from any component, is saved.
+
+Effects run synchronously after each write. Use \`batch\` when several writes belong together (step 3) so the effect runs once.
+
+## Clean up after yourself
+
+Anything an effect starts, such as a timer, a subscription or a listener, must stop when the effect re-runs or goes away. Register that with \`onCleanup\`:
+
+\`\`\`ts
+const tasks = $(Mut(0)); // @hide
+const saved = $(Mut(false));
+
+$e(() => {
+  void tasks.value; // re-run when the tasks change
+  saved.value = true;
+  const timer = setTimeout(() => (saved.value = false), 1200);
+  onCleanup(() => clearTimeout(timer));
+});
+\`\`\`
+
+\`onCleanup\` attaches to the current scope. That's the effect here; inside a component it's whatever owns the component: a \`Show\` branch, an \`Each\` row, or the \`mount\` root.
+
+## Who owns what
+
+Every effect, computed value and control-flow block belongs to the scope it was created in, and goes away with it:
+
+- an \`Each\` row is disposed when its item leaves the list;
+- a \`Show\` or \`Match\` branch is disposed when the branch switches;
+- everything is disposed when you call the function \`mount\` returned.
+
+So components don't need teardown code for their bindings, only \`onCleanup\` for resources they started themselves. Outside any scope (top-level module code), an effect lives until you call the dispose function \`$e\` returns.
+
+## Read without subscribing
+
+Sometimes an effect needs a value without re-running when it changes. Use \`signal.peek()\`, or wrap the reads in \`untrack\`:
+
+\`\`\`ts
+const query = $(Mut("")); // @hide
+const pageSize = $(Mut(20)); // @hide
+$e(() => {
+  // Re-runs when \`query\` changes, not when \`pageSize\` does
+  console.log(\`search "\${query.value}", \${pageSize.peek()} per page\`);
+});
+\`\`\`
+
+## The finished app
+
+Add tasks, reload the page, and they're still here. The "Saved" note flashes after each change.
+
+:::demo tutorial-6
+
+## Where to go from here
+
+You've used every core idea in Fia. From here:
+
+- [Best practices](../best-practices.md): the conventions to keep, and the mistakes to avoid.
+- [Reactivity](../guide/reactivity.md) and [Stores](../guide/stores.md): the details behind steps 2, 3 and 6.
+- [Control flow](../guide/control-flow.md): keys, \`Match\` on numbers and ranges, and discriminated unions.
+- [Examples](../examples.md): small, complete patterns to copy.
+`;var Tn='# Elements\n\nEvery HTML tag has a function of the same name: `div`, `button`, `input`, `table`, … Calling one creates the element, applies its props, renders its children and appends it to the current parent.\n\n## Call shapes\n\nAll elements accept the same four shapes:\n\n```ts\nsection();                                 // empty\nsection({ id: "intro", class: "card" });   // props\nsection(() => {                            // children\n  h2("Title");\n});\nsection({ class: "card" }, () => {         // props, then children\n  h2("Title");\n});\n```\n\nA children callback makes the new element the parent of everything created inside it. It also receives the element itself and an `onMount` helper (see [Lifecycle](#lifecycle)).\n\n### Text first\n\nElements that usually hold text (`h1`–`h6`, `p`, `span`, `div`, `li`, `td`, `label`, `strong`, `code`, …) also take text as the first argument, followed by props and children:\n\n```ts\nconst count = $(Mut(0)); // @hide\nh1("Hello");                                   // text\nh1($(() => `Count: ${count.value}`));          // reactive text\nh1("Hello", { class: "title" });               // text, props\nh1("Main title", { class: "hero" }, () => {    // text, props, children\n  span(" subtitle");\n});\n```\n\n### Buttons and click handlers\n\n`button`, `summary`, `option` and `optgroup` add one more shape: text followed by a click handler.\n\n```ts\nconst count = $(Mut(0)); // @hide\nbutton("Increment", () => count.value++);\n```\n\n> [!CAUTION]\n> Don\'t combine text, props and a handler: in `button("Save", { class: "primary" }, () => save())` the third argument is a **children callback**, so it runs once while rendering, not on click. Put the handler in the props instead: `button({ textContent: "Save", class: "primary", onclick: save })`.\n\n### Void elements\n\nElements that can\'t have children (`input`, `img`, `br`, `hr`, `meta`, `link`, …) take props only:\n\n```ts\ninput({ type: "email", placeholder: "you@example.com", required: true });\nimg({ src: "/photo.jpg", alt: "A photo", loading: "lazy" });\nhr();\n```\n\n## Props\n\nProps set DOM properties or attributes, by name. Fia knows which names are properties (`value`, `checked`, `textContent`, …) and which are attributes.\n\n- `class` takes a string, or an object of class names to booleans.\n- `style` takes an object of CSS properties, typed per property.\n- `aria*` props (`ariaLabel`, `ariaExpanded`, …) become `aria-*` attributes, with typed values.\n- `on*` props are event handlers (see below).\n\n```ts\nconst active = $(Mut(false)); // @hide\ndiv({\n  id: "panel",\n  class: { panel: true, active },\n  style: { display: "flex", gap: "1rem" },\n  ariaLabel: "Settings",\n});\n```\n\n### Reactive props\n\nAny prop can be a signal. Fia binds it, and updates only that property when the signal changes:\n\n```ts\nconst progress = $(Mut(40));\nconst error = $(Mut(""));\n\ndiv({\n  class: $(() => (error.value ? "field invalid" : "field")),\n  style: { width: $(() => `${progress.value}%`) },\n  title: $(() => error.value || undefined), // undefined removes the attribute\n});\n```\n\nA signal that yields `null` or `undefined` removes the attribute (or resets the property).\n\n## Events\n\nEvent handlers are props named `on` + the event name, in lower case:\n\n```ts\ninput({\n  type: "text",\n  oninput: (e) => console.log(e.currentTarget.value), // e.currentTarget: HTMLInputElement\n  onkeydown: (e) => {\n    if (e.key === "Escape") e.currentTarget.blur();\n  },\n});\n```\n\nHandlers are typed for the element, so `e.currentTarget` needs no cast. Common events (click, input, keydown, …) are **delegated**: Fia keeps one listener per event type on the document instead of one per element. See [Performance](performance.md#event-delegation).\n\n## Lifecycle\n\nA children callback receives the element and `onMount`. Callbacks passed to `onMount` run after the element is in the document, when layout can be measured. Return a function to clean up when the element\'s scope is disposed.\n\n```ts\ndiv((el, onMount) => {\n  p("Measured after mount");\n  onMount(() => {\n    console.log(el.offsetHeight); // layout is available here\n  });\n});\n```\n\nFor resources tied to a component rather than an element, use [`onCleanup`](reactivity.md#cleanup).\n\n## How nesting works\n\nFia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes the new element, runs, and pops it. That\'s why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`.\n\nA children callback also collects its children in a `DocumentFragment` and inserts them in one operation. `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.\n\n## Element types at a glance\n\n| Kind | Examples | Extra shapes |\n|---|---|---|\n| Standard | `section`, `nav`, `form`, `ul`, `table`, `dialog` | none |\n| Text | `h1`–`h6`, `p`, `div`, `span`, `li`, `td`, `label`, `code` | text first |\n| Interactive | `button`, `summary`, `option`, `optgroup` | text + click handler |\n| Void | `input`, `img`, `br`, `hr`, `meta`, `link` | props only |\n\nThe [API reference](../api.md#html-elements) lists every element function.\n';var En=`# Reactivity
+
+Fia's reactivity is built from three things: **signals** hold values, **computed** signals derive values, and **effects** run code when values change. Everything reactive in the library, bindings and control flow included, is made of these.
+
+## Signals
+
+\`$(value)\` creates a signal for a primitive (string, number, boolean, \`null\`, \`undefined\`). Signals are read-only unless created with \`Mut\`:
+
+\`\`\`ts
+const name = $("Ada");      // Signal<string>
+const count = $(Mut(0));    // WritableSignal<number>
+
+count.value++;              // write through .value
+count(10);                  // or call with the new value
+console.log(count.value);   // read
+console.log(count());       // or call with no arguments
+\`\`\`
+
+Writing to a read-only signal is a compile error, and throws at runtime.
+
+Writes compare with \`Object.is\`: setting a signal to its current value notifies no one.
+
+\`$\` is also exported as \`signal\`, if you prefer a word.
+
+## Computed values
+
+\`$(() => …)\` creates a read-only signal derived from others. It tracks what it reads, caches the result, and recalculates lazily: only when read after a dependency changed.
+
+\`\`\`ts
+const price = $(Mut(100));
+const quantity = $(Mut(2));
+const total = $(() => price.value * quantity.value);
+
+quantity.value = 3;
+console.log(total.value); // 300
+\`\`\`
+
+Computed values can read other computed values; Fia recomputes in the right order and skips work when an intermediate result didn't change.
+
+## Effects
+
+\`$e(fn)\` runs \`fn\` immediately and again whenever a signal it read changes. It returns a function that stops it.
+
+\`\`\`ts
+const count = $(Mut(0));
+
+const stop = $e(() => {
+  document.title = \`Count: \${count.value}\`;
+});
+
+count.value = 1; // the effect runs again
+stop();          // and never again
+\`\`\`
+
+Effects run **synchronously** after each write. Dependencies are collected fresh on every run, so an effect that reads a signal only in one branch subscribes to it only while that branch runs.
+
+Use effects for side effects: storage, logging, timers, imperative APIs. For values, use computed signals; for the DOM, use bindings.
+
+## Batching
+
+\`batch(fn)\` defers effects until \`fn\` returns, then runs each affected effect once:
+
+\`\`\`ts
+const first = $(Mut("Ada")); // @hide
+const last = $(Mut("Lovelace")); // @hide
+batch(() => {
+  first.value = "Grace";
+  last.value = "Hopper";
+}); // effects that read both run once, with both values new
+\`\`\`
+
+## Reading without tracking
+
+\`signal.peek()\` reads a value without subscribing. \`untrack(fn)\` does the same for every read inside \`fn\`:
+
+\`\`\`ts
+const query = $(Mut("")); // @hide
+const settings = $(Mut("default")); // @hide
+$e(() => {
+  // Re-runs when \`query\` changes; reads \`settings\` without depending on it
+  console.log(query.value, settings.peek());
+  untrack(() => console.log(settings.value));
+});
+\`\`\`
+
+## Cleanup
+
+\`onCleanup(fn)\` registers \`fn\` with the current scope: it runs before an effect re-runs, when the effect is stopped, and when the \`Show\`/\`Match\` branch, \`Each\` row or \`mount\` root that owns it is disposed.
+
+\`\`\`ts
+const delay = $(Mut(1000));
+
+$e(() => {
+  const id = setInterval(() => console.log("tick"), delay.value);
+  onCleanup(() => clearInterval(id));
+});
+\`\`\`
+
+Outside any scope, \`onCleanup\` has nothing to attach to and does nothing.
+
+## Scopes and ownership
+
+Every effect and computed value is owned by the scope it was created in. Disposing a scope disposes everything it owns, so nested UI cleans itself up:
+
+| Scope | Disposed when |
+|---|---|
+| An effect run | the effect re-runs or is stopped |
+| A \`Show\` / \`Match\` branch | the branch switches |
+| An \`Each\` row | its item leaves the list |
+| \`mount(...)\` | you call the returned \`unmount\` |
+| \`root(fn)\` | you call the \`dispose\` it passes to \`fn\` |
+
+\`root\` creates an independent scope, for reactive code that lives outside any component:
+
+\`\`\`ts
+const count = $(Mut(0)); // @hide
+const stop = root((dispose) => {
+  $e(() => console.log(count.value));
+  return dispose;
+});
+
+stop(); // disposes the effect
+\`\`\`
+
+## Signals in props and text
+
+Anywhere an element accepts a value, it accepts a signal of that value. Fia then binds that one spot:
+
+\`\`\`ts
+const name = $(Mut("Ada"));
+p(name);                                       // text
+p($(() => \`Hello, \${name.value}!\`));           // derived text
+input({ value: name, oninput: (e) => (name.value = e.currentTarget.value) });
+\`\`\`
+
+Pass the signal itself, not \`name.value\`: \`p(name.value)\` reads once and renders a constant.
+`;var Cn='# Stores and immutability\n\nPass an object or array to `$()` and you get a **store**: a proxy whose properties are each reactive. Reading `store.key` inside a binding, computed value or effect subscribes to that key alone.\n\n```ts\nconst user = $({ name: "Ada", role: "admin" });\n\np($(() => `${user.name} (${user.role})`)); // subscribes to name and role\n```\n\nThere\'s no `.value` on a store: read and write its properties directly.\n\n## Immutable by default\n\nFia makes state read-only until you opt in. This is deliberate: every place that changes state is visible in the code, and TypeScript catches accidental writes before they ship.\n\n| You write | You get | Writable |\n|---|---|---|\n| `$({ a: 1, b: 2 })` | A frozen store | Nothing |\n| `$({ a: 1, b: 2 }, "a")` | A store with named mutable keys | `a` only |\n| `$(Mut({ a: 1, b: 2 }))` | A fully mutable store | Every top-level key, and array methods |\n| `$([1, 2, 3])` | A read-only array store | Nothing |\n| `$(Mut([1, 2, 3]))` | A mutable array store | Items, `push`, `splice`, … |\n\nWrites to read-only keys are compile errors. At runtime they throw, and the message says how to opt in:\n\n```ts\nconst config = $({ theme: "dark", version: 1 });\n// @ts-expect-error\nconfig.theme = "light"; // ❌ [Fia] Cannot mutate immutable store property "theme". Opt in with $(obj, "theme") or wrap the value in Mut().\n```\n\n### Named mutable keys\n\nList the keys that may change. Everything else stays read-only, which documents the shape of your state:\n\n```ts\nconst form = $({ email: "", password: "", submittedAt: 0 }, "email", "password");\n\nform.email = "ada@example.com"; // ✅\n// @ts-expect-error\nform.submittedAt = Date.now();   // ❌ not listed\n```\n\n### Fully mutable stores\n\n`Mut` makes every top-level key writable and enables in-place array methods:\n\n```ts\nconst todos = $(Mut({ items: [] as string[] }));\n\ntodos.items.push("Buy milk");  // reactive: readers of items update\ntodos.items.splice(0, 1);\n```\n\n## Two ways to update\n\n**Replace values** (the default style in these docs): assign a new object or array to a mutable key.\n\n```ts\nconst state = $({ items: [] as string[] }, "items");\nstate.items = [...state.items, "Buy milk"];\nstate.items = state.items.filter((item) => item !== "Buy milk");\n```\n\nReplacing is explicit and works with `Each`\'s keying out of the box: a replaced object is a new item.\n\n**Mutate in place** with a `Mut` store: `push`, `splice` and nested assignments are reactive. It\'s convenient for forms and large collections where copying would be wasteful. Prefer one style per piece of state.\n\n## Keep stores flat\n\nNested objects and arrays are reactive too: they\'re wrapped lazily, when first read, and the same object always yields the same proxy, so `===` comparisons work.\n\nIn the types, though, a nested **object** is read-only whatever the store\'s mutability, and assigning a new object to a key that holds one doesn\'t type-check yet. (At runtime both work when the key is mutable. Typing them is [on the roadmap](https://github.com/o-sofos/fia/blob/main/ROADMAP.md).) So keep stores flat: primitives and arrays at the top level, objects inside arrays.\n\n```ts\n// ✅ flat: every field is a top-level key\nconst profile = $({ name: "Ada", email: "", newsletter: true }, "email", "newsletter");\nprofile.newsletter = false;\n\n// ✅ objects inside an array: replace the array\ninterface Todo { id: number; done: boolean } // @hide\nconst todos = $({ items: [] as Todo[] }, "items");\ntodos.items = todos.items.map((t) => (t.id === 1 ? { ...t, done: true } : t));\n\nconst nested = $(Mut({ settings: { theme: "dark" } }));\n// @ts-expect-error\nnested.settings.theme = "light"; // ❌ nested objects are read-only in the types\n```\n\n## Snapshots and raw values\n\nSpreading a store gives a plain, non-reactive snapshot of its current values:\n\n```ts\nconst user = $({ name: "Ada", age: 36 });\nconst snapshot = { ...user };     // plain object\nconst copy = $({ ...user });      // a new, independent store\n```\n\n`store.$raw` returns the underlying object, for passing to code that shouldn\'t see a proxy (serialisers, third-party libraries, debugging).\n\n## Pitfalls\n\n> [!WARNING]\n> **Destructuring breaks reactivity.** `const { name } = user` copies the current value once. Read `user.name` where you need it, inside the binding or effect.\n\n- A store tracks **keys**, not deep equality. Assigning an equal-but-new object notifies readers.\n- A store\'s type merges the members of a union, keeping only the keys they share. For state that is one of several shapes (`loading | ready | error`), derive the union with a computed signal; see [`Match` on discriminated unions](control-flow.md#discriminated-unions).\n';var An='# Control flow\n\n`Show`, `Each` and `Match` change the **structure** of the page when state changes. Each drops a marker into the DOM and re-renders only its own region.\n\n> [!TIP]\n> Use them only for structure that depends on reactive state. For structure that\'s fixed once rendered, plain `if`, `for` and `forEach` are simpler and faster.\n\n```ts\nconst items = ["Apple", "Banana", "Cherry"];\nconst showFooter = true;\n\nul(() => items.forEach((item) => li(item))); // static list: plain loop\nif (showFooter) p("Thanks for visiting");     // static condition: plain if\n```\n\n## Show\n\n`Show(when, render)` renders `render` while `when()` is truthy. With `{ then, else }`, it switches between two branches:\n\n```ts\nconst loggedIn = $(Mut(false));\n\nShow(loggedIn, () => p("Welcome back"));\n\nShow(() => loggedIn.value, {\n  then: () => button("Log out", () => (loggedIn.value = false)),\n  else: () => button("Log in", () => (loggedIn.value = true)),\n});\n```\n\nA branch re-renders only when the condition flips between truthy and falsy. Changes inside a branch flow through that branch\'s own bindings. When a branch is removed, its effects and cleanups are disposed.\n\n## Each\n\n`Each(items, render, key?)` renders one block per item and keeps the blocks in sync with the array. `items` can be an array, a function that returns one, or a signal.\n\n```ts\ninterface Todo { id: number; text: string } // @hide\nconst todos = $({ items: [] as Todo[] }, "items");\n\nul(() => {\n  Each(() => todos.items, (todo) => {\n    li(todo.text);\n  });\n});\n```\n\n### Keys\n\n`Each` reconciles by key. Items whose key is still present keep their DOM nodes, so focus, scroll position, input state and CSS transitions survive updates. Only new items render, and only removed items are disposed.\n\nKeys are automatic:\n\n- **Objects** are keyed by identity. A new object (for example after `{ ...todo, done: true }`) is a new item.\n- **Primitives** are keyed by value: `"apple"` and `42` are their own keys.\n\nPass a key function when identity or value isn\'t enough: duplicate primitives, or objects recreated from server data that should keep their rows.\n\n```ts\ninterface Todo { id: number; text: string } // @hide\nconst todos = $({ items: [] as Todo[] }, "items"); // @hide\nEach(\n  () => todos.items,\n  (todo) => li(todo.text),\n  (todo) => todo.id, // database ids stay stable across refetches\n);\n\nconst tags = ["new", "sale", "new"]; // duplicate primitive values\nEach(tags, (tag) => span(tag), (tag, index) => `${tag}-${index}`);\n```\n\nWith a key function, an item whose key matches but whose object changed is re-rendered, so rows never show stale data.\n\n> [!NOTE]\n> The `index` argument is the item\'s position when its row rendered. Rows that are kept aren\'t re-rendered when they move, so don\'t use `index` to identify an item later; use the item or its id.\n\n| Good keys | Bad keys |\n|---|---|\n| `(item) => item.id` | `(item, index) => index` (rows follow positions, not items) |\n| `(item) => item.uuid` | `() => Math.random()` (nothing is ever reused) |\n| `(item) => item.category + "/" + item.slug` | `(item) => item.category` (collides) |\n\nReconciliation moves the fewest nodes it can (it keeps the longest run of items already in order). Adding or removing one item among thousands touches one row.\n\n## Match\n\n`Match(value, cases)` renders the case that matches the current value, and returns a signal of that case\'s result. `value` is a signal or a function. Matching is checked like a `switch` over a union:\n\n- Case names must be values of the matched type. A misspelled case is a compile error.\n- A finite union (`"a" | "b"`, `boolean`, `0 | 1 | 2`, `T | null`) must handle every value, unless `_` handles the rest. A missing case is a compile error that names it.\n- Open types (`string`, `number`) always need `_`.\n- The result type is the union of what the cases return.\n\n### Unions\n\n```ts\ntype Status = "idle" | "loading" | "error";\nconst status = $(Mut<Status>("idle"));\n\nMatch(status, {\n  idle: () => p("Ready"),\n  loading: () => p("Loading…"),\n  error: () => p("Something went wrong"),\n});\n\n// @ts-expect-error\nMatch(status, { idle: () => p("Ready"), loading: () => p("…") }); // ❌ property \'error\' is missing\n```\n\n### Strings\n\nA plain `string` is open, so `_` is required:\n\n```ts\ndeclare function Home(): HTMLElement; // @hide\ndeclare function Docs(): HTMLElement; // @hide\ndeclare function NotFound(): HTMLElement; // @hide\nconst route = $(Mut("#home"));\n\nMatch(route, {\n  "#home": () => Home(),\n  "#docs": () => Docs(),\n  _: () => NotFound(),\n});\n```\n\n### Booleans\n\nBooleans are matched by name:\n\n```ts\nconst online = $(Mut(true));\n\nconst label = Match(online, {\n  true: () => "Online",\n  false: () => "Offline",\n}); // Signal<"Online" | "Offline">\n```\n\n### Numbers and ranges\n\nBesides exact values, number cases can be comparisons (`"<18"`, `">=65"`) or ranges: `"18..64"` is inclusive, and interval notation picks each end with `[`/`]` (inclusive) or `(`/`)` (exclusive). Exact values are tried first, then patterns in the order written. A malformed pattern is a compile error.\n\n```ts\nconst age = $(Mut(25));\n\nMatch(age, {\n  "<13": () => "Child",\n  "[13..18)": () => "Teen",\n  "[18..65)": () => "Adult",\n  _: () => "Senior",\n});\n```\n\n### Discriminated unions\n\nPass the name of the tag field before the cases. Each case receives a signal of its own member, so its fields are typed without casts:\n\n```ts\ntype Load =\n  | { status: "loading" }\n  | { status: "ready"; items: string[] }\n  | { status: "error"; message: string };\n\ndeclare const load: Signal<Load>; // @hide\nMatch(load, "status", {\n  loading: () => p("Loading…"),\n  ready: (s) => ul(() => s.value.items.forEach((item) => li(item))),\n  error: (s) => p(s.value.message),\n});\n```\n\n`load` can be any signal or function that returns a `Load`. Today the clean way to produce one is a **computed** signal over plain state, because `$(Mut(obj))` creates a store, and a store\'s type merges the union\'s members. [Loading data](../examples.md#loading-data) shows the pattern.\n\nWhen the value changes to a different tag, the case switches. A computed signal returns a fresh object for each change, which is what `Match` expects: don\'t change the tag of an object in place.\n\n### The case\'s value\n\nEvery case receives a signal of the matched value, narrowed to that case (`_` receives the full type). A case re-renders only when the **matched case** changes, so read the signal inside a binding to follow changes within the same case:\n\n```ts\nconst age = $(Mut(25)); // @hide\nMatch(age, {\n  "[18..65)": (a) => p($(() => `Adult, ${a.value}`)), // updates as age changes within 18..64\n  _: (a) => p(a),\n});\n```\n\n### Match as a value\n\nBecause `Match` returns a signal, it works anywhere a reactive value does:\n\n```ts\nconst score = $(Mut(10));\n\np({\n  textContent: Match(score, {\n    10: () => "Perfect score!",\n    0: () => "Maybe next time…",\n    _: (s) => `Score: ${s.value}`,\n  }),\n});\n```\n';var Vn=`# Components
+
+A component is a function that creates elements. There's no component type, no lifecycle class and no re-render: the function runs once, and its bindings keep the DOM current.
+
+\`\`\`ts
+function Greeting(props: { name: string }) {
+  return p(\`Hello, \${props.name}!\`);
+}
+
+div(() => {
+  Greeting({ name: "Ada" });
+  Greeting({ name: "Grace" });
+});
+\`\`\`
+
+## Conventions
+
+- **Name components in PascalCase** so they read differently from element functions.
+- **Take one typed \`props\` object** (or a few plain arguments for very small components).
+- **Return the root element.** Callers can keep a reference, and \`mount\` needs one.
+- **Accept signals for values that change**, and plain values for those that don't. The type says which: \`Signal<T>\` to read, \`WritableSignal<T>\` to read and write.
+
+\`\`\`ts
+function Field(props: { label: string; value: WritableSignal<string>; error?: Signal<string> }) {
+  return label({ class: "field" }, () => {
+    span(props.label);
+    input({ value: props.value, oninput: (e) => (props.value.value = e.currentTarget.value) });
+    if (props.error) {
+      const error = props.error;
+      Show(() => error.value !== "", () => small({ class: "error", textContent: error }));
+    }
+  });
+}
+\`\`\`
+
+### Values or signals
+
+To accept either a plain value or a signal, type the prop as \`MaybeSignal<T>\` and pass it straight to an element, which handles both. When you need to tell them apart in your own code, use \`isSignal\`:
+
+\`\`\`ts
+function Badge(props: { count: MaybeSignal<number> }) {
+  const { count } = props;
+  const label = isSignal(count) ? $(() => \`\${count.value} new\`) : \`\${count} new\`;
+  return span({ class: "badge" }, () => {
+    span(label);
+  });
+}
+
+Badge({ count: 3 });
+Badge({ count: $(Mut(0)) });
+\`\`\`
+
+## Children
+
+A layout component takes a callback and calls it where the content goes, just like the element functions do:
+
+\`\`\`ts
+function Card(props: { title: string }, children: () => void) {
+  return section({ class: "card" }, () => {
+    h2({ class: "card-title", textContent: props.title });
+    div({ class: "card-body" }, children);
+  });
+}
+
+Card({ title: "Profile" }, () => {
+  p("Ada Lovelace");
+  button("Edit", () => console.log("edit"));
+});
+\`\`\`
+
+## Local state and events up
+
+State a component alone uses lives inside it. To report changes, take callbacks:
+
+\`\`\`ts
+function Counter(props: { onChange?: (n: number) => void }) {
+  const count = $(Mut(0));
+  const set = (n: number) => {
+    count.value = n;
+    props.onChange?.(n);
+  };
+  return div({ class: "counter" }, () => {
+    button("−", () => set(count.value - 1));
+    span(count);
+    button("+", () => set(count.value + 1));
+  });
+}
+\`\`\`
+
+Shared state can live in a module, a store passed down as a prop, or a signal created by the parent. There's no context API yet; pass what children need explicitly.
+
+## Cleanup
+
+Bindings, effects and control-flow blocks a component creates are owned by the scope that rendered it, and disposed with it. For resources the component starts itself, register a cleanup:
+
+\`\`\`ts
+function Clock() {
+  const now = $(Mut(new Date().toLocaleTimeString()));
+  const id = setInterval(() => (now.value = new Date().toLocaleTimeString()), 1000);
+  onCleanup(() => clearInterval(id));
+  return time(now);
+}
+
+const visible = $(Mut(true));
+Show(visible, () => Clock()); // hiding the clock stops its timer
+\`\`\`
+
+## Factories
+
+Components are values, so ordinary functional patterns apply:
+
+\`\`\`ts
+const buttonVariant = (className: string) => (text: string, onclick: () => void) =>
+  button({ class: className, textContent: text, onclick });
+
+const PrimaryButton = buttonVariant("btn primary");
+const DangerButton = buttonVariant("btn danger");
+
+div(() => {
+  PrimaryButton("Save", () => console.log("save"));
+  DangerButton("Delete", () => console.log("delete"));
+});
+\`\`\`
+
+## Mounting an app
+
+The top-level component goes to [\`mount\`](../installation.md#mounting), which gives the whole app one root scope and returns \`unmount\`:
+
+\`\`\`ts
+declare function Header(): HTMLElement; // @hide
+declare function Main(): HTMLElement; // @hide
+const App = () =>
+  div({ class: "app" }, () => {
+    Header();
+    Main();
+  });
+
+const unmount = mount(App, "#app");
+\`\`\`
+`;var Gn=`# Performance
+
+Fia is fast by construction: updates touch only the DOM that depends on what changed, and creating DOM is batched. This page explains the mechanisms, and the few habits that keep an app fast.
+
+## Fine-grained updates
+
+A component function runs once. What re-runs is each **binding**: the small effect that keeps one text node, attribute or property in sync with the signals it reads.
+
+\`\`\`ts
+const count = $(Mut(0));
+
+div(() => {
+  p($(() => \`Count: \${count.value}\`)); // the only thing that updates
+  button("+", () => count.value++);    // created once, never touched again
+});
+\`\`\`
+
+There's no tree to diff, so the cost of an update is proportional to what changed, not to the size of the page.
+
+## Batched DOM creation
+
+A children callback builds its children into a \`DocumentFragment\` and inserts them in one operation, so rendering a subtree causes one layout, not one per element. \`fragment(fn)\` does the same for siblings rendered outside a children callback:
+
+\`\`\`ts
+const rows = Array.from({ length: 1000 }, (_, i) => \`Row \${i}\`); // @hide
+ul(() => {
+  fragment(() => {
+    rows.forEach((row) => li(row)); // one insertion
+  });
+});
+\`\`\`
+
+## Event delegation
+
+Common bubbling events (\`click\`, \`dblclick\`, \`input\`, \`change\`, \`submit\`, \`keydown\`/\`keyup\`, mouse and touch events, \`focusin\`/\`focusout\`) use **one** listener per event type on the document. Handlers live in a \`WeakMap\` keyed by element, and Fia walks the event path itself, setting \`currentTarget\` for each handler.
+
+- A list of 10,000 buttons still has one click listener.
+- Handlers are released with their elements; there is nothing to unsubscribe.
+- Other events (\`focus\`, \`blur\`, \`mouseenter\`, \`scroll\`, …) get a native listener on the element.
+
+## Keyed lists
+
+\`Each\` reuses the DOM nodes of items that stayed, moves the fewest nodes it can, and renders only new items. See [Keys](control-flow.md#keys).
+
+## Habits that keep apps fast
+
+1. **Batch related writes.** Effects run synchronously after each write; \`batch\` makes them run once.
+
+   \`\`\`ts
+   const state = $({ name: "", age: 0, active: false }, "name", "age", "active"); // @hide
+   batch(() => {
+     state.name = "Ada";
+     state.age = 36;
+     state.active = true;
+   });
+   \`\`\`
+
+2. **Derive with computed signals.** A computed value caches its result, and readers downstream skip work when it didn't change.
+
+   \`\`\`ts
+   const items = $(Mut([3, 1, 2])); // @hide
+   const sorted = $(() => [...items].sort((a, b) => a - b)); // sorts once per change, not per read
+   \`\`\`
+
+3. **Read with \`peek()\` what shouldn't trigger.** An effect that only needs a value now and then shouldn't re-run when it changes.
+
+4. **Use plain loops for static structure.** \`Each\` and \`Show\` have bookkeeping that a list rendered once doesn't need.
+
+5. **Keep bindings narrow.** Bind the property that changes (\`textContent\`, one \`style\` property) rather than rebuilding an element in an effect.
+
+## Measuring
+
+The repository's benchmark suite compares builds against any git ref (\`bun run bench --against <ref>\`), and Fia runs in the [js-framework-benchmark](https://github.com/krausest/js-framework-benchmark) harness. See [Contributing](../contributing.md).
+`;var Fn=`# Type safety
+
+Fia is designed so that the compiler catches UI mistakes: a typo in a prop, a write to state that shouldn't change, a missing case, an event handler that assumes the wrong element. This page tours what's checked.
+
+## Typed elements and props
+
+Each element function knows its tag, so props are checked against that element's attributes and properties:
+
+\`\`\`ts
+input({ type: "email", required: true, maxLength: 120 });
+a({ href: "/docs", target: "_blank", rel: "noopener" });
+
+// @ts-expect-error
+img({ src: "/a.png", href: "/b" }); // ❌ img has no href
+\`\`\`
+
+The element functions return the specific element type (\`HTMLInputElement\`, \`HTMLAnchorElement\`, …), so references need no casts.
+
+## Typed events
+
+Handlers are typed for the element they're on. \`e.currentTarget\` is that element, and the event is the right subtype:
+
+\`\`\`ts
+input({
+  oninput: (e) => console.log(e.currentTarget.value),     // HTMLInputElement
+  onkeydown: (e) => console.log(e.key),                    // KeyboardEvent
+});
+form({ onsubmit: (e) => e.preventDefault() });           // SubmitEvent
+\`\`\`
+
+## CSS values
+
+\`style\` objects are typed per property, with autocomplete for keywords and checked units:
+
+\`\`\`ts
+div({
+  style: {
+    display: "grid",
+    gridTemplateColumns: "1fr 2fr",
+    gap: "1rem",
+    justifyContent: "center",
+  },
+});
+\`\`\`
+
+## ARIA
+
+\`aria*\` props take the values the ARIA spec allows, and roles are checked against their requirements. A role that needs an accessible name, such as \`listbox\` or \`dialog\`, must get one:
+
+\`\`\`ts
+const open = $(Mut(false)); // @hide
+button({ textContent: "Menu", ariaExpanded: $(() => (open.value ? "true" : "false")), ariaHasPopup: "menu" });
+div({ role: "listbox", ariaLabel: "Fruits" });
+\`\`\`
+
+## Immutability in the types
+
+Read-only state is read-only in the types, not just at runtime: signals without \`Mut\` have a read-only \`.value\`, and stores mark every key you didn't opt in as \`readonly\`, including array methods like \`push\`.
+
+\`\`\`ts
+const count = $(0);
+// @ts-expect-error
+count.value = 1; // ❌ read-only
+
+const list = $({ items: [1, 2, 3] });
+// @ts-expect-error
+list.items.push(4); // ❌ readonly array
+\`\`\`
+
+## Exhaustive matching
+
+\`Match\` checks case names against the matched type, requires every member of a finite union, and infers the result type. See [Control flow](control-flow.md#match).
+
+## Literal types are kept
+
+\`Mut\` keeps literal unions, so a signal of a union stays a union:
+
+\`\`\`ts
+type Theme = "light" | "dark";
+const theme = $(Mut<Theme>("light"));
+
+theme.value = "dark";  // ✅
+// @ts-expect-error
+theme.value = "blue";  // ❌ not a Theme
+\`\`\`
+
+## Recommended compiler settings
+
+Use \`"strict": true\`. Fia's guarantees about \`null\`, read-only state and narrowing depend on it. See [Installation](../installation.md#typescript-settings).
+`;var Pn=`# SVG
+
+SVG elements live in their own entry point, \`fia/svg\`, because several SVG tag names (\`a\`, \`title\`, \`style\`, \`script\`) clash with HTML ones. They're created in the SVG namespace and take typed SVG attributes.
+
+\`\`\`ts
+import { svg, circle, path } from "fia/svg";
+
+svg({ width: 120, height: 120, viewBox: "0 0 120 120" }, () => {
+  circle({ cx: 60, cy: 60, r: 50, fill: "none", stroke: "currentColor", strokeWidth: 4 });
+  path({ d: "M40 60 L55 75 L82 45", fill: "none", stroke: "currentColor", strokeWidth: 6 });
+});
+\`\`\`
+
+## From the main entry point
+
+\`fia\` re-exports the most common SVG elements with an \`svg\` prefix, so they can sit next to HTML elements in one import:
+
+\`\`\`ts
+import { div, svg, svgCircle } from "fia";
+
+div({ class: "badge" }, () => {
+  svg({ width: 16, height: 16, viewBox: "0 0 16 16" }, () => {
+    svgCircle({ cx: 8, cy: 8, r: 6, fill: "currentColor" });
+  });
+});
+\`\`\`
+
+## Reactive attributes
+
+Like HTML props, any SVG attribute can be a signal:
+
+\`\`\`ts
+import { $, Mut } from "fia";
+import { svg, rect } from "fia/svg";
+
+const value = $(Mut(40));
+
+svg({ width: 200, height: 20, viewBox: "0 0 200 20" }, () => {
+  rect({ x: 0, y: 0, width: 200, height: 20, fill: "#eee" });
+  rect({ x: 0, y: 0, width: $(() => value.value * 2), height: 20, fill: "teal" });
+});
+\`\`\`
+
+## Names
+
+Attributes accept both their SVG spelling and camel case: \`stroke-width\` and \`strokeWidth\` are the same prop. Text-bearing elements (\`text\`, \`tspan\`, \`title\`, …) take their text as an argument, like HTML text elements.
+
+The [API reference](../api.md#svg-elements) lists every SVG element.
+`;var $n=`# Best practices
+
+The conventions that keep Fia apps fast, typed and free of leaks. Most of them follow from two rules: **state is read-only unless you say otherwise**, and **component code runs once**.
+
+This page doubles as a brief for coding agents: point yours at it, or at [\`llms-full.txt\`](https://o-sofos.github.io/fia/llms-full.txt), before it writes Fia code. [Coding agents](agents.md) has instructions to drop into your repository.
+
+## State
+
+**Opt in to mutability per key.** \`$(obj, "a", "b")\` documents exactly what changes. Reach for \`$(Mut(obj))\` when most of an object changes, such as a form or a large mutable collection.
+
+**Derive, don't synchronise.** If a value can be computed from other state, make it a computed signal. Never keep two signals in step with an effect.
+
+\`\`\`ts
+const items = $(Mut([1, 2, 3])); // @hide
+// ✅ derived: always correct, cached, lazy
+const total = $(() => items.reduce((sum, n) => sum + n, 0));
+
+// ❌ synchronised by hand: an extra signal, an extra effect, and a window where they disagree
+const totalCopy = $(Mut(0));
+$e(() => (totalCopy.value = items.reduce((sum, n) => sum + n, 0)));
+\`\`\`
+
+**Update one way per piece of state.** Either replace values (\`state.items = [...]\`) or mutate a \`Mut\` store in place, not both. Replacing is the default in these docs: one assignment, one notification, and \`Each\` sees changed items as new.
+
+**Batch writes that belong together.** Effects run synchronously after every write; \`batch\` runs them once, after the last.
+
+**Keep stores flat.** Primitives and arrays at the top level, objects inside arrays. Nested objects are read-only in a store's types (see [Stores](guide/stores.md#keep-stores-flat)).
+
+**Derive union-shaped values.** A value that is one of several shapes (\`loading | ready | error\`) is best a computed signal over plain state, read with \`Match(value, "status", …)\`. See [Loading data](examples.md#loading-data).
+
+**Don't cast away read-only.** A compile error on a write means the state wasn't declared mutable. Opt in where it's declared; \`as any\` hides the runtime error until a user hits it.
+
+## Rendering
+
+**Plain code for static structure, control flow for reactive structure.** A list rendered once is a \`for\` loop; a list that changes is \`Each\`. A condition fixed at render time is \`if\`; one that changes is \`Show\` or \`Match\`.
+
+**Pass signals, not values.** Elements bind signals; a \`.value\` read at render time is a constant.
+
+\`\`\`ts
+const count = $(Mut(0)); // @hide
+p(count);                              // ✅ updates
+p($(() => \`Count: \${count.value}\`));   // ✅ updates
+p(\`Count: \${count.value}\`);            // ❌ renders "Count: 0" forever
+\`\`\`
+
+**Prefer \`Match\` to chains of \`Show\`.** \`Match\` is exhaustive: add a status to a union and every \`Match\` on it fails to compile until handled.
+
+**Bind narrowly.** Bind the one property that changes (\`textContent\`, a \`class\`, one \`style\` property). Rebuilding elements inside an effect throws away Fia's main advantage.
+
+**Key lists by identity or id, never by index.** \`Each\` keys objects by identity already; give a key function for database ids. The \`index\` argument is the position at render time, not a stable identity.
+
+**Put handlers in props.** \`button("Save", save)\` is fine. \`button("Save", { class: "primary" }, save)\` is not: the third argument is a children callback, so \`save\` runs while rendering. Write \`button({ textContent: "Save", class: "primary", onclick: save })\`.
+
+## Components
+
+- **Functions in PascalCase** that take one typed props object and **return their root element**.
+- **Signals for changing inputs** (\`Signal<T>\` to read, \`WritableSignal<T>\` to read and write); plain values for fixed ones.
+- **State lives where it's used.** Lift it only as far as the nearest component that needs it.
+- **No effects for DOM work.** If an effect sets \`textContent\`, \`className\` or \`style\`, it should be a binding.
+- **Clean up what you start.** Timers, subscriptions, observers and global listeners get an \`onCleanup\`. Bindings and effects don't need one: their scope disposes them.
+
+## Effects
+
+- **For side effects only**: storage, network, logging, imperative APIs. Keep each one small and focused.
+- **Never write a signal the same effect reads.** It re-triggers itself. If you're computing a value, use a computed signal.
+- **Untrack deliberately.** \`peek()\` and \`untrack\` are for values an effect needs but shouldn't re-run for. Comment why.
+- **Own long-lived effects.** Outside a component, keep the dispose function \`$e\` returns, or create effects inside \`root\`.
+
+## Accessibility
+
+- Use the element for the job: \`button\` for actions, \`a\` for navigation, \`label\` around or for every input, headings in order.
+- Give icon-only buttons an \`ariaLabel\`.
+- Fia's ARIA types reject roles without required names (\`listbox\`, \`dialog\`, …) and invalid \`aria-*\` values. Fix the markup rather than casting.
+- Prefer native \`dialog\`, \`details\` and form validation to hand-built versions.
+
+## TypeScript
+
+- Compile with \`"strict": true\` and run \`tsc --noEmit\` in CI. Most Fia mistakes are type errors.
+- Annotate literal unions when creating signals, \`$(Mut<Theme>("light"))\`, so the signal accepts every member.
+- Type component props explicitly; let everything else infer.
+
+## Common mistakes
+
+| Mistake | What happens | Fix |
+|---|---|---|
+| \`p(count.value)\` | The text never updates | \`p(count)\` or \`p($(() => …))\` |
+| \`const { name } = store\` | \`name\` is frozen at its first value | Read \`store.name\` in the binding |
+| \`button("Save", props, save)\` | \`save\` runs during render, not on click | \`onclick: save\` in props |
+| Writing a read-only signal or key | Compile error; throws at runtime | \`Mut(...)\` or list the key in \`$(obj, "key")\` |
+| An effect writes what it reads | It re-runs itself | Derive with \`$(() => …)\` |
+| Using \`Each\`'s \`index\` as identity | The wrong item changes after a reorder | Use the item or its id |
+| A timer without \`onCleanup\` | It keeps running after the component is gone | \`onCleanup(() => clearInterval(id))\` |
+| \`Show\` for a condition that never changes | Needless bookkeeping | Plain \`if\` |
+
+## For coding agents
+
+[Coding agents](agents.md) has a block of these rules to paste into your repository's \`AGENTS.md\`, along with where agents find the docs, how they should check their work, and what to look for when reviewing their code.
+`;var Ln=`# Coding agents
+
+This page is for anyone who has an AI coding agent write Fia code. It covers where an agent finds the docs, the instructions to put in your repository, and the loop an agent should follow. Nothing here depends on a particular agent, model or vendor: it works with any tool that can read files or fetch a URL and run a command.
+
+Fia suits agents well. There's no compiler step or framework runtime to reason about, the API is small, and the types reject most UI mistakes before the code runs, so \`tsc\` gives an agent fast, precise feedback.
+
+## Give it the docs
+
+Agents trained mostly on React and similar libraries will guess at Fia from habit. Give yours the docs before it writes code.
+
+| Source | What it is | Use it when |
+|---|---|---|
+| [\`llms.txt\`](https://o-sofos.github.io/fia/llms.txt) | An index: one line per page, each linking to the page's Markdown | The agent fetches pages on demand |
+| [\`llms-full.txt\`](https://o-sofos.github.io/fia/llms-full.txt) | Every page in one Markdown file, with the API reference | The agent should read everything once |
+| The installed package | Fia's type declarations, with the same JSDoc as the [API reference](api.md) | The project pins a version other than the latest |
+
+The site always describes the latest version; \`llms.txt\` states which one. Fia is before 1.0 and APIs can change between minor versions, so when the project's installed version differs, the installed types win.
+
+For an agent without web access, keep a copy in the repository and point at it from your instructions:
+
+\`\`\`bash
+curl -o docs/fia.md https://o-sofos.github.io/fia/llms-full.txt
+\`\`\`
+
+Refresh it when you update Fia.
+
+## Add instructions to your repository
+
+Most coding agents read an \`AGENTS.md\` file at the repository root. If yours reads a different file, make that file say "Follow AGENTS.md" (or include the block below in it too), so every agent works from one set of rules.
+
+Paste this block into \`AGENTS.md\` and adjust the commands at the end to your project:
+
+\`\`\`md
+## UI: Fia (@fia/core)
+
+The UI is built with Fia: signals plus typed element functions. There is no JSX,
+no virtual DOM, no hooks and no re-render.
+
+Docs: https://o-sofos.github.io/fia/llms-full.txt (every page as Markdown). Read
+it, or at least the "Best practices" page, before writing UI code. If the
+installed version of Fia differs from the docs, its type declarations win.
+
+### How Fia works
+- Element functions (\`div\`, \`button\`, \`input\`, ...) create an element and append
+  it to the current parent. \`div(() => { ... })\` nests: everything created in the
+  callback goes inside the div.
+- A component is a function that runs once and returns its root element.
+  Bindings update the DOM afterwards; nothing re-renders.
+- State is read-only by default: \`$(0)\` and \`$({ ... })\` can't be written.
+  \`$(Mut(0))\` is a writable signal, \`$(obj, "key")\` makes only \`key\` writable,
+  \`$(Mut(obj))\` makes every top-level key writable.
+- \`$(() => ...)\` is a computed value, \`$e(() => ...)\` an effect, \`batch(fn)\` groups
+  writes, \`onCleanup(fn)\` releases what a scope started.
+- \`Show\`, \`Each\` and \`Match\` render structure that changes with state. Plain
+  \`if\` and \`for\` render structure that doesn't.
+
+### Rules
+- No JSX, no hooks, no virtual-DOM patterns. Never rebuild elements in an
+  effect: bind the one property that changes.
+- Pass signals to elements, not their values: \`p(count)\` or
+  \`\`p($(() => \`Total: \${count.value}\`))\`\`. \`p(count.value)\` renders a constant.
+- Read store keys where they're used (\`store.name\` in the binding). Don't
+  destructure stores.
+- Derive values with \`$(() => ...)\`. Never keep one signal in sync with another
+  through an effect, and never write a signal in an effect that reads it.
+- Use \`$e\` only for side effects (storage, network, timers, imperative APIs).
+  Give timers, listeners and subscriptions an \`onCleanup\`.
+- A type error on a write means the state isn't declared mutable: opt in where
+  it's declared. Never use \`as any\` or \`@ts-ignore\` to get past Fia's types.
+- Handlers go in props (\`onclick: save\`) or in the two-argument form
+  \`button("Save", save)\`. In \`button("Save", props, fn)\`, \`fn\` is a children
+  callback and runs while rendering.
+- \`Each\` keys objects by identity; pass \`(item) => item.id\` for data that's
+  refetched. Never key or identify items by index.
+- Use \`Match\` over a union instead of several \`Show\`s; for a discriminated
+  union, \`Match(value, "tag", { ... })\`.
+- Keep stores flat: primitives and arrays at the top level.
+- Semantic elements: \`button\` for actions, \`a\` for navigation, a \`label\` for
+  every input, \`ariaLabel\` on icon-only buttons.
+
+### Before finishing
+- \`npx tsc --noEmit\` passes in strict mode. Fix errors at their cause.
+- The tests pass: \`npm test\`.
+\`\`\`
+
+Keep the block short. It's a reminder of the rules an agent most often breaks, not a copy of the docs; the docs link carries the rest.
+
+## The loop
+
+Whatever the tool, an agent writing Fia code should work in this order.
+
+1. **Read first.** Load \`llms-full.txt\`, or the pages for the task from \`llms.txt\`. Check the installed version of Fia against the version the docs state.
+2. **Plan the state.** Decide what changes and what's derived before writing elements: which keys are mutable, which values are computed, which unions drive \`Match\`. This is where most Fia designs go right or wrong.
+3. **Write in the idioms.** Components run once, signals go to elements, structure that changes goes through \`Show\`, \`Each\` or \`Match\`. The [best practices](best-practices.md) list them all.
+4. **Type-check.** Run \`tsc --noEmit\` and read the errors as design feedback, not obstacles (see below).
+5. **Run it.** Mount the UI in a test or a page and exercise it (see [Testing](#testing)).
+
+### Reading type errors
+
+Fia's types encode its rules, so its errors usually point at the fix. An agent should never silence one with a cast.
+
+| Error | What it means | Fix |
+|---|---|---|
+| \`Cannot assign to 'x' because it is a read-only property\` | The state wasn't declared mutable | \`Mut(...)\`, or list the key: \`$(obj, "x")\` |
+| A \`Match\` case is missing (\`property 'error' is missing\`) | The union gained a member, or a case was forgotten | Handle the case, or add \`_\` for open types |
+| A prop name or value is rejected | A typo, or a prop that element doesn't have | Use the element's real prop; check the [API reference](api.md) |
+| An ARIA prop or role is rejected | Invalid \`aria-*\` value, or a role missing a required name | Fix the markup |
+
+At runtime, a write to read-only state throws an error that starts with \`[Fia]\` and says how to opt in.
+
+## Testing
+
+Fia needs only a DOM: run tests in a browser, or in Node or Bun with happy-dom or jsdom. Mount the component into a container, act on it, check the DOM, and unmount, which disposes every effect the component created:
+
+\`\`\`ts
+const Counter = () => {
+  const count = $(Mut(0));
+  return div(() => {
+    span(count);
+    button("+1", () => count.value++);
+  });
+};
+
+const container = document.createElement("div");
+document.body.append(container);
+const unmount = mount(Counter, container);
+
+container.querySelector("button")!.click();
+console.assert(container.querySelector("span")!.textContent === "1");
+
+unmount();
+container.remove();
+\`\`\`
+
+Two details trip agents up:
+
+- **Events must bubble to the document.** Fia delegates common events to one listener per type on \`document\`, so the container must be attached to the document, and synthetic events need \`{ bubbles: true }\`. \`element.click()\` already bubbles.
+- **Updates are synchronous.** A write updates the DOM before the next line runs, so there's nothing to await between acting and asserting.
+
+## Reviewing agent-written code
+
+When you review Fia code an agent wrote, these are the patterns worth searching for:
+
+- \`.value\` passed straight to an element function or prop: renders a constant.
+- \`$e\` that assigns a signal: should usually be a computed value.
+- \`as any\`, \`@ts-ignore\` or \`@ts-expect-error\` near state: a mutability opt-in was skipped.
+- \`setInterval\`, \`addEventListener\` or \`new …Observer\` without \`onCleanup\`: leaks after unmount.
+- \`Each\` with an index key, or \`Show\` around a condition that never changes.
+
+The full list is in [Common mistakes](best-practices.md#common-mistakes).
+
+## Working on Fia itself
+
+To have an agent change the library rather than an app, point it at the repository's [\`AGENTS.md\`](https://github.com/o-sofos/fia/blob/main/AGENTS.md). It covers the architecture, the commands and the checks every change must pass, and it is written for any agent.
+`;var In=`# Examples
+
+Small, complete patterns. Each one type-checks against the current version of Fia.
+
+## Counter
+
+\`\`\`ts
+const count = $(Mut(0));
+
+div(() => {
+  button("−", () => count.value--);
+  span(count);
+  button("+", () => count.value++);
+});
+\`\`\`
+
+## Toggle
+
+\`\`\`ts
+const open = $(Mut(false));
+
+button({
+  textContent: $(() => (open.value ? "Hide details" : "Show details")),
+  ariaExpanded: $(() => (open.value ? "true" : "false")),
+  onclick: () => (open.value = !open.value),
+});
+Show(open, () => p("Here are the details."));
+\`\`\`
+
+## Input binding
+
+\`\`\`ts
+const name = $(Mut(""));
+
+input({ type: "text", placeholder: "Your name", value: name, oninput: (e) => (name.value = e.currentTarget.value) });
+p($(() => \`Hello, \${name.value || "stranger"}!\`));
+\`\`\`
+
+## Conditional classes
+
+\`\`\`ts
+const active = $(Mut(false));
+
+button({
+  textContent: "Toggle",
+  class: { btn: true, active },
+  onclick: () => (active.value = !active.value),
+});
+\`\`\`
+
+## Form with a store
+
+\`\`\`ts
+const form$ = $({ email: "", password: "" }, "email", "password");
+const valid = $(() => form$.email.includes("@") && form$.password.length >= 8);
+
+form(
+  {
+    onsubmit: (e) => {
+      e.preventDefault();
+      console.log({ ...form$ }); // a plain snapshot, not the proxy
+    },
+  },
+  () => {
+    input({ type: "email", value: $(() => form$.email), oninput: (e) => (form$.email = e.currentTarget.value) });
+    input({ type: "password", value: $(() => form$.password), oninput: (e) => (form$.password = e.currentTarget.value) });
+    button({ type: "submit", textContent: "Sign in", disabled: $(() => !valid.value) });
+  },
+);
+\`\`\`
+
+## Derived totals
+
+\`\`\`ts
+const cart = $({ price: 100, quantity: 2 }, "quantity");
+const total = $(() => cart.price * cart.quantity);
+
+div(() => {
+  p($(() => \`\${cart.quantity} × $\${cart.price} = $\${total.value}\`));
+  button("Add one", () => cart.quantity++);
+});
+\`\`\`
+
+## Theme switch
+
+\`\`\`ts
+type Theme = "light" | "dark";
+const theme = $(Mut<Theme>("light"));
+
+div(
+  {
+    style: {
+      background: Match(theme, { light: () => "#fff", dark: () => "#111" }),
+      color: Match(theme, { light: () => "#111", dark: () => "#eee" }),
+      padding: "2rem",
+    },
+  },
+  () => {
+    button("Toggle theme", () => (theme.value = theme.value === "dark" ? "light" : "dark"));
+  },
+);
+\`\`\`
+
+## Todo list
+
+\`\`\`ts
+interface Todo {
+  id: number;
+  text: string;
+}
+
+const state = $({ draft: "", nextId: 1, todos: [] as Todo[] }, "draft", "nextId", "todos");
+
+const add = () => {
+  const text = state.draft.trim();
+  if (!text) return;
+  batch(() => {
+    state.todos = [...state.todos, { id: state.nextId++, text }];
+    state.draft = "";
+  });
+};
+
+div(() => {
+  input({
+    value: $(() => state.draft),
+    oninput: (e) => (state.draft = e.currentTarget.value),
+    onkeydown: (e) => e.key === "Enter" && add(),
+  });
+  button("Add", add);
+  ul(() => {
+    Each(() => state.todos, (todo) => {
+      li(() => {
+        span(todo.text);
+        button({ textContent: "×", ariaLabel: \`Remove \${todo.text}\`, onclick: () => (state.todos = state.todos.filter((t) => t.id !== todo.id)) });
+      });
+    });
+  });
+});
+\`\`\`
+
+## Tabs
+
+A literal union for the active tab makes \`Match\` check that every tab has content:
+
+\`\`\`ts
+const tabs = ["Home", "About", "Contact"] as const;
+type Tab = (typeof tabs)[number];
+const active = $(Mut<Tab>("Home"));
+
+div(() => {
+  div({ role: "tablist", ariaLabel: "Sections" }, () => {
+    for (const tab of tabs) {
+      button({
+        role: "tab",
+        textContent: tab,
+        ariaSelected: $(() => (active.value === tab ? "true" : "false")),
+        onclick: () => (active.value = tab),
+      });
+    }
+  });
+  Match(active, {
+    Home: () => p("Welcome home."),
+    About: () => p("About Fia."),
+    Contact: () => p("Write to us."),
+  });
+});
+\`\`\`
+
+## Loading data
+
+Model the request as a discriminated union, derive it from plain state, and match on its tag:
+
+\`\`\`ts
+type Users =
+  | { status: "loading" }
+  | { status: "ready"; names: string[] }
+  | { status: "error"; message: string };
+
+// The raw parts of the request...
+const request = $({ done: false, names: [] as string[], error: "" }, "done", "names", "error");
+
+// ...and the union, derived: each status carries exactly its own fields
+const users = $((): Users => {
+  if (request.error) return { status: "error", message: request.error };
+  if (!request.done) return { status: "loading" };
+  return { status: "ready", names: [...request.names] };
+});
+
+fetch("/api/users")
+  .then((r) => r.json() as Promise<string[]>)
+  .then((names) =>
+    batch(() => {
+      request.names = names;
+      request.done = true;
+    }),
+  )
+  .catch((e: unknown) => (request.error = String(e)));
+
+Match(users, "status", {
+  loading: () => p("Loading…"),
+  ready: (u) => ul(() => u.value.names.forEach((name) => li(name))),
+  error: (u) => p({ class: "error", textContent: $(() => \`Failed: \${u.value.message}\`) }),
+});
+\`\`\`
+
+## Modal dialog
+
+The native \`dialog\` element handles focus, Escape and the backdrop:
+
+\`\`\`ts
+const modal = dialog({ ariaLabel: "Confirm" }, (el) => {
+  p("Delete this item?");
+  button("Cancel", () => el.close());
+  button("Delete", () => {
+    console.log("deleted");
+    el.close();
+  });
+});
+
+button("Delete…", () => modal.showModal());
+\`\`\`
+
+## Timer with cleanup
+
+\`\`\`ts
+function Stopwatch() {
+  const seconds = $(Mut(0));
+  const running = $(Mut(false));
+
+  $e(() => {
+    if (!running.value) return;
+    const id = setInterval(() => seconds.value++, 1000);
+    onCleanup(() => clearInterval(id));
+  });
+
+  return div(() => {
+    span($(() => \`\${seconds.value}s\`));
+    button({ textContent: $(() => (running.value ? "Stop" : "Start")), onclick: () => (running.value = !running.value) });
+  });
+}
+\`\`\`
+`;var Rn=`# Contributing
+
+Fia is developed in the open at [github.com/o-sofos/fia](https://github.com/o-sofos/fia). This page covers the parts of contributing that are about this site. The repository's \`AGENTS.md\` covers the library itself: architecture, tests, benchmarks and release.
+
+## The docs rule
+
+**A change isn't done until the docs describe it.** If a change adds, removes or alters anything a user can observe (an export, a signature, a behaviour, an error message they might search for), update the docs in the same commit:
+
+- the JSDoc on the declaration, which becomes the [API reference](api.md);
+- the guide page that explains the feature, and any tutorial step or example that uses it;
+- the built site in \`docs/\`, with \`bun run build:docs\`.
+
+\`bun run check:docs\` enforces what a machine can check, in CI and in the agent hooks. Judging whether the prose still matches the behaviour is on the author and the reviewer.
+
+## Where things live
+
+| Path | What |
+|---|---|
+| \`src/docs/content/*.md\` | Every page, as Markdown. Readable on GitHub as-is. |
+| \`src/docs/content/pages.ts\` | The page list and sidebar order |
+| \`src/docs/demos/*.ts\` | Live demos embedded with \`:::demo <name>\` |
+| \`src/docs/ui\`, \`src/docs/lib\` | The site itself, written in Fia |
+| \`scripts/build-docs.ts\` | Builds the site into \`docs/\` (GitHub Pages) |
+| \`scripts/check-docs.ts\` | The docs gate |
+| \`docs/\` | Build output. Never edit it by hand. |
+
+The API reference is generated: it comes from the JSDoc on each export in \`src/core\`, so to change it, edit the comment.
+
+## Commands
+
+\`\`\`bash
+bun run dev:docs     # serve the site on :4001, rebuild and reload on change
+bun run build:docs   # rebuild docs/ (commit the result)
+bun run check:docs   # what CI checks (below)
+\`\`\`
+
+## What \`check:docs\` checks
+
+- **Every code sample type-checks** against the current source. TypeScript fences (\`ts\`) are compiled as modules; Fia's exports are available as globals, so samples can skip their imports.
+- **Every public export is documented.** Functions and other values need JSDoc and a mention in a guide; types need JSDoc. Exports tagged \`@internal\` are exempt and left out of the reference.
+- **Every link resolves**, to an existing page and heading.
+- **Every page is listed** in \`pages.ts\`, and every \`:::demo\` exists.
+- **\`docs/\` is up to date** with its sources.
+
+## Writing code samples
+
+Samples are compiled, so they can't drift. A few markers help:
+
+| In a fence | Effect |
+|---|---|
+| Language \`ts\` | Type-checked |
+| \`ts nocheck\` | Shown as-is, not checked. Use sparingly, e.g. for import lists. |
+| \`ts title="main.ts"\` | Shows a file name instead of the language |
+| a line ending in \`// @hide\` | Checked but not shown: setup a fragment needs, like \`declare const user: …\` |
+| \`// @ts-expect-error\` on its own line | Not shown; the next line **must** be a type error. Use it to show what the compiler rejects. |
+
+\`\`\`md
+const count = $(0);
+// @ts-expect-error
+count.value = 1; // ❌ read-only
+\`\`\`
+
+## Style
+
+- Write for someone who knows TypeScript and the DOM but not Fia. Lead with what the reader can do, then how.
+- Short sentences, active voice, present tense. Code beats prose: show the call, then explain it.
+- One idea per section. Use \`##\` and \`###\` headings; they feed the outline and search.
+- Link to the page that owns a topic rather than repeating it.
+- Use callouts (\`> [!NOTE]\`, \`> [!TIP]\`, \`> [!WARNING]\`, \`> [!CAUTION]\`) for things readers must not miss, and only for those.
+- Samples follow the [best practices](best-practices.md): immutable by default, signals passed to bindings, handlers in props.
+
+## Adding a page
+
+1. Write \`src/docs/content/<section>/<name>.md\`, starting with a \`# Title\`.
+2. Import it in \`pages.ts\` and add it to a section.
+3. Run \`bun run dev:docs\` to preview, then \`bun run check:docs\` and \`bun run build:docs\`.
+`;var Oe=[{title:"Getting started",pages:[{slug:"introduction",source:bn},{slug:"installation",source:yn}]},{title:"Tutorial",pages:[{slug:"tutorial/1-first-app",source:Sn},{slug:"tutorial/2-signals",source:xn},{slug:"tutorial/3-stores",source:vn},{slug:"tutorial/4-lists-and-conditions",source:kn},{slug:"tutorial/5-components",source:wn},{slug:"tutorial/6-effects",source:Mn}]},{title:"Guides",pages:[{slug:"guide/elements",source:Tn},{slug:"guide/reactivity",source:En},{slug:"guide/stores",source:Cn},{slug:"guide/control-flow",source:An},{slug:"guide/components",source:Vn},{slug:"guide/performance",source:Gn},{slug:"guide/type-safety",source:Fn},{slug:"guide/svg",source:Pn}]},{title:"Best practices",pages:[{slug:"best-practices",source:$n},{slug:"agents",source:Ln},{slug:"examples",source:In}]},{title:"Reference",pages:[{slug:"api",source:null},{slug:"contributing",source:Rn}]}];var Kn=(e,t="")=>`#/${e}${t?`#${t}`:""}`;function On(e,t){if(/^[a-z][a-z0-9+.-]*:/i.test(e))return{kind:"external",href:e};if(e.startsWith("#/")){let[s,i=""]=e.slice(2).split("#");return{kind:"internal",slug:s.replace(/\/$/,""),anchor:i,route:e}}if(e.startsWith("#")){let s=e.slice(1);return{kind:"internal",slug:t,anchor:s,route:Kn(t,s)}}let[n,a=""]=e.split("#"),r=t.split("/").slice(0,-1);for(let s of n.replace(/\.md$/,"").split("/"))if(s==="..")r.pop();else if(s&&s!==".")r.push(s);let o=r.join("/");return{kind:"internal",slug:o,anchor:a,route:Kn(o,a)}}function mt(){return f({class:"tasks"},()=>{A("My tasks"),x("Nothing is reactive yet: these are plain elements."),N(()=>{for(let e of["Read the tutorial","Build something small"])O(e)})})}function ht(){let e=m(v("")),t=m(()=>e.value.trim().length);return f({class:"tasks"},()=>{A("My tasks"),V({type:"text",placeholder:"What needs doing?",maxLength:80,value:e,oninput:(n)=>e.value=n.currentTarget.value}),x(m(()=>t.value===0?"Type a task above.":`Next up: ${e.value.trim()}`)),x({class:"hint",textContent:m(()=>`${t.value} / 80 characters`)})})}function gt(){let e=m({draft:"",nextId:1,tasks:[]},"draft","nextId","tasks"),t=()=>{let n=e.draft.trim();if(!n)return;J(()=>{e.tasks=[...e.tasks,{id:e.nextId,title:n,done:!1}],e.nextId++,e.draft=""})};return f({class:"tasks"},()=>{A("My tasks"),te({onsubmit:(n)=>{n.preventDefault(),t()}},()=>{V({type:"text",placeholder:"What needs doing?",value:m(()=>e.draft),oninput:(n)=>e.draft=n.currentTarget.value}),k({type:"submit",textContent:"Add",disabled:m(()=>!e.draft.trim())})}),x(m(()=>`${e.tasks.length} ${e.tasks.length===1?"task":"tasks"}`))})}function ft(){let e=m({draft:"",nextId:3,tasks:[{id:1,title:"Read the tutorial",done:!0},{id:2,title:"Build something small",done:!1}]},"draft","nextId","tasks"),t=m(v("all")),n=m(()=>e.tasks.filter((s)=>t.value==="all"||s.done===(t.value==="done"))),a=()=>{let s=e.draft.trim();if(!s)return;J(()=>{e.tasks=[...e.tasks,{id:e.nextId,title:s,done:!1}],e.nextId++,e.draft=""})},r=(s)=>{e.tasks=e.tasks.map((i)=>i.id===s?{...i,done:!i.done}:i)},o=(s)=>{e.tasks=e.tasks.filter((i)=>i.id!==s)};return f({class:"tasks"},()=>{A("My tasks"),te({onsubmit:(s)=>(s.preventDefault(),a())},()=>{V({type:"text",placeholder:"What needs doing?",value:m(()=>e.draft),oninput:(s)=>e.draft=s.currentTarget.value}),k({type:"submit",textContent:"Add"})}),f({class:"filters"},()=>{for(let s of["all","active","done"])k({textContent:s,class:m(()=>t.value===s?"active":""),onclick:()=>t.value=s})}),N(()=>{U(n,(s)=>{O({class:s.done?"done":""},()=>{V({type:"checkbox",checked:s.done,onchange:()=>r(s.id)}),y(s.title),k({textContent:"×",ariaLabel:`Delete ${s.title}`,onclick:()=>o(s.id)})})})}),H(()=>n.value.length===0,()=>{x(le(t,{all:()=>"No tasks yet.",active:()=>"Nothing left to do.",done:()=>"Nothing finished yet."}))})})}function pr(e,t){return X({class:"card"},()=>{A(e),t()})}function mr(e){let t=m(v(""));return te({onsubmit:(n)=>{n.preventDefault();let a=t.value.trim();if(a)e.onAdd(a);t.value=""}},()=>{V({type:"text",placeholder:"What needs doing?",value:t,oninput:(n)=>t.value=n.currentTarget.value}),k({type:"submit",textContent:"Add"})})}function hr(e){return f({class:"filters"},()=>{for(let t of["all","active","done"])k({textContent:t,class:m(()=>e.filter.value===t?"active":""),onclick:()=>e.filter.value=t})})}function gr(e){let{task:t}=e;return O({class:t.done?"done":""},()=>{V({type:"checkbox",checked:t.done,onchange:e.onToggle}),y(t.title),k({textContent:"×",ariaLabel:`Delete ${t.title}`,onclick:e.onRemove})})}function fr(e){return x(le(e.filter,{all:()=>"No tasks yet.",active:()=>"Nothing left to do.",done:()=>"Nothing finished yet."}))}function bt(){let e=m({nextId:1,tasks:[]},"nextId","tasks"),t=m(v("all")),n=m(()=>e.tasks.filter((s)=>t.value==="all"||s.done===(t.value==="done"))),a=(s)=>J(()=>{e.tasks=[...e.tasks,{id:e.nextId,title:s,done:!1}],e.nextId++}),r=(s)=>e.tasks=e.tasks.map((i)=>i.id===s?{...i,done:!i.done}:i),o=(s)=>e.tasks=e.tasks.filter((i)=>i.id!==s);return pr("My tasks",()=>{mr({onAdd:a}),hr({filter:t}),N(()=>{U(n,(s)=>{gr({task:s,onToggle:()=>r(s.id),onRemove:()=>o(s.id)})})}),H(()=>n.value.length===0,()=>{fr({filter:t})})})}var Nn="fia-tutorial-tasks";function br(){try{let e=JSON.parse(localStorage.getItem(Nn)??"[]");return Array.isArray(e)?e:[]}catch{return[]}}function yr(e,t){return X({class:"card"},()=>{A(e),t()})}function Sr(e){let t=m(v(""));return te({onsubmit:(n)=>{n.preventDefault();let a=t.value.trim();if(a)e.onAdd(a);t.value=""}},()=>{V({type:"text",placeholder:"What needs doing?",value:t,oninput:(n)=>t.value=n.currentTarget.value}),k({type:"submit",textContent:"Add"})})}function xr(e){return f({class:"filters"},()=>{for(let t of["all","active","done"])k({textContent:t,class:m(()=>e.filter.value===t?"active":""),onclick:()=>e.filter.value=t})})}function vr(e){let{task:t}=e;return O({class:t.done?"done":""},()=>{V({type:"checkbox",checked:t.done,onchange:e.onToggle}),y(t.title),k({textContent:"×",ariaLabel:`Delete ${t.title}`,onclick:e.onRemove})})}function kr(e){return x(le(e.filter,{all:()=>"No tasks yet.",active:()=>"Nothing left to do.",done:()=>"Nothing finished yet."}))}function yt(){let e=br(),t=m({nextId:Math.max(0,...e.map((l)=>l.id))+1,tasks:e},"nextId","tasks"),n=m(v("all")),a=m(v(!1)),r=m(()=>t.tasks.filter((l)=>n.value==="all"||l.done===(n.value==="done"))),o=m(()=>t.tasks.filter((l)=>!l.done).length);T(()=>{localStorage.setItem(Nn,JSON.stringify(t.tasks)),a.value=!0;let l=setTimeout(()=>a.value=!1,1200);L(()=>clearTimeout(l))});let s=(l)=>J(()=>{t.tasks=[...t.tasks,{id:t.nextId,title:l,done:!1}],t.nextId++}),i=(l)=>t.tasks=t.tasks.map((h)=>h.id===l?{...h,done:!h.done}:h),p=(l)=>t.tasks=t.tasks.filter((h)=>h.id!==l),c=()=>t.tasks=t.tasks.filter((l)=>!l.done);return yr("My tasks",()=>{Sr({onAdd:s}),xr({filter:n}),N(()=>{U(r,(l)=>{vr({task:l,onToggle:()=>i(l.id),onRemove:()=>p(l.id)})})}),H(()=>r.value.length===0,()=>{kr({filter:n})}),f({class:"row hint"},()=>{y(m(()=>`${o.value} left`)),y({textContent:"Saved",style:{visibility:m(()=>a.value?"visible":"hidden")}}),k({textContent:"Clear done",onclick:c})})})}var Dn={counter:we,"tutorial-1":mt,"tutorial-2":ht,"tutorial-3":gt,"tutorial-4":ft,"tutorial-5":bt,"tutorial-6":yt};var jn=["Mounting","Reactivity","Control flow","Execution context","Element utilities","Types","HTML elements","SVG elements"];var Hn=(e,t="nocheck")=>{let n=e.includes("```")?"````":"```";return`${n}ts ${t}
+${e}
+${n}`};function Bn(e,t){let n=[`### \`${e.name}\` {#${e.name}}`,""];if(e.deprecated)n.push(`> [!WARNING]
+> **Deprecated.** ${e.deprecated}`,"");if(n.push(Hn(e.signature),""),e.doc)n.push(e.doc,"");if(e.params.length)n.push("**Parameters**","",...e.params.map((o)=>`- \`${o.name}\`${o.doc?`: ${o.doc.replace(/\n+/g," ")}`:""}`),"");if(e.returns)n.push(`**Returns** ${e.returns.replace(/\n+/g," ")}`,"");for(let o of e.examples)n.push(Hn(o),"");let[a,r]=e.source.split("#");return n.push(`Exported from ${e.from.map((o)=>`\`${o}\``).join(", ")} · [Source](${t}/blob/main/${a}#${r})`,""),n.join(`
+`)}function Wn(e,t){let n=new Map;for(let r of e){let o=n.get(r.category)??[];o.push(r),n.set(r.category,o)}let a=["# API reference\n\nEverything the public entry points export, generated from the JSDoc in `src/core` on every docs build. To change an entry, edit the comment on its declaration.\n\n| Entry point | Contents |\n|---|---|\n| `fia` | Everything below |\n| `fia/signals` | Reactivity only, no DOM |\n| `fia/elements` | Reactivity, HTML elements and `mount` |\n| `fia/control` | Reactivity and `Show`, `Each`, `Match` |\n| `fia/svg` | SVG elements and their types |\n\nAll entry points tree-shake the same way, so pick the one that reads best. See [Installation](installation.md#entry-points)."];for(let r of[...jn,...[...n.keys()].filter((o)=>!jn.includes(o))]){let o=n.get(r);if(!o?.length)continue;let s=r.toLowerCase().replace(/\s+/g,"-");if(a.push(`## ${r} {#${s}}`),r==="HTML elements")a.push("One factory per HTML tag, all with the call shapes described in [Elements](guide/elements.md). Exported from `fia` and `fia/elements`.",o.map((i)=>`\`${i.name}\``).join(" "));else if(r==="SVG elements"){let i=o.filter((c)=>c.from.includes("fia/svg")),p=o.filter((c)=>!c.from.includes("fia/svg"));a.push("Exported from `fia/svg` under their tag names. See [SVG](guide/svg.md).",i.map((c)=>`\`${c.name}\``).join(" "),"The main `fia` entry re-exports common ones with an `svg` prefix, so they don't clash with HTML names:",p.map((c)=>`\`${c.name}\``).join(" "))}else if(r==="Types"){let i=o.filter((c)=>/^SVG\w+Attributes$/.test(c.name)),p=o.filter((c)=>!i.includes(c));if(a.push(...p.map((c)=>Bn(c,t))),i.length)a.push("### SVG attribute types {#svg-attribute-types}","Props accepted by each SVG element factory, exported from `fia/svg`:",i.map((c)=>`\`${c.name}\``).join(" "))}else a.push(...o.map((i)=>Bn(i,t)))}return a.join(`
+
+`)+`
+`}function St(e){let t=[];for(let n of e)if(n.type==="paragraph")t.push(ne(n.text));else if(n.type==="code")t.push(n.code);else if(n.type==="list")t.push(...n.items.map(St));else if(n.type==="quote")t.push(St(n.blocks));else if(n.type==="table")t.push([n.head,...n.rows].map((a)=>a.map(ne).join(" ")).join(" "));return t.join(" ").replace(/\s+/g," ").trim()}function Un(e,t,n){let a=[],r={href:`#/${e}`,pageTitle:t,heading:t,text:"",kind:"page"},o=[],s=()=>{r.text=St(o),a.push(r)};for(let i of n)if(i.type==="heading"&&(i.level===2||i.level===3))s(),r={href:`#/${e}#${i.id}`,pageTitle:t,heading:ne(i.text),text:"",kind:"section"},o=[];else if(i.type!=="heading"||i.level>3)o.push(i);return s(),a}var wr=(e)=>e.toLowerCase().split(/[\s,;:()"'`]+/).filter(Boolean);function qn(e,t,n=12){let a=wr(t);if(!a.length)return[];let r=[];for(let o of e){let s=o.heading.toLowerCase(),i=s.split(/[^\w$]+/),p=o.pageTitle.toLowerCase(),c=o.text.toLowerCase(),l=0,h=!0;for(let g of a){let u=0;if(i.includes(g))u+=16;else if(i.some((b)=>b.startsWith(g)))u+=10;else if(s.includes(g))u+=6;if(p.includes(g))u+=3;let d=c.indexOf(g);if(d>=0){let b=0;for(let S=d;S>=0&&b<5;S=c.indexOf(g,S+g.length))b++;u+=1+b*0.4}if(u===0){h=!1;break}l+=u}if(!h)continue;if(o.kind==="api"&&s===a.join(" "))l+=40;if(o.kind==="page")l+=2;r.push({doc:o,score:l,snippet:Mr(o.text,a)})}return r.sort((o,s)=>s.score-o.score).slice(0,n)}function Mr(e,t){let n=e.toLowerCase();for(let a of t){let r=n.indexOf(a);if(r<0)continue;let o=Math.max(0,r-50),s=Math.min(e.length,r+a.length+70);return[(o>0?"…":"")+e.slice(o,r),e.slice(r,r+a.length),e.slice(r+a.length,s)+(s<e.length?"…":"")]}return e?["","",e.slice(0,120)+(e.length>120?"…":"")]:null}function _n(e,t){let n=[];for(let a of e)for(let r of a.pages){let o=r.source??t[r.slug];if(o===void 0)throw Error(`[docs] no source for page "${r.slug}"`);let s=gn(o),i=s.find((c)=>c.type==="heading"&&c.level===1),p=[];for(let c of s)if(c.type==="heading"&&c.level>1)p.push({level:c.level,text:ne(c.text),id:c.id});n.push({slug:r.slug,title:i&&i.type==="heading"?ne(i.text):r.slug,section:a.title,file:r.source===null?null:`src/docs/content/${r.slug}.md`,source:o,blocks:s,headings:p,prev:null,next:null})}return n.forEach((a,r)=>{a.prev=n[r-1]??null,a.next=n[r+1]??null}),n}var ae={version:"0.3.16",repo:"https://github.com/o-sofos/fia",sizes:[{name:"full",gzip:10914},{name:"signals-only",gzip:2408},{name:"elements-only",gzip:5628},{name:"hello-world",gzip:5613}],api:[{name:"$",kind:"function",signature:`function $<T>(compute: () => T): Signal<T>;
+function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
+function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, keyof (T extends readonly (infer U)[] ? U[] : T)>;
+function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, keyof T>;
+function $<const T extends object>(initial: T): ReactiveStore<T>;
+function $<const T extends object, M extends keyof T>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
+function $<const T extends string | number | boolean | null | undefined>(initial: T): Signal<Widen<T>>;
+function $<const T extends readonly unknown[]>(initial: T): ReactiveStore<Readonly<T extends readonly (infer U)[] ? U[] : T>>;`,doc:'Create a signal, a computed value, or a reactive store. Everything is\nread-only unless you opt in.\n\n- `$(primitive)` → a read-only `Signal<T>`\n- `$(Mut(primitive))` → a `WritableSignal<T>`\n- `$(() => expr)` → a computed `Signal<T>`, cached and recomputed lazily\n- `$(object)` → a frozen `ReactiveStore`; each property is reactive\n- `$(object, "key", …)` → a store whose listed keys are writable\n- `$(Mut(object))` → a store whose top-level keys are all writable\n\n```ts\nconst count = $(Mut(0));\ncount.value++;\n\nconst double = $(() => count.value * 2);\n\nconst state = $({ name: "Ada", age: 36 }, "age");\nstate.age++;         // ✅ listed as writable\nstate.name = "Grace"; // ❌ compile error; throws at runtime\n```',params:[{name:"initial",doc:"The initial value, object, or computation function"}],returns:"A signal for primitives and functions, a store for objects",examples:[],deprecated:null,source:"src/core/reactivity/reactivity.ts#L1222",from:["fia","fia/signals","fia/elements","fia/control"],category:"Reactivity"},{name:"$e",kind:"function",signature:"function $e(fn: EffectFn): () => void;",doc:"Create a reactive effect: runs `fn` now, and again (synchronously)\nwhenever a signal it read changes.\n\n```ts\nconst stop = $e(() => {\n  document.title = `Count: ${count.value}`;\n});\nstop(); // never runs again\n```\n\nEffects created inside another effect (or inside a Show/Each/Match branch)\nare owned by it and disposed automatically when it re-runs or is disposed.",params:[{name:"fn",doc:"The effect function to run"}],returns:"A dispose function to stop the effect",examples:[],deprecated:null,source:"src/core/reactivity/reactivity.ts#L404",from:["fia","fia/signals","fia/elements","fia/control"],category:"Reactivity"},{name:"a",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"a",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"abbr",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"address",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"AnchorElementFactory",kind:"interface",signature:`interface AnchorElementFactory {
+  /** Create an empty anchor */
+  (): HTMLAnchorElement;
+
+
+  /** Create anchor with children callback only */
+  (children: ChildrenCallback<HTMLAnchorElement>): HTMLAnchorElement;
+
+
+  /** Create anchor with href shorthand */
+  (href: string): HTMLAnchorElement;
+
+  /** Create anchor with href and text shorthand */
+  (href: string, text: TextContent): HTMLAnchorElement;
+
+  /** Create anchor with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<"a">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"a">, "a">,
+  ): SmartElement<"a", P>;
+
+  /** Create anchor with props and children (generic) */
+  <const P extends LooseElementProps<"a">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"a">, "a">,
+    children: ChildrenCallback<SmartElement<"a", P>>,
+  ): SmartElement<"a", P>;
+
+  /** Create anchor with href, text, and additional props */
+  <const P extends Omit<LooseElementProps<"a">, "href">>(
+    href: string,
+    text: TextContent,
+    props: P &
+      ContextualValidateProps<P, Omit<LooseElementProps<"a">, "href">, "a">,
+  ): SmartElement<"a", P & { href: string }>;
+}`,doc:`Factory for anchor elements with href/text shorthand.
+Overloads: a(), a(href), a(href, text), a(href, text, props), plus existing patterns`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/elements/AnchorElementFactory.ts#L26",from:["fia","fia/elements"],category:"Types"},{name:"animate",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"animateMotion",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"animateTransform",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"area",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"article",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"aside",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"AssignableString",kind:"type",signature:`type AssignableString = string & {
+  readonly __assignable?: unique symbol;
+};`,doc:'Branded string type that prevents union simplification.\nThis allows `"1rem" | AssignableString` to remain as-is instead of\nbeing simplified to just `string` or `CSSLength`.',params:[],returns:"",examples:[],deprecated:null,source:"src/core/elements/elements.ts#L222",from:["fia","fia/elements"],category:"Types"},{name:"audio",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"b",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"base",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"batch",kind:"function",signature:"function batch(fn: () => void): void;",doc:`Batch multiple signal updates into a single effect run: effects that
+depend on the written signals run once, after \`fn\` returns.
+
+\`\`\`ts
+batch(() => {
+  count.value = 1;
+  name.value = "John";
+});
+// Effects run only once here
+\`\`\``,params:[{name:"fn",doc:"The function containing state updates to batch"}],returns:"",examples:[],deprecated:null,source:"src/core/reactivity/reactivity.ts#L378",from:["fia","fia/signals","fia/elements","fia/control"],category:"Reactivity"},{name:"bdi",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"bdo",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"Bindable",kind:"type",signature:"type Bindable<T> = T | Signal<T | null | undefined>;",doc:"An attribute/property value: a static value, or a signal that may also be\n`null`/`undefined` — which removes the attribute (or resets the property).",params:[],returns:"",examples:[],deprecated:null,source:"src/core/reactivity/reactivity.ts#L1277",from:["fia","fia/elements"],category:"Types"},{name:"blockquote",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"body",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"br",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"button",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"canvas",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"caption",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"Child",kind:"type",signature:`type Child =
+  | string
+  | number
+  | boolean
+  | Signal<Renderable>
+  | (() => void)
+  | HTMLElement
+  | Child[]
+  | null
+  | undefined;`,doc:`Valid child types for element content.
+Can be text, numbers, booleans, reactive signals, elements, or render callbacks.`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/elements/elements.ts#L202",from:["fia","fia/elements"],category:"Types"},{name:"ChildrenCallback",kind:"type",signature:"type ChildrenCallback<E> = (el: E, onMount: OnMountCallback) => void;",doc:`Callback for creating child elements within a parent.
+Receives the parent element reference and an onMount helper.`,params:[],returns:"",examples:[`div((el, onMount) => {
+  p({ textContent: "Child element" });
+  onMount(() => console.log("Mounted!"));
+});`],deprecated:null,source:"src/core/elements/elements.ts#L196",from:["fia","fia/elements"],category:"Types"},{name:"circle",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"cite",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"clipPath",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"code",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"col",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"colgroup",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"Context",kind:"interface",signature:`// exported as Context
+interface ExecutionContext {
+  appendChild(node: Node): Node;
+}`,doc:`Interface for any object that can act as a parent context.
+Usually an HTMLElement, but can be a proxy for reactive blocks.`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/context/context.ts#L14",from:["fia","fia/elements","fia/control"],category:"Types"},{name:"ContextualValidateProps",kind:"type",signature:`type ContextualValidateProps<P, Target, K = never> = {
+  [Key in keyof P]: Key extends keyof Target
+  ? Key extends "style"
+    ? ValidateStyle<P[Key], Target[Key]>
+    : Target[Key]
+  : Key extends \`data-\${string}\`
+  ? P[Key]
+  : never;
+} & AriaRoleRequirements<K, P>;`,doc:`Validates that all properties in P are present in Target or match allowable
+patterns (data-*). Non-matching keys map to \`never\`, poisoning the
+intersection so excess props are rejected.
+
+Event handlers deliberately pass through the Target type untouched: the
+generic constraint is then the single contextual source for handler
+parameters, which keeps editor hovers clean — re-typing handlers here
+would union a second, near-identical event type onto the parameter.
+
+K (the tag) enables role checks: a literal \`role\` must come with the ARIA
+attributes WAI-ARIA requires for it, unless the element supplies them
+natively — see AriaRoleRequirements.
+
+Style objects are validated one level deeper: \`const P\` inference means the
+object is checked by assignability, not as a fresh literal, so without this
+misspelled CSS properties (\`colr\`, \`widht\`) would slip through silently.`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/elements/elements.ts#L76",from:["fia","fia/elements"],category:"Types"},{name:"data",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"datalist",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"dd",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"debugContext",kind:"function",signature:"function debugContext(): void;",doc:`Debug the current execution context stack
+Logs the current stack state to the console`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/context/context.ts#L60",from:["fia","fia/elements","fia/control"],category:"Execution context"},{name:"defs",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"del",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"desc",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"details",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"dfn",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"dialog",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"DistributiveOmit",kind:"type",signature:`type DistributiveOmit<T, K extends keyof any> = T extends any
+  ? Omit<T, K>
+  : never;`,doc:`Helper to make Omit distributive over unions.
+This ensures that keys unique to specific union members (like 'capture' on file input)
+are preserved, and discriminated unions stay discriminated.`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/elements/elements.ts#L48",from:["fia","fia/elements"],category:"Types"},{name:"div",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"dl",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"DOMPropertyKey",kind:"type",signature:`type DOMPropertyKey =
+  | "value"
+  | "checked"
+  | "selected"
+  | "muted"
+  | "currentTime"
+  | "volume"
+  | "indeterminate"
+  | "defaultValue"
+  | "defaultChecked"
+  | "textContent"
+  | "innerText";`,doc:`Properties that should be set as DOM properties rather than attributes.
+These properties have special behavior and must be set directly on the element.`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/elements/elements.ts#L304",from:["fia","fia/elements"],category:"Types"},{name:"dt",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"Each",kind:"function",signature:"function Each<T>(items: T[] | (() => T[]), render: (item: T, index: number) => void, keyFn?: (item: T, index: number) => string | number): void;",doc:`High-performance keyed list rendering with efficient reconciliation.
+Minimizes DOM operations by reusing existing nodes when possible.`,params:[{name:"items",doc:"Reactive list or static array"},{name:"render",doc:"Render function for each item"},{name:"keyFn",doc:`Optional function to extract unique key from item
+
+**Automatic Key Assignment:**
+The key function is **optional**. When not provided, Each automatically assigns stable keys:
+- **Objects/Arrays**: Each reference gets a unique stable internal ID via WeakMap (no memory leaks)
+- **Primitives**: Keyed by \`type:value\` (e.g., "number:42", "string:hello")
+- **Custom**: Provide keyFn for explicit control (e.g., database IDs)
+
+**When Automatic Keying Works:**
+- ✅ Object arrays (each object gets unique ID)
+- ✅ Unique primitive values ([1, 2, 3])
+- ✅ Arrays of arrays (each array reference gets unique ID)
+
+**When to Provide Custom keyFn:**
+- ⚠️ Duplicate primitive values ([1, 2, 1] - both 1's share key "number:1")
+- ⚠️ Same object reference multiple times ([obj, obj] - duplicate keys)
+- 🎯 Explicit control needed (database IDs, debugging)
+
+Performance:
+- Add 1 item to 1000: O(1) - creates 1 node (~0.5ms)
+- Remove 1 item from 1000: O(1) - removes 1 node (~0.3ms)
+- Move 1 item in 1000: O(1) - moves 1 node (~0.2ms)
+- Preserves component state, focus, scroll position`}],returns:"",examples:[`// ✅ Automatic keying - objects get unique stable IDs
+Each(() => todos.items, (todo) => {
+  li({ textContent: todo.text });
+});`,`// ✅ Automatic keying - unique primitives work great
+Each(() => [1, 2, 3], (num) => {
+  div({ textContent: num });
+});`,'// ⚠️ Duplicate primitives - provide keyFn to distinguish them\nconst tags = ["react", "vue", "react"];  // Duplicate "react"\nEach(() => tags, (tag) => {\n  span({ textContent: tag });\n}, (tag, index) => `${tag}-${index}`);  // Make keys unique',`// 🎯 Explicit key function (optional, useful for DB objects)
+Each(() => todos.items, (todo) => {
+  li({ textContent: todo.text });
+}, (todo) => todo.id);`],deprecated:null,source:"src/core/control/control.ts#L232",from:["fia","fia/control"],category:"Control flow"},{name:"ElementFactory",kind:"interface",signature:`interface ElementFactory<K extends keyof HTMLElementTagNameMap> {
+  /**
+   * Create an empty element.
+   * @example div()
+   */
+  (): E<K>;
+
+  /**
+   * Create element with props only.
+   * @param props - Element attributes, styles, and event handlers
+   * @example div({ style: { color: "red" } })
+   * @example input({ type: "email", placeholder: "Enter email" })
+   */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /**
+   * Create element with children callback only.
+   * @param children - Function that creates child elements (runs in parent context)
+   * @example div(() => { h2("Title"); p("Content"); })
+   */
+  (children: ChildrenCallback<E<K>>): E<K>;
+
+  /**
+   * Create element with props and children (most common pattern).
+   * @param props - Element attributes, styles, and event handlers
+   * @param children - Function that creates child elements
+   * @example div({ class: "card" }, () => { h3("Title"); p("Body"); })
+   */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+}`,doc:`Factory function for creating HTML elements with auto-mounting to parent context.
+
+Provides 8 flexible overloads covering all common element creation patterns.
+Supports reactive content, type-safe props, and nested children.`,params:[],returns:"",examples:[`// 1. Empty element
+div();`,'// 2. Text content (static or reactive)\nh1("Hello World");\nh1($(() => `Count: ${count.value}`));',`// 3. Props only (with full type safety and IntelliSense)
+div({
+  id: "main",
+  class: "container",
+  style: { color: "red", padding: "1rem" }
+});`,`// 4. Children callback (automatic parent context)
+div(() => {
+  h2("Nested heading");
+  p("Nested paragraph");
+});`,`// 5. Props + children (most common pattern)
+div({ class: "card" }, () => {
+  h3("Card Title");
+  p("Card content");
+});
+
+// 6. Content + props - Use textContent prop
+button({
+  textContent: "Click me",
+  onclick: () => alert("Clicked!"),
+  class: "btn-primary"
+});`,`// 7. Content + children - Use textContent prop
+section({ textContent: "Header" }, () => {
+  p({ textContent: "Additional content" });
+});`,`// 8. All three: content + props + children - Use textContent prop
+article({ textContent: "Title", class: "post" }, () => {
+  p({ textContent: "Post body" });
+  span({ textContent: "Footer" });
+});`],deprecated:null,source:"src/core/elements/ElementFactory.ts#L79",from:["fia","fia/elements"],category:"Types"},{name:"ElementProps",kind:"type",signature:`type ElementProps<K extends keyof HTMLElementTagNameMap> =
+    & (K extends keyof ElementPropsMap ? ElementPropsMap[K] : GlobalAttributes)
+    & EventHandlers<HTMLElementTagNameMap[K]>
+    & DataAttributes
+    & AriaAttributes;`,doc:"Union of all attributes and event handlers for a given element.",params:[],returns:"",examples:[],deprecated:null,source:"src/core/attributes/html-attributes.ts#L529",from:["fia","fia/elements"],category:"Types"},{name:"ellipse",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"em",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"embed",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"feBlend",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feColorMatrix",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feComponentTransfer",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feComposite",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feConvolveMatrix",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feDiffuseLighting",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feDisplacementMap",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feDistantLight",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feDropShadow",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feFlood",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feFuncA",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feFuncB",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feFuncG",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feFuncR",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feGaussianBlur",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feImage",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feMerge",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feMergeNode",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feMorphology",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feOffset",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"fePointLight",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feSpecularLighting",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feSpotLight",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feTile",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"feTurbulence",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"fieldset",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"figcaption",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"figure",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"footer",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"foreignObject",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"form",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"fragment",kind:"function",signature:"function fragment(children: () => void): DocumentFragment;",doc:`Execute a callback with a DocumentFragment as the context.
+All elements created inside the callback are batched into the fragment,
+then appended to the current parent context in a single DOM operation.
+
+This avoids layout thrashing when creating many sibling elements.`,params:[],returns:"",examples:[`ul(() => {
+  fragment(() => {
+    // These 100 items are batched into one DOM insertion
+    items.forEach(item => li(item.name));
+  });
+});`],deprecated:null,source:"src/core/context/context.ts#L90",from:["fia","fia/elements","fia/control"],category:"Execution context"},{name:"g",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"h1",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"h2",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"h3",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"h4",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"h5",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"h6",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"head",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"header",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"hgroup",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"hr",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"html",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"i",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"iframe",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"image",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"img",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"ImgElementFactory",kind:"interface",signature:`interface ImgElementFactory {
+  /** Create empty img */
+  (): HTMLImageElement;
+
+
+  /** Create img with src shorthand */
+  (src: string): HTMLImageElement;
+
+  /** Create img with src and alt shorthand */
+  (src: string, alt: string): HTMLImageElement;
+
+  /** Create img with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<"img">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"img">, "img">,
+  ): SmartElement<"img", P>;
+
+  /** Create img with src, alt, and additional props */
+  <const P extends Omit<LooseElementProps<"img">, "src" | "alt">>(
+    src: string,
+    alt: string,
+    props: P &
+      ContextualValidateProps<
+        P,
+        Omit<LooseElementProps<"img">, "src" | "alt">,
+        "img"
+      >,
+  ): SmartElement<"img", P & { src: string; alt: string }>;
+}`,doc:`Factory for img elements with src/alt shorthand.
+Overloads: img(), img(props), img(src), img(src, alt), img(src, alt, props)`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/elements/ImgElementFactory.ts#L15",from:["fia","fia/elements"],category:"Types"},{name:"input",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"ins",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"InteractiveElementFactory",kind:"interface",signature:`interface InteractiveElementFactory<
+  K extends keyof HTMLElementTagNameMap,
+> {
+  /** Create an empty element */
+  (): E<K>;
+
+
+  /** Create element with children callback only */
+  (children: ChildrenCallback<E<K>>): E<K>;
+
+
+  /** Create element with text content */
+  (text: TextContent): E<K>;
+
+  /** Create element with text and click handler shorthand */
+  (text: TextContent, onclick: (e: TypedEvent<E<K>, PointerEvent>) => void): E<K>;
+
+  /** Create element with text content and children */
+  (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
+
+  /** Create element with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create element with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content and props */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content, props, and children */
+  // … see source
+}`,doc:`Factory for interactive elements with text + handler shorthand.
+Adds: el(text), el(text, onclick), el(text, props)
+
+Elements: button, summary, option, optgroup`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/elements/InteractiveElementFactory.ts#L32",from:["fia","fia/elements"],category:"Types"},{name:"isSignal",kind:"function",signature:"function isSignal(value: unknown): value is Signal<unknown>;",doc:"Checks if a value is a Signal.",params:[{name:"value",doc:"The value to check"}],returns:"True if the value is a Signal",examples:[],deprecated:null,source:"src/core/reactivity/reactivity.ts#L1294",from:["fia","fia/elements"],category:"Reactivity"},{name:"kbd",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"label",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"legend",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"li",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"line",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"linearGradient",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"link",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"main",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"map",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"mark",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"marker",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"Match",kind:"function",signature:`function Match<T extends object, D extends MatchDiscriminant<T>, Rs>(when: Signal<T> | (() => T), discriminant: D, cases: MatchCases<T, D, Rs>): Signal<Rs[keyof Rs]>;
+function Match<T, Rs>(when: Signal<T> | (() => T), cases: MatchCases<T, null, Rs>): Signal<Rs[keyof Rs]>;`,doc:'Reactive pattern matching: renders the case that matches the current value\nand returns a signal of that case\'s result.\n\nType-checked like a `switch` over a union:\n- case names must be values of the matched type (a misspelled case is an error);\n- a finite union (`"a" | "b"`, `boolean`, `0 | 1`) must list every value unless\n  `_` handles the rest; an open type (`string`, `number`) always needs `_`;\n- the result type is the union of what the cases return.\n\nEach case receives a signal of the matched value, narrowed to that case\n(`_` receives the full type). A case re-renders only when the matched case\nchanges; read the signal inside a binding to follow changes within a case.\n\nFor numbers, besides exact values, case names can be comparisons\n(`"<18"`, `">=65"`) or ranges (`"18..64"` inclusive; `"[18..65)"` with\n`[`/`]` inclusive and `(`/`)` exclusive ends). Exact names are tried first,\nthen patterns in the order they are written.\n\nPass a field name to match a discriminated union by its tag; each case then\nreceives a signal of that union member. Replace the union value to change\nits tag rather than assigning the tag in place on a mutable store object:\na case\'s signal holds the object itself, so an in-place change is visible\nthrough it before the case is replaced.',params:[],returns:"",examples:[`// Every status must be handled: leaving one out is a compile error
+Match(() => status.value, {
   idle: () => p("Ready"),
   loading: () => p("Loading..."),
   error: () => p("Something went wrong"),
-});
-
-// Compile errors:
-Match(status, { idle: () => p("Ready"), loading: () => p("…") });     // Property 'error' is missing
-Match(status, { idle: () => 1, loadng: () => 2, error: () => 3 });    // Match has no case "loadng"`)}),v("Strings","match-strings",()=>{c("A plain string is open, so _ is required:"),m(`const route = $(Mut("#home"));
-
-Match(route, {
-  "#home": () => Home(),
-  "#docs": () => Docs(),
-  _: () => NotFound(),
-});`)}),v("Booleans","match-booleans",()=>{c('Boolean values are matched by their string names ("true" / "false"):'),m(`const isActive = $(Mut(true));
-
-Match(isActive, {
-  true: () => "✅ Active",
-  false: () => "❌ Inactive",
-});`)}),v("Numbers","match-numbers",()=>{c('Numbers support exact matching and range-based comparisons using operators and interval notation. Exact values are tried first, then patterns in the order they are written. Negative and decimal bounds work ("<-5", "[-1.5..1.5]"), and a malformed pattern is a compile error.'),m(`const age = $(Mut(25));
-
-// Comparison operators (first matching pattern wins)
-Match(age, {
+});`,`// Open types need a default; the result type is inferred
+const label = Match(age, {             // Signal<string>
   "<18": () => "Minor",
-  ">=65": () => "Senior",
-  ">=18": () => "Adult",
-  _: () => "Invalid"
-});
-
-// Range notation (N..M is inclusive)
-Match(age, {
-  "0..17": () => "Child",       // 0 <= age <= 17
-  "18..64": () => "Adult",      // 18 <= age <= 64
-  "65..120": () => "Senior",    // 65 <= age <= 120
-  _: () => "Unknown"
-});
-
-// Interval notation: [] = inclusive, () = exclusive
-Match(age, {
-  "(0..13)": () => "Child",     // 0 < age < 13
-  "[13..18)": () => "Teen",     // 13 <= age < 18
-  "[18..65)": () => "Adult",    // 18 <= age < 65
-  "[65..120]": () => "Senior",  // 65 <= age <= 120
-  _: () => "Unknown"
-});`)}),v("Discriminated Unions","match-discriminated",()=>{c("Pass the name of the tag field to match a union of objects. Each case receives a signal of its own member, so its fields are typed without casts. To change the tag, replace the whole value; don't assign the tag in place on a mutable store object, because a case's signal holds that object and would show the new tag before the case is replaced."),m(`type Load =
+  "[18..65)": () => "Adult",
+  _: () => "Senior",
+});`,`// Discriminated union: each case sees its own member
+type Load =
   | { status: "loading" }
   | { status: "ready"; items: string[] }
   | { status: "error"; message: string };
 
-Match(() => load.value, "status", {
+Match(load, "status", {
   loading: () => p("Loading..."),
-  ready: (s) => ul(() => s.value.items.forEach((item) => li(item))),
+  ready: (s) => p($(() => \`\${s.value.items.length} items\`)),
   error: (s) => p(s.value.message),
-});`)}),v("The Case's Value","match-case-value",()=>{c("Every case receives a signal of the matched value, narrowed to that case (_ receives the full type). A case is re-rendered only when the matched case changes, so read the signal inside a binding to follow changes within the same case:"),m('Match(age, {\n  "[18..65)": (a) => p($(() => `Adult, ${a.value}`)), // updates as age changes within 18..64\n  _: (a) => p(a),\n});')})})}),j(()=>E.value.docs.components,"components",()=>{c("In Fia, components are just functions. There is no special class or type."),k("Basic Component",()=>{m(`function Button(props: { text: string }) {
-  return button({
-    textContent: props.text,
-    class: "btn-primary"
+});`],deprecated:null,source:"src/core/control/control.ts#L569",from:["fia","fia/control"],category:"Control flow"},{name:"MaybeSignal",kind:"type",signature:"type MaybeSignal<T> = T | Signal<T>;",doc:"A value that can be either a static value `T` or a `Signal<T>`.\nUsed for reactive properties and content.",params:[],returns:"",examples:[],deprecated:null,source:"src/core/reactivity/reactivity.ts#L1271",from:["fia","fia/elements"],category:"Types"},{name:"menu",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"meta",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"metadata",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"meter",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"mount",kind:"function",signature:"function mount(component: () => HTMLElement, target: HTMLElement | string = document.body): () => void;",doc:`Mount a Fia application to a DOM element.
+
+Clears the target element's contents, renders the component inside its own
+root scope and appends it. Returns a function that unmounts: it disposes
+every effect, computed, control-flow block and cleanup the app created,
+and removes the app's element.`,params:[{name:"component",doc:"A function that returns the root element"},{name:"target",doc:"CSS selector string or HTMLElement to mount into"}],returns:"A function that unmounts the app",examples:[`import { mount, div, h1 } from "@fia/core";
+
+const App = () => div(() => {
+  h1("Hello, Fia!");
+});
+
+const unmount = mount(App, "#app");
+// later
+unmount();`],deprecated:null,source:"src/core/mount.ts#L29",from:["fia","fia/elements"],category:"Mounting"},{name:"mpath",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"Mut",kind:"function",signature:"function Mut<T>(value: T): Mutable<T>;",doc:"Opt in to mutability: `$(Mut(primitive))` creates a writable signal, and\n`$(Mut(object))` a store whose top-level keys are writable.",params:[],returns:"",examples:[`const count = $(Mut(0));
+count.value++; // ✅
+
+const fixed = $(0);
+fixed.value++; // ❌ compile error; throws at runtime`],deprecated:null,source:"src/core/reactivity/reactivity.ts#L782",from:["fia","fia/signals","fia/elements","fia/control"],category:"Reactivity"},{name:"Mutable",kind:"type",signature:"type Mutable<T> = { value: T;[MUTABLE]: true };",doc:"Wrapper for mutable primitive values",params:[],returns:"",examples:[],deprecated:null,source:"src/core/reactivity/reactivity.ts#L767",from:["fia","fia/signals","fia/elements","fia/control"],category:"Types"},{name:"nav",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"noscript",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"object",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"ol",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"onCleanup",kind:"function",signature:"function onCleanup(fn: () => void): void;",doc:"Run `fn` when the current scope is torn down: before an effect re-runs or\nwhen it's disposed, when a Show/Match branch is swapped out, when an Each\nitem leaves the list, or when a `root`/`mount` is disposed. Use it to\nrelease timers, subscriptions and listeners a component set up.\n\n```ts\n$e(() => {\n  const id = setInterval(tick, delay.value);\n  onCleanup(() => clearInterval(id));\n});\n```\n\nOutside any scope there is nothing to attach to and `fn` never runs.",params:[],returns:"",examples:[],deprecated:null,source:"src/core/reactivity/reactivity.ts#L162",from:["fia","fia/signals","fia/elements","fia/control"],category:"Reactivity"},{name:"OnMountCallback",kind:"type",signature:"type OnMountCallback = (cb: () => void | (() => void)) => void;",doc:"Callback that executes after an element is mounted to the DOM.\nUse this to access layout properties like `offsetHeight`.",params:[],returns:"",examples:[`div((el, onMount) => {
+  onMount(() => console.log(el.offsetHeight));
+});`],deprecated:null,source:"src/core/elements/elements.ts#L182",from:["fia","fia/elements"],category:"Types"},{name:"optgroup",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"option",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"output",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"p",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"path",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"pattern",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"picture",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"polygon",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"polyline",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"pre",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"progress",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"q",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"radialGradient",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"rect",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"Renderable",kind:"type",signature:"type Renderable = string | number | boolean | null | undefined;",doc:`Types that can be rendered as text content in an element.
+Includes primitives that will be converted to strings.`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/elements/elements.ts#L110",from:["fia","fia/elements"],category:"Types"},{name:"root",kind:"function",signature:"function root<T>(fn: (dispose: () => void) => T): T;",doc:"Create an independent scope. Everything created inside `fn` (effects,\ncomputeds, control flow, cleanups) is disposed by the `dispose` function\npassed to `fn`, and not by any enclosing scope. Reads inside `fn` are not\ntracked.\n\n```ts\nconst stop = root((dispose) => {\n  $e(() => console.log(count.value));\n  return dispose;\n});\nstop(); // the effect stops\n```",params:[],returns:"",examples:[],deprecated:null,source:"src/core/reactivity/reactivity.ts#L190",from:["fia","fia/signals","fia/elements","fia/control"],category:"Reactivity"},{name:"rp",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"rt",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"ruby",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"s",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"samp",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"script",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"search",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"section",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"select",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"Show",kind:"function",signature:"function Show(when: () => boolean, options: (() => void) | { then: () => void; else?: () => void }): void;",doc:`Reactive conditional rendering.
+Swaps branches only when the condition flips between truthy and falsy;
+reads inside a branch update through their own bindings, not a re-render.`,params:[],returns:"",examples:[`Show(() => data.loading, {
+  then: () => p({ textContent: "Loading..." }),
+  else: () => ul(() => items.forEach(i => li({ textContent: i }))),
+});
+
+// Or simpler without else:
+Show(() => isVisible.value, () => div({ textContent: "Hello!" }));`],deprecated:null,source:"src/core/control/control.ts#L124",from:["fia","fia/control"],category:"Control flow"},{name:"signal",kind:"function",signature:`// exported as signal
+function $<T>(compute: () => T): Signal<T>;
+function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
+function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, keyof (T extends readonly (infer U)[] ? U[] : T)>;
+function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, keyof T>;
+function $<const T extends object>(initial: T): ReactiveStore<T>;
+function $<const T extends object, M extends keyof T>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
+function $<const T extends string | number | boolean | null | undefined>(initial: T): Signal<Widen<T>>;
+function $<const T extends readonly unknown[]>(initial: T): ReactiveStore<Readonly<T extends readonly (infer U)[] ? U[] : T>>;`,doc:'Create a signal, a computed value, or a reactive store. Everything is\nread-only unless you opt in.\n\n- `$(primitive)` → a read-only `Signal<T>`\n- `$(Mut(primitive))` → a `WritableSignal<T>`\n- `$(() => expr)` → a computed `Signal<T>`, cached and recomputed lazily\n- `$(object)` → a frozen `ReactiveStore`; each property is reactive\n- `$(object, "key", …)` → a store whose listed keys are writable\n- `$(Mut(object))` → a store whose top-level keys are all writable\n\n```ts\nconst count = $(Mut(0));\ncount.value++;\n\nconst double = $(() => count.value * 2);\n\nconst state = $({ name: "Ada", age: 36 }, "age");\nstate.age++;         // ✅ listed as writable\nstate.name = "Grace"; // ❌ compile error; throws at runtime\n```',params:[{name:"initial",doc:"The initial value, object, or computation function"}],returns:"A signal for primitives and functions, a store for objects",examples:[],deprecated:null,source:"src/core/reactivity/reactivity.ts#L1222",from:["fia","fia/signals","fia/elements","fia/control"],category:"Reactivity"},{name:"Signal",kind:"interface",signature:`interface Signal<T> {
+  /** Call the signal as a function to read its value (tracks dependencies). */
+  (): Readable<T>;
+  /** Read the current value (tracks dependencies). */
+  readonly value: Readable<T>;
+  /** Read the current value without tracking dependencies. */
+  peek(): Readable<T>;
+}`,doc:`A read-only reactive signal.
+
+Signals track their dependencies automatically and update when dependencies change.
+Read the value by calling the signal or accessing \`.value\`.`,params:[],returns:"",examples:[`const count = $(Mut(0));
+const double = $(() => count.value * 2); // Signal<number>
+
+double.value; // 0
+count.value = 5;
+double.value; // 10`],deprecated:null,source:"src/core/reactivity/reactivity.ts#L541",from:["fia","fia/signals","fia/elements","fia/control"],category:"Types"},{name:"slot",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"small",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"source",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"span",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"stop",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"strong",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"style",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"sub",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"summary",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"sup",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"svg",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/svg"],category:"SVG elements"},{name:"SVGAAttributes",kind:"interface",signature:`interface SVGAAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    href?: MaybeSignal<string>;
+    "xlink:href"?: MaybeSignal<string>;
+    target?: MaybeSignal<"_self" | "_parent" | "_top" | "_blank" | string>;
+    download?: MaybeSignal<string>;
+    rel?: MaybeSignal<string>;
+    hreflang?: MaybeSignal<string>;
+    type?: MaybeSignal<string>;
+    ping?: MaybeSignal<string>;
+    referrerpolicy?: MaybeSignal<"no-referrer" | "no-referrer-when-downgrade" | "same-origin" | "origin" | "strict-origin" | "origin-when-cross-origin" | "strict-origin-when-cross-origin" | "unsafe-url">;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L268",from:["fia/svg"],category:"Types"},{name:"svgAnimate",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGAnimateAttributes",kind:"interface",signature:`interface SVGAnimateAttributes extends SVGCoreAttributes, SVGAnimationTimingAttributes, SVGAnimationValueAttributes, SVGAnimationAdditionAttributes, SVGAnimationTargetAttributes, SVGAnimationTarget {
+    attributeName?: MaybeSignal<string>;
+    attributeType?: MaybeSignal<"CSS" | "XML" | "auto">;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L710",from:["fia/svg"],category:"Types"},{name:"svgAnimateMotion",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGAnimateMotionAttributes",kind:"interface",signature:`interface SVGAnimateMotionAttributes extends SVGCoreAttributes, SVGAnimationTimingAttributes, SVGAnimationValueAttributes, SVGAnimationAdditionAttributes, SVGAnimationTargetAttributes, SVGAnimationTarget {
+    path?: MaybeSignal<string>;
+    keyPoints?: MaybeSignal<string>;
+    rotate?: MaybeSignal<"auto" | "auto-reverse" | number | string>;
+    origin?: MaybeSignal<string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L715",from:["fia/svg"],category:"Types"},{name:"svgAnimateTransform",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGAnimateTransformAttributes",kind:"interface",signature:`interface SVGAnimateTransformAttributes extends SVGCoreAttributes, SVGAnimationTimingAttributes, SVGAnimationValueAttributes, SVGAnimationAdditionAttributes, SVGAnimationTargetAttributes, SVGAnimationTarget {
+    attributeName?: MaybeSignal<string>;
+    type?: MaybeSignal<"translate" | "scale" | "rotate" | "skewX" | "skewY">;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L722",from:["fia/svg"],category:"Types"},{name:"SVGAnimationEventHandlers",kind:"interface",signature:`interface SVGAnimationEventHandlers<E extends Element = SVGElement> {
+    onbegin?: (event: TypedEvent<E, Event>) => void;
+    onend?: (event: TypedEvent<E, Event>) => void;
+    onrepeat?: (event: TypedEvent<E, Event>) => void;
+}`,doc:"SMIL timing events on animate/animateMotion/animateTransform/set",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L218",from:["fia/svg"],category:"Types"},{name:"svgCircle",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGCircleAttributes",kind:"interface",signature:`interface SVGCircleAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    cx?: MaybeSignal<number | string>;
+    cy?: MaybeSignal<number | string>;
+    r?: MaybeSignal<number | string>;
+    pathLength?: MaybeSignal<number>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L298",from:["fia/svg"],category:"Types"},{name:"svgClipPath",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGClipPathAttributes",kind:"interface",signature:`interface SVGClipPathAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes {
+    clipPathUnits?: MaybeSignal<Units>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L466",from:["fia/svg"],category:"Types"},{name:"SVGConditionalProcessingAttributes",kind:"interface",signature:`interface SVGConditionalProcessingAttributes {
+    requiredFeatures?: MaybeSignal<string>;
+    requiredExtensions?: MaybeSignal<string>;
+    systemLanguage?: MaybeSignal<string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L184",from:["fia/svg"],category:"Types"},{name:"SVGCoreAttributes",kind:"interface",signature:`interface SVGCoreAttributes {
+    id?: MaybeSignal<string>;
+    class?: MaybeSignal<string>;
+    style?: MaybeSignal<string>;
+    tabindex?: MaybeSignal<number>;
+    lang?: MaybeSignal<string>;
+    "xml:lang"?: MaybeSignal<string>;
+    "xml:space"?: MaybeSignal<"default" | "preserve">;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L170",from:["fia/svg"],category:"Types"},{name:"svgDefs",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGDefsAttributes",kind:"interface",signature:"interface SVGDefsAttributes extends SVGCoreAttributes, SVGPresentationAttributes { }",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L372",from:["fia/svg"],category:"Types"},{name:"svgDesc",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGElementFactory",kind:"interface",signature:`interface SVGElementFactory<K extends keyof SVGElementPropsMap> {
+    (props: SVGProps<K>, children: () => void): SVGElementOf<K>;
+    (children: () => void): SVGElementOf<K>;
+    (props: SVGProps<K>): SVGElementOf<K>;
+    (): SVGElementOf<K>;
+}`,doc:"An SVG container element factory (`svg`, `g`, `defs`, …): call it with\nprops, a children callback, both, or nothing. Creates the element in the\nSVG namespace and appends it to the current parent.",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L849",from:["fia/svg"],category:"Types"},{name:"SVGElementOf",kind:"type",signature:`type SVGElementOf<K extends keyof SVGElementPropsMap> = K extends keyof SVGElementTagNameMap
+    ? SVGElementTagNameMap[K]
+    : SVGElement;`,doc:'The DOM element type for an SVG tag (SVGCircleElement for "circle", ...)',params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L835",from:["fia/svg"],category:"Types"},{name:"svgEllipse",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGEllipseAttributes",kind:"interface",signature:`interface SVGEllipseAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    cx?: MaybeSignal<number | string>;
+    cy?: MaybeSignal<number | string>;
+    rx?: MaybeSignal<number | string>;
+    ry?: MaybeSignal<number | string>;
+    pathLength?: MaybeSignal<number>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L305",from:["fia/svg"],category:"Types"},{name:"SVGEventHandlers",kind:"type",signature:"type SVGEventHandlers<E extends Element = SVGElement> = PreciseEventHandlers<E>;",doc:`UI event handlers for an SVG element: the same map as HTML elements
+(SVGElementEventMap = element + global event maps), element-typed.`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L215",from:["fia/svg"],category:"Types"},{name:"svgFeBlend",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGFeBlendAttributes",kind:"interface",signature:`interface SVGFeBlendAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
+    in?: MaybeSignal<FilterIn>;
+    in2?: MaybeSignal<FilterIn>;
+    mode?: MaybeSignal<"normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity">;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L517",from:["fia/svg"],category:"Types"},{name:"svgFeColorMatrix",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGFeColorMatrixAttributes",kind:"interface",signature:`interface SVGFeColorMatrixAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
+    in?: MaybeSignal<FilterIn>;
+    type?: MaybeSignal<"matrix" | "saturate" | "hueRotate" | "luminanceToAlpha">;
+    values?: MaybeSignal<string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L523",from:["fia/svg"],category:"Types"},{name:"SVGFeCompositeAttributes",kind:"interface",signature:`interface SVGFeCompositeAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
+    in?: MaybeSignal<FilterIn>;
+    in2?: MaybeSignal<FilterIn>;
+    operator?: MaybeSignal<"over" | "in" | "out" | "atop" | "xor" | "lighter" | "arithmetic">;
+    k1?: MaybeSignal<number | string>;
+    k2?: MaybeSignal<number | string>;
+    k3?: MaybeSignal<number | string>;
+    k4?: MaybeSignal<number | string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L543",from:["fia/svg"],category:"Types"},{name:"svgFeDropShadow",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGFeDropShadowAttributes",kind:"interface",signature:`interface SVGFeDropShadowAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
+    in?: MaybeSignal<FilterIn>;
+    dx?: MaybeSignal<number | string>;
+    dy?: MaybeSignal<number | string>;
+    stdDeviation?: MaybeSignal<number | string>;
+    "flood-color"?: MaybeSignal<SVGColor>;
+    floodColor?: MaybeSignal<SVGColor>;
+    "flood-opacity"?: MaybeSignal<number | string>;
+    floodOpacity?: MaybeSignal<number | string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L581",from:["fia/svg"],category:"Types"},{name:"svgFeGaussianBlur",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGFeGaussianBlurAttributes",kind:"interface",signature:`interface SVGFeGaussianBlurAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
+    in?: MaybeSignal<FilterIn>;
+    stdDeviation?: MaybeSignal<number | string>;
+    edgeMode?: MaybeSignal<"duplicate" | "wrap" | "none">;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L599",from:["fia/svg"],category:"Types"},{name:"svgFeMerge",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"svgFeMergeNode",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"svgFeOffset",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGFeOffsetAttributes",kind:"interface",signature:`interface SVGFeOffsetAttributes extends SVGFilterPrimitiveAttributes, SVGPresentationAttributes {
+    in?: MaybeSignal<FilterIn>;
+    dx?: MaybeSignal<number | string>;
+    dy?: MaybeSignal<number | string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L624",from:["fia/svg"],category:"Types"},{name:"svgFilter",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/svg"],category:"SVG elements"},{name:"SVGFilterAttributes",kind:"interface",signature:`interface SVGFilterAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
+    x?: MaybeSignal<number | string>;
+    y?: MaybeSignal<number | string>;
+    width?: MaybeSignal<number | string>;
+    height?: MaybeSignal<number | string>;
+    filterUnits?: MaybeSignal<Units>;
+    primitiveUnits?: MaybeSignal<Units>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L508",from:["fia/svg"],category:"Types"},{name:"SVGFilterPrimitiveAttributes",kind:"interface",signature:`interface SVGFilterPrimitiveAttributes extends SVGCoreAttributes {
+    x?: MaybeSignal<number | string>;
+    y?: MaybeSignal<number | string>;
+    width?: MaybeSignal<number | string>;
+    height?: MaybeSignal<number | string>;
+    result?: MaybeSignal<string>;
+}`,doc:"Common filter primitive attributes",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L500",from:["fia/svg"],category:"Types"},{name:"svgForeignObject",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGForeignObjectAttributes",kind:"interface",signature:`interface SVGForeignObjectAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    x?: MaybeSignal<number | string>;
+    y?: MaybeSignal<number | string>;
+    width?: MaybeSignal<number | string>;
+    height?: MaybeSignal<number | string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L408",from:["fia/svg"],category:"Types"},{name:"svgG",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGGAttributes",kind:"interface",signature:"interface SVGGAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget { }",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L370",from:["fia/svg"],category:"Types"},{name:"svgImage",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGImageAttributes",kind:"interface",signature:`interface SVGImageAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    href?: MaybeSignal<string>;
+    "xlink:href"?: MaybeSignal<string>;
+    x?: MaybeSignal<number | string>;
+    y?: MaybeSignal<number | string>;
+    width?: MaybeSignal<number | string>;
+    height?: MaybeSignal<number | string>;
+    preserveAspectRatio?: MaybeSignal<PreserveAspectRatio>;
+    crossorigin?: MaybeSignal<CrossOrigin>;
+    decoding?: MaybeSignal<Decoding>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L394",from:["fia/svg"],category:"Types"},{name:"svgLine",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"svgLinearGradient",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGLinearGradientAttributes",kind:"interface",signature:`interface SVGLinearGradientAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
+    x1?: MaybeSignal<number | string>;
+    y1?: MaybeSignal<number | string>;
+    x2?: MaybeSignal<number | string>;
+    y2?: MaybeSignal<number | string>;
+    gradientUnits?: MaybeSignal<Units>;
+    gradientTransform?: MaybeSignal<string>;
+    spreadMethod?: MaybeSignal<SpreadMethod>;
+    href?: MaybeSignal<string>;
+    "xlink:href"?: MaybeSignal<string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L416",from:["fia/svg"],category:"Types"},{name:"SVGLineAttributes",kind:"interface",signature:`interface SVGLineAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    x1?: MaybeSignal<number | string>;
+    y1?: MaybeSignal<number | string>;
+    x2?: MaybeSignal<number | string>;
+    y2?: MaybeSignal<number | string>;
+    pathLength?: MaybeSignal<number>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L313",from:["fia/svg"],category:"Types"},{name:"svgMarker",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGMarkerAttributes",kind:"interface",signature:`interface SVGMarkerAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
+    viewBox?: MaybeSignal<string>;
+    preserveAspectRatio?: MaybeSignal<PreserveAspectRatio>;
+    refX?: MaybeSignal<number | string>;
+    refY?: MaybeSignal<number | string>;
+    markerUnits?: MaybeSignal<"strokeWidth" | "userSpaceOnUse">;
+    markerWidth?: MaybeSignal<number | string>;
+    markerHeight?: MaybeSignal<number | string>;
+    orient?: MaybeSignal<"auto" | "auto-start-reverse" | number | string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L480",from:["fia/svg"],category:"Types"},{name:"svgMask",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/svg"],category:"SVG elements"},{name:"SVGMaskAttributes",kind:"interface",signature:`interface SVGMaskAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes {
+    x?: MaybeSignal<number | string>;
+    y?: MaybeSignal<number | string>;
+    width?: MaybeSignal<number | string>;
+    height?: MaybeSignal<number | string>;
+    maskUnits?: MaybeSignal<Units>;
+    maskContentUnits?: MaybeSignal<Units>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L470",from:["fia/svg"],category:"Types"},{name:"svgMetadata",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"svgPath",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGPathAttributes",kind:"interface",signature:`interface SVGPathAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    d?: MaybeSignal<string>;
+    pathLength?: MaybeSignal<number>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L331",from:["fia/svg"],category:"Types"},{name:"svgPattern",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGPatternAttributes",kind:"interface",signature:`interface SVGPatternAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
+    x?: MaybeSignal<number | string>;
+    y?: MaybeSignal<number | string>;
+    width?: MaybeSignal<number | string>;
+    height?: MaybeSignal<number | string>;
+    patternUnits?: MaybeSignal<Units>;
+    patternContentUnits?: MaybeSignal<Units>;
+    patternTransform?: MaybeSignal<string>;
+    viewBox?: MaybeSignal<string>;
+    preserveAspectRatio?: MaybeSignal<PreserveAspectRatio>;
+    href?: MaybeSignal<string>;
+    "xlink:href"?: MaybeSignal<string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L451",from:["fia/svg"],category:"Types"},{name:"svgPolygon",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGPolygonAttributes",kind:"interface",signature:`interface SVGPolygonAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    points?: MaybeSignal<string>;
+    pathLength?: MaybeSignal<number>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L326",from:["fia/svg"],category:"Types"},{name:"svgPolyline",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGPolylineAttributes",kind:"interface",signature:`interface SVGPolylineAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    points?: MaybeSignal<string>;
+    pathLength?: MaybeSignal<number>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L321",from:["fia/svg"],category:"Types"},{name:"SVGPresentationAttributes",kind:"interface",signature:`interface SVGPresentationAttributes {
+    // Fill & Stroke
+    fill?: MaybeSignal<SVGPaint>;
+    "fill-opacity"?: MaybeSignal<number | string>;
+    fillOpacity?: MaybeSignal<number | string>;
+    "fill-rule"?: MaybeSignal<FillRule>;
+    fillRule?: MaybeSignal<FillRule>;
+    stroke?: MaybeSignal<SVGPaint>;
+    "stroke-opacity"?: MaybeSignal<number | string>;
+    strokeOpacity?: MaybeSignal<number | string>;
+    "stroke-width"?: MaybeSignal<number | string>;
+    strokeWidth?: MaybeSignal<number | string>;
+    "stroke-linecap"?: MaybeSignal<StrokeLinecap>;
+    strokeLinecap?: MaybeSignal<StrokeLinecap>;
+    "stroke-linejoin"?: MaybeSignal<StrokeLinejoin>;
+    strokeLinejoin?: MaybeSignal<StrokeLinejoin>;
+    "stroke-dasharray"?: MaybeSignal<string>;
+    strokeDasharray?: MaybeSignal<string>;
+    "stroke-dashoffset"?: MaybeSignal<number | string>;
+    strokeDashoffset?: MaybeSignal<number | string>;
+    "stroke-miterlimit"?: MaybeSignal<number | string>;
+    strokeMiterlimit?: MaybeSignal<number | string>;
+
+    // Opacity & Visibility
+    opacity?: MaybeSignal<number | string>;
+    visibility?: MaybeSignal<Visibility>;
+    display?: MaybeSignal<Display>;
+
+    // Clipping & Masking
+    "clip-path"?: MaybeSignal<string>;
+    clipPath?: MaybeSignal<string>;
+    "clip-rule"?: MaybeSignal<ClipRule>;
+    clipRule?: MaybeSignal<ClipRule>;
+    mask?: MaybeSignal<string>;
+
+    // Filters & Effects
+    filter?: MaybeSignal<string>;
+
+  // … see source
+}`,doc:"Common presentation attributes for SVG elements",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L67",from:["fia/svg"],category:"Types"},{name:"SVGProps",kind:"type",signature:`type SVGProps<K extends keyof SVGElementPropsMap> = SVGElementPropsMap[K] &
+    (SVGElementPropsMap[K] extends SVGEventTarget ? SVGEventHandlers<SVGElementOf<K>> : unknown) &
+    (SVGElementPropsMap[K] extends SVGAnimationTarget ? SVGAnimationEventHandlers<SVGElementOf<K>> : unknown);`,doc:"Props for an SVG tag: its attributes plus element-typed event handlers",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L840",from:["fia/svg"],category:"Types"},{name:"svgRadialGradient",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGRadialGradientAttributes",kind:"interface",signature:`interface SVGRadialGradientAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
+    cx?: MaybeSignal<number | string>;
+    cy?: MaybeSignal<number | string>;
+    r?: MaybeSignal<number | string>;
+    fx?: MaybeSignal<number | string>;
+    fy?: MaybeSignal<number | string>;
+    fr?: MaybeSignal<number | string>;
+    gradientUnits?: MaybeSignal<Units>;
+    gradientTransform?: MaybeSignal<string>;
+    spreadMethod?: MaybeSignal<SpreadMethod>;
+    href?: MaybeSignal<string>;
+    "xlink:href"?: MaybeSignal<string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L428",from:["fia/svg"],category:"Types"},{name:"svgRect",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGRectAttributes",kind:"interface",signature:`interface SVGRectAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    x?: MaybeSignal<number | string>;
+    y?: MaybeSignal<number | string>;
+    width?: MaybeSignal<number | string>;
+    height?: MaybeSignal<number | string>;
+    rx?: MaybeSignal<number | string>;
+    ry?: MaybeSignal<number | string>;
+    pathLength?: MaybeSignal<number>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L288",from:["fia/svg"],category:"Types"},{name:"svgSet",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"SVGSetAttributes",kind:"interface",signature:`interface SVGSetAttributes extends SVGCoreAttributes, SVGAnimationTimingAttributes, SVGAnimationTargetAttributes, SVGAnimationTarget {
+    attributeName?: MaybeSignal<string>;
+    to?: MaybeSignal<string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L732",from:["fia/svg"],category:"Types"},{name:"svgStop",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGStopAttributes",kind:"interface",signature:`interface SVGStopAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
+    offset?: MaybeSignal<number | string>;
+    "stop-color"?: MaybeSignal<SVGColor>;
+    stopColor?: MaybeSignal<SVGColor>;
+    "stop-opacity"?: MaybeSignal<number | string>;
+    stopOpacity?: MaybeSignal<number | string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L442",from:["fia/svg"],category:"Types"},{name:"SVGSvgAttributes",kind:"interface",signature:`interface SVGSvgAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGEventTarget {
+    width?: MaybeSignal<number | string>;
+    height?: MaybeSignal<number | string>;
+    x?: MaybeSignal<number | string>;
+    y?: MaybeSignal<number | string>;
+    viewBox?: MaybeSignal<string>;
+    preserveAspectRatio?: MaybeSignal<PreserveAspectRatio>;
+    xmlns?: string;
+    "xmlns:xlink"?: string;
+    version?: string;
+    baseProfile?: MaybeSignal<string>;
+    contentScriptType?: MaybeSignal<string>;
+    contentStyleType?: MaybeSignal<string>;
+    zoomAndPan?: MaybeSignal<"disable" | "magnify">;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L251",from:["fia/svg"],category:"Types"},{name:"svgSwitch",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"svgSymbol",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGSymbolAttributes",kind:"interface",signature:`interface SVGSymbolAttributes extends SVGCoreAttributes, SVGPresentationAttributes {
+    viewBox?: MaybeSignal<string>;
+    preserveAspectRatio?: MaybeSignal<PreserveAspectRatio>;
+    x?: MaybeSignal<number | string>;
+    y?: MaybeSignal<number | string>;
+    width?: MaybeSignal<number | string>;
+    height?: MaybeSignal<number | string>;
+    refX?: MaybeSignal<number | string>;
+    refY?: MaybeSignal<number | string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L374",from:["fia/svg"],category:"Types"},{name:"svgText",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGTextAttributes",kind:"interface",signature:`interface SVGTextAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    x?: MaybeSignal<number | string>;
+    y?: MaybeSignal<number | string>;
+    dx?: MaybeSignal<number | string>;
+    dy?: MaybeSignal<number | string>;
+    rotate?: MaybeSignal<string>;
+    lengthAdjust?: MaybeSignal<LengthAdjust>;
+    textLength?: MaybeSignal<number | string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L337",from:["fia/svg"],category:"Types"},{name:"SVGTextElementFactory",kind:"interface",signature:`interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
+    (props: SVGProps<K>, text: string | number | Signal<unknown>): SVGElementOf<K>;
+    (props: SVGProps<K>, children: () => void): SVGElementOf<K>;
+    (props: SVGProps<K>): SVGElementOf<K>;
+    (text: string | number | Signal<unknown>): SVGElementOf<K>;
+    (): SVGElementOf<K>;
+}`,doc:"An SVG element factory for elements that hold text (`text`, `tspan`,\n`title`, …): pass the text (or a signal of it) with or without props.",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L865",from:["fia/svg"],category:"Types"},{name:"svgTextPath",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGTextPathAttributes",kind:"interface",signature:`interface SVGTextPathAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    href?: MaybeSignal<string>;
+    "xlink:href"?: MaybeSignal<string>;
+    startOffset?: MaybeSignal<number | string>;
+    method?: MaybeSignal<"align" | "stretch">;
+    spacing?: MaybeSignal<"auto" | "exact">;
+    side?: MaybeSignal<"left" | "right">;
+    lengthAdjust?: MaybeSignal<LengthAdjust>;
+    textLength?: MaybeSignal<number | string>;
+    path?: MaybeSignal<string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L357",from:["fia/svg"],category:"Types"},{name:"svgTitle",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/svg"],category:"SVG elements"},{name:"svgTspan",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGTspanAttributes",kind:"interface",signature:`interface SVGTspanAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    x?: MaybeSignal<number | string>;
+    y?: MaybeSignal<number | string>;
+    dx?: MaybeSignal<number | string>;
+    dy?: MaybeSignal<number | string>;
+    rotate?: MaybeSignal<string>;
+    lengthAdjust?: MaybeSignal<LengthAdjust>;
+    textLength?: MaybeSignal<number | string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L347",from:["fia/svg"],category:"Types"},{name:"svgUse",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia"],category:"SVG elements"},{name:"SVGUseAttributes",kind:"interface",signature:`interface SVGUseAttributes extends SVGCoreAttributes, SVGPresentationAttributes, SVGConditionalProcessingAttributes, SVGEventTarget {
+    href?: MaybeSignal<string>;
+    "xlink:href"?: MaybeSignal<string>;
+    x?: MaybeSignal<number | string>;
+    y?: MaybeSignal<number | string>;
+    width?: MaybeSignal<number | string>;
+    height?: MaybeSignal<number | string>;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L385",from:["fia/svg"],category:"Types"},{name:"SVGViewAttributes",kind:"interface",signature:`interface SVGViewAttributes extends SVGCoreAttributes {
+    viewBox?: MaybeSignal<string>;
+    preserveAspectRatio?: MaybeSignal<PreserveAspectRatio>;
+    zoomAndPan?: MaybeSignal<"disable" | "magnify">;
+}`,doc:"",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L281",from:["fia/svg"],category:"Types"},{name:"SVGVoidElementFactory",kind:"interface",signature:`interface SVGVoidElementFactory<K extends keyof SVGElementPropsMap> {
+    (props?: SVGProps<K>): SVGElementOf<K>;
+}`,doc:"An SVG element factory that takes props only (`circle`, `rect`, `path`, …).",params:[],returns:"",examples:[],deprecated:null,source:"src/core/svg/svg.ts#L857",from:["fia/svg"],category:"Types"},{name:"symbol",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"table",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"tbody",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"td",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"template",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"text",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"textarea",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"TextContent",kind:"type",signature:"type TextContent = string | number | Signal<string | number>;",doc:`Text content that can be passed as a shorthand first argument.
+Supports static strings, numbers, or reactive signals.`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/elements/elements.ts#L116",from:["fia","fia/elements"],category:"Types"},{name:"TextElementFactory",kind:"interface",signature:`interface TextElementFactory<K extends keyof HTMLElementTagNameMap> {
+  /** Create an empty element */
+  (): E<K>;
+
+
+  /** Create element with children callback only */
+  (children: ChildrenCallback<E<K>>): E<K>;
+
+
+  /** Create element with text content */
+  (text: TextContent): E<K>;
+
+  /** Create element with text content and children */
+  (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
+
+  /** Create element with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create element with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content and props */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content, props, and children */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+}`,doc:`Factory for elements that commonly hold text content.
+Adds text shorthand overloads: el(text), el(text, props), el(text, children), el(text, props, children)
+
+Elements: h1-h6, p, div, span, article, section, aside, header, footer,
+          main, blockquote, figcaption, label, legend, caption, strong,
+          em, small, mark, code, pre, samp, kbd, var_, i, b, u, s, del,
+          ins, sub, sup, li, td, th, output`,params:[],returns:"",examples:[],deprecated:null,source:"src/core/elements/TextElementFactory.ts#L32",from:["fia","fia/elements"],category:"Types"},{name:"textPath",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"tfoot",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"th",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"thead",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"time",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"title",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"tr",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"track",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"tspan",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"TypedEvent",kind:"type",signature:"type TypedEvent<E, Ev extends Event = Event> = Ev & {\n    readonly currentTarget: E;\n    /**\n     * On childless elements (input, textarea, img) `target` is the element\n     * itself — `e.target.value` is sound. Everywhere else the target may be\n     * any descendant, so it is `Element`; narrow with `instanceof`.\n     */\n    readonly target: E extends NarrowableTarget ? EventTarget & E : Element;\n};",doc:"The event an element's `on*` handler receives: the DOM event `Ev` with\n`currentTarget` typed as the element `E` itself, so handlers read\n`e.currentTarget.value` without a cast.",params:[],returns:"",examples:[],deprecated:null,source:"src/core/attributes/html-attributes.ts#L344",from:["fia","fia/elements"],category:"Types"},{name:"u",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"ul",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"untrack",kind:"function",signature:"function untrack<T>(fn: () => T): T;",doc:"Run `fn` without tracking any reactive reads: inside an effect or computed,\nsignals read in `fn` don't become dependencies.\n\n```ts\n$e(() => {\n  // Re-runs when `query` changes, not when `settings` does\n  search(query.value, untrack(() => settings.value));\n});\n```",params:[],returns:"",examples:[],deprecated:null,source:"src/core/reactivity/reactivity.ts#L233",from:["fia","fia/signals","fia/elements","fia/control"],category:"Reactivity"},{name:"use",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"var_",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"video",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"view",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia/svg"],category:"SVG elements"},{name:"VoidElementFactory",kind:"interface",signature:`interface VoidElementFactory<K extends keyof HTMLElementTagNameMap> {
+  /**
+   * Create an empty void element.
+   * @example br()
+   */
+  (): E<K>;
+
+  /**
+   * Create a void element with props.
+   * @param props - Element attributes and event handlers
+   * @example input({ type: "email", placeholder: "you@example.com" })
+   */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+}`,doc:'Factory function for void elements (no children).\n\nUses the same smart-props typing as `ElementFactory`: literal props are\ncaptured (`const P`), excess keys are rejected, event handlers are\ncontextually typed with the concrete element, and the returned element\nreflects the narrowed props.\n\nThe `P extends LooseElementProps<K>` constraint (unlike the rich factories)\nis what enforces discriminated-union checking for elements like `input` —\ne.g. `input({ type: "checkbox", checked: true })` narrows to the checkbox\nvariant, while `input({ type: "email", value: 123 })` is rejected.',params:[],returns:"",examples:[],deprecated:null,source:"src/core/elements/VoidElementFactory.ts#L24",from:["fia","fia/elements"],category:"Types"},{name:"wbr",kind:"element",signature:"",doc:"",params:[],returns:"",examples:[],deprecated:null,source:"",from:["fia","fia/elements"],category:"HTML elements"},{name:"WritableSignal",kind:"interface",signature:`interface WritableSignal<T> extends Signal<T> {
+  /** Call with a value to update the signal. */
+  (newValue: Widen<T>): void;
+  /** Get: returns readable type (mutable arrays, literal primitives). Set: accepts widened type. */
+  get value(): Readable<T>;
+  set value(v: Widen<T>);
+}`,doc:"A writable reactive signal for primitives.\n\nCreate with `$(Mut(initialValue))`, where the initial value is a primitive\n(string, number, boolean, null or undefined); `$(value)` alone is read-only.\nWrite by setting `.value` or by calling the signal with a new value.",params:[],returns:"",examples:[`const name = $(Mut("Ada"));
+name.value = "Grace"; // update via .value
+name("Hedy");         // or call with the new value
+name.value;           // "Hedy"`],deprecated:null,source:"src/core/reactivity/reactivity.ts#L567",from:["fia","fia/signals","fia/elements","fia/control"],category:"Types"}],demos:{counter:`import { $, Mut, button, div, p } from "fia";
+
+export default function Counter() {
+  const count = $(Mut(0));
+  const doubled = $(() => count.value * 2);
+
+  return div({ class: "row" }, () => {
+    button("−", () => count.value--);
+    p($(() => \`\${count.value} × 2 = \${doubled.value}\`));
+    button("+", () => count.value++);
   });
-}`)}),k("Children & Layouts",()=>{c("To create wrapper components, pass a callback function as a child prop."),m(`function Card(props, children) {
-  return div({ class: "card" }, () => {
-    children();
-  });
-}`)})}),j(()=>E.value.docs.performance,"performance",()=>{c("Fia achieves exceptional performance through three core optimizations: event delegation, automatic batching, and fine-grained reactivity."),k("Event Delegation",()=>{c("Traditional frameworks attach individual event listeners to each element. Fia uses a single delegated listener per event type."),m(`// Traditional approach (100 listeners!)
-for (let i = 0; i < 100; i++) {
-  button.addEventListener('click', handler);
 }
+`,"tutorial-1":`import { div, h1, li, p, ul } from "fia";
 
-// Fia's approach (1 listener!)
-document.body
-  └── 1 click handler (delegated)
-      └── WeakMap<Element, Handler>`),v("How it works",()=>{re(["One global listener per event type (click, input, etc.)","Handlers stored in WeakMap<Element, Handler>","Automatic cleanup when elements are removed","Dynamic elements work without rebinding"])}),v("Benefits",()=>{re(["Memory efficient: 100 buttons = 1 listener (not 100)","Faster event dispatch: Single lookup","No memory leaks from forgotten listeners","Works with dynamically created elements"])}),m(`// Create 1,000 buttons - still only 1 click listener!
-ul(() => {
-  for (let i = 0; i < 1000; i++) {
-    li(() => {
-      button(\`Button \${i}\`, () => console.log(\`Clicked \${i}\`));
-    });
-  }
-});`)}),k("Automatic Fragment Batching",()=>{c("Each DOM insertion triggers browser reflow. Fia batches all children into a single insertion using DocumentFragment."),m(`// Traditional approach (3 reflows!)
-container.appendChild(h1);  // Reflow #1
-container.appendChild(p1);  // Reflow #2
-container.appendChild(p2);  // Reflow #3
+export default function App() {
+  return div({ class: "tasks" }, () => {
+    h1("My tasks");
+    p("Nothing is reactive yet: these are plain elements.");
 
-// Fia's approach (1 reflow!)
-div(() => {
-  h1("Title");    // → Fragment
-  p("Para 1");     // → Fragment
-  p("Para 2");     // → Fragment
-});
-// Single appendChild(fragment)`),v("How it works",()=>{re(["Children callback creates a DocumentFragment","All child elements append to fragment (in-memory)","Complete fragment inserted in one operation","Browser performs one reflow instead of multiple"])}),v("Benefits",()=>{re(["Single reflow: N insertions = 1 reflow (not N)","Faster rendering with 10+ children","Automatic - no manual optimization needed","Composable with nested structures"])}),m(`// Fia automatically batches 100 elements
-div(() => {
-  h1("Title");
-  ul(() => {
-    for (let i = 0; i < 100; i++) {
-      li(\`Item \${i}\`);
-    }
-  });
-  p("Footer");
-});
-// Result: 2 reflows total
-// Traditional: 102 reflows`)}),k("Fine-Grained Reactivity",()=>{c("Virtual DOM frameworks re-render entire component trees. Fia updates only the changed elements."),m(`const count = $(Mut(0));
-
-// Only the <p> text updates when count changes
-div(() => {
-  p(() => \`Count: \${count.value}\`); // ← Updates
-  button("+", () => count.value++); // ← Never re-renders
-});`)}),k("Best Practices",()=>{v("1. Batch Multiple Updates",()=>{m(`import { batch } from "fia";
-
-batch(() => {
-  state.name = "Alice";
-  state.age = 30;
-  state.active = true;
-}); // Triggers one effect run`)}),v("2. Use peek() for Non-Reactive Reads",()=>{m(`const count = $(Mut(0));
-const threshold = $(10);
-
-$e(() => {
-  // Only subscribes to count, not threshold
-  if (count.value > threshold.peek()) {
-    console.log("Threshold exceeded!");
-  }
-});`)}),v("3. Memoize Expensive Computations",()=>{m(`// Bad: Re-computes on every access
-const doubled = count.value * 2;
-
-// Good: Computed once, cached until count changes
-const doubled = $(() => count.value * 2);`)})})}),j(()=>E.value.docs.examples.title,"examples",()=>{k("\uD83D\uDFE2 Beginner",()=>{v("1. Hello World",()=>{c("The simplest possible Fia code."),m('h1("Hello, World!");')}),v("2. Counter",()=>{c("Signals hold reactive state."),m(`const count = $(Mut(0));
-button("+", () => count.value++);
-p(count);`)}),v("3. Toggle",()=>{c("Computed signals derive values from other signals."),m(`const visible = $(Mut(true));
-button("Toggle", () => visible.value = !visible.value);
-Show(visible, () => p("Now you see me!"));`)}),v("4. Input Binding",()=>{c("Two-way binding is manual but explicit."),m('const name = $(Mut(""));\ninput({ type: "text", oninput: (e) => name.value = e.currentTarget.value });\np($(() => `Hello, ${name.value || "stranger"}!`));')}),v("5. List Rendering (Static)",()=>{c("For simple static lists, forEach works fine."),m(`const items = ["Apple", "Banana", "Cherry"];
-ul(() => Each(items, li));`)})}),k("\uD83D\uDFE1 Intermediate",()=>{v("6. Reactive Store Counter",()=>{c("Objects passed to $() become reactive stores."),m(`const state = $(Mut({ count: 0 }));
-
-div(() => {
-  h1($(() => \`Count: \${state.count}\`));
-  button("+", () => state.count++);
-  button("-", () => state.count--);
-});`)}),v("7. Conditional Classes",()=>{c("Computed signals work in class props too."),m(`const active = $(Mut(false));
-button($(() => active.value ? "Deactivate" : "Activate"), () => active.value = !active.value);`)}),v("8. Form Handling",()=>{c("Reactive stores are perfect for forms."),m(`const formData = $(Mut({ email: "", password: "" }));
-
-form({ onsubmit: (e) => { e.preventDefault(); console.log(formData); } }, () => {
-  input({ type: "email", oninput: (e) => formData.email = e.currentTarget.value });
-  input({ type: "password", oninput: (e) => formData.password = e.currentTarget.value });
-  button("Submit", { type: "submit" });
-});`)}),v("9. Computed Values",()=>{c("Track dependencies automatically."),m('const state = $(Mut({ price: 100, quantity: 2 }));\nconst total = $(() => state.price * state.quantity);\n\ndiv(() => {\n  p($(() => `Price: $${state.price}`));\n  p($(() => `Qty: ${state.quantity}`));\n  p($(() => `Total: $${total.value}`));\n  button("Add", () => state.quantity++);\n});')}),v("10. Dynamic Styling",()=>{c("Reactive styles allow theming."),m(`const theme = $(Mut("light"));
-
-div({
-  style: {
-    background: $(() => theme.value === "dark" ? "#222" : "#fff"),
-    color: $(() => theme.value === "dark" ? "#fff" : "#222"),
-    padding: "2rem",
-  }
-}, () => {
-  button("Toggle Theme", () => {
-    theme.value = theme.value === "dark" ? "light" : "dark";
-  });
-});`)})}),k("\uD83D\uDD34 Advanced",()=>{v("11. Control Flow Combo (Each + Show + Match)",()=>{c("A complete task manager combining all control flow components:"),m(`// Task manager example combining Each, Show, and Match
-type Task = { id: number; text: string; completed: boolean };
-type Filter = "all" | "active" | "completed";
-
-const tasks = $(Mut<Task[]>([
-  { id: 1, text: "Learn Fia", completed: true },
-  { id: 2, text: "Build an app", completed: false },
-  { id: 3, text: "Deploy to production", completed: false }
-]));
-
-const currentFilter = $(Mut<Filter>("all"));
-const showCompleted = $(Mut(true));
-
-// Computed: filtered tasks based on current filter and showCompleted toggle
-const filteredTasks = $(() => {
-  const filter = currentFilter.value;
-  let result: typeof tasks = tasks;
-  
-  // Filter by completion status based on filter
-  if (filter === "active") result = tasks.filter((t: Task) => !t.completed) as typeof tasks;
-  else if (filter === "completed") result = tasks.filter((t: Task) => t.completed) as typeof tasks;
-  
-  // Additionally hide completed if showCompleted is false and filter is "all"
-  if (filter === "all" && !showCompleted.value) {
-    result = tasks.filter((t: Task) => !t.completed) as typeof tasks;
-  }
-  
-  return result;
-});
-
-div({ style: { padding: "20px", maxWidth: "600px", margin: "0 auto" } }, () => {
-  h2("Task Manager - Control Flow Demo");
-  
-  // Each: render filter buttons
-  div({ style: { marginBottom: "20px", display: "flex", gap: "10px" } }, () => {
-    const filters: Filter[] = ["all", "active", "completed"];
-    Each(filters, (filter) => {
-      button({
-        textContent: filter.charAt(0).toUpperCase() + filter.slice(1),
-        style: {
-          padding: "8px 16px",
-          background: $(() => currentFilter.value === filter ? "#4CAF50" : "#ddd"),
-          color: $(() => currentFilter.value === filter ? "white" : "black"),
-          border: "none",
-          borderRadius: "4px",
-          cursor: "pointer"
-        },
-        onclick: () => currentFilter.value = filter
-      });
-    });
-  });
-  
-  // Toggle to show/hide completed tasks
-  div({ style: { marginBottom: "20px" } }, () => {
-    button({
-      textContent: $(() => showCompleted.value ? "Hide Completed" : "Show Completed"),
-      onclick: () => showCompleted.value = !showCompleted.value
-    });
-    
-    // Show: conditionally display completed stats
-    Show(showCompleted, () => {
-      const completedCount = $(() => tasks.filter((t: Task) => t.completed).length);
-      p({
-        style: { marginTop: "10px", padding: "10px", background: "#e3f2fd", borderRadius: "4px" },
-        textContent: $(() => \`Completed: \${completedCount.value} / \${tasks.length}\`)
-      });
-    });
-  });
-  
-  // Match: display different messages based on filter
-  div({ style: { marginBottom: "20px", padding: "10px", background: "#fff3cd", borderRadius: "4px" } }, () => {
-    p({
-      style: { margin: "0", fontWeight: "bold" },
-      textContent: Match(currentFilter, {
-        "all": () => "\uD83D\uDCCB Showing all tasks",
-        "active": () => "⚡ Showing active tasks",
-        "completed": () => "✅ Showing completed tasks",
-        _: () => "Unknown filter"
-      })
-    });
-  });
-  
-  // Each: render the filtered task list
-  ul({ style: { listStyle: "none", padding: "0" } }, () => {
-    // Show: display message when no tasks match filter
-    Show(() => filteredTasks.value.length === 0, () => {
-      li({
-        style: { padding: "20px", textAlign: "center", color: "#999" },
-        textContent: Match(currentFilter, {
-          "all": () => "No tasks yet!",
-          "active": () => "No active tasks!",
-          "completed": () => "No completed tasks!",
-          _: () => "No tasks"
-        })
-      });
-    });
-    
-    Each(filteredTasks, (task: Task) => {
-      const taskCompleted = $(Mut(task.completed));
-      li({
-        style: {
-          padding: "12px",
-          marginBottom: "8px",
-          background: $(() => taskCompleted.value ? "#f1f8f4" : "#fff"),
-          border: "1px solid #ddd",
-          borderRadius: "4px",
-          display: "flex",
-          alignItems: "center",
-          gap: "12px"
-        }
-      }, () => {
-        // Checkbox
-        button({
-          textContent: $(() => taskCompleted.value ? "✓" : "○"),
-          style: {
-            width: "24px",
-            height: "24px",
-            border: "2px solid #4CAF50",
-            borderRadius: "50%",
-            background: $(() => taskCompleted.value ? "#4CAF50" : "white"),
-            color: "white",
-            cursor: "pointer",
-            fontSize: "14px"
-          },
-          onclick: () => {
-            taskCompleted.value = !taskCompleted.value;
-            task.completed = taskCompleted.value;
-          }
-        });
-        
-        // Task text
-        p({
-          style: {
-            margin: "0",
-            flex: "1",
-            textDecoration: $(() => taskCompleted.value ? "line-through" : "none"),
-            color: $(() => taskCompleted.value ? "#999" : "#333")
-          },
-          textContent: task.text
-        });
-      });
-    });
-  });
-  
-  // Add new task button
-  button({
-    textContent: "Add Random Task",
-    style: {
-      marginTop: "20px",
-      padding: "10px 20px",
-      background: "#2196F3",
-      color: "white",
-      border: "none",
-      borderRadius: "4px",
-      cursor: "pointer"
-    },
-    onclick: () => {
-      const newTask: Task = {
-        id: Date.now(),
-        text: \`Task \${tasks.length + 1}\`,
-        completed: false
-      };
-      tasks.push(newTask);
-    }
-  });
-});`)}),v("12. Todo App",()=>{c("A complete todo app using Each."),m(`const todos = $(Mut({ items: [] as string[], input: "" }));
-
-div(() => {
-  input({
-    type: "text",
-    value: $(() => todos.input),
-    oninput: (e) => todos.input = e.currentTarget.value,
-  });
-  button("Add", () => {
-      if (todos.input.trim()) {
-        todos.items.push(todos.input);
-        todos.input = "";
+    ul(() => {
+      for (const title of ["Read the tutorial", "Build something small"]) {
+        li(title);
       }
     });
-  ul(() => {
-    Each(() => todos.items, (item, i) => {
-      li(() => {
-        span(item);
-        button("×", () => todos.items.splice(i, 1));
+  });
+}
+`,"tutorial-2":`import { $, Mut, div, h1, input, p } from "fia";
+
+export default function App() {
+  const draft = $(Mut(""));
+  const length = $(() => draft.value.trim().length);
+
+  return div({ class: "tasks" }, () => {
+    h1("My tasks");
+
+    input({
+      type: "text",
+      placeholder: "What needs doing?",
+      maxLength: 80,
+      value: draft,
+      oninput: (e) => (draft.value = e.currentTarget.value),
+    });
+
+    p($(() => (length.value === 0 ? "Type a task above." : \`Next up: \${draft.value.trim()}\`)));
+    p({ class: "hint", textContent: $(() => \`\${length.value} / 80 characters\`) });
+  });
+}
+`,"tutorial-3":`import { $, batch, button, div, form, h1, input, p } from "fia";
+
+interface Task {
+  id: number;
+  title: string;
+  done: boolean;
+}
+
+export default function App() {
+  // Only these three keys can be assigned; anything else is read-only
+  const state = $({ draft: "", nextId: 1, tasks: [] as Task[] }, "draft", "nextId", "tasks");
+
+  const add = () => {
+    const title = state.draft.trim();
+    if (!title) return;
+    batch(() => {
+      state.tasks = [...state.tasks, { id: state.nextId, title, done: false }];
+      state.nextId++;
+      state.draft = "";
+    });
+  };
+
+  return div({ class: "tasks" }, () => {
+    h1("My tasks");
+
+    form(
+      {
+        onsubmit: (e) => {
+          e.preventDefault();
+          add();
+        },
+      },
+      () => {
+        input({
+          type: "text",
+          placeholder: "What needs doing?",
+          value: $(() => state.draft),
+          oninput: (e) => (state.draft = e.currentTarget.value),
+        });
+        button({ type: "submit", textContent: "Add", disabled: $(() => !state.draft.trim()) });
+      },
+    );
+
+    p($(() => \`\${state.tasks.length} \${state.tasks.length === 1 ? "task" : "tasks"}\`));
+  });
+}
+`,"tutorial-4":`import { $, Each, Match, Mut, Show, batch, button, div, form, h1, input, li, p, span, ul } from "fia";
+
+interface Task {
+  id: number;
+  title: string;
+  done: boolean;
+}
+type Filter = "all" | "active" | "done";
+
+export default function App() {
+  const state = $(
+    {
+      draft: "",
+      nextId: 3,
+      tasks: [
+        { id: 1, title: "Read the tutorial", done: true },
+        { id: 2, title: "Build something small", done: false },
+      ] as Task[],
+    },
+    "draft",
+    "nextId",
+    "tasks",
+  );
+  const filter = $(Mut<Filter>("all"));
+
+  const visible = $(() =>
+    state.tasks.filter((t) => filter.value === "all" || t.done === (filter.value === "done")),
+  );
+
+  const add = () => {
+    const title = state.draft.trim();
+    if (!title) return;
+    batch(() => {
+      state.tasks = [...state.tasks, { id: state.nextId, title, done: false }];
+      state.nextId++;
+      state.draft = "";
+    });
+  };
+  const toggle = (id: number) => {
+    state.tasks = state.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t));
+  };
+  const remove = (id: number) => {
+    state.tasks = state.tasks.filter((t) => t.id !== id);
+  };
+
+  return div({ class: "tasks" }, () => {
+    h1("My tasks");
+
+    form({ onsubmit: (e) => (e.preventDefault(), add()) }, () => {
+      input({
+        type: "text",
+        placeholder: "What needs doing?",
+        value: $(() => state.draft),
+        oninput: (e) => (state.draft = e.currentTarget.value),
+      });
+      button({ type: "submit", textContent: "Add" });
+    });
+
+    div({ class: "filters" }, () => {
+      for (const f of ["all", "active", "done"] as const) {
+        button({
+          textContent: f,
+          class: $(() => (filter.value === f ? "active" : "")),
+          onclick: () => (filter.value = f),
+        });
+      }
+    });
+
+    ul(() => {
+      Each(visible, (task) => {
+        li({ class: task.done ? "done" : "" }, () => {
+          input({ type: "checkbox", checked: task.done, onchange: () => toggle(task.id) });
+          span(task.title);
+          button({ textContent: "×", ariaLabel: \`Delete \${task.title}\`, onclick: () => remove(task.id) });
+        });
       });
     });
-  });
-});`)}),v("12. Tabs Component",()=>{c("Track active index and conditionally render."),m(`const tabs = ["Home", "About", "Contact"];
-const active = $(Mut(0));
 
-div(() => {
-  div({ class: "tabs" }, () => {
-    tabs.forEach((tab, i) => {
-      button(
-        tab,
-        { class: $(() => active.value === i ? "active" : "") },
-        () => active.value = i
+    Show(() => visible.value.length === 0, () => {
+      p(
+        Match(filter, {
+          all: () => "No tasks yet.",
+          active: () => "Nothing left to do.",
+          done: () => "Nothing finished yet.",
+        }),
       );
     });
   });
-  div({ class: "content" }, () => {
-    // Match returns a signal, so we can use it directly in textContent!
-    p(Match(() => active.value, {
-        0: () => "Welcome to the Home page!",
-        1: () => "About Fia Framework...",
-        2: () => "Contact us at hello@fia.dev",
-      })
-    );
+}
+`,"tutorial-5":`import { $, Each, Match, Mut, Show, batch, button, div, form, h1, input, li, p, section, span, ul } from "fia";
+import type { Signal, WritableSignal } from "fia";
+
+interface Task {
+  id: number;
+  title: string;
+  done: boolean;
+}
+type Filter = "all" | "active" | "done";
+
+// A layout component: the caller's callback renders inside it
+function Card(title: string, children: () => void) {
+  return section({ class: "card" }, () => {
+    h1(title);
+    children();
   });
-});`)}),v("13. Async Data Fetching",()=>{c("Use Match for loading states."),m(`const state = $(Mut({
-  status: "loading" as "loading" | "success" | "error",
-  users: [] as string[]
-}));
-
-fetch("/api/users")
-  .then(r => r.json())
-  .then(users => {
-    state.users = users;
-    state.status = "success";
-  })
-  .catch(() => state.status = "error");
-
-div(() => {
-  Match(() => state.status, {
-    loading: () => p("Loading..."),
-    error: () => p("Failed to load users"),
-    success: () => ul(() => Each(() => state.users, u => li(u))),
-  });
-});`)}),v("14. Modal Dialog",()=>{c("Modal patterns with explicit types."),m(`const modal = $(Mut({ open: false, title: "" }));
-
-function openModal(title: string) {
-  modal.title = title;
-  modal.open = true;
 }
 
-button("Open Modal", () => openModal("Hello!"));
+// Owns its draft text; tells the parent about new titles
+function TaskInput(props: { onAdd: (title: string) => void }) {
+  const draft = $(Mut(""));
+  return form(
+    {
+      onsubmit: (e) => {
+        e.preventDefault();
+        const title = draft.value.trim();
+        if (title) props.onAdd(title);
+        draft.value = "";
+      },
+    },
+    () => {
+      input({
+        type: "text",
+        placeholder: "What needs doing?",
+        value: draft,
+        oninput: (e) => (draft.value = e.currentTarget.value),
+      });
+      button({ type: "submit", textContent: "Add" });
+    },
+  );
+}
 
-div({
-  class: "modal-backdrop",
-  style: { display: $(() => modal.open ? "flex" : "none") },
-  onclick: () => modal.open = false,
-}, () => {
-  div({
-    class: "modal",
-    onclick: (e) => e.stopPropagation(),
-  }, () => {
-    h2($(() => modal.title));
-    button("Close", () => modal.open = false);
+function FilterBar(props: { filter: WritableSignal<Filter> }) {
+  return div({ class: "filters" }, () => {
+    for (const f of ["all", "active", "done"] as const) {
+      button({
+        textContent: f,
+        class: $(() => (props.filter.value === f ? "active" : "")),
+        onclick: () => (props.filter.value = f),
+      });
+    }
   });
-});`)})})})})});var ln=()=>u({id:"landing-page"},()=>{Ft(),Mt(),Pt(),Kt(),At(),It(),$t()});ln();
+}
+
+function TaskItem(props: { task: Task; onToggle: () => void; onRemove: () => void }) {
+  const { task } = props;
+  return li({ class: task.done ? "done" : "" }, () => {
+    input({ type: "checkbox", checked: task.done, onchange: props.onToggle });
+    span(task.title);
+    button({ textContent: "×", ariaLabel: \`Delete \${task.title}\`, onclick: props.onRemove });
+  });
+}
+
+function EmptyState(props: { filter: Signal<Filter> }) {
+  return p(
+    Match(props.filter, {
+      all: () => "No tasks yet.",
+      active: () => "Nothing left to do.",
+      done: () => "Nothing finished yet.",
+    }),
+  );
+}
+
+export default function App() {
+  const state = $({ nextId: 1, tasks: [] as Task[] }, "nextId", "tasks");
+  const filter = $(Mut<Filter>("all"));
+  const visible = $(() =>
+    state.tasks.filter((t) => filter.value === "all" || t.done === (filter.value === "done")),
+  );
+
+  const add = (title: string) =>
+    batch(() => {
+      state.tasks = [...state.tasks, { id: state.nextId, title, done: false }];
+      state.nextId++;
+    });
+  const toggle = (id: number) =>
+    (state.tasks = state.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
+  const remove = (id: number) => (state.tasks = state.tasks.filter((t) => t.id !== id));
+
+  return Card("My tasks", () => {
+    TaskInput({ onAdd: add });
+    FilterBar({ filter });
+    ul(() => {
+      Each(visible, (task) => {
+        TaskItem({ task, onToggle: () => toggle(task.id), onRemove: () => remove(task.id) });
+      });
+    });
+    Show(() => visible.value.length === 0, () => {
+      EmptyState({ filter });
+    });
+  });
+}
+`,"tutorial-6":`import { $, $e, Each, Match, Mut, Show, batch, button, div, form, h1, input, li, onCleanup, p, section, span, ul } from "fia";
+import type { Signal, WritableSignal } from "fia";
+
+interface Task {
+  id: number;
+  title: string;
+  done: boolean;
+}
+type Filter = "all" | "active" | "done";
+
+const STORAGE_KEY = "fia-tutorial-tasks";
+
+function load(): Task[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+    return Array.isArray(saved) ? (saved as Task[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function Card(title: string, children: () => void) {
+  return section({ class: "card" }, () => {
+    h1(title);
+    children();
+  });
+}
+
+function TaskInput(props: { onAdd: (title: string) => void }) {
+  const draft = $(Mut(""));
+  return form(
+    {
+      onsubmit: (e) => {
+        e.preventDefault();
+        const title = draft.value.trim();
+        if (title) props.onAdd(title);
+        draft.value = "";
+      },
+    },
+    () => {
+      input({
+        type: "text",
+        placeholder: "What needs doing?",
+        value: draft,
+        oninput: (e) => (draft.value = e.currentTarget.value),
+      });
+      button({ type: "submit", textContent: "Add" });
+    },
+  );
+}
+
+function FilterBar(props: { filter: WritableSignal<Filter> }) {
+  return div({ class: "filters" }, () => {
+    for (const f of ["all", "active", "done"] as const) {
+      button({
+        textContent: f,
+        class: $(() => (props.filter.value === f ? "active" : "")),
+        onclick: () => (props.filter.value = f),
+      });
+    }
+  });
+}
+
+function TaskItem(props: { task: Task; onToggle: () => void; onRemove: () => void }) {
+  const { task } = props;
+  return li({ class: task.done ? "done" : "" }, () => {
+    input({ type: "checkbox", checked: task.done, onchange: props.onToggle });
+    span(task.title);
+    button({ textContent: "×", ariaLabel: \`Delete \${task.title}\`, onclick: props.onRemove });
+  });
+}
+
+function EmptyState(props: { filter: Signal<Filter> }) {
+  return p(
+    Match(props.filter, {
+      all: () => "No tasks yet.",
+      active: () => "Nothing left to do.",
+      done: () => "Nothing finished yet.",
+    }),
+  );
+}
+
+export default function App() {
+  const initial = load();
+  const state = $(
+    { nextId: Math.max(0, ...initial.map((t) => t.id)) + 1, tasks: initial },
+    "nextId",
+    "tasks",
+  );
+  const filter = $(Mut<Filter>("all"));
+  const saved = $(Mut(false));
+
+  const visible = $(() =>
+    state.tasks.filter((t) => filter.value === "all" || t.done === (filter.value === "done")),
+  );
+  const remaining = $(() => state.tasks.filter((t) => !t.done).length);
+
+  // Save whenever the tasks change, and flash "Saved" for a moment
+  $e(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.tasks));
+    saved.value = true;
+    const timer = setTimeout(() => (saved.value = false), 1200);
+    onCleanup(() => clearTimeout(timer));
+  });
+
+  const add = (title: string) =>
+    batch(() => {
+      state.tasks = [...state.tasks, { id: state.nextId, title, done: false }];
+      state.nextId++;
+    });
+  const toggle = (id: number) =>
+    (state.tasks = state.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
+  const remove = (id: number) => (state.tasks = state.tasks.filter((t) => t.id !== id));
+  const clearDone = () => (state.tasks = state.tasks.filter((t) => !t.done));
+
+  return Card("My tasks", () => {
+    TaskInput({ onAdd: add });
+    FilterBar({ filter });
+    ul(() => {
+      Each(visible, (task) => {
+        TaskItem({ task, onToggle: () => toggle(task.id), onRemove: () => remove(task.id) });
+      });
+    });
+    Show(() => visible.value.length === 0, () => {
+      EmptyState({ filter });
+    });
+    div({ class: "row hint" }, () => {
+      span($(() => \`\${remaining.value} left\`));
+      span({ textContent: "Saved", style: { visibility: $(() => (saved.value ? "visible" : "hidden")) } });
+      button({ textContent: "Clear done", onclick: clearDone });
+    });
+  });
+}
+`}},{repo:fe,version:Te}=ae,Ne=_n(Oe,{api:Wn(ae.api,fe)}),De=new Map(Ne.map((e)=>[e.slug,e])),zn=Ne.flatMap((e)=>{let t=Un(e.slug,e.title,e.blocks);return e.slug==="api"?t.map((n)=>n.kind==="section"?{...n,kind:"api"}:n):t});function Yn(e){if(!e||e==="docs")return"#/introduction";for(let n of Ne)if(n.headings.some((a)=>a.id===e))return`#/${n.slug}#${e}`;let t=e.replace(/^(control-flow|match)-/,"");for(let n of Ne)if(n.headings.some((a)=>a.id===t))return`#/${n.slug}#${t}`;return null}function Jn(e){let t=Dn[e],n=ae.demos[e];return f({class:"demo"},()=>{if(f({class:"demo-head"},()=>{y({class:"demo-dot"}),y("Live result")}),f({class:"demo-preview"},()=>{if(t)t();else x(`Unknown demo "${e}".`)}),n)ge(n,"ts",`demos/${e}.ts`)})}var Tr={note:"Note",tip:"Tip",important:"Important",warning:"Warning",caution:"Caution"};function xt(e,t){return e.map((n)=>{switch(n.type){case"text":return document.createTextNode(n.text);case"code":{let a=document.createElement("code");return a.textContent=n.text,a}case"strong":case"em":{let a=document.createElement(n.type);return a.append(...xt(n.children,t)),a}case"link":{let a=document.createElement("a"),r=On(n.href,t);if(r.kind==="external")a.href=r.href,a.target="_blank",a.rel="noopener noreferrer",a.className="external";else a.href=r.route;return a.append(...xt(n.children,t)),a}}})}function Ee(e,t,n){e.append(...xt(Me(t),n))}function Er(e,t,n,a){let r=(o)=>{if(Ee(o,t,a),e>1)M({class:"anchor",href:`#/${a}#${n}`,ariaLabel:"Link to this section",textContent:"#"})};if(e===1)A({id:n,class:"page-title"},r);else if(e===2)ve({id:n},r);else if(e===3)ke({id:n},r);else Dt({id:n},r)}function be(e,t,n=!1){for(let a of e)switch(a.type){case"heading":Er(a.level,a.text,a.id,t);break;case"paragraph":if(n)f({class:"tight"},(r)=>Ee(r,a.text,t));else x((r)=>Ee(r,a.text,t));break;case"code":ge(a.code,a.lang,/title="([^"]+)"/.exec(a.meta)?.[1]);break;case"list":{let r=()=>{for(let o of a.items)O(()=>be(o,t,o.length===1||o.every((s)=>s.type!=="paragraph"||s===o[0])))};if(a.ordered)Jt({start:a.start},r);else N(r);break}case"quote":if(a.callout){let r=a.callout;f({class:`callout callout-${r}`,role:"note"},()=>{x({class:"callout-title",textContent:Tr[r]}),be(a.blocks,t)})}else Wt(()=>be(a.blocks,t));break;case"table":f({class:"table-wrap"},()=>{Xt(()=>{Qt(()=>st(()=>a.head.forEach((r,o)=>zt({style:{textAlign:a.align[o]||"left"}},(s)=>Ee(s,r,t))))),Zt(()=>{for(let r of a.rows)st(()=>r.forEach((o,s)=>_t({style:{textAlign:a.align[s]||"left"}},(i)=>Ee(i,o,t))))})})});break;case"hr":Yt();break;case"demo":Jn(a.name);break}}var Cr=()=>{let e=decodeURIComponent(location.hash);if(!e.startsWith("#/"))return{slug:"",anchor:e.slice(1)};let[t,n=""]=e.slice(2).split("#");return{slug:t.replace(/\/$/,""),anchor:n}},vt=m(v(location.hash)),re=m(()=>(vt.value,Cr()));function Xn(){let e=location.hash&&!location.hash.startsWith("#/")?Yn(location.hash.slice(1)):null;if(e)history.replaceState(null,"",e);vt.value=location.hash,window.addEventListener("hashchange",()=>vt.value=location.hash)}var ue;function kt(){if(!ue||ue.open)return;ue.showModal(),ue.querySelector("input")?.select()}function Zn(){document.addEventListener("keydown",(e)=>{let t=e.target instanceof HTMLElement&&e.target.closest("input, textarea, [contenteditable]");if(e.key==="k"&&(e.metaKey||e.ctrlKey)||e.key==="/"&&!t)e.preventDefault(),kt()})}function Qn(){let e=m(v("")),t=m(v(0)),n=m(()=>qn(zn,e.value)),a=(o)=>{ue?.close(),location.hash=o},r=en({class:"search",ariaLabel:"Search the docs"},()=>{f({class:"search-box"},()=>{q("search"),V({type:"search",placeholder:"Search the docs",ariaLabel:"Search the docs",autocomplete:"off",spellcheck:!1,value:e,oninput:(o)=>{e.value=o.currentTarget.value,t.value=0},onkeydown:(o)=>{let s=n.value.length;if(o.key==="ArrowDown"&&s)o.preventDefault(),t.value=(t.value+1)%s;else if(o.key==="ArrowUp"&&s)o.preventDefault(),t.value=(t.value-1+s)%s;else if(o.key==="Enter"&&s)o.preventDefault(),a(n.value[t.value].doc.href)}}),ce("Esc")}),f({class:"search-results",role:"listbox",ariaLabel:"Search results"},()=>{U(n,(o,s)=>{f({role:"option",ariaSelected:m(()=>t.value===s?"true":"false")},()=>{M({href:o.doc.href,class:m(()=>t.value===s?"hit active":"hit"),onclick:()=>ue?.close(),onmouseenter:()=>t.value=s},()=>{if(y({class:"hit-page",textContent:o.doc.kind==="api"?"API":o.doc.pageTitle}),y({class:"hit-title",textContent:o.doc.heading}),o.snippet){let[i,p,c]=o.snippet;y({class:"hit-snippet"},(l)=>{let h=document.createElement("mark");h.textContent=p,l.append(i,h,c)})}})})})}),H(()=>e.value.trim()!==""&&n.value.length===0,()=>{x({class:"search-empty",textContent:m(()=>`No results for “${e.value.trim()}”.`)})}),H(()=>e.value.trim()==="",()=>{x({class:"search-empty",textContent:"Search guides, the tutorial and the API reference."})}),f({class:"search-foot"},()=>{y(()=>{ce("↑"),ce("↓"),y(" to move")}),y(()=>{ce("↵"),y(" to open")})})});return r.addEventListener("click",(o)=>{if(o.target===r)r.close()}),ue=r,r}var ea="fia-theme",Ar=()=>{let e=localStorage.getItem(ea);if(e==="light"||e==="dark")return e;return matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"},de=m(v(Ar()));function ta(){T(()=>{document.documentElement.dataset.theme=de.value})}function na(){de.value=de.value==="dark"?"light":"dark",localStorage.setItem(ea,de.value)}var ye=m(v(!1));function aa(){return Ht({class:"topbar"},()=>{f({class:"topbar-inner"},()=>{k({class:"icon-btn menu-btn",ariaLabel:"Toggle navigation",ariaExpanded:m(()=>ye.value?"true":"false"),onclick:()=>ye.value=!ye.value},()=>{q("menu")}),M({class:"brand",href:"#/",ariaLabel:"Fia home"},()=>{Nt({src:"assets/logo.svg",alt:"",width:26,height:26}),y({class:"brand-name",textContent:"fia"}),y({class:"version",textContent:`v${Te}`})}),Re({class:"topnav",ariaLabel:"Main"},()=>{let e=(t,n,a)=>M({href:n,textContent:t,class:m(()=>a(re.value.slug)?"active":"")});e("Docs","#/introduction",(t)=>t!==""&&!t.startsWith("tutorial")&&t!=="api"),e("Tutorial","#/tutorial/1-first-app",(t)=>t.startsWith("tutorial")),e("API","#/api",(t)=>t==="api")}),f({class:"topbar-actions"},()=>{k({class:"search-trigger",ariaLabel:"Search the docs",onclick:kt},()=>{q("search",16),y({class:"search-trigger-label",textContent:"Search"}),ce({class:"search-trigger-kbd",textContent:navigator.platform.startsWith("Mac")?"⌘K":"Ctrl K"})}),M({class:"icon-btn",href:fe,target:"_blank",rel:"noopener noreferrer",ariaLabel:"Fia on GitHub"},()=>{q("github")}),k({class:"icon-btn",ariaLabel:m(()=>de.value==="dark"?"Switch to light theme":"Switch to dark theme"),onclick:na},(e)=>{T(()=>{e.replaceChildren(q(de.value==="dark"?"sun":"moon"))})})})})})}function Vr(){return Re({class:"sidebar",ariaLabel:"Documentation"},()=>{for(let e of Oe)f({class:"sidebar-section"},()=>{x({class:"sidebar-title",textContent:e.title}),N(()=>{for(let t of e.pages){let n=De.get(t.slug);if(!n)continue;O(()=>{M({href:`#/${n.slug}`,textContent:n.title.replace(/^\d+\.\s*/,""),class:m(()=>re.value.slug===n.slug?"active":""),ariaCurrent:m(()=>re.value.slug===n.slug?"page":void 0),onclick:()=>{ye.value=!1}})})}})})})}function Gr(e){let t=e.headings.filter((r)=>r.level<=3);if(t.length<2)return;let n=m(v(t[0].id));jt({class:"outline",ariaLabel:"On this page"},()=>{x({class:"outline-title",textContent:"On this page"}),N(()=>{for(let r of t)O({class:r.level===3?"sub":""},()=>{M({href:`#/${e.slug}#${r.id}`,textContent:r.text,class:m(()=>n.value===r.id?"active":"")})})})});let a=()=>{let r=t[0].id;for(let o of t){let s=document.getElementById(o.id);if(s&&s.getBoundingClientRect().top<window.innerHeight*0.25)r=o.id}n.value=r};window.addEventListener("scroll",a,{passive:!0}),L(()=>window.removeEventListener("scroll",a))}function Fr(e){if(!e.prev&&!e.next)return;Re({class:"pager",ariaLabel:"Previous and next page"},()=>{if(e.prev){let t=e.prev;M({class:"pager-link prev",href:`#/${t.slug}`},()=>{y({class:"pager-label",textContent:"Previous"}),y({class:"pager-title",textContent:t.title})})}else y();if(e.next){let t=e.next;M({class:"pager-link next",href:`#/${t.slug}`},()=>{y({class:"pager-label",textContent:"Next"}),y({class:"pager-title",textContent:t.title})})}})}function Pr(e){let t=De.get(e);f({class:"docs-main"},()=>{if(!t){rt({class:"prose"},()=>{x({class:"eyebrow",textContent:"404"}),be([{type:"heading",level:1,text:"Page not found",id:"not-found"},{type:"paragraph",text:"That page doesn't exist (any more). Try [the introduction](#/introduction) or search with Ctrl K."}],"")});return}rt({class:"prose"},()=>{x({class:"eyebrow",textContent:t.section}),be(t.blocks,t.slug),Fr(t),ot({class:"page-meta"},()=>{let n=t.file?`${fe}/edit/main/${t.file}`:`${fe}/tree/main/src/core`;M({href:n,target:"_blank",rel:"noopener noreferrer"},()=>{q("edit",14),y(t.file?"Edit this page on GitHub":"Generated from the JSDoc in src/core")})})}),Gr(t)})}function ra(){return f({class:"docs"},()=>{f({class:"scrim",onclick:()=>{ye.value=!1}}),Vr(),U(()=>[re.value.slug],(e)=>Pr(e))})}function je(){return ot({class:"site-footer"},()=>{f({class:"site-footer-inner"},()=>{y(`Fia v${Te} · MIT licensed · This site is built with Fia.`),f({class:"site-footer-links"},()=>{M({href:fe,target:"_blank",rel:"noopener noreferrer",textContent:"GitHub"}),M({href:"https://jsr.io/@fia/core",target:"_blank",rel:"noopener noreferrer",textContent:"JSR"}),M({href:"llms.txt",textContent:"llms.txt"})})})})}function oa(e=ye){T(()=>{let{slug:t,anchor:n}=re.value;e.value=!1;let a=De.get(t);document.title=t===""?"Fia · Reactive UI in plain TypeScript":`${a?.title??"Not found"} · Fia`,requestAnimationFrame(()=>{let r=n?document.getElementById(n):null;if(r)r.scrollIntoView();else window.scrollTo(0,0)})}),T(()=>{document.body.classList.toggle("nav-open",e.value)})}var sa=(e)=>{let t=ae.sizes.find((n)=>n.name===e);return t?`${(t.gzip/1024).toFixed(1)} KB`:""},wt=[{label:"Deno",command:"deno add jsr:@fia/core"},{label:"Bun",command:"bunx jsr add @fia/core"},{label:"npm",command:"npx jsr add @fia/core"},{label:"pnpm",command:"pnpm dlx jsr add @fia/core"}];function $r(){let e=m(v(0));return f({class:"install"},()=>{f({class:"install-tabs",role:"tablist",ariaLabel:"Package manager"},()=>{wt.forEach((t,n)=>{k({type:"button",role:"tab",textContent:t.label,ariaSelected:m(()=>e.value===n?"true":"false"),class:m(()=>e.value===n?"active":""),onclick:()=>{e.value=n}})})}),f({class:"install-line"},()=>{y({class:"prompt",textContent:"$"}),qt(m(()=>wt[e.value].command)),pt(()=>wt[e.value].command)})})}var Lr=[{title:"Fine-grained signals",body:"`$()` creates signals, computed values and stores. When state changes, only the text node or attribute that reads it updates."},{title:"Immutable by default",body:"State is read-only until you opt in with `Mut` or by naming mutable keys. Enforced by the types and at runtime."},{title:"A typed DOM",body:"Elements, attributes, ARIA, CSS values and events are all typed. In a handler, `e.currentTarget` is the element you're on."},{title:"Exhaustive matching",body:"`Match` renders by union member, string, number or range. Forgetting a case is a compile error."},{title:"Small and dependency-free",body:`About ${sa("full")} gzipped for everything, ${sa("signals-only")} for signals alone. Size budgets are checked in CI.`},{title:"Just functions",body:"No JSX, no virtual DOM, no compiler. Components are functions, conditions are `if`, lists are `for` until they need to react."}],Ir=[{title:"Tutorial",body:"Build a small task app in six steps.",href:"#/tutorial/1-first-app"},{title:"Guides",body:"Elements, reactivity, stores, control flow and components.",href:"#/guide/elements"},{title:"Best practices",body:"Conventions that keep Fia apps fast, typed and leak-free.",href:"#/best-practices"},{title:"API reference",body:"Every export, generated from the source.",href:"#/api"}];function Rr(e,t){e.split(/(`[^`]+`)/).forEach((n)=>{if(n.startsWith("`")){let a=document.createElement("code");a.textContent=n.slice(1,-1),t.append(a)}else t.append(n)})}function ia(){return Bt({class:"home"},()=>{X({class:"hero"},()=>{M({class:"pill",href:"#/introduction"},()=>{y({class:"pill-tag",textContent:`v${Te}`}),y("Under active development: APIs may change")}),A("Reactive UI in plain TypeScript"),x({class:"lead",textContent:"Fia is a small library of fine-grained signals and typed element functions. No JSX, no virtual DOM, no compiler and no dependencies."}),f({class:"hero-actions"},()=>{M({class:"btn primary",href:"#/tutorial/1-first-app"},()=>{y("Start the tutorial"),q("arrowRight",16)}),M({class:"btn",href:"#/introduction",textContent:"Read the docs"})}),$r()}),X({class:"showcase"},()=>{f({class:"showcase-code"},()=>{ge(ae.demos.counter??"","ts","counter.ts")}),f({class:"showcase-result"},()=>{x({class:"showcase-label",textContent:"Result"}),f({class:"demo-preview"},()=>{we()}),x({class:"showcase-note",textContent:"Each click updates one text node. Nothing else re-runs: there is no component render."})})}),X({class:"features"},()=>{ve({class:"section-title",textContent:"Why Fia"}),f({class:"feature-grid"},()=>{for(let e of Lr)f({class:"feature"},()=>{ke(e.title),x((t)=>Rr(e.body,t))})})}),X({class:"learn"},()=>{ve({class:"section-title",textContent:"Start learning"}),f({class:"learn-grid"},()=>{for(let e of Ir)M({class:"learn-card",href:e.href},()=>{ke(()=>{y(e.title),q("arrowRight",16)}),x(e.body)})})}),je()})}ta();Xn();var Kr=()=>f({class:"app"},()=>{aa(),H(()=>re.value.slug==="",{then:()=>ia(),else:()=>{ra(),je()}}),Qn()});tn(Kr,"#app");oa();Zn();

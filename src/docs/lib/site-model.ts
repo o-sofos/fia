@@ -1,0 +1,58 @@
+/**
+ * The docs as data: every page parsed once, with its title, outline and
+ * neighbours. Pure; shared by the site, the build (llms.txt) and the checks.
+ */
+
+import { parse, plainText, type Block } from "./markdown";
+import type { SectionDef } from "../content/pages";
+
+export interface Heading {
+  level: number;
+  text: string;
+  id: string;
+}
+
+export interface Page {
+  slug: string;
+  title: string;
+  section: string;
+  /** Markdown file under src/docs/content, or null when generated */
+  file: string | null;
+  source: string;
+  blocks: Block[];
+  headings: Heading[];
+  prev: Page | null;
+  next: Page | null;
+}
+
+export function buildPages(sections: readonly SectionDef[], generated: Record<string, string>): Page[] {
+  const pages: Page[] = [];
+  for (const section of sections) {
+    for (const def of section.pages) {
+      const source = def.source ?? generated[def.slug];
+      if (source === undefined) throw new Error(`[docs] no source for page "${def.slug}"`);
+      const blocks = parse(source);
+      const h1 = blocks.find((b) => b.type === "heading" && b.level === 1);
+      const headings: Heading[] = [];
+      for (const b of blocks) {
+        if (b.type === "heading" && b.level > 1) headings.push({ level: b.level, text: plainText(b.text), id: b.id });
+      }
+      pages.push({
+        slug: def.slug,
+        title: h1 && h1.type === "heading" ? plainText(h1.text) : def.slug,
+        section: section.title,
+        file: def.source === null ? null : `src/docs/content/${def.slug}.md`,
+        source,
+        blocks,
+        headings,
+        prev: null,
+        next: null,
+      });
+    }
+  }
+  pages.forEach((p, i) => {
+    p.prev = pages[i - 1] ?? null;
+    p.next = pages[i + 1] ?? null;
+  });
+  return pages;
+}

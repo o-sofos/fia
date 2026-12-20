@@ -1,0 +1,140 @@
+# Elements
+
+Every HTML tag has a function of the same name: `div`, `button`, `input`, `table`, … Calling one creates the element, applies its props, renders its children and appends it to the current parent.
+
+## Call shapes
+
+All elements accept the same four shapes:
+
+```ts
+section();                                 // empty
+section({ id: "intro", class: "card" });   // props
+section(() => {                            // children
+  h2("Title");
+});
+section({ class: "card" }, () => {         // props, then children
+  h2("Title");
+});
+```
+
+A children callback makes the new element the parent of everything created inside it. It also receives the element itself and an `onMount` helper (see [Lifecycle](#lifecycle)).
+
+### Text first
+
+Elements that usually hold text (`h1`–`h6`, `p`, `span`, `div`, `li`, `td`, `label`, `strong`, `code`, …) also take text as the first argument, followed by props and children:
+
+```ts
+const count = $(Mut(0)); // @hide
+h1("Hello");                                   // text
+h1($(() => `Count: ${count.value}`));          // reactive text
+h1("Hello", { class: "title" });               // text, props
+h1("Main title", { class: "hero" }, () => {    // text, props, children
+  span(" subtitle");
+});
+```
+
+### Buttons and click handlers
+
+`button`, `summary`, `option` and `optgroup` add one more shape: text followed by a click handler.
+
+```ts
+const count = $(Mut(0)); // @hide
+button("Increment", () => count.value++);
+```
+
+> [!CAUTION]
+> Don't combine text, props and a handler: in `button("Save", { class: "primary" }, () => save())` the third argument is a **children callback**, so it runs once while rendering, not on click. Put the handler in the props instead: `button({ textContent: "Save", class: "primary", onclick: save })`.
+
+### Void elements
+
+Elements that can't have children (`input`, `img`, `br`, `hr`, `meta`, `link`, …) take props only:
+
+```ts
+input({ type: "email", placeholder: "you@example.com", required: true });
+img({ src: "/photo.jpg", alt: "A photo", loading: "lazy" });
+hr();
+```
+
+## Props
+
+Props set DOM properties or attributes, by name. Fia knows which names are properties (`value`, `checked`, `textContent`, …) and which are attributes.
+
+- `class` takes a string, or an object of class names to booleans.
+- `style` takes an object of CSS properties, typed per property.
+- `aria*` props (`ariaLabel`, `ariaExpanded`, …) become `aria-*` attributes, with typed values.
+- `on*` props are event handlers (see below).
+
+```ts
+const active = $(Mut(false)); // @hide
+div({
+  id: "panel",
+  class: { panel: true, active },
+  style: { display: "flex", gap: "1rem" },
+  ariaLabel: "Settings",
+});
+```
+
+### Reactive props
+
+Any prop can be a signal. Fia binds it, and updates only that property when the signal changes:
+
+```ts
+const progress = $(Mut(40));
+const error = $(Mut(""));
+
+div({
+  class: $(() => (error.value ? "field invalid" : "field")),
+  style: { width: $(() => `${progress.value}%`) },
+  title: $(() => error.value || undefined), // undefined removes the attribute
+});
+```
+
+A signal that yields `null` or `undefined` removes the attribute (or resets the property).
+
+## Events
+
+Event handlers are props named `on` + the event name, in lower case:
+
+```ts
+input({
+  type: "text",
+  oninput: (e) => console.log(e.currentTarget.value), // e.currentTarget: HTMLInputElement
+  onkeydown: (e) => {
+    if (e.key === "Escape") e.currentTarget.blur();
+  },
+});
+```
+
+Handlers are typed for the element, so `e.currentTarget` needs no cast. Common events (click, input, keydown, …) are **delegated**: Fia keeps one listener per event type on the document instead of one per element. See [Performance](performance.md#event-delegation).
+
+## Lifecycle
+
+A children callback receives the element and `onMount`. Callbacks passed to `onMount` run after the element is in the document, when layout can be measured. Return a function to clean up when the element's scope is disposed.
+
+```ts
+div((el, onMount) => {
+  p("Measured after mount");
+  onMount(() => {
+    console.log(el.offsetHeight); // layout is available here
+  });
+});
+```
+
+For resources tied to a component rather than an element, use [`onCleanup`](reactivity.md#cleanup).
+
+## How nesting works
+
+Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes the new element, runs, and pops it. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`.
+
+A children callback also collects its children in a `DocumentFragment` and inserts them in one operation. `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
+
+## Element types at a glance
+
+| Kind | Examples | Extra shapes |
+|---|---|---|
+| Standard | `section`, `nav`, `form`, `ul`, `table`, `dialog` | none |
+| Text | `h1`–`h6`, `p`, `div`, `span`, `li`, `td`, `label`, `code` | text first |
+| Interactive | `button`, `summary`, `option`, `optgroup` | text + click handler |
+| Void | `input`, `img`, `br`, `hr`, `meta`, `link` | props only |
+
+The [API reference](../api.md#html-elements) lists every element function.

@@ -1,0 +1,97 @@
+# Best practices
+
+The conventions that keep Fia apps fast, typed and free of leaks. Most of them follow from two rules: **state is read-only unless you say otherwise**, and **component code runs once**.
+
+This page doubles as a brief for coding agents: point yours at it, or at [`llms-full.txt`](https://o-sofos.github.io/fia/llms-full.txt), before it writes Fia code. [Coding agents](agents.md) has instructions to drop into your repository.
+
+## State
+
+**Opt in to mutability per key.** `$(obj, "a", "b")` documents exactly what changes. Reach for `$(Mut(obj))` when most of an object changes, such as a form or a large mutable collection.
+
+**Derive, don't synchronise.** If a value can be computed from other state, make it a computed signal. Never keep two signals in step with an effect.
+
+```ts
+const items = $(Mut([1, 2, 3])); // @hide
+// ✅ derived: always correct, cached, lazy
+const total = $(() => items.reduce((sum, n) => sum + n, 0));
+
+// ❌ synchronised by hand: an extra signal, an extra effect, and a window where they disagree
+const totalCopy = $(Mut(0));
+$e(() => (totalCopy.value = items.reduce((sum, n) => sum + n, 0)));
+```
+
+**Update one way per piece of state.** Either replace values (`state.items = [...]`) or mutate a `Mut` store in place, not both. Replacing is the default in these docs: one assignment, one notification, and `Each` sees changed items as new.
+
+**Batch writes that belong together.** Effects run synchronously after every write; `batch` runs them once, after the last.
+
+**Keep stores flat.** Primitives and arrays at the top level, objects inside arrays. Nested objects are read-only in a store's types (see [Stores](guide/stores.md#keep-stores-flat)).
+
+**Derive union-shaped values.** A value that is one of several shapes (`loading | ready | error`) is best a computed signal over plain state, read with `Match(value, "status", …)`. See [Loading data](examples.md#loading-data).
+
+**Don't cast away read-only.** A compile error on a write means the state wasn't declared mutable. Opt in where it's declared; `as any` hides the runtime error until a user hits it.
+
+## Rendering
+
+**Plain code for static structure, control flow for reactive structure.** A list rendered once is a `for` loop; a list that changes is `Each`. A condition fixed at render time is `if`; one that changes is `Show` or `Match`.
+
+**Pass signals, not values.** Elements bind signals; a `.value` read at render time is a constant.
+
+```ts
+const count = $(Mut(0)); // @hide
+p(count);                              // ✅ updates
+p($(() => `Count: ${count.value}`));   // ✅ updates
+p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
+```
+
+**Prefer `Match` to chains of `Show`.** `Match` is exhaustive: add a status to a union and every `Match` on it fails to compile until handled.
+
+**Bind narrowly.** Bind the one property that changes (`textContent`, a `class`, one `style` property). Rebuilding elements inside an effect throws away Fia's main advantage.
+
+**Key lists by identity or id, never by index.** `Each` keys objects by identity already; give a key function for database ids. The `index` argument is the position at render time, not a stable identity.
+
+**Put handlers in props.** `button("Save", save)` is fine. `button("Save", { class: "primary" }, save)` is not: the third argument is a children callback, so `save` runs while rendering. Write `button({ textContent: "Save", class: "primary", onclick: save })`.
+
+## Components
+
+- **Functions in PascalCase** that take one typed props object and **return their root element**.
+- **Signals for changing inputs** (`Signal<T>` to read, `WritableSignal<T>` to read and write); plain values for fixed ones.
+- **State lives where it's used.** Lift it only as far as the nearest component that needs it.
+- **No effects for DOM work.** If an effect sets `textContent`, `className` or `style`, it should be a binding.
+- **Clean up what you start.** Timers, subscriptions, observers and global listeners get an `onCleanup`. Bindings and effects don't need one: their scope disposes them.
+
+## Effects
+
+- **For side effects only**: storage, network, logging, imperative APIs. Keep each one small and focused.
+- **Never write a signal the same effect reads.** It re-triggers itself. If you're computing a value, use a computed signal.
+- **Untrack deliberately.** `peek()` and `untrack` are for values an effect needs but shouldn't re-run for. Comment why.
+- **Own long-lived effects.** Outside a component, keep the dispose function `$e` returns, or create effects inside `root`.
+
+## Accessibility
+
+- Use the element for the job: `button` for actions, `a` for navigation, `label` around or for every input, headings in order.
+- Give icon-only buttons an `ariaLabel`.
+- Fia's ARIA types reject roles without required names (`listbox`, `dialog`, …) and invalid `aria-*` values. Fix the markup rather than casting.
+- Prefer native `dialog`, `details` and form validation to hand-built versions.
+
+## TypeScript
+
+- Compile with `"strict": true` and run `tsc --noEmit` in CI. Most Fia mistakes are type errors.
+- Annotate literal unions when creating signals, `$(Mut<Theme>("light"))`, so the signal accepts every member.
+- Type component props explicitly; let everything else infer.
+
+## Common mistakes
+
+| Mistake | What happens | Fix |
+|---|---|---|
+| `p(count.value)` | The text never updates | `p(count)` or `p($(() => …))` |
+| `const { name } = store` | `name` is frozen at its first value | Read `store.name` in the binding |
+| `button("Save", props, save)` | `save` runs during render, not on click | `onclick: save` in props |
+| Writing a read-only signal or key | Compile error; throws at runtime | `Mut(...)` or list the key in `$(obj, "key")` |
+| An effect writes what it reads | It re-runs itself | Derive with `$(() => …)` |
+| Using `Each`'s `index` as identity | The wrong item changes after a reorder | Use the item or its id |
+| A timer without `onCleanup` | It keeps running after the component is gone | `onCleanup(() => clearInterval(id))` |
+| `Show` for a condition that never changes | Needless bookkeeping | Plain `if` |
+
+## For coding agents
+
+[Coding agents](agents.md) has a block of these rules to paste into your repository's `AGENTS.md`, along with where agents find the docs, how they should check their work, and what to look for when reviewing their code.

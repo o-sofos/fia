@@ -1,0 +1,42 @@
+/**
+ * Data the docs build (scripts/build-docs.ts) computes from the repository
+ * and injects as the `__SITE__` global, so the site never hard-codes facts
+ * that live elsewhere: the version (jsr.json), size budgets
+ * (size-limits.json), the API reference (JSDoc in src/core) and demo sources.
+ */
+
+export interface ApiParam {
+  name: string;
+  doc: string;
+}
+
+export type ApiKind = "function" | "const" | "type" | "interface" | "class" | "element";
+
+export interface ApiEntry {
+  name: string;
+  kind: ApiKind;
+  /** Reference section, from the declaring module */
+  category: string;
+  /** Entry points that export it: "fia", "fia/signals", … */
+  from: string[];
+  /** Declaration(s) as written in the source; overloads one per line */
+  signature: string;
+  /** JSDoc description (Markdown) */
+  doc: string;
+  params: ApiParam[];
+  returns: string;
+  examples: string[];
+  deprecated: string | null;
+  /** Repository path and line, e.g. src/core/mount.ts#L29 */
+  source: string;
+}
+
+export interface SiteData {
+  version: string;
+  repo: string;
+  /** Gzip budgets from size-limits.json, enforced in CI */
+  sizes: { name: string; gzip: number }[];
+  api: ApiEntry[];
+  /** Demo name → its source file, shown next to the live demo */
+  demos: Record<string, string>;
+}

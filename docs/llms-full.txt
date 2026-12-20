@@ -1,0 +1,3450 @@
+<!-- src/docs/content/introduction.md -->
+
+# Introduction
+
+Fia is a small library for building reactive user interfaces in TypeScript. You describe the DOM with plain functions (`div`, `button`, `ul`, …), keep state in signals, and Fia updates exactly the nodes that read the state that changed.
+
+```ts
+import { $, Mut, button, div, p } from "fia";
+
+const count = $(Mut(0));
+
+div(() => {
+  p($(() => `Clicked ${count.value} times`));
+  button("Click me", () => count.value++);
+});
+```
+
+There's no JSX to compile, no virtual DOM to diff and no component re-render. The `p` above holds one binding to `count`; a click updates that one text node and nothing else runs.
+
+> [!WARNING]
+> Fia is under active development. APIs may change between minor versions until 1.0.
+
+## Why Fia
+
+- **Plain functions.** Elements are functions, components are functions, and static structure is ordinary `if` and `for`. Nothing to compile, nothing to learn twice.
+- **Fine-grained reactivity.** `$()` creates signals, computed values and stores. Effects track what they read and re-run only when that changes.
+- **Immutable by default.** State is read-only until you opt in, with `Mut()` or by naming the keys that may change. The types and the runtime both enforce it. See [Stores and immutability](guide/stores.md).
+- **A typed DOM.** Props, attributes, ARIA, CSS values and event handlers are typed per element. In an `input`'s `oninput`, `e.currentTarget` is an `HTMLInputElement`.
+- **Exhaustive control flow.** `Match` checks at compile time that every member of a union is handled.
+- **Small, with no dependencies.** About 10 KB gzipped for everything and under 2.5 KB for signals alone. CI fails if a bundle outgrows its budget.
+
+## How it works
+
+Three ideas carry the library:
+
+1. **Signals hold state.** Reading `signal.value` inside an effect, a computed value or a reactive prop subscribes to it; writing it notifies the subscribers.
+2. **Elements append themselves.** Calling `div()` creates a `<div>` and appends it to the current parent. A children callback, `div(() => { … })`, makes the new element the parent of everything created inside it, so nesting in code is nesting in the DOM.
+3. **Bindings, not re-renders.** When you pass a signal as text or as a prop, Fia binds that one property to it. Your component function runs once.
+
+## Compared with other libraries
+
+| | Fia | React | Solid | Svelte |
+|---|---|---|---|---|
+| Templates | Function calls | JSX | JSX | Compiled templates |
+| Updates | Fine-grained signals | Re-render and diff a virtual DOM | Fine-grained signals | Compiled fine-grained updates |
+| Build step | None required | JSX transform | JSX compiler | Compiler |
+| Changing state | Read-only unless opted in | `setState` with new values | Setter functions | Assigning to `$state` |
+
+## Where to go next
+
+- New to Fia? Start the [tutorial](tutorial/1-first-app.md): it builds a small app in six steps.
+- Setting up a project? See [Installation](installation.md).
+- Coming from another framework? Read [Reactivity](guide/reactivity.md) and [Best practices](best-practices.md); a few habits differ.
+- Looking for a function? The [API reference](api.md) lists every export.
+
+---
+
+<!-- src/docs/content/installation.md -->
+
+# Installation
+
+Fia is published on [JSR](https://jsr.io/@fia/core) as `@fia/core`. It ships as TypeScript source and works with Deno, Bun and any Node-based bundler.
+
+## Requirements
+
+- Deno 1.30+, Bun 1.0+ or Node.js 18+
+- TypeScript in `strict` mode. Fia's types (immutability, typed events, exhaustive `Match`) assume it.
+
+## Install the package
+
+```bash
+# Deno
+deno add jsr:@fia/core
+
+# Bun
+bunx jsr add @fia/core
+
+# npm, pnpm or Yarn
+npx jsr add @fia/core
+pnpm dlx jsr add @fia/core
+yarn dlx jsr add @fia/core
+```
+
+Run the same command again to update to the latest version.
+
+## Import as `fia`
+
+The examples in these docs import from `"fia"`. Either write `"@fia/core"` instead, or install the package under the name `fia`:
+
+```bash
+# npm-compatible package managers: point @jsr at JSR's registry, then install with an alias
+echo "@jsr:registry=https://npm.jsr.io" >> .npmrc
+bun add fia@npm:@jsr/fia__core     # or: npm install fia@npm:@jsr/fia__core
+```
+
+With Deno, map the name in `deno.json`:
+
+```json
+{
+  "imports": {
+    "fia": "jsr:@fia/core",
+    "fia/": "jsr:/@fia/core/"
+  }
+}
+```
+
+## Your first page
+
+Bun can serve an HTML file and bundle the TypeScript it references, so a project needs only two files.
+
+```html
+<!doctype html>
+<html lang="en">
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
+```
+
+```ts
+import { div, h1, mount, p } from "fia";
+
+const App = () =>
+  div(() => {
+    h1("Hello, Fia!");
+    p("Edit main.ts and save: the page reloads.");
+  });
+
+mount(App, "#app");
+```
+
+```bash
+bun ./index.html
+```
+
+Vite works the same way: create a `vanilla-ts` project with `npm create vite@latest`, install Fia, and replace `src/main.ts`.
+
+## Mounting
+
+`mount(component, target)` clears `target`, renders the component inside its own scope and returns a function that unmounts it. Unmounting removes the app's element and disposes every effect, computed value and control-flow block the app created.
+
+```ts
+const unmount = mount(App, "#app");
+
+// Later, e.g. in a test or before hot-reloading
+unmount();
+```
+
+Without `mount`, elements created at the top level append to `document.body`. That's handy for experiments; real apps should mount into a container.
+
+## Entry points
+
+`fia` exports everything. Smaller entry points exist to say what a module uses:
+
+| Import | Contains | Use it for |
+|---|---|---|
+| `fia` | Everything | Apps |
+| `fia/signals` | `$`, `$e`, `batch`, `Mut`, `untrack`, `onCleanup`, `root` | Reactive state without the DOM |
+| `fia/elements` | Signals, HTML elements and `mount` | UI code that doesn't need control flow |
+| `fia/control` | Signals and `Show`, `Each`, `Match` | Control-flow helpers |
+| `fia/svg` | SVG elements, under their tag names | Graphics |
+
+```ts
+import { $, $e, batch } from "fia/signals";
+import { svg, circle } from "fia/svg";
+```
+
+All entry points tree-shake the same way: a bundle contains only what you use, whichever one you import from.
+
+## TypeScript settings
+
+A minimal `tsconfig.json` for a Fia app:
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noEmit": true
+  }
+}
+```
+
+---
+
+<!-- src/docs/content/tutorial/1-first-app.md -->
+
+# 1. Your first app
+
+In this tutorial you'll build a small task list, one idea at a time: elements, signals, stores, lists, components and effects. Each step ends with the complete code running live, so you can compare it with yours.
+
+You need a project with Fia installed; [Installation](../installation.md#your-first-page) sets one up in two files. Then open `main.ts`.
+
+## Elements are functions
+
+Every HTML tag has a function with the same name. Calling it creates the element and appends it to the current parent:
+
+```ts
+import { h1, p } from "fia";
+
+h1("My tasks");
+p("Nothing is reactive yet.");
+```
+
+With no parent, elements go to `document.body`. To nest, pass a **children callback**: everything created inside it is appended to the new element.
+
+```ts
+div({ class: "tasks" }, () => {
+  h1("My tasks");
+  ul(() => {
+    li("Read the tutorial");
+    li("Build something small");
+  });
+});
+```
+
+Every element accepts the same shapes: nothing, props, a children callback, or props followed by a children callback. Text elements such as `h1`, `p` and `li` also take their text first, as above. [Elements](../guide/elements.md) covers the full set.
+
+## Static structure is plain code
+
+Nothing here needs a special loop or condition. Fia doesn't re-run this code, so ordinary `for` and `if` are the right tools for structure that doesn't change:
+
+```ts
+const titles = ["Read the tutorial", "Build something small"];
+
+ul(() => {
+  for (const title of titles) {
+    li(title);
+  }
+});
+```
+
+You'll reach for reactive versions (`Each`, `Show`) only when the structure depends on state that changes, in step 4.
+
+## Mount the app
+
+Wrap the UI in a function that returns its root element, and `mount` it into the page:
+
+```ts
+const App = () =>
+  div({ class: "tasks" }, () => {
+    h1("My tasks");
+  });
+
+mount(App, "#app");
+```
+
+`mount` clears the target, renders `App` and returns a function that removes it again, disposing everything it set up.
+
+## The result
+
+:::demo tutorial-1
+
+Next, the list needs state: [2. State with signals](2-signals.md).
+
+---
+
+<!-- src/docs/content/tutorial/2-signals.md -->
+
+# 2. State with signals
+
+A **signal** holds a value and remembers who reads it. When the value changes, everything that read it updates, and nothing else does.
+
+## Create a signal
+
+`$()` creates one. Signals are **read-only by default**; wrap the initial value in `Mut()` to get a signal you can write:
+
+```ts
+const title = $("My tasks"); // Signal<string>: read-only
+const draft = $(Mut(""));    // WritableSignal<string>
+
+draft.value = "Buy milk";    // ✅
+title.value = "Other";       // ❌ compile error, and it throws at runtime
+```
+
+Read-only by default makes every place that changes state explicit. You'll see the same rule for objects in the next step.
+
+## Show a signal
+
+Pass a signal where an element expects text or a prop value, and Fia keeps that spot up to date:
+
+```ts
+const draft = $(Mut(""));
+
+p(draft);                                  // text follows the signal
+input({ value: draft, placeholder: "…" }); // so does the value property
+```
+
+## Derive values
+
+`$(() => …)` creates a **computed** signal from other signals. It recalculates when something it read changes, and only when you read it:
+
+```ts
+const draft = $(Mut(""));
+const length = $(() => draft.value.trim().length);
+const message = $(() => (length.value === 0 ? "Type a task above." : `Next up: ${draft.value.trim()}`));
+
+p(message);
+```
+
+Prefer a computed signal to a hand-built string: it's cached, and it can't drift out of date.
+
+## Handle events
+
+Event handlers are props named `on` + the event: `onclick`, `oninput`, `onsubmit`, and so on. They're typed per element, so `e.currentTarget` is the element itself:
+
+```ts
+const draft = $(Mut(""));
+
+input({
+  type: "text",
+  value: draft,
+  oninput: (e) => (draft.value = e.currentTarget.value), // e.currentTarget: HTMLInputElement
+});
+```
+
+Together, `value: draft` and `oninput` form a two-way binding: explicit, and no magic.
+
+## The result
+
+The input below drives two computed values. Only the two paragraphs update as you type; `App` itself ran once.
+
+:::demo tutorial-2
+
+Next: one signal per value doesn't scale to a whole app. [3. Stores and immutability](3-stores.md) groups state into an object.
+
+---
+
+<!-- src/docs/content/tutorial/3-stores.md -->
+
+# 3. Stores and immutability
+
+Pass an object to `$()` and you get a **store**: an object whose properties are each reactive. Read them like plain properties, with no `.value`.
+
+```ts
+const state = $({ draft: "", tasks: [] as string[] });
+
+p($(() => `${state.tasks.length} tasks`)); // reactive read of one property
+```
+
+## Read-only unless you say so
+
+Like signals, stores are **immutable by default**. Name the keys that may change as extra arguments:
+
+```ts
+interface Task {
+  id: number;
+  title: string;
+  done: boolean;
+}
+
+const state = $({ draft: "", nextId: 1, tasks: [] as Task[] }, "draft", "nextId", "tasks");
+
+state.draft = "Buy milk"; // ✅ listed as mutable
+state.nextId++;           // ✅
+```
+
+A key you didn't list is read-only in the types, and assigning it at runtime throws an error that says how to opt in. To make every key writable, wrap the object instead: `$(Mut({ … }))`.
+
+## Update by replacing
+
+The tutorial treats each task as an immutable value: to change the list, assign a new array.
+
+```ts
+state.tasks = [...state.tasks, { id: state.nextId, title: "Buy milk", done: false }];
+```
+
+Replacing is explicit and easy to follow: one assignment, one update. [Stores](../guide/stores.md) covers the alternatives, such as in-place `push` on a `Mut` store.
+
+## Batch related writes
+
+Adding a task writes three keys. Each write notifies its readers immediately, so wrap related writes in `batch` to run the effects once, after all of them:
+
+```ts
+const add = () => {
+  const title = state.draft.trim();
+  if (!title) return;
+  batch(() => {
+    state.tasks = [...state.tasks, { id: state.nextId, title, done: false }];
+    state.nextId++;
+    state.draft = "";
+  });
+};
+```
+
+## Reactive props
+
+Any prop can take a signal, including a computed one. Here the button disables itself while the draft is empty:
+
+```ts
+button({ type: "submit", textContent: "Add", disabled: $(() => !state.draft.trim()) });
+```
+
+> [!WARNING]
+> Don't destructure a store: `const { draft } = state` copies the current value, and that copy never updates. Read `state.draft` where you need it.
+
+## The result
+
+Submitting the form adds a task, so the count updates. The list itself comes in the next step.
+
+:::demo tutorial-3
+
+Next: [4. Lists and conditions](4-lists-and-conditions.md).
+
+---
+
+<!-- src/docs/content/tutorial/4-lists-and-conditions.md -->
+
+# 4. Lists and conditions
+
+So far the structure of the page never changed. A task list does: tasks come and go, and an empty list needs a message. That's what Fia's three control-flow helpers are for.
+
+| Helper | Renders | Instead of |
+|---|---|---|
+| `Each` | One block per item, kept in sync with an array | `for` |
+| `Show` | One of two blocks, by a condition | `if` / `else` |
+| `Match` | The block for the current case of a value | `switch` |
+
+Use them only when the structure depends on state that changes. Static structure stays plain `for` and `if`.
+
+## Render a list with `Each`
+
+`Each` takes the items (an array, or a function or signal that returns one) and a function that renders one item:
+
+```ts
+ul(() => {
+  Each(() => state.tasks, (task) => {
+    li(task.title);
+  });
+});
+```
+
+When the array changes, `Each` reconciles by key: items that stayed keep their DOM nodes (and focus, and scroll position); only new items render and only removed items are destroyed. Objects are keyed by identity and unique primitives by value, so you rarely need a key function. See [Control flow](../guide/control-flow.md#each).
+
+## Update items immutably
+
+To toggle a task, replace it with a new object. Its old row is removed and a fresh row renders with the new state; every other row is untouched.
+
+```ts
+const toggle = (id: number) => {
+  state.tasks = state.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t));
+};
+const remove = (id: number) => {
+  state.tasks = state.tasks.filter((t) => t.id !== id);
+};
+```
+
+Use the task's `id`, not its index: the `index` argument `Each` passes is the position when the row rendered, and it doesn't change when rows move.
+
+## Filter with a computed list
+
+`Each` also accepts a signal, so a computed list is all a filter needs:
+
+```ts
+type Filter = "all" | "active" | "done";
+const filter = $(Mut<Filter>("all"));
+
+const visible = $(() =>
+  state.tasks.filter((t) => filter.value === "all" || t.done === (filter.value === "done")),
+);
+
+ul(() => Each(visible, (task) => li(task.title)));
+```
+
+## Conditions with `Show`
+
+`Show` renders its block while the condition is true, and removes it (disposing its bindings) when it turns false. Pass `{ then, else }` for two branches.
+
+```ts
+Show(() => visible.value.length === 0, () => {
+  p("No tasks yet.");
+});
+```
+
+## Cases with `Match`
+
+The empty message should depend on the filter. `Match` picks a case by value, and because `Filter` is a union, it must handle every member: leave one out and it's a compile error.
+
+```ts
+p(
+  Match(filter, {
+    all: () => "No tasks yet.",
+    active: () => "Nothing left to do.",
+    done: () => "Nothing finished yet.",
+  }),
+);
+```
+
+`Match` returns a signal of the case's result, so here it's simply the paragraph's text.
+
+## The result
+
+Add a few tasks, tick them off, and switch filters. Watch the empty message change with the filter.
+
+:::demo tutorial-4
+
+`App` is getting long. Next: [5. Components](5-components.md).
+
+---
+
+<!-- src/docs/content/tutorial/5-components.md -->
+
+# 5. Components
+
+A component in Fia is a function that creates elements. There's no base class, no special return type and no hooks to order correctly: the function runs once, and the bindings it creates keep the DOM up to date.
+
+## Extract a component
+
+Move a piece of UI into a function and pass what it needs as an argument. Typing the argument gives you a typed "props" object for free:
+
+```ts
+function TaskItem(props: { task: Task; onToggle: () => void; onRemove: () => void }) {
+  const { task } = props;
+  return li({ class: task.done ? "done" : "" }, () => {
+    input({ type: "checkbox", checked: task.done, onchange: props.onToggle });
+    span(task.title);
+    button({ textContent: "×", ariaLabel: `Delete ${task.title}`, onclick: props.onRemove });
+  });
+}
+```
+
+**Return the root element.** Callers can then hold a reference to it, and `mount` needs it.
+
+Destructuring `props` is fine here because `task` is a plain value that never changes for this row. If a prop is a signal, pass the signal itself and read `.value` inside a binding.
+
+## Local state
+
+A component can own state. `TaskInput` keeps its own draft, and reports new titles through a callback:
+
+```ts
+function TaskInput(props: { onAdd: (title: string) => void }) {
+  const draft = $(Mut(""));
+  return form(
+    {
+      onsubmit: (e) => {
+        e.preventDefault();
+        const title = draft.value.trim();
+        if (title) props.onAdd(title);
+        draft.value = "";
+      },
+    },
+    () => {
+      input({ type: "text", value: draft, oninput: (e) => (draft.value = e.currentTarget.value) });
+      button({ type: "submit", textContent: "Add" });
+    },
+  );
+}
+```
+
+State lives where it's used. Each `TaskInput` gets its own `draft` because each call creates one.
+
+## Pass signals down
+
+To let a child both read and write shared state, pass the signal. Its type documents the contract: `Signal<T>` to read, `WritableSignal<T>` to write.
+
+```ts
+function FilterBar(props: { filter: WritableSignal<Filter> }) {
+  return div({ class: "filters" }, () => {
+    for (const f of ["all", "active", "done"] as const) {
+      button({
+        textContent: f,
+        class: $(() => (props.filter.value === f ? "active" : "")),
+        onclick: () => (props.filter.value = f),
+      });
+    }
+  });
+}
+```
+
+## Layout components
+
+A wrapper takes a children callback and calls it where the content belongs, the same convention the element functions use:
+
+```ts
+function Card(title: string, children: () => void) {
+  return section({ class: "card" }, () => {
+    h1(title);
+    children();
+  });
+}
+
+Card("My tasks", () => {
+  p("Anything created here lands inside the card.");
+});
+```
+
+## The result
+
+The same app, now as small functions. Behaviour is unchanged.
+
+:::demo tutorial-5
+
+Next: saving tasks across reloads, in [6. Effects and cleanup](6-effects.md).
+
+---
+
+<!-- src/docs/content/tutorial/6-effects.md -->
+
+# 6. Effects and cleanup
+
+Bindings keep the DOM in sync. For everything else that should follow your state, such as saving it, logging it or syncing it to another API, use an **effect**.
+
+## Run code when state changes
+
+`$e(fn)` runs `fn` now, records the signals it reads, and runs it again whenever one of them changes:
+
+```ts
+$e(() => {
+  localStorage.setItem("tasks", JSON.stringify(state.tasks));
+});
+```
+
+That's the whole persistence layer: every change to `state.tasks`, from any component, is saved.
+
+Effects run synchronously after each write. Use `batch` when several writes belong together (step 3) so the effect runs once.
+
+## Clean up after yourself
+
+Anything an effect starts, such as a timer, a subscription or a listener, must stop when the effect re-runs or goes away. Register that with `onCleanup`:
+
+```ts
+const saved = $(Mut(false));
+
+$e(() => {
+  void tasks.value; // re-run when the tasks change
+  saved.value = true;
+  const timer = setTimeout(() => (saved.value = false), 1200);
+  onCleanup(() => clearTimeout(timer));
+});
+```
+
+`onCleanup` attaches to the current scope. That's the effect here; inside a component it's whatever owns the component: a `Show` branch, an `Each` row, or the `mount` root.
+
+## Who owns what
+
+Every effect, computed value and control-flow block belongs to the scope it was created in, and goes away with it:
+
+- an `Each` row is disposed when its item leaves the list;
+- a `Show` or `Match` branch is disposed when the branch switches;
+- everything is disposed when you call the function `mount` returned.
+
+So components don't need teardown code for their bindings, only `onCleanup` for resources they started themselves. Outside any scope (top-level module code), an effect lives until you call the dispose function `$e` returns.
+
+## Read without subscribing
+
+Sometimes an effect needs a value without re-running when it changes. Use `signal.peek()`, or wrap the reads in `untrack`:
+
+```ts
+$e(() => {
+  // Re-runs when `query` changes, not when `pageSize` does
+  console.log(`search "${query.value}", ${pageSize.peek()} per page`);
+});
+```
+
+## The finished app
+
+Add tasks, reload the page, and they're still here. The "Saved" note flashes after each change.
+
+:::demo tutorial-6
+
+## Where to go from here
+
+You've used every core idea in Fia. From here:
+
+- [Best practices](../best-practices.md): the conventions to keep, and the mistakes to avoid.
+- [Reactivity](../guide/reactivity.md) and [Stores](../guide/stores.md): the details behind steps 2, 3 and 6.
+- [Control flow](../guide/control-flow.md): keys, `Match` on numbers and ranges, and discriminated unions.
+- [Examples](../examples.md): small, complete patterns to copy.
+
+---
+
+<!-- src/docs/content/guide/elements.md -->
+
+# Elements
+
+Every HTML tag has a function of the same name: `div`, `button`, `input`, `table`, … Calling one creates the element, applies its props, renders its children and appends it to the current parent.
+
+## Call shapes
+
+All elements accept the same four shapes:
+
+```ts
+section();                                 // empty
+section({ id: "intro", class: "card" });   // props
+section(() => {                            // children
+  h2("Title");
+});
+section({ class: "card" }, () => {         // props, then children
+  h2("Title");
+});
+```
+
+A children callback makes the new element the parent of everything created inside it. It also receives the element itself and an `onMount` helper (see [Lifecycle](#lifecycle)).
+
+### Text first
+
+Elements that usually hold text (`h1`–`h6`, `p`, `span`, `div`, `li`, `td`, `label`, `strong`, `code`, …) also take text as the first argument, followed by props and children:
+
+```ts
+h1("Hello");                                   // text
+h1($(() => `Count: ${count.value}`));          // reactive text
+h1("Hello", { class: "title" });               // text, props
+h1("Main title", { class: "hero" }, () => {    // text, props, children
+  span(" subtitle");
+});
+```
+
+### Buttons and click handlers
+
+`button`, `summary`, `option` and `optgroup` add one more shape: text followed by a click handler.
+
+```ts
+button("Increment", () => count.value++);
+```
+
+> [!CAUTION]
+> Don't combine text, props and a handler: in `button("Save", { class: "primary" }, () => save())` the third argument is a **children callback**, so it runs once while rendering, not on click. Put the handler in the props instead: `button({ textContent: "Save", class: "primary", onclick: save })`.
+
+### Void elements
+
+Elements that can't have children (`input`, `img`, `br`, `hr`, `meta`, `link`, …) take props only:
+
+```ts
+input({ type: "email", placeholder: "you@example.com", required: true });
+img({ src: "/photo.jpg", alt: "A photo", loading: "lazy" });
+hr();
+```
+
+## Props
+
+Props set DOM properties or attributes, by name. Fia knows which names are properties (`value`, `checked`, `textContent`, …) and which are attributes.
+
+- `class` takes a string, or an object of class names to booleans.
+- `style` takes an object of CSS properties, typed per property.
+- `aria*` props (`ariaLabel`, `ariaExpanded`, …) become `aria-*` attributes, with typed values.
+- `on*` props are event handlers (see below).
+
+```ts
+div({
+  id: "panel",
+  class: { panel: true, active },
+  style: { display: "flex", gap: "1rem" },
+  ariaLabel: "Settings",
+});
+```
+
+### Reactive props
+
+Any prop can be a signal. Fia binds it, and updates only that property when the signal changes:
+
+```ts
+const progress = $(Mut(40));
+const error = $(Mut(""));
+
+div({
+  class: $(() => (error.value ? "field invalid" : "field")),
+  style: { width: $(() => `${progress.value}%`) },
+  title: $(() => error.value || undefined), // undefined removes the attribute
+});
+```
+
+A signal that yields `null` or `undefined` removes the attribute (or resets the property).
+
+## Events
+
+Event handlers are props named `on` + the event name, in lower case:
+
+```ts
+input({
+  type: "text",
+  oninput: (e) => console.log(e.currentTarget.value), // e.currentTarget: HTMLInputElement
+  onkeydown: (e) => {
+    if (e.key === "Escape") e.currentTarget.blur();
+  },
+});
+```
+
+Handlers are typed for the element, so `e.currentTarget` needs no cast. Common events (click, input, keydown, …) are **delegated**: Fia keeps one listener per event type on the document instead of one per element. See [Performance](performance.md#event-delegation).
+
+## Lifecycle
+
+A children callback receives the element and `onMount`. Callbacks passed to `onMount` run after the element is in the document, when layout can be measured. Return a function to clean up when the element's scope is disposed.
+
+```ts
+div((el, onMount) => {
+  p("Measured after mount");
+  onMount(() => {
+    console.log(el.offsetHeight); // layout is available here
+  });
+});
+```
+
+For resources tied to a component rather than an element, use [`onCleanup`](reactivity.md#cleanup).
+
+## How nesting works
+
+Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes the new element, runs, and pops it. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`.
+
+A children callback also collects its children in a `DocumentFragment` and inserts them in one operation. `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
+
+## Element types at a glance
+
+| Kind | Examples | Extra shapes |
+|---|---|---|
+| Standard | `section`, `nav`, `form`, `ul`, `table`, `dialog` | none |
+| Text | `h1`–`h6`, `p`, `div`, `span`, `li`, `td`, `label`, `code` | text first |
+| Interactive | `button`, `summary`, `option`, `optgroup` | text + click handler |
+| Void | `input`, `img`, `br`, `hr`, `meta`, `link` | props only |
+
+The [API reference](../api.md#html-elements) lists every element function.
+
+---
+
+<!-- src/docs/content/guide/reactivity.md -->
+
+# Reactivity
+
+Fia's reactivity is built from three things: **signals** hold values, **computed** signals derive values, and **effects** run code when values change. Everything reactive in the library, bindings and control flow included, is made of these.
+
+## Signals
+
+`$(value)` creates a signal for a primitive (string, number, boolean, `null`, `undefined`). Signals are read-only unless created with `Mut`:
+
+```ts
+const name = $("Ada");      // Signal<string>
+const count = $(Mut(0));    // WritableSignal<number>
+
+count.value++;              // write through .value
+count(10);                  // or call with the new value
+console.log(count.value);   // read
+console.log(count());       // or call with no arguments
+```
+
+Writing to a read-only signal is a compile error, and throws at runtime.
+
+Writes compare with `Object.is`: setting a signal to its current value notifies no one.
+
+`$` is also exported as `signal`, if you prefer a word.
+
+## Computed values
+
+`$(() => …)` creates a read-only signal derived from others. It tracks what it reads, caches the result, and recalculates lazily: only when read after a dependency changed.
+
+```ts
+const price = $(Mut(100));
+const quantity = $(Mut(2));
+const total = $(() => price.value * quantity.value);
+
+quantity.value = 3;
+console.log(total.value); // 300
+```
+
+Computed values can read other computed values; Fia recomputes in the right order and skips work when an intermediate result didn't change.
+
+## Effects
+
+`$e(fn)` runs `fn` immediately and again whenever a signal it read changes. It returns a function that stops it.
+
+```ts
+const count = $(Mut(0));
+
+const stop = $e(() => {
+  document.title = `Count: ${count.value}`;
+});
+
+count.value = 1; // the effect runs again
+stop();          // and never again
+```
+
+Effects run **synchronously** after each write. Dependencies are collected fresh on every run, so an effect that reads a signal only in one branch subscribes to it only while that branch runs.
+
+Use effects for side effects: storage, logging, timers, imperative APIs. For values, use computed signals; for the DOM, use bindings.
+
+## Batching
+
+`batch(fn)` defers effects until `fn` returns, then runs each affected effect once:
+
+```ts
+batch(() => {
+  first.value = "Grace";
+  last.value = "Hopper";
+}); // effects that read both run once, with both values new
+```
+
+## Reading without tracking
+
+`signal.peek()` reads a value without subscribing. `untrack(fn)` does the same for every read inside `fn`:
+
+```ts
+$e(() => {
+  // Re-runs when `query` changes; reads `settings` without depending on it
+  console.log(query.value, settings.peek());
+  untrack(() => console.log(settings.value));
+});
+```
+
+## Cleanup
+
+`onCleanup(fn)` registers `fn` with the current scope: it runs before an effect re-runs, when the effect is stopped, and when the `Show`/`Match` branch, `Each` row or `mount` root that owns it is disposed.
+
+```ts
+const delay = $(Mut(1000));
+
+$e(() => {
+  const id = setInterval(() => console.log("tick"), delay.value);
+  onCleanup(() => clearInterval(id));
+});
+```
+
+Outside any scope, `onCleanup` has nothing to attach to and does nothing.
+
+## Scopes and ownership
+
+Every effect and computed value is owned by the scope it was created in. Disposing a scope disposes everything it owns, so nested UI cleans itself up:
+
+| Scope | Disposed when |
+|---|---|
+| An effect run | the effect re-runs or is stopped |
+| A `Show` / `Match` branch | the branch switches |
+| An `Each` row | its item leaves the list |
+| `mount(...)` | you call the returned `unmount` |
+| `root(fn)` | you call the `dispose` it passes to `fn` |
+
+`root` creates an independent scope, for reactive code that lives outside any component:
+
+```ts
+const stop = root((dispose) => {
+  $e(() => console.log(count.value));
+  return dispose;
+});
+
+stop(); // disposes the effect
+```
+
+## Signals in props and text
+
+Anywhere an element accepts a value, it accepts a signal of that value. Fia then binds that one spot:
+
+```ts
+const name = $(Mut("Ada"));
+p(name);                                       // text
+p($(() => `Hello, ${name.value}!`));           // derived text
+input({ value: name, oninput: (e) => (name.value = e.currentTarget.value) });
+```
+
+Pass the signal itself, not `name.value`: `p(name.value)` reads once and renders a constant.
+
+---
+
+<!-- src/docs/content/guide/stores.md -->
+
+# Stores and immutability
+
+Pass an object or array to `$()` and you get a **store**: a proxy whose properties are each reactive. Reading `store.key` inside a binding, computed value or effect subscribes to that key alone.
+
+```ts
+const user = $({ name: "Ada", role: "admin" });
+
+p($(() => `${user.name} (${user.role})`)); // subscribes to name and role
+```
+
+There's no `.value` on a store: read and write its properties directly.
+
+## Immutable by default
+
+Fia makes state read-only until you opt in. This is deliberate: every place that changes state is visible in the code, and TypeScript catches accidental writes before they ship.
+
+| You write | You get | Writable |
+|---|---|---|
+| `$({ a: 1, b: 2 })` | A frozen store | Nothing |
+| `$({ a: 1, b: 2 }, "a")` | A store with named mutable keys | `a` only |
+| `$(Mut({ a: 1, b: 2 }))` | A fully mutable store | Every top-level key, and array methods |
+| `$([1, 2, 3])` | A read-only array store | Nothing |
+| `$(Mut([1, 2, 3]))` | A mutable array store | Items, `push`, `splice`, … |
+
+Writes to read-only keys are compile errors. At runtime they throw, and the message says how to opt in:
+
+```ts
+const config = $({ theme: "dark", version: 1 });
+config.theme = "light"; // ❌ [Fia] Cannot mutate immutable store property "theme". Opt in with $(obj, "theme") or wrap the value in Mut().
+```
+
+### Named mutable keys
+
+List the keys that may change. Everything else stays read-only, which documents the shape of your state:
+
+```ts
+const form = $({ email: "", password: "", submittedAt: 0 }, "email", "password");
+
+form.email = "ada@example.com"; // ✅
+form.submittedAt = Date.now();   // ❌ not listed
+```
+
+### Fully mutable stores
+
+`Mut` makes every top-level key writable and enables in-place array methods:
+
+```ts
+const todos = $(Mut({ items: [] as string[] }));
+
+todos.items.push("Buy milk");  // reactive: readers of items update
+todos.items.splice(0, 1);
+```
+
+## Two ways to update
+
+**Replace values** (the default style in these docs): assign a new object or array to a mutable key.
+
+```ts
+const state = $({ items: [] as string[] }, "items");
+state.items = [...state.items, "Buy milk"];
+state.items = state.items.filter((item) => item !== "Buy milk");
+```
+
+Replacing is explicit and works with `Each`'s keying out of the box: a replaced object is a new item.
+
+**Mutate in place** with a `Mut` store: `push`, `splice` and nested assignments are reactive. It's convenient for forms and large collections where copying would be wasteful. Prefer one style per piece of state.
+
+## Keep stores flat
+
+Nested objects and arrays are reactive too: they're wrapped lazily, when first read, and the same object always yields the same proxy, so `===` comparisons work.
+
+In the types, though, a nested **object** is read-only whatever the store's mutability, and assigning a new object to a key that holds one doesn't type-check yet. (At runtime both work when the key is mutable. Typing them is [on the roadmap](https://github.com/o-sofos/fia/blob/main/ROADMAP.md).) So keep stores flat: primitives and arrays at the top level, objects inside arrays.
+
+```ts
+// ✅ flat: every field is a top-level key
+const profile = $({ name: "Ada", email: "", newsletter: true }, "email", "newsletter");
+profile.newsletter = false;
+
+// ✅ objects inside an array: replace the array
+const todos = $({ items: [] as Todo[] }, "items");
+todos.items = todos.items.map((t) => (t.id === 1 ? { ...t, done: true } : t));
+
+const nested = $(Mut({ settings: { theme: "dark" } }));
+nested.settings.theme = "light"; // ❌ nested objects are read-only in the types
+```
+
+## Snapshots and raw values
+
+Spreading a store gives a plain, non-reactive snapshot of its current values:
+
+```ts
+const user = $({ name: "Ada", age: 36 });
+const snapshot = { ...user };     // plain object
+const copy = $({ ...user });      // a new, independent store
+```
+
+`store.$raw` returns the underlying object, for passing to code that shouldn't see a proxy (serialisers, third-party libraries, debugging).
+
+## Pitfalls
+
+> [!WARNING]
+> **Destructuring breaks reactivity.** `const { name } = user` copies the current value once. Read `user.name` where you need it, inside the binding or effect.
+
+- A store tracks **keys**, not deep equality. Assigning an equal-but-new object notifies readers.
+- A store's type merges the members of a union, keeping only the keys they share. For state that is one of several shapes (`loading | ready | error`), derive the union with a computed signal; see [`Match` on discriminated unions](control-flow.md#discriminated-unions).
+
+---
+
+<!-- src/docs/content/guide/control-flow.md -->
+
+# Control flow
+
+`Show`, `Each` and `Match` change the **structure** of the page when state changes. Each drops a marker into the DOM and re-renders only its own region.
+
+> [!TIP]
+> Use them only for structure that depends on reactive state. For structure that's fixed once rendered, plain `if`, `for` and `forEach` are simpler and faster.
+
+```ts
+const items = ["Apple", "Banana", "Cherry"];
+const showFooter = true;
+
+ul(() => items.forEach((item) => li(item))); // static list: plain loop
+if (showFooter) p("Thanks for visiting");     // static condition: plain if
+```
+
+## Show
+
+`Show(when, render)` renders `render` while `when()` is truthy. With `{ then, else }`, it switches between two branches:
+
+```ts
+const loggedIn = $(Mut(false));
+
+Show(loggedIn, () => p("Welcome back"));
+
+Show(() => loggedIn.value, {
+  then: () => button("Log out", () => (loggedIn.value = false)),
+  else: () => button("Log in", () => (loggedIn.value = true)),
+});
+```
+
+A branch re-renders only when the condition flips between truthy and falsy. Changes inside a branch flow through that branch's own bindings. When a branch is removed, its effects and cleanups are disposed.
+
+## Each
+
+`Each(items, render, key?)` renders one block per item and keeps the blocks in sync with the array. `items` can be an array, a function that returns one, or a signal.
+
+```ts
+const todos = $({ items: [] as Todo[] }, "items");
+
+ul(() => {
+  Each(() => todos.items, (todo) => {
+    li(todo.text);
+  });
+});
+```
+
+### Keys
+
+`Each` reconciles by key. Items whose key is still present keep their DOM nodes, so focus, scroll position, input state and CSS transitions survive updates. Only new items render, and only removed items are disposed.
+
+Keys are automatic:
+
+- **Objects** are keyed by identity. A new object (for example after `{ ...todo, done: true }`) is a new item.
+- **Primitives** are keyed by value: `"apple"` and `42` are their own keys.
+
+Pass a key function when identity or value isn't enough: duplicate primitives, or objects recreated from server data that should keep their rows.
+
+```ts
+Each(
+  () => todos.items,
+  (todo) => li(todo.text),
+  (todo) => todo.id, // database ids stay stable across refetches
+);
+
+const tags = ["new", "sale", "new"]; // duplicate primitive values
+Each(tags, (tag) => span(tag), (tag, index) => `${tag}-${index}`);
+```
+
+With a key function, an item whose key matches but whose object changed is re-rendered, so rows never show stale data.
+
+> [!NOTE]
+> The `index` argument is the item's position when its row rendered. Rows that are kept aren't re-rendered when they move, so don't use `index` to identify an item later; use the item or its id.
+
+| Good keys | Bad keys |
+|---|---|
+| `(item) => item.id` | `(item, index) => index` (rows follow positions, not items) |
+| `(item) => item.uuid` | `() => Math.random()` (nothing is ever reused) |
+| `(item) => item.category + "/" + item.slug` | `(item) => item.category` (collides) |
+
+Reconciliation moves the fewest nodes it can (it keeps the longest run of items already in order). Adding or removing one item among thousands touches one row.
+
+## Match
+
+`Match(value, cases)` renders the case that matches the current value, and returns a signal of that case's result. `value` is a signal or a function. Matching is checked like a `switch` over a union:
+
+- Case names must be values of the matched type. A misspelled case is a compile error.
+- A finite union (`"a" | "b"`, `boolean`, `0 | 1 | 2`, `T | null`) must handle every value, unless `_` handles the rest. A missing case is a compile error that names it.
+- Open types (`string`, `number`) always need `_`.
+- The result type is the union of what the cases return.
+
+### Unions
+
+```ts
+type Status = "idle" | "loading" | "error";
+const status = $(Mut<Status>("idle"));
+
+Match(status, {
+  idle: () => p("Ready"),
+  loading: () => p("Loading…"),
+  error: () => p("Something went wrong"),
+});
+
+Match(status, { idle: () => p("Ready"), loading: () => p("…") }); // ❌ property 'error' is missing
+```
+
+### Strings
+
+A plain `string` is open, so `_` is required:
+
+```ts
+const route = $(Mut("#home"));
+
+Match(route, {
+  "#home": () => Home(),
+  "#docs": () => Docs(),
+  _: () => NotFound(),
+});
+```
+
+### Booleans
+
+Booleans are matched by name:
+
+```ts
+const online = $(Mut(true));
+
+const label = Match(online, {
+  true: () => "Online",
+  false: () => "Offline",
+}); // Signal<"Online" | "Offline">
+```
+
+### Numbers and ranges
+
+Besides exact values, number cases can be comparisons (`"<18"`, `">=65"`) or ranges: `"18..64"` is inclusive, and interval notation picks each end with `[`/`]` (inclusive) or `(`/`)` (exclusive). Exact values are tried first, then patterns in the order written. A malformed pattern is a compile error.
+
+```ts
+const age = $(Mut(25));
+
+Match(age, {
+  "<13": () => "Child",
+  "[13..18)": () => "Teen",
+  "[18..65)": () => "Adult",
+  _: () => "Senior",
+});
+```
+
+### Discriminated unions
+
+Pass the name of the tag field before the cases. Each case receives a signal of its own member, so its fields are typed without casts:
+
+```ts
+type Load =
+  | { status: "loading" }
+  | { status: "ready"; items: string[] }
+  | { status: "error"; message: string };
+
+Match(load, "status", {
+  loading: () => p("Loading…"),
+  ready: (s) => ul(() => s.value.items.forEach((item) => li(item))),
+  error: (s) => p(s.value.message),
+});
+```
+
+`load` can be any signal or function that returns a `Load`. Today the clean way to produce one is a **computed** signal over plain state, because `$(Mut(obj))` creates a store, and a store's type merges the union's members. [Loading data](../examples.md#loading-data) shows the pattern.
+
+When the value changes to a different tag, the case switches. A computed signal returns a fresh object for each change, which is what `Match` expects: don't change the tag of an object in place.
+
+### The case's value
+
+Every case receives a signal of the matched value, narrowed to that case (`_` receives the full type). A case re-renders only when the **matched case** changes, so read the signal inside a binding to follow changes within the same case:
+
+```ts
+Match(age, {
+  "[18..65)": (a) => p($(() => `Adult, ${a.value}`)), // updates as age changes within 18..64
+  _: (a) => p(a),
+});
+```
+
+### Match as a value
+
+Because `Match` returns a signal, it works anywhere a reactive value does:
+
+```ts
+const score = $(Mut(10));
+
+p({
+  textContent: Match(score, {
+    10: () => "Perfect score!",
+    0: () => "Maybe next time…",
+    _: (s) => `Score: ${s.value}`,
+  }),
+});
+```
+
+---
+
+<!-- src/docs/content/guide/components.md -->
+
+# Components
+
+A component is a function that creates elements. There's no component type, no lifecycle class and no re-render: the function runs once, and its bindings keep the DOM current.
+
+```ts
+function Greeting(props: { name: string }) {
+  return p(`Hello, ${props.name}!`);
+}
+
+div(() => {
+  Greeting({ name: "Ada" });
+  Greeting({ name: "Grace" });
+});
+```
+
+## Conventions
+
+- **Name components in PascalCase** so they read differently from element functions.
+- **Take one typed `props` object** (or a few plain arguments for very small components).
+- **Return the root element.** Callers can keep a reference, and `mount` needs one.
+- **Accept signals for values that change**, and plain values for those that don't. The type says which: `Signal<T>` to read, `WritableSignal<T>` to read and write.
+
+```ts
+function Field(props: { label: string; value: WritableSignal<string>; error?: Signal<string> }) {
+  return label({ class: "field" }, () => {
+    span(props.label);
+    input({ value: props.value, oninput: (e) => (props.value.value = e.currentTarget.value) });
+    if (props.error) {
+      const error = props.error;
+      Show(() => error.value !== "", () => small({ class: "error", textContent: error }));
+    }
+  });
+}
+```
+
+### Values or signals
+
+To accept either a plain value or a signal, type the prop as `MaybeSignal<T>` and pass it straight to an element, which handles both. When you need to tell them apart in your own code, use `isSignal`:
+
+```ts
+function Badge(props: { count: MaybeSignal<number> }) {
+  const { count } = props;
+  const label = isSignal(count) ? $(() => `${count.value} new`) : `${count} new`;
+  return span({ class: "badge" }, () => {
+    span(label);
+  });
+}
+
+Badge({ count: 3 });
+Badge({ count: $(Mut(0)) });
+```
+
+## Children
+
+A layout component takes a callback and calls it where the content goes, just like the element functions do:
+
+```ts
+function Card(props: { title: string }, children: () => void) {
+  return section({ class: "card" }, () => {
+    h2({ class: "card-title", textContent: props.title });
+    div({ class: "card-body" }, children);
+  });
+}
+
+Card({ title: "Profile" }, () => {
+  p("Ada Lovelace");
+  button("Edit", () => console.log("edit"));
+});
+```
+
+## Local state and events up
+
+State a component alone uses lives inside it. To report changes, take callbacks:
+
+```ts
+function Counter(props: { onChange?: (n: number) => void }) {
+  const count = $(Mut(0));
+  const set = (n: number) => {
+    count.value = n;
+    props.onChange?.(n);
+  };
+  return div({ class: "counter" }, () => {
+    button("−", () => set(count.value - 1));
+    span(count);
+    button("+", () => set(count.value + 1));
+  });
+}
+```
+
+Shared state can live in a module, a store passed down as a prop, or a signal created by the parent. There's no context API yet; pass what children need explicitly.
+
+## Cleanup
+
+Bindings, effects and control-flow blocks a component creates are owned by the scope that rendered it, and disposed with it. For resources the component starts itself, register a cleanup:
+
+```ts
+function Clock() {
+  const now = $(Mut(new Date().toLocaleTimeString()));
+  const id = setInterval(() => (now.value = new Date().toLocaleTimeString()), 1000);
+  onCleanup(() => clearInterval(id));
+  return time(now);
+}
+
+const visible = $(Mut(true));
+Show(visible, () => Clock()); // hiding the clock stops its timer
+```
+
+## Factories
+
+Components are values, so ordinary functional patterns apply:
+
+```ts
+const buttonVariant = (className: string) => (text: string, onclick: () => void) =>
+  button({ class: className, textContent: text, onclick });
+
+const PrimaryButton = buttonVariant("btn primary");
+const DangerButton = buttonVariant("btn danger");
+
+div(() => {
+  PrimaryButton("Save", () => console.log("save"));
+  DangerButton("Delete", () => console.log("delete"));
+});
+```
+
+## Mounting an app
+
+The top-level component goes to [`mount`](../installation.md#mounting), which gives the whole app one root scope and returns `unmount`:
+
+```ts
+const App = () =>
+  div({ class: "app" }, () => {
+    Header();
+    Main();
+  });
+
+const unmount = mount(App, "#app");
+```
+
+---
+
+<!-- src/docs/content/guide/performance.md -->
+
+# Performance
+
+Fia is fast by construction: updates touch only the DOM that depends on what changed, and creating DOM is batched. This page explains the mechanisms, and the few habits that keep an app fast.
+
+## Fine-grained updates
+
+A component function runs once. What re-runs is each **binding**: the small effect that keeps one text node, attribute or property in sync with the signals it reads.
+
+```ts
+const count = $(Mut(0));
+
+div(() => {
+  p($(() => `Count: ${count.value}`)); // the only thing that updates
+  button("+", () => count.value++);    // created once, never touched again
+});
+```
+
+There's no tree to diff, so the cost of an update is proportional to what changed, not to the size of the page.
+
+## Batched DOM creation
+
+A children callback builds its children into a `DocumentFragment` and inserts them in one operation, so rendering a subtree causes one layout, not one per element. `fragment(fn)` does the same for siblings rendered outside a children callback:
+
+```ts
+ul(() => {
+  fragment(() => {
+    rows.forEach((row) => li(row)); // one insertion
+  });
+});
+```
+
+## Event delegation
+
+Common bubbling events (`click`, `dblclick`, `input`, `change`, `submit`, `keydown`/`keyup`, mouse and touch events, `focusin`/`focusout`) use **one** listener per event type on the document. Handlers live in a `WeakMap` keyed by element, and Fia walks the event path itself, setting `currentTarget` for each handler.
+
+- A list of 10,000 buttons still has one click listener.
+- Handlers are released with their elements; there is nothing to unsubscribe.
+- Other events (`focus`, `blur`, `mouseenter`, `scroll`, …) get a native listener on the element.
+
+## Keyed lists
+
+`Each` reuses the DOM nodes of items that stayed, moves the fewest nodes it can, and renders only new items. See [Keys](control-flow.md#keys).
+
+## Habits that keep apps fast
+
+1. **Batch related writes.** Effects run synchronously after each write; `batch` makes them run once.
+
+   ```ts
+   batch(() => {
+     state.name = "Ada";
+     state.age = 36;
+     state.active = true;
+   });
+   ```
+
+2. **Derive with computed signals.** A computed value caches its result, and readers downstream skip work when it didn't change.
+
+   ```ts
+   const sorted = $(() => [...items].sort((a, b) => a - b)); // sorts once per change, not per read
+   ```
+
+3. **Read with `peek()` what shouldn't trigger.** An effect that only needs a value now and then shouldn't re-run when it changes.
+
+4. **Use plain loops for static structure.** `Each` and `Show` have bookkeeping that a list rendered once doesn't need.
+
+5. **Keep bindings narrow.** Bind the property that changes (`textContent`, one `style` property) rather than rebuilding an element in an effect.
+
+## Measuring
+
+The repository's benchmark suite compares builds against any git ref (`bun run bench --against <ref>`), and Fia runs in the [js-framework-benchmark](https://github.com/krausest/js-framework-benchmark) harness. See [Contributing](../contributing.md).
+
+---
+
+<!-- src/docs/content/guide/type-safety.md -->
+
+# Type safety
+
+Fia is designed so that the compiler catches UI mistakes: a typo in a prop, a write to state that shouldn't change, a missing case, an event handler that assumes the wrong element. This page tours what's checked.
+
+## Typed elements and props
+
+Each element function knows its tag, so props are checked against that element's attributes and properties:
+
+```ts
+input({ type: "email", required: true, maxLength: 120 });
+a({ href: "/docs", target: "_blank", rel: "noopener" });
+
+img({ src: "/a.png", href: "/b" }); // ❌ img has no href
+```
+
+The element functions return the specific element type (`HTMLInputElement`, `HTMLAnchorElement`, …), so references need no casts.
+
+## Typed events
+
+Handlers are typed for the element they're on. `e.currentTarget` is that element, and the event is the right subtype:
+
+```ts
+input({
+  oninput: (e) => console.log(e.currentTarget.value),     // HTMLInputElement
+  onkeydown: (e) => console.log(e.key),                    // KeyboardEvent
+});
+form({ onsubmit: (e) => e.preventDefault() });           // SubmitEvent
+```
+
+## CSS values
+
+`style` objects are typed per property, with autocomplete for keywords and checked units:
+
+```ts
+div({
+  style: {
+    display: "grid",
+    gridTemplateColumns: "1fr 2fr",
+    gap: "1rem",
+    justifyContent: "center",
+  },
+});
+```
+
+## ARIA
+
+`aria*` props take the values the ARIA spec allows, and roles are checked against their requirements. A role that needs an accessible name, such as `listbox` or `dialog`, must get one:
+
+```ts
+button({ textContent: "Menu", ariaExpanded: $(() => (open.value ? "true" : "false")), ariaHasPopup: "menu" });
+div({ role: "listbox", ariaLabel: "Fruits" });
+```
+
+## Immutability in the types
+
+Read-only state is read-only in the types, not just at runtime: signals without `Mut` have a read-only `.value`, and stores mark every key you didn't opt in as `readonly`, including array methods like `push`.
+
+```ts
+const count = $(0);
+count.value = 1; // ❌ read-only
+
+const list = $({ items: [1, 2, 3] });
+list.items.push(4); // ❌ readonly array
+```
+
+## Exhaustive matching
+
+`Match` checks case names against the matched type, requires every member of a finite union, and infers the result type. See [Control flow](control-flow.md#match).
+
+## Literal types are kept
+
+`Mut` keeps literal unions, so a signal of a union stays a union:
+
+```ts
+type Theme = "light" | "dark";
+const theme = $(Mut<Theme>("light"));
+
+theme.value = "dark";  // ✅
+theme.value = "blue";  // ❌ not a Theme
+```
+
+## Recommended compiler settings
+
+Use `"strict": true`. Fia's guarantees about `null`, read-only state and narrowing depend on it. See [Installation](../installation.md#typescript-settings).
+
+---
+
+<!-- src/docs/content/guide/svg.md -->
+
+# SVG
+
+SVG elements live in their own entry point, `fia/svg`, because several SVG tag names (`a`, `title`, `style`, `script`) clash with HTML ones. They're created in the SVG namespace and take typed SVG attributes.
+
+```ts
+import { svg, circle, path } from "fia/svg";
+
+svg({ width: 120, height: 120, viewBox: "0 0 120 120" }, () => {
+  circle({ cx: 60, cy: 60, r: 50, fill: "none", stroke: "currentColor", strokeWidth: 4 });
+  path({ d: "M40 60 L55 75 L82 45", fill: "none", stroke: "currentColor", strokeWidth: 6 });
+});
+```
+
+## From the main entry point
+
+`fia` re-exports the most common SVG elements with an `svg` prefix, so they can sit next to HTML elements in one import:
+
+```ts
+import { div, svg, svgCircle } from "fia";
+
+div({ class: "badge" }, () => {
+  svg({ width: 16, height: 16, viewBox: "0 0 16 16" }, () => {
+    svgCircle({ cx: 8, cy: 8, r: 6, fill: "currentColor" });
+  });
+});
+```
+
+## Reactive attributes
+
+Like HTML props, any SVG attribute can be a signal:
+
+```ts
+import { $, Mut } from "fia";
+import { svg, rect } from "fia/svg";
+
+const value = $(Mut(40));
+
+svg({ width: 200, height: 20, viewBox: "0 0 200 20" }, () => {
+  rect({ x: 0, y: 0, width: 200, height: 20, fill: "#eee" });
+  rect({ x: 0, y: 0, width: $(() => value.value * 2), height: 20, fill: "teal" });
+});
+```
+
+## Names
+
+Attributes accept both their SVG spelling and camel case: `stroke-width` and `strokeWidth` are the same prop. Text-bearing elements (`text`, `tspan`, `title`, …) take their text as an argument, like HTML text elements.
+
+The [API reference](../api.md#svg-elements) lists every SVG element.
+
+---
+
+<!-- src/docs/content/best-practices.md -->
+
+# Best practices
+
+The conventions that keep Fia apps fast, typed and free of leaks. Most of them follow from two rules: **state is read-only unless you say otherwise**, and **component code runs once**.
+
+This page doubles as a brief for coding agents: point yours at it, or at [`llms-full.txt`](https://o-sofos.github.io/fia/llms-full.txt), before it writes Fia code. [Coding agents](agents.md) has instructions to drop into your repository.
+
+## State
+
+**Opt in to mutability per key.** `$(obj, "a", "b")` documents exactly what changes. Reach for `$(Mut(obj))` when most of an object changes, such as a form or a large mutable collection.
+
+**Derive, don't synchronise.** If a value can be computed from other state, make it a computed signal. Never keep two signals in step with an effect.
+
+```ts
+// ✅ derived: always correct, cached, lazy
+const total = $(() => items.reduce((sum, n) => sum + n, 0));
+
+// ❌ synchronised by hand: an extra signal, an extra effect, and a window where they disagree
+const totalCopy = $(Mut(0));
+$e(() => (totalCopy.value = items.reduce((sum, n) => sum + n, 0)));
+```
+
+**Update one way per piece of state.** Either replace values (`state.items = [...]`) or mutate a `Mut` store in place, not both. Replacing is the default in these docs: one assignment, one notification, and `Each` sees changed items as new.
+
+**Batch writes that belong together.** Effects run synchronously after every write; `batch` runs them once, after the last.
+
+**Keep stores flat.** Primitives and arrays at the top level, objects inside arrays. Nested objects are read-only in a store's types (see [Stores](guide/stores.md#keep-stores-flat)).
+
+**Derive union-shaped values.** A value that is one of several shapes (`loading | ready | error`) is best a computed signal over plain state, read with `Match(value, "status", …)`. See [Loading data](examples.md#loading-data).
+
+**Don't cast away read-only.** A compile error on a write means the state wasn't declared mutable. Opt in where it's declared; `as any` hides the runtime error until a user hits it.
+
+## Rendering
+
+**Plain code for static structure, control flow for reactive structure.** A list rendered once is a `for` loop; a list that changes is `Each`. A condition fixed at render time is `if`; one that changes is `Show` or `Match`.
+
+**Pass signals, not values.** Elements bind signals; a `.value` read at render time is a constant.
+
+```ts
+p(count);                              // ✅ updates
+p($(() => `Count: ${count.value}`));   // ✅ updates
+p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
+```
+
+**Prefer `Match` to chains of `Show`.** `Match` is exhaustive: add a status to a union and every `Match` on it fails to compile until handled.
+
+**Bind narrowly.** Bind the one property that changes (`textContent`, a `class`, one `style` property). Rebuilding elements inside an effect throws away Fia's main advantage.
+
+**Key lists by identity or id, never by index.** `Each` keys objects by identity already; give a key function for database ids. The `index` argument is the position at render time, not a stable identity.
+
+**Put handlers in props.** `button("Save", save)` is fine. `button("Save", { class: "primary" }, save)` is not: the third argument is a children callback, so `save` runs while rendering. Write `button({ textContent: "Save", class: "primary", onclick: save })`.
+
+## Components
+
+- **Functions in PascalCase** that take one typed props object and **return their root element**.
+- **Signals for changing inputs** (`Signal<T>` to read, `WritableSignal<T>` to read and write); plain values for fixed ones.
+- **State lives where it's used.** Lift it only as far as the nearest component that needs it.
+- **No effects for DOM work.** If an effect sets `textContent`, `className` or `style`, it should be a binding.
+- **Clean up what you start.** Timers, subscriptions, observers and global listeners get an `onCleanup`. Bindings and effects don't need one: their scope disposes them.
+
+## Effects
+
+- **For side effects only**: storage, network, logging, imperative APIs. Keep each one small and focused.
+- **Never write a signal the same effect reads.** It re-triggers itself. If you're computing a value, use a computed signal.
+- **Untrack deliberately.** `peek()` and `untrack` are for values an effect needs but shouldn't re-run for. Comment why.
+- **Own long-lived effects.** Outside a component, keep the dispose function `$e` returns, or create effects inside `root`.
+
+## Accessibility
+
+- Use the element for the job: `button` for actions, `a` for navigation, `label` around or for every input, headings in order.
+- Give icon-only buttons an `ariaLabel`.
+- Fia's ARIA types reject roles without required names (`listbox`, `dialog`, …) and invalid `aria-*` values. Fix the markup rather than casting.
+- Prefer native `dialog`, `details` and form validation to hand-built versions.
+
+## TypeScript
+
+- Compile with `"strict": true` and run `tsc --noEmit` in CI. Most Fia mistakes are type errors.
+- Annotate literal unions when creating signals, `$(Mut<Theme>("light"))`, so the signal accepts every member.
+- Type component props explicitly; let everything else infer.
+
+## Common mistakes
+
+| Mistake | What happens | Fix |
+|---|---|---|
+| `p(count.value)` | The text never updates | `p(count)` or `p($(() => …))` |
+| `const { name } = store` | `name` is frozen at its first value | Read `store.name` in the binding |
+| `button("Save", props, save)` | `save` runs during render, not on click | `onclick: save` in props |
+| Writing a read-only signal or key | Compile error; throws at runtime | `Mut(...)` or list the key in `$(obj, "key")` |
+| An effect writes what it reads | It re-runs itself | Derive with `$(() => …)` |
+| Using `Each`'s `index` as identity | The wrong item changes after a reorder | Use the item or its id |
+| A timer without `onCleanup` | It keeps running after the component is gone | `onCleanup(() => clearInterval(id))` |
+| `Show` for a condition that never changes | Needless bookkeeping | Plain `if` |
+
+## For coding agents
+
+[Coding agents](agents.md) has a block of these rules to paste into your repository's `AGENTS.md`, along with where agents find the docs, how they should check their work, and what to look for when reviewing their code.
+
+---
+
+<!-- src/docs/content/agents.md -->
+
+# Coding agents
+
+This page is for anyone who has an AI coding agent write Fia code. It covers where an agent finds the docs, the instructions to put in your repository, and the loop an agent should follow. Nothing here depends on a particular agent, model or vendor: it works with any tool that can read files or fetch a URL and run a command.
+
+Fia suits agents well. There's no compiler step or framework runtime to reason about, the API is small, and the types reject most UI mistakes before the code runs, so `tsc` gives an agent fast, precise feedback.
+
+## Give it the docs
+
+Agents trained mostly on React and similar libraries will guess at Fia from habit. Give yours the docs before it writes code.
+
+| Source | What it is | Use it when |
+|---|---|---|
+| [`llms.txt`](https://o-sofos.github.io/fia/llms.txt) | An index: one line per page, each linking to the page's Markdown | The agent fetches pages on demand |
+| [`llms-full.txt`](https://o-sofos.github.io/fia/llms-full.txt) | Every page in one Markdown file, with the API reference | The agent should read everything once |
+| The installed package | Fia's type declarations, with the same JSDoc as the [API reference](api.md) | The project pins a version other than the latest |
+
+The site always describes the latest version; `llms.txt` states which one. Fia is before 1.0 and APIs can change between minor versions, so when the project's installed version differs, the installed types win.
+
+For an agent without web access, keep a copy in the repository and point at it from your instructions:
+
+```bash
+curl -o docs/fia.md https://o-sofos.github.io/fia/llms-full.txt
+```
+
+Refresh it when you update Fia.
+
+## Add instructions to your repository
+
+Most coding agents read an `AGENTS.md` file at the repository root. If yours reads a different file, make that file say "Follow AGENTS.md" (or include the block below in it too), so every agent works from one set of rules.
+
+Paste this block into `AGENTS.md` and adjust the commands at the end to your project:
+
+```md
+## UI: Fia (@fia/core)
+
+The UI is built with Fia: signals plus typed element functions. There is no JSX,
+no virtual DOM, no hooks and no re-render.
+
+Docs: https://o-sofos.github.io/fia/llms-full.txt (every page as Markdown). Read
+it, or at least the "Best practices" page, before writing UI code. If the
+installed version of Fia differs from the docs, its type declarations win.
+
+### How Fia works
+- Element functions (`div`, `button`, `input`, ...) create an element and append
+  it to the current parent. `div(() => { ... })` nests: everything created in the
+  callback goes inside the div.
+- A component is a function that runs once and returns its root element.
+  Bindings update the DOM afterwards; nothing re-renders.
+- State is read-only by default: `$(0)` and `$({ ... })` can't be written.
+  `$(Mut(0))` is a writable signal, `$(obj, "key")` makes only `key` writable,
+  `$(Mut(obj))` makes every top-level key writable.
+- `$(() => ...)` is a computed value, `$e(() => ...)` an effect, `batch(fn)` groups
+  writes, `onCleanup(fn)` releases what a scope started.
+- `Show`, `Each` and `Match` render structure that changes with state. Plain
+  `if` and `for` render structure that doesn't.
+
+### Rules
+- No JSX, no hooks, no virtual-DOM patterns. Never rebuild elements in an
+  effect: bind the one property that changes.
+- Pass signals to elements, not their values: `p(count)` or
+  ``p($(() => `Total: ${count.value}`))``. `p(count.value)` renders a constant.
+- Read store keys where they're used (`store.name` in the binding). Don't
+  destructure stores.
+- Derive values with `$(() => ...)`. Never keep one signal in sync with another
+  through an effect, and never write a signal in an effect that reads it.
+- Use `$e` only for side effects (storage, network, timers, imperative APIs).
+  Give timers, listeners and subscriptions an `onCleanup`.
+- A type error on a write means the state isn't declared mutable: opt in where
+  it's declared. Never use `as any` or `@ts-ignore` to get past Fia's types.
+- Handlers go in props (`onclick: save`) or in the two-argument form
+  `button("Save", save)`. In `button("Save", props, fn)`, `fn` is a children
+  callback and runs while rendering.
+- `Each` keys objects by identity; pass `(item) => item.id` for data that's
+  refetched. Never key or identify items by index.
+- Use `Match` over a union instead of several `Show`s; for a discriminated
+  union, `Match(value, "tag", { ... })`.
+- Keep stores flat: primitives and arrays at the top level.
+- Semantic elements: `button` for actions, `a` for navigation, a `label` for
+  every input, `ariaLabel` on icon-only buttons.
+
+### Before finishing
+- `npx tsc --noEmit` passes in strict mode. Fix errors at their cause.
+- The tests pass: `npm test`.
+```
+
+Keep the block short. It's a reminder of the rules an agent most often breaks, not a copy of the docs; the docs link carries the rest.
+
+## The loop
+
+Whatever the tool, an agent writing Fia code should work in this order.
+
+1. **Read first.** Load `llms-full.txt`, or the pages for the task from `llms.txt`. Check the installed version of Fia against the version the docs state.
+2. **Plan the state.** Decide what changes and what's derived before writing elements: which keys are mutable, which values are computed, which unions drive `Match`. This is where most Fia designs go right or wrong.
+3. **Write in the idioms.** Components run once, signals go to elements, structure that changes goes through `Show`, `Each` or `Match`. The [best practices](best-practices.md) list them all.
+4. **Type-check.** Run `tsc --noEmit` and read the errors as design feedback, not obstacles (see below).
+5. **Run it.** Mount the UI in a test or a page and exercise it (see [Testing](#testing)).
+
+### Reading type errors
+
+Fia's types encode its rules, so its errors usually point at the fix. An agent should never silence one with a cast.
+
+| Error | What it means | Fix |
+|---|---|---|
+| `Cannot assign to 'x' because it is a read-only property` | The state wasn't declared mutable | `Mut(...)`, or list the key: `$(obj, "x")` |
+| A `Match` case is missing (`property 'error' is missing`) | The union gained a member, or a case was forgotten | Handle the case, or add `_` for open types |
+| A prop name or value is rejected | A typo, or a prop that element doesn't have | Use the element's real prop; check the [API reference](api.md) |
+| An ARIA prop or role is rejected | Invalid `aria-*` value, or a role missing a required name | Fix the markup |
+
+At runtime, a write to read-only state throws an error that starts with `[Fia]` and says how to opt in.
+
+## Testing
+
+Fia needs only a DOM: run tests in a browser, or in Node or Bun with happy-dom or jsdom. Mount the component into a container, act on it, check the DOM, and unmount, which disposes every effect the component created:
+
+```ts
+const Counter = () => {
+  const count = $(Mut(0));
+  return div(() => {
+    span(count);
+    button("+1", () => count.value++);
+  });
+};
+
+const container = document.createElement("div");
+document.body.append(container);
+const unmount = mount(Counter, container);
+
+container.querySelector("button")!.click();
+console.assert(container.querySelector("span")!.textContent === "1");
+
+unmount();
+container.remove();
+```
+
+Two details trip agents up:
+
+- **Events must bubble to the document.** Fia delegates common events to one listener per type on `document`, so the container must be attached to the document, and synthetic events need `{ bubbles: true }`. `element.click()` already bubbles.
+- **Updates are synchronous.** A write updates the DOM before the next line runs, so there's nothing to await between acting and asserting.
+
+## Reviewing agent-written code
+
+When you review Fia code an agent wrote, these are the patterns worth searching for:
+
+- `.value` passed straight to an element function or prop: renders a constant.
+- `$e` that assigns a signal: should usually be a computed value.
+- `as any`, `@ts-ignore` or `@ts-expect-error` near state: a mutability opt-in was skipped.
+- `setInterval`, `addEventListener` or `new …Observer` without `onCleanup`: leaks after unmount.
+- `Each` with an index key, or `Show` around a condition that never changes.
+
+The full list is in [Common mistakes](best-practices.md#common-mistakes).
+
+## Working on Fia itself
+
+To have an agent change the library rather than an app, point it at the repository's [`AGENTS.md`](https://github.com/o-sofos/fia/blob/main/AGENTS.md). It covers the architecture, the commands and the checks every change must pass, and it is written for any agent.
+
+---
+
+<!-- src/docs/content/examples.md -->
+
+# Examples
+
+Small, complete patterns. Each one type-checks against the current version of Fia.
+
+## Counter
+
+```ts
+const count = $(Mut(0));
+
+div(() => {
+  button("−", () => count.value--);
+  span(count);
+  button("+", () => count.value++);
+});
+```
+
+## Toggle
+
+```ts
+const open = $(Mut(false));
+
+button({
+  textContent: $(() => (open.value ? "Hide details" : "Show details")),
+  ariaExpanded: $(() => (open.value ? "true" : "false")),
+  onclick: () => (open.value = !open.value),
+});
+Show(open, () => p("Here are the details."));
+```
+
+## Input binding
+
+```ts
+const name = $(Mut(""));
+
+input({ type: "text", placeholder: "Your name", value: name, oninput: (e) => (name.value = e.currentTarget.value) });
+p($(() => `Hello, ${name.value || "stranger"}!`));
+```
+
+## Conditional classes
+
+```ts
+const active = $(Mut(false));
+
+button({
+  textContent: "Toggle",
+  class: { btn: true, active },
+  onclick: () => (active.value = !active.value),
+});
+```
+
+## Form with a store
+
+```ts
+const form$ = $({ email: "", password: "" }, "email", "password");
+const valid = $(() => form$.email.includes("@") && form$.password.length >= 8);
+
+form(
+  {
+    onsubmit: (e) => {
+      e.preventDefault();
+      console.log({ ...form$ }); // a plain snapshot, not the proxy
+    },
+  },
+  () => {
+    input({ type: "email", value: $(() => form$.email), oninput: (e) => (form$.email = e.currentTarget.value) });
+    input({ type: "password", value: $(() => form$.password), oninput: (e) => (form$.password = e.currentTarget.value) });
+    button({ type: "submit", textContent: "Sign in", disabled: $(() => !valid.value) });
+  },
+);
+```
+
+## Derived totals
+
+```ts
+const cart = $({ price: 100, quantity: 2 }, "quantity");
+const total = $(() => cart.price * cart.quantity);
+
+div(() => {
+  p($(() => `${cart.quantity} × $${cart.price} = $${total.value}`));
+  button("Add one", () => cart.quantity++);
+});
+```
+
+## Theme switch
+
+```ts
+type Theme = "light" | "dark";
+const theme = $(Mut<Theme>("light"));
+
+div(
+  {
+    style: {
+      background: Match(theme, { light: () => "#fff", dark: () => "#111" }),
+      color: Match(theme, { light: () => "#111", dark: () => "#eee" }),
+      padding: "2rem",
+    },
+  },
+  () => {
+    button("Toggle theme", () => (theme.value = theme.value === "dark" ? "light" : "dark"));
+  },
+);
+```
+
+## Todo list
+
+```ts
+interface Todo {
+  id: number;
+  text: string;
+}
+
+const state = $({ draft: "", nextId: 1, todos: [] as Todo[] }, "draft", "nextId", "todos");
+
+const add = () => {
+  const text = state.draft.trim();
+  if (!text) return;
+  batch(() => {
+    state.todos = [...state.todos, { id: state.nextId++, text }];
+    state.draft = "";
+  });
+};
+
+div(() => {
+  input({
+    value: $(() => state.draft),
+    oninput: (e) => (state.draft = e.currentTarget.value),
+    onkeydown: (e) => e.key === "Enter" && add(),
+  });
+  button("Add", add);
+  ul(() => {
+    Each(() => state.todos, (todo) => {
+      li(() => {
+        span(todo.text);
+        button({ textContent: "×", ariaLabel: `Remove ${todo.text}`, onclick: () => (state.todos = state.todos.filter((t) => t.id !== todo.id)) });
+      });
+    });
+  });
+});
+```
+
+## Tabs
+
+A literal union for the active tab makes `Match` check that every tab has content:
+
+```ts
+const tabs = ["Home", "About", "Contact"] as const;
+type Tab = (typeof tabs)[number];
+const active = $(Mut<Tab>("Home"));
+
+div(() => {
+  div({ role: "tablist", ariaLabel: "Sections" }, () => {
+    for (const tab of tabs) {
+      button({
+        role: "tab",
+        textContent: tab,
+        ariaSelected: $(() => (active.value === tab ? "true" : "false")),
+        onclick: () => (active.value = tab),
+      });
+    }
+  });
+  Match(active, {
+    Home: () => p("Welcome home."),
+    About: () => p("About Fia."),
+    Contact: () => p("Write to us."),
+  });
+});
+```
+
+## Loading data
+
+Model the request as a discriminated union, derive it from plain state, and match on its tag:
+
+```ts
+type Users =
+  | { status: "loading" }
+  | { status: "ready"; names: string[] }
+  | { status: "error"; message: string };
+
+// The raw parts of the request...
+const request = $({ done: false, names: [] as string[], error: "" }, "done", "names", "error");
+
+// ...and the union, derived: each status carries exactly its own fields
+const users = $((): Users => {
+  if (request.error) return { status: "error", message: request.error };
+  if (!request.done) return { status: "loading" };
+  return { status: "ready", names: [...request.names] };
+});
+
+fetch("/api/users")
+  .then((r) => r.json() as Promise<string[]>)
+  .then((names) =>
+    batch(() => {
+      request.names = names;
+      request.done = true;
+    }),
+  )
+  .catch((e: unknown) => (request.error = String(e)));
+
+Match(users, "status", {
+  loading: () => p("Loading…"),
+  ready: (u) => ul(() => u.value.names.forEach((name) => li(name))),
+  error: (u) => p({ class: "error", textContent: $(() => `Failed: ${u.value.message}`) }),
+});
+```
+
+## Modal dialog
+
+The native `dialog` element handles focus, Escape and the backdrop:
+
+```ts
+const modal = dialog({ ariaLabel: "Confirm" }, (el) => {
+  p("Delete this item?");
+  button("Cancel", () => el.close());
+  button("Delete", () => {
+    console.log("deleted");
+    el.close();
+  });
+});
+
+button("Delete…", () => modal.showModal());
+```
+
+## Timer with cleanup
+
+```ts
+function Stopwatch() {
+  const seconds = $(Mut(0));
+  const running = $(Mut(false));
+
+  $e(() => {
+    if (!running.value) return;
+    const id = setInterval(() => seconds.value++, 1000);
+    onCleanup(() => clearInterval(id));
+  });
+
+  return div(() => {
+    span($(() => `${seconds.value}s`));
+    button({ textContent: $(() => (running.value ? "Stop" : "Start")), onclick: () => (running.value = !running.value) });
+  });
+}
+```
+
+---
+
+<!-- generated: https://o-sofos.github.io/fia/#/api -->
+
+# API reference
+
+Everything the public entry points export, generated from the JSDoc in `src/core` on every docs build. To change an entry, edit the comment on its declaration.
+
+| Entry point | Contents |
+|---|---|
+| `fia` | Everything below |
+| `fia/signals` | Reactivity only, no DOM |
+| `fia/elements` | Reactivity, HTML elements and `mount` |
+| `fia/control` | Reactivity and `Show`, `Each`, `Match` |
+| `fia/svg` | SVG elements and their types |
+
+All entry points tree-shake the same way, so pick the one that reads best. See [Installation](installation.md#entry-points).
+
+## Mounting {#mounting}
+
+### `mount` {#mount}
+
+```ts
+function mount(component: () => HTMLElement, target: HTMLElement | string = document.body): () => void;
+```
+
+Mount a Fia application to a DOM element.
+
+Clears the target element's contents, renders the component inside its own
+root scope and appends it. Returns a function that unmounts: it disposes
+every effect, computed, control-flow block and cleanup the app created,
+and removes the app's element.
+
+**Parameters**
+
+- `component`: A function that returns the root element
+- `target`: CSS selector string or HTMLElement to mount into
+
+**Returns** A function that unmounts the app
+
+```ts
+import { mount, div, h1 } from "@fia/core";
+
+const App = () => div(() => {
+  h1("Hello, Fia!");
+});
+
+const unmount = mount(App, "#app");
+// later
+unmount();
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L29)
+
+
+## Reactivity {#reactivity}
+
+### `$` {#$}
+
+```ts
+function $<T>(compute: () => T): Signal<T>;
+function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
+function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, keyof (T extends readonly (infer U)[] ? U[] : T)>;
+function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, keyof T>;
+function $<const T extends object>(initial: T): ReactiveStore<T>;
+function $<const T extends object, M extends keyof T>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
+function $<const T extends string | number | boolean | null | undefined>(initial: T): Signal<Widen<T>>;
+function $<const T extends readonly unknown[]>(initial: T): ReactiveStore<Readonly<T extends readonly (infer U)[] ? U[] : T>>;
+```
+
+Create a signal, a computed value, or a reactive store. Everything is
+read-only unless you opt in.
+
+- `$(primitive)` → a read-only `Signal<T>`
+- `$(Mut(primitive))` → a `WritableSignal<T>`
+- `$(() => expr)` → a computed `Signal<T>`, cached and recomputed lazily
+- `$(object)` → a frozen `ReactiveStore`; each property is reactive
+- `$(object, "key", …)` → a store whose listed keys are writable
+- `$(Mut(object))` → a store whose top-level keys are all writable
+
+```ts
+const count = $(Mut(0));
+count.value++;
+
+const double = $(() => count.value * 2);
+
+const state = $({ name: "Ada", age: 36 }, "age");
+state.age++;         // ✅ listed as writable
+state.name = "Grace"; // ❌ compile error; throws at runtime
+```
+
+**Parameters**
+
+- `initial`: The initial value, object, or computation function
+
+**Returns** A signal for primitives and functions, a store for objects
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1222)
+
+
+### `$e` {#$e}
+
+```ts
+function $e(fn: EffectFn): () => void;
+```
+
+Create a reactive effect: runs `fn` now, and again (synchronously)
+whenever a signal it read changes.
+
+```ts
+const stop = $e(() => {
+  document.title = `Count: ${count.value}`;
+});
+stop(); // never runs again
+```
+
+Effects created inside another effect (or inside a Show/Each/Match branch)
+are owned by it and disposed automatically when it re-runs or is disposed.
+
+**Parameters**
+
+- `fn`: The effect function to run
+
+**Returns** A dispose function to stop the effect
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L404)
+
+
+### `batch` {#batch}
+
+```ts
+function batch(fn: () => void): void;
+```
+
+Batch multiple signal updates into a single effect run: effects that
+depend on the written signals run once, after `fn` returns.
+
+```ts
+batch(() => {
+  count.value = 1;
+  name.value = "John";
+});
+// Effects run only once here
+```
+
+**Parameters**
+
+- `fn`: The function containing state updates to batch
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L378)
+
+
+### `isSignal` {#isSignal}
+
+```ts
+function isSignal(value: unknown): value is Signal<unknown>;
+```
+
+Checks if a value is a Signal.
+
+**Parameters**
+
+- `value`: The value to check
+
+**Returns** True if the value is a Signal
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1294)
+
+
+### `Mut` {#Mut}
+
+```ts
+function Mut<T>(value: T): Mutable<T>;
+```
+
+Opt in to mutability: `$(Mut(primitive))` creates a writable signal, and
+`$(Mut(object))` a store whose top-level keys are writable.
+
+```ts
+const count = $(Mut(0));
+count.value++; // ✅
+
+const fixed = $(0);
+fixed.value++; // ❌ compile error; throws at runtime
+```
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L782)
+
+
+### `onCleanup` {#onCleanup}
+
+```ts
+function onCleanup(fn: () => void): void;
+```
+
+Run `fn` when the current scope is torn down: before an effect re-runs or
+when it's disposed, when a Show/Match branch is swapped out, when an Each
+item leaves the list, or when a `root`/`mount` is disposed. Use it to
+release timers, subscriptions and listeners a component set up.
+
+```ts
+$e(() => {
+  const id = setInterval(tick, delay.value);
+  onCleanup(() => clearInterval(id));
+});
+```
+
+Outside any scope there is nothing to attach to and `fn` never runs.
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L162)
+
+
+### `root` {#root}
+
+```ts
+function root<T>(fn: (dispose: () => void) => T): T;
+```
+
+Create an independent scope. Everything created inside `fn` (effects,
+computeds, control flow, cleanups) is disposed by the `dispose` function
+passed to `fn`, and not by any enclosing scope. Reads inside `fn` are not
+tracked.
+
+```ts
+const stop = root((dispose) => {
+  $e(() => console.log(count.value));
+  return dispose;
+});
+stop(); // the effect stops
+```
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L190)
+
+
+### `signal` {#signal}
+
+```ts
+// exported as signal
+function $<T>(compute: () => T): Signal<T>;
+function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
+function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, keyof (T extends readonly (infer U)[] ? U[] : T)>;
+function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, keyof T>;
+function $<const T extends object>(initial: T): ReactiveStore<T>;
+function $<const T extends object, M extends keyof T>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
+function $<const T extends string | number | boolean | null | undefined>(initial: T): Signal<Widen<T>>;
+function $<const T extends readonly unknown[]>(initial: T): ReactiveStore<Readonly<T extends readonly (infer U)[] ? U[] : T>>;
+```
+
+Create a signal, a computed value, or a reactive store. Everything is
+read-only unless you opt in.
+
+- `$(primitive)` → a read-only `Signal<T>`
+- `$(Mut(primitive))` → a `WritableSignal<T>`
+- `$(() => expr)` → a computed `Signal<T>`, cached and recomputed lazily
+- `$(object)` → a frozen `ReactiveStore`; each property is reactive
+- `$(object, "key", …)` → a store whose listed keys are writable
+- `$(Mut(object))` → a store whose top-level keys are all writable
+
+```ts
+const count = $(Mut(0));
+count.value++;
+
+const double = $(() => count.value * 2);
+
+const state = $({ name: "Ada", age: 36 }, "age");
+state.age++;         // ✅ listed as writable
+state.name = "Grace"; // ❌ compile error; throws at runtime
+```
+
+**Parameters**
+
+- `initial`: The initial value, object, or computation function
+
+**Returns** A signal for primitives and functions, a store for objects
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1222)
+
+
+### `untrack` {#untrack}
+
+```ts
+function untrack<T>(fn: () => T): T;
+```
+
+Run `fn` without tracking any reactive reads: inside an effect or computed,
+signals read in `fn` don't become dependencies.
+
+```ts
+$e(() => {
+  // Re-runs when `query` changes, not when `settings` does
+  search(query.value, untrack(() => settings.value));
+});
+```
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L233)
+
+
+## Control flow {#control-flow}
+
+### `Each` {#Each}
+
+```ts
+function Each<T>(items: T[] | (() => T[]), render: (item: T, index: number) => void, keyFn?: (item: T, index: number) => string | number): void;
+```
+
+High-performance keyed list rendering with efficient reconciliation.
+Minimizes DOM operations by reusing existing nodes when possible.
+
+**Parameters**
+
+- `items`: Reactive list or static array
+- `render`: Render function for each item
+- `keyFn`: Optional function to extract unique key from item **Automatic Key Assignment:** The key function is **optional**. When not provided, Each automatically assigns stable keys: - **Objects/Arrays**: Each reference gets a unique stable internal ID via WeakMap (no memory leaks) - **Primitives**: Keyed by `type:value` (e.g., "number:42", "string:hello") - **Custom**: Provide keyFn for explicit control (e.g., database IDs) **When Automatic Keying Works:** - ✅ Object arrays (each object gets unique ID) - ✅ Unique primitive values ([1, 2, 3]) - ✅ Arrays of arrays (each array reference gets unique ID) **When to Provide Custom keyFn:** - ⚠️ Duplicate primitive values ([1, 2, 1] - both 1's share key "number:1") - ⚠️ Same object reference multiple times ([obj, obj] - duplicate keys) - 🎯 Explicit control needed (database IDs, debugging) Performance: - Add 1 item to 1000: O(1) - creates 1 node (~0.5ms) - Remove 1 item from 1000: O(1) - removes 1 node (~0.3ms) - Move 1 item in 1000: O(1) - moves 1 node (~0.2ms) - Preserves component state, focus, scroll position
+
+```ts
+// ✅ Automatic keying - objects get unique stable IDs
+Each(() => todos.items, (todo) => {
+  li({ textContent: todo.text });
+});
+```
+
+```ts
+// ✅ Automatic keying - unique primitives work great
+Each(() => [1, 2, 3], (num) => {
+  div({ textContent: num });
+});
+```
+
+```ts
+// ⚠️ Duplicate primitives - provide keyFn to distinguish them
+const tags = ["react", "vue", "react"];  // Duplicate "react"
+Each(() => tags, (tag) => {
+  span({ textContent: tag });
+}, (tag, index) => `${tag}-${index}`);  // Make keys unique
+```
+
+```ts
+// 🎯 Explicit key function (optional, useful for DB objects)
+Each(() => todos.items, (todo) => {
+  li({ textContent: todo.text });
+}, (todo) => todo.id);
+```
+
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L232)
+
+
+### `Match` {#Match}
+
+```ts
+function Match<T extends object, D extends MatchDiscriminant<T>, Rs>(when: Signal<T> | (() => T), discriminant: D, cases: MatchCases<T, D, Rs>): Signal<Rs[keyof Rs]>;
+function Match<T, Rs>(when: Signal<T> | (() => T), cases: MatchCases<T, null, Rs>): Signal<Rs[keyof Rs]>;
+```
+
+Reactive pattern matching: renders the case that matches the current value
+and returns a signal of that case's result.
+
+Type-checked like a `switch` over a union:
+- case names must be values of the matched type (a misspelled case is an error);
+- a finite union (`"a" | "b"`, `boolean`, `0 | 1`) must list every value unless
+  `_` handles the rest; an open type (`string`, `number`) always needs `_`;
+- the result type is the union of what the cases return.
+
+Each case receives a signal of the matched value, narrowed to that case
+(`_` receives the full type). A case re-renders only when the matched case
+changes; read the signal inside a binding to follow changes within a case.
+
+For numbers, besides exact values, case names can be comparisons
+(`"<18"`, `">=65"`) or ranges (`"18..64"` inclusive; `"[18..65)"` with
+`[`/`]` inclusive and `(`/`)` exclusive ends). Exact names are tried first,
+then patterns in the order they are written.
+
+Pass a field name to match a discriminated union by its tag; each case then
+receives a signal of that union member. Replace the union value to change
+its tag rather than assigning the tag in place on a mutable store object:
+a case's signal holds the object itself, so an in-place change is visible
+through it before the case is replaced.
+
+```ts
+// Every status must be handled: leaving one out is a compile error
+Match(() => status.value, {
+  idle: () => p("Ready"),
+  loading: () => p("Loading..."),
+  error: () => p("Something went wrong"),
+});
+```
+
+```ts
+// Open types need a default; the result type is inferred
+const label = Match(age, {             // Signal<string>
+  "<18": () => "Minor",
+  "[18..65)": () => "Adult",
+  _: () => "Senior",
+});
+```
+
+```ts
+// Discriminated union: each case sees its own member
+type Load =
+  | { status: "loading" }
+  | { status: "ready"; items: string[] }
+  | { status: "error"; message: string };
+
+Match(load, "status", {
+  loading: () => p("Loading..."),
+  ready: (s) => p($(() => `${s.value.items.length} items`)),
+  error: (s) => p(s.value.message),
+});
+```
+
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L569)
+
+
+### `Show` {#Show}
+
+```ts
+function Show(when: () => boolean, options: (() => void) | { then: () => void; else?: () => void }): void;
+```
+
+Reactive conditional rendering.
+Swaps branches only when the condition flips between truthy and falsy;
+reads inside a branch update through their own bindings, not a re-render.
+
+```ts
+Show(() => data.loading, {
+  then: () => p({ textContent: "Loading..." }),
+  else: () => ul(() => items.forEach(i => li({ textContent: i }))),
+});
+
+// Or simpler without else:
+Show(() => isVisible.value, () => div({ textContent: "Hello!" }));
+```
+
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L124)
+
+
+## Execution context {#execution-context}
+
+### `debugContext` {#debugContext}
+
+```ts
+function debugContext(): void;
+```
+
+Debug the current execution context stack
+Logs the current stack state to the console
+
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L60)
+
+
+### `fragment` {#fragment}
+
+```ts
+function fragment(children: () => void): DocumentFragment;
+```
+
+Execute a callback with a DocumentFragment as the context.
+All elements created inside the callback are batched into the fragment,
+then appended to the current parent context in a single DOM operation.
+
+This avoids layout thrashing when creating many sibling elements.
+
+```ts
+ul(() => {
+  fragment(() => {
+    // These 100 items are batched into one DOM insertion
+    items.forEach(item => li(item.name));
+  });
+});
+```
+
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L90)
+
+
+## Types {#types}
+
+### `AnchorElementFactory` {#AnchorElementFactory}
+
+```ts
+interface AnchorElementFactory {
+  /** Create an empty anchor */
+  (): HTMLAnchorElement;
+
+
+  /** Create anchor with children callback only */
+  (children: ChildrenCallback<HTMLAnchorElement>): HTMLAnchorElement;
+
+
+  /** Create anchor with href shorthand */
+  (href: string): HTMLAnchorElement;
+
+  /** Create anchor with href and text shorthand */
+  (href: string, text: TextContent): HTMLAnchorElement;
+
+  /** Create anchor with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<"a">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"a">, "a">,
+  ): SmartElement<"a", P>;
+
+  /** Create anchor with props and children (generic) */
+  <const P extends LooseElementProps<"a">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"a">, "a">,
+    children: ChildrenCallback<SmartElement<"a", P>>,
+  ): SmartElement<"a", P>;
+
+  /** Create anchor with href, text, and additional props */
+  <const P extends Omit<LooseElementProps<"a">, "href">>(
+    href: string,
+    text: TextContent,
+    props: P &
+      ContextualValidateProps<P, Omit<LooseElementProps<"a">, "href">, "a">,
+  ): SmartElement<"a", P & { href: string }>;
+}
+```
+
+Factory for anchor elements with href/text shorthand.
+Overloads: a(), a(href), a(href, text), a(href, text, props), plus existing patterns
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/AnchorElementFactory.ts#L26)
+
+
+### `AssignableString` {#AssignableString}
+
+```ts
+type AssignableString = string & {
+  readonly __assignable?: unique symbol;
+};
+```
+
+Branded string type that prevents union simplification.
+This allows `"1rem" | AssignableString` to remain as-is instead of
+being simplified to just `string` or `CSSLength`.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L222)
+
+
+### `Bindable` {#Bindable}
+
+```ts
+type Bindable<T> = T | Signal<T | null | undefined>;
+```
+
+An attribute/property value: a static value, or a signal that may also be
+`null`/`undefined` — which removes the attribute (or resets the property).
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1277)
+
+
+### `Child` {#Child}
+
+```ts
+type Child =
+  | string
+  | number
+  | boolean
+  | Signal<Renderable>
+  | (() => void)
+  | HTMLElement
+  | Child[]
+  | null
+  | undefined;
+```
+
+Valid child types for element content.
+Can be text, numbers, booleans, reactive signals, elements, or render callbacks.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L202)
+
+
+### `ChildrenCallback` {#ChildrenCallback}
+
+```ts
+type ChildrenCallback<E> = (el: E, onMount: OnMountCallback) => void;
+```
+
+Callback for creating child elements within a parent.
+Receives the parent element reference and an onMount helper.
+
+```ts
+div((el, onMount) => {
+  p({ textContent: "Child element" });
+  onMount(() => console.log("Mounted!"));
+});
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L196)
+
+
+### `Context` {#Context}
+
+```ts
+// exported as Context
+interface ExecutionContext {
+  appendChild(node: Node): Node;
+}
+```
+
+Interface for any object that can act as a parent context.
+Usually an HTMLElement, but can be a proxy for reactive blocks.
+
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L14)
+
+
+### `ContextualValidateProps` {#ContextualValidateProps}
+
+```ts
+type ContextualValidateProps<P, Target, K = never> = {
+  [Key in keyof P]: Key extends keyof Target
+  ? Key extends "style"
+    ? ValidateStyle<P[Key], Target[Key]>
+    : Target[Key]
+  : Key extends `data-${string}`
+  ? P[Key]
+  : never;
+} & AriaRoleRequirements<K, P>;
+```
+
+Validates that all properties in P are present in Target or match allowable
+patterns (data-*). Non-matching keys map to `never`, poisoning the
+intersection so excess props are rejected.
+
+Event handlers deliberately pass through the Target type untouched: the
+generic constraint is then the single contextual source for handler
+parameters, which keeps editor hovers clean — re-typing handlers here
+would union a second, near-identical event type onto the parameter.
+
+K (the tag) enables role checks: a literal `role` must come with the ARIA
+attributes WAI-ARIA requires for it, unless the element supplies them
+natively — see AriaRoleRequirements.
+
+Style objects are validated one level deeper: `const P` inference means the
+object is checked by assignability, not as a fresh literal, so without this
+misspelled CSS properties (`colr`, `widht`) would slip through silently.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L76)
+
+
+### `DistributiveOmit` {#DistributiveOmit}
+
+```ts
+type DistributiveOmit<T, K extends keyof any> = T extends any
+  ? Omit<T, K>
+  : never;
+```
+
+Helper to make Omit distributive over unions.
+This ensures that keys unique to specific union members (like 'capture' on file input)
+are preserved, and discriminated unions stay discriminated.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L48)
+
+
+### `DOMPropertyKey` {#DOMPropertyKey}
+
+```ts
+type DOMPropertyKey =
+  | "value"
+  | "checked"
+  | "selected"
+  | "muted"
+  | "currentTime"
+  | "volume"
+  | "indeterminate"
+  | "defaultValue"
+  | "defaultChecked"
+  | "textContent"
+  | "innerText";
+```
+
+Properties that should be set as DOM properties rather than attributes.
+These properties have special behavior and must be set directly on the element.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L304)
+
+
+### `ElementFactory` {#ElementFactory}
+
+```ts
+interface ElementFactory<K extends keyof HTMLElementTagNameMap> {
+  /**
+   * Create an empty element.
+   * @example div()
+   */
+  (): E<K>;
+
+  /**
+   * Create element with props only.
+   * @param props - Element attributes, styles, and event handlers
+   * @example div({ style: { color: "red" } })
+   * @example input({ type: "email", placeholder: "Enter email" })
+   */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /**
+   * Create element with children callback only.
+   * @param children - Function that creates child elements (runs in parent context)
+   * @example div(() => { h2("Title"); p("Content"); })
+   */
+  (children: ChildrenCallback<E<K>>): E<K>;
+
+  /**
+   * Create element with props and children (most common pattern).
+   * @param props - Element attributes, styles, and event handlers
+   * @param children - Function that creates child elements
+   * @example div({ class: "card" }, () => { h3("Title"); p("Body"); })
+   */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+}
+```
+
+Factory function for creating HTML elements with auto-mounting to parent context.
+
+Provides 8 flexible overloads covering all common element creation patterns.
+Supports reactive content, type-safe props, and nested children.
+
+```ts
+// 1. Empty element
+div();
+```
+
+```ts
+// 2. Text content (static or reactive)
+h1("Hello World");
+h1($(() => `Count: ${count.value}`));
+```
+
+```ts
+// 3. Props only (with full type safety and IntelliSense)
+div({
+  id: "main",
+  class: "container",
+  style: { color: "red", padding: "1rem" }
+});
+```
+
+```ts
+// 4. Children callback (automatic parent context)
+div(() => {
+  h2("Nested heading");
+  p("Nested paragraph");
+});
+```
+
+```ts
+// 5. Props + children (most common pattern)
+div({ class: "card" }, () => {
+  h3("Card Title");
+  p("Card content");
+});
+
+// 6. Content + props - Use textContent prop
+button({
+  textContent: "Click me",
+  onclick: () => alert("Clicked!"),
+  class: "btn-primary"
+});
+```
+
+```ts
+// 7. Content + children - Use textContent prop
+section({ textContent: "Header" }, () => {
+  p({ textContent: "Additional content" });
+});
+```
+
+```ts
+// 8. All three: content + props + children - Use textContent prop
+article({ textContent: "Title", class: "post" }, () => {
+  p({ textContent: "Post body" });
+  span({ textContent: "Footer" });
+});
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L79)
+
+
+### `ElementProps` {#ElementProps}
+
+```ts
+type ElementProps<K extends keyof HTMLElementTagNameMap> =
+    & (K extends keyof ElementPropsMap ? ElementPropsMap[K] : GlobalAttributes)
+    & EventHandlers<HTMLElementTagNameMap[K]>
+    & DataAttributes
+    & AriaAttributes;
+```
+
+Union of all attributes and event handlers for a given element.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L529)
+
+
+### `ImgElementFactory` {#ImgElementFactory}
+
+```ts
+interface ImgElementFactory {
+  /** Create empty img */
+  (): HTMLImageElement;
+
+
+  /** Create img with src shorthand */
+  (src: string): HTMLImageElement;
+
+  /** Create img with src and alt shorthand */
+  (src: string, alt: string): HTMLImageElement;
+
+  /** Create img with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<"img">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"img">, "img">,
+  ): SmartElement<"img", P>;
+
+  /** Create img with src, alt, and additional props */
+  <const P extends Omit<LooseElementProps<"img">, "src" | "alt">>(
+    src: string,
+    alt: string,
+    props: P &
+      ContextualValidateProps<
+        P,
+        Omit<LooseElementProps<"img">, "src" | "alt">,
+        "img"
+      >,
+  ): SmartElement<"img", P & { src: string; alt: string }>;
+}
+```
+
+Factory for img elements with src/alt shorthand.
+Overloads: img(), img(props), img(src), img(src, alt), img(src, alt, props)
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ImgElementFactory.ts#L15)
+
+
+### `InteractiveElementFactory` {#InteractiveElementFactory}
+
+```ts
+interface InteractiveElementFactory<
+  K extends keyof HTMLElementTagNameMap,
+> {
+  /** Create an empty element */
+  (): E<K>;
+
+
+  /** Create element with children callback only */
+  (children: ChildrenCallback<E<K>>): E<K>;
+
+
+  /** Create element with text content */
+  (text: TextContent): E<K>;
+
+  /** Create element with text and click handler shorthand */
+  (text: TextContent, onclick: (e: TypedEvent<E<K>, PointerEvent>) => void): E<K>;
+
+  /** Create element with text content and children */
+  (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
+
+  /** Create element with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create element with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content and props */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content, props, and children */
+  // … see source
+}
+```
+
+Factory for interactive elements with text + handler shorthand.
+Adds: el(text), el(text, onclick), el(text, props)
+
+Elements: button, summary, option, optgroup
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L32)
+
+
+### `MaybeSignal` {#MaybeSignal}
+
+```ts
+type MaybeSignal<T> = T | Signal<T>;
+```
+
+A value that can be either a static value `T` or a `Signal<T>`.
+Used for reactive properties and content.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1271)
+
+
+### `Mutable` {#Mutable}
+
+```ts
+type Mutable<T> = { value: T;[MUTABLE]: true };
+```
+
+Wrapper for mutable primitive values
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L767)
+
+
+### `OnMountCallback` {#OnMountCallback}
+
+```ts
+type OnMountCallback = (cb: () => void | (() => void)) => void;
+```
+
+Callback that executes after an element is mounted to the DOM.
+Use this to access layout properties like `offsetHeight`.
+
+```ts
+div((el, onMount) => {
+  onMount(() => console.log(el.offsetHeight));
+});
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L182)
+
+
+### `Renderable` {#Renderable}
+
+```ts
+type Renderable = string | number | boolean | null | undefined;
+```
+
+Types that can be rendered as text content in an element.
+Includes primitives that will be converted to strings.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L110)
+
+
+### `Signal` {#Signal}
+
+```ts
+interface Signal<T> {
+  /** Call the signal as a function to read its value (tracks dependencies). */
+  (): Readable<T>;
+  /** Read the current value (tracks dependencies). */
+  readonly value: Readable<T>;
+  /** Read the current value without tracking dependencies. */
+  peek(): Readable<T>;
+}
+```
+
+A read-only reactive signal.
+
+Signals track their dependencies automatically and update when dependencies change.
+Read the value by calling the signal or accessing `.value`.
+
+```ts
+const count = $(Mut(0));
+const double = $(() => count.value * 2); // Signal<number>
+
+double.value; // 0
+count.value = 5;
+double.value; // 10
+```
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L541)
+
+
+### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
+
+```ts
+interface SVGAnimationEventHandlers<E extends Element = SVGElement> {
+    onbegin?: (event: TypedEvent<E, Event>) => void;
+    onend?: (event: TypedEvent<E, Event>) => void;
+    onrepeat?: (event: TypedEvent<E, Event>) => void;
+}
+```
+
+SMIL timing events on animate/animateMotion/animateTransform/set
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L218)
+
+
+### `SVGElementFactory` {#SVGElementFactory}
+
+```ts
+interface SVGElementFactory<K extends keyof SVGElementPropsMap> {
+    (props: SVGProps<K>, children: () => void): SVGElementOf<K>;
+    (children: () => void): SVGElementOf<K>;
+    (props: SVGProps<K>): SVGElementOf<K>;
+    (): SVGElementOf<K>;
+}
+```
+
+An SVG container element factory (`svg`, `g`, `defs`, …): call it with
+props, a children callback, both, or nothing. Creates the element in the
+SVG namespace and appends it to the current parent.
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L849)
+
+
+### `SVGElementOf` {#SVGElementOf}
+
+```ts
+type SVGElementOf<K extends keyof SVGElementPropsMap> = K extends keyof SVGElementTagNameMap
+    ? SVGElementTagNameMap[K]
+    : SVGElement;
+```
+
+The DOM element type for an SVG tag (SVGCircleElement for "circle", ...)
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L835)
+
+
+### `SVGEventHandlers` {#SVGEventHandlers}
+
+```ts
+type SVGEventHandlers<E extends Element = SVGElement> = PreciseEventHandlers<E>;
+```
+
+UI event handlers for an SVG element: the same map as HTML elements
+(SVGElementEventMap = element + global event maps), element-typed.
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L215)
+
+
+### `SVGProps` {#SVGProps}
+
+```ts
+type SVGProps<K extends keyof SVGElementPropsMap> = SVGElementPropsMap[K] &
+    (SVGElementPropsMap[K] extends SVGEventTarget ? SVGEventHandlers<SVGElementOf<K>> : unknown) &
+    (SVGElementPropsMap[K] extends SVGAnimationTarget ? SVGAnimationEventHandlers<SVGElementOf<K>> : unknown);
+```
+
+Props for an SVG tag: its attributes plus element-typed event handlers
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L840)
+
+
+### `SVGTextElementFactory` {#SVGTextElementFactory}
+
+```ts
+interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
+    (props: SVGProps<K>, text: string | number | Signal<unknown>): SVGElementOf<K>;
+    (props: SVGProps<K>, children: () => void): SVGElementOf<K>;
+    (props: SVGProps<K>): SVGElementOf<K>;
+    (text: string | number | Signal<unknown>): SVGElementOf<K>;
+    (): SVGElementOf<K>;
+}
+```
+
+An SVG element factory for elements that hold text (`text`, `tspan`,
+`title`, …): pass the text (or a signal of it) with or without props.
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L865)
+
+
+### `SVGVoidElementFactory` {#SVGVoidElementFactory}
+
+```ts
+interface SVGVoidElementFactory<K extends keyof SVGElementPropsMap> {
+    (props?: SVGProps<K>): SVGElementOf<K>;
+}
+```
+
+An SVG element factory that takes props only (`circle`, `rect`, `path`, …).
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L857)
+
+
+### `TextContent` {#TextContent}
+
+```ts
+type TextContent = string | number | Signal<string | number>;
+```
+
+Text content that can be passed as a shorthand first argument.
+Supports static strings, numbers, or reactive signals.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L116)
+
+
+### `TextElementFactory` {#TextElementFactory}
+
+```ts
+interface TextElementFactory<K extends keyof HTMLElementTagNameMap> {
+  /** Create an empty element */
+  (): E<K>;
+
+
+  /** Create element with children callback only */
+  (children: ChildrenCallback<E<K>>): E<K>;
+
+
+  /** Create element with text content */
+  (text: TextContent): E<K>;
+
+  /** Create element with text content and children */
+  (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
+
+  /** Create element with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create element with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content and props */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create element with text content, props, and children */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+}
+```
+
+Factory for elements that commonly hold text content.
+Adds text shorthand overloads: el(text), el(text, props), el(text, children), el(text, props, children)
+
+Elements: h1-h6, p, div, span, article, section, aside, header, footer,
+          main, blockquote, figcaption, label, legend, caption, strong,
+          em, small, mark, code, pre, samp, kbd, var_, i, b, u, s, del,
+          ins, sub, sup, li, td, th, output
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L32)
+
+
+### `TypedEvent` {#TypedEvent}
+
+```ts
+type TypedEvent<E, Ev extends Event = Event> = Ev & {
+    readonly currentTarget: E;
+    /**
+     * On childless elements (input, textarea, img) `target` is the element
+     * itself — `e.target.value` is sound. Everywhere else the target may be
+     * any descendant, so it is `Element`; narrow with `instanceof`.
+     */
+    readonly target: E extends NarrowableTarget ? EventTarget & E : Element;
+};
+```
+
+The event an element's `on*` handler receives: the DOM event `Ev` with
+`currentTarget` typed as the element `E` itself, so handlers read
+`e.currentTarget.value` without a cast.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L344)
+
+
+### `VoidElementFactory` {#VoidElementFactory}
+
+```ts
+interface VoidElementFactory<K extends keyof HTMLElementTagNameMap> {
+  /**
+   * Create an empty void element.
+   * @example br()
+   */
+  (): E<K>;
+
+  /**
+   * Create a void element with props.
+   * @param props - Element attributes and event handlers
+   * @example input({ type: "email", placeholder: "you@example.com" })
+   */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+}
+```
+
+Factory function for void elements (no children).
+
+Uses the same smart-props typing as `ElementFactory`: literal props are
+captured (`const P`), excess keys are rejected, event handlers are
+contextually typed with the concrete element, and the returned element
+reflects the narrowed props.
+
+The `P extends LooseElementProps<K>` constraint (unlike the rich factories)
+is what enforces discriminated-union checking for elements like `input` —
+e.g. `input({ type: "checkbox", checked: true })` narrows to the checkbox
+variant, while `input({ type: "email", value: 123 })` is rejected.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/VoidElementFactory.ts#L24)
+
+
+### `WritableSignal` {#WritableSignal}
+
+```ts
+interface WritableSignal<T> extends Signal<T> {
+  /** Call with a value to update the signal. */
+  (newValue: Widen<T>): void;
+  /** Get: returns readable type (mutable arrays, literal primitives). Set: accepts widened type. */
+  get value(): Readable<T>;
+  set value(v: Widen<T>);
+}
+```
+
+A writable reactive signal for primitives.
+
+Create with `$(Mut(initialValue))`, where the initial value is a primitive
+(string, number, boolean, null or undefined); `$(value)` alone is read-only.
+Write by setting `.value` or by calling the signal with a new value.
+
+```ts
+const name = $(Mut("Ada"));
+name.value = "Grace"; // update via .value
+name("Hedy");         // or call with the new value
+name.value;           // "Hedy"
+```
+
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L567)
+
+
+### SVG attribute types {#svg-attribute-types}
+
+Props accepted by each SVG element factory, exported from `fia/svg`:
+
+`SVGAAttributes` `SVGAnimateAttributes` `SVGAnimateMotionAttributes` `SVGAnimateTransformAttributes` `SVGCircleAttributes` `SVGClipPathAttributes` `SVGConditionalProcessingAttributes` `SVGCoreAttributes` `SVGDefsAttributes` `SVGEllipseAttributes` `SVGFeBlendAttributes` `SVGFeColorMatrixAttributes` `SVGFeCompositeAttributes` `SVGFeDropShadowAttributes` `SVGFeGaussianBlurAttributes` `SVGFeOffsetAttributes` `SVGFilterAttributes` `SVGFilterPrimitiveAttributes` `SVGForeignObjectAttributes` `SVGGAttributes` `SVGImageAttributes` `SVGLinearGradientAttributes` `SVGLineAttributes` `SVGMarkerAttributes` `SVGMaskAttributes` `SVGPathAttributes` `SVGPatternAttributes` `SVGPolygonAttributes` `SVGPolylineAttributes` `SVGPresentationAttributes` `SVGRadialGradientAttributes` `SVGRectAttributes` `SVGSetAttributes` `SVGStopAttributes` `SVGSvgAttributes` `SVGSymbolAttributes` `SVGTextAttributes` `SVGTextPathAttributes` `SVGTspanAttributes` `SVGUseAttributes` `SVGViewAttributes`
+
+## HTML elements {#html-elements}
+
+One factory per HTML tag, all with the call shapes described in [Elements](guide/elements.md). Exported from `fia` and `fia/elements`.
+
+`a` `abbr` `address` `area` `article` `aside` `audio` `b` `base` `bdi` `bdo` `blockquote` `body` `br` `button` `canvas` `caption` `cite` `code` `col` `colgroup` `data` `datalist` `dd` `del` `details` `dfn` `dialog` `div` `dl` `dt` `em` `embed` `fieldset` `figcaption` `figure` `footer` `form` `h1` `h2` `h3` `h4` `h5` `h6` `head` `header` `hgroup` `hr` `html` `i` `iframe` `img` `input` `ins` `kbd` `label` `legend` `li` `link` `main` `map` `mark` `menu` `meta` `meter` `nav` `noscript` `object` `ol` `optgroup` `option` `output` `p` `picture` `pre` `progress` `q` `rp` `rt` `ruby` `s` `samp` `script` `search` `section` `select` `slot` `small` `source` `span` `strong` `style` `sub` `summary` `sup` `table` `tbody` `td` `template` `textarea` `tfoot` `th` `thead` `time` `title` `tr` `track` `u` `ul` `var_` `video` `wbr`
+
+## SVG elements {#svg-elements}
+
+Exported from `fia/svg` under their tag names. See [SVG](guide/svg.md).
+
+`a` `animate` `animateMotion` `animateTransform` `circle` `clipPath` `defs` `desc` `ellipse` `feBlend` `feColorMatrix` `feComponentTransfer` `feComposite` `feConvolveMatrix` `feDiffuseLighting` `feDisplacementMap` `feDistantLight` `feDropShadow` `feFlood` `feFuncA` `feFuncB` `feFuncG` `feFuncR` `feGaussianBlur` `feImage` `feMerge` `feMergeNode` `feMorphology` `feOffset` `fePointLight` `feSpecularLighting` `feSpotLight` `feTile` `feTurbulence` `foreignObject` `g` `image` `line` `linearGradient` `marker` `metadata` `mpath` `path` `pattern` `polygon` `polyline` `radialGradient` `rect` `stop` `svg` `svgFilter` `svgMask` `svgSet` `svgSwitch` `svgTitle` `symbol` `text` `textPath` `tspan` `use` `view`
+
+The main `fia` entry re-exports common ones with an `svg` prefix, so they don't clash with HTML names:
+
+`svgAnimate` `svgAnimateMotion` `svgAnimateTransform` `svgCircle` `svgClipPath` `svgDefs` `svgDesc` `svgEllipse` `svgFeBlend` `svgFeColorMatrix` `svgFeDropShadow` `svgFeGaussianBlur` `svgFeMerge` `svgFeMergeNode` `svgFeOffset` `svgForeignObject` `svgG` `svgImage` `svgLine` `svgLinearGradient` `svgMarker` `svgMetadata` `svgPath` `svgPattern` `svgPolygon` `svgPolyline` `svgRadialGradient` `svgRect` `svgStop` `svgSymbol` `svgText` `svgTextPath` `svgTspan` `svgUse`
+
+---
+
+<!-- src/docs/content/contributing.md -->
+
+# Contributing
+
+Fia is developed in the open at [github.com/o-sofos/fia](https://github.com/o-sofos/fia). This page covers the parts of contributing that are about this site. The repository's `AGENTS.md` covers the library itself: architecture, tests, benchmarks and release.
+
+## The docs rule
+
+**A change isn't done until the docs describe it.** If a change adds, removes or alters anything a user can observe (an export, a signature, a behaviour, an error message they might search for), update the docs in the same commit:
+
+- the JSDoc on the declaration, which becomes the [API reference](api.md);
+- the guide page that explains the feature, and any tutorial step or example that uses it;
+- the built site in `docs/`, with `bun run build:docs`.
+
+`bun run check:docs` enforces what a machine can check, in CI and in the agent hooks. Judging whether the prose still matches the behaviour is on the author and the reviewer.
+
+## Where things live
+
+| Path | What |
+|---|---|
+| `src/docs/content/*.md` | Every page, as Markdown. Readable on GitHub as-is. |
+| `src/docs/content/pages.ts` | The page list and sidebar order |
+| `src/docs/demos/*.ts` | Live demos embedded with `:::demo <name>` |
+| `src/docs/ui`, `src/docs/lib` | The site itself, written in Fia |
+| `scripts/build-docs.ts` | Builds the site into `docs/` (GitHub Pages) |
+| `scripts/check-docs.ts` | The docs gate |
+| `docs/` | Build output. Never edit it by hand. |
+
+The API reference is generated: it comes from the JSDoc on each export in `src/core`, so to change it, edit the comment.
+
+## Commands
+
+```bash
+bun run dev:docs     # serve the site on :4001, rebuild and reload on change
+bun run build:docs   # rebuild docs/ (commit the result)
+bun run check:docs   # what CI checks (below)
+```
+
+## What `check:docs` checks
+
+- **Every code sample type-checks** against the current source. TypeScript fences (`ts`) are compiled as modules; Fia's exports are available as globals, so samples can skip their imports.
+- **Every public export is documented.** Functions and other values need JSDoc and a mention in a guide; types need JSDoc. Exports tagged `@internal` are exempt and left out of the reference.
+- **Every link resolves**, to an existing page and heading.
+- **Every page is listed** in `pages.ts`, and every `:::demo` exists.
+- **`docs/` is up to date** with its sources.
+
+## Writing code samples
+
+Samples are compiled, so they can't drift. A few markers help:
+
+| In a fence | Effect |
+|---|---|
+| Language `ts` | Type-checked |
+| `ts nocheck` | Shown as-is, not checked. Use sparingly, e.g. for import lists. |
+| `ts title="main.ts"` | Shows a file name instead of the language |
+| a line ending in `// @hide` | Checked but not shown: setup a fragment needs, like `declare const user: …` |
+| `// @ts-expect-error` on its own line | Not shown; the next line **must** be a type error. Use it to show what the compiler rejects. |
+
+```md
+const count = $(0);
+// @ts-expect-error
+count.value = 1; // ❌ read-only
+```
+
+## Style
+
+- Write for someone who knows TypeScript and the DOM but not Fia. Lead with what the reader can do, then how.
+- Short sentences, active voice, present tense. Code beats prose: show the call, then explain it.
+- One idea per section. Use `##` and `###` headings; they feed the outline and search.
+- Link to the page that owns a topic rather than repeating it.
+- Use callouts (`> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`, `> [!CAUTION]`) for things readers must not miss, and only for those.
+- Samples follow the [best practices](best-practices.md): immutable by default, signals passed to bindings, handlers in props.
+
+## Adding a page
+
+1. Write `src/docs/content/<section>/<name>.md`, starting with a `# Title`.
+2. Import it in `pages.ts` and add it to a section.
+3. Run `bun run dev:docs` to preview, then `bun run check:docs` and `bun run build:docs`.

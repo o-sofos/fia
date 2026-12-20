@@ -1,0 +1,277 @@
+/**
+ * The docs gate: fails when the official docs (src/docs → docs/) have fallen
+ * behind the code. Run by CI, by the Claude Code stop hook, and by hand:
+ *
+ *   bun run check:docs
+ *
+ * Checks:
+ *  1. Every page under src/docs/content is listed in pages.ts and has a title.
+ *  2. Every internal link points at an existing page and heading.
+ *  3. Every `:::demo` exists.
+ *  4. The API extractor sees exactly the entry points' runtime exports, and
+ *     every public export is documented: values need JSDoc and a mention in
+ *     a hand-written page; types need JSDoc. `@internal` exports are exempt.
+ *  5. Every `ts` code sample type-checks against the current source
+ *     (`nocheck` opts out; `// @hide` and `// @ts-expect-error` lines are
+ *     checked but not shown).
+ *  6. docs/ is exactly what `bun run build:docs` produces.
+ *
+ * README.md is held to 2 and 5 as well: its samples type-check, and its
+ * links into the site point at real pages.
+ */
+
+import { Glob } from "bun";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join, relative } from "path";
+import { SECTIONS } from "../src/docs/content/pages";
+import { demos } from "../src/docs/demos";
+import { apiMarkdown } from "../src/docs/lib/api-md";
+import { resolveLink } from "../src/docs/lib/links";
+import { CHECKED_LANGS, collectLinks, parse, parseInline, type Block } from "../src/docs/lib/markdown";
+import { buildPages, type Page } from "../src/docs/lib/site-model";
+import { OUTPUTS, buildDocs } from "./build-docs";
+import { ENTRY_POINTS, ROOT, extractApi } from "./docs/api";
+
+const errors: string[] = [];
+const fail = (where: string, message: string) => errors.push(`${where}: ${message}`);
+const timings: string[] = [];
+const time = async <T>(label: string, fn: () => T | Promise<T>): Promise<T> => {
+  const t0 = performance.now();
+  const result = await fn();
+  timings.push(`${label} ${Math.round(performance.now() - t0)}ms`);
+  return result;
+};
+
+const CONTENT = "src/docs/content";
+const api = extractApi();
+const pages = buildPages(SECTIONS, { api: apiMarkdown(api.entries, "https://github.com/o-sofos/fia") });
+const bySlug = new Map(pages.map((p) => [p.slug, p]));
+const where = (p: Page, line?: number) => `${p.file ?? `#/${p.slug}`}${line ? `:${line}` : ""}`;
+const SITE = "https://o-sofos.github.io/fia/";
+const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+const readmeBlocks = parse(readme);
+
+function walk(blocks: Block[], visit: (b: Block) => void) {
+  for (const b of blocks) {
+    visit(b);
+    if (b.type === "list") b.items.forEach((item) => walk(item, visit));
+    if (b.type === "quote") walk(b.blocks, visit);
+  }
+}
+
+// ── 1. Pages ────────────────────────────────────────────────────────────────
+await time("pages", () => {
+  const listed = new Set(pages.filter((p) => p.file).map((p) => p.file));
+  for (const f of new Glob("**/*.md").scanSync(join(ROOT, CONTENT))) {
+    if (f.includes(":Zone.Identifier")) continue;
+    const file = `${CONTENT}/${f}`;
+    if (!listed.has(file)) fail(file, "not listed in src/docs/content/pages.ts, so the site doesn't show it");
+  }
+  for (const p of pages) {
+    const first = p.blocks[0];
+    if (!first || first.type !== "heading" || first.level !== 1) fail(where(p), "must start with a `# Title` heading");
+  }
+});
+
+// ── 2. Links and 3. demos ───────────────────────────────────────────────────
+await time("links", () => {
+  for (const p of pages) {
+    for (const href of collectLinks(p.blocks)) {
+      const target = resolveLink(href, p.slug);
+      if (target.kind === "external") continue;
+      const page = bySlug.get(target.slug);
+      if (!page) fail(where(p), `link "${href}" points at a page that doesn't exist (${target.slug})`);
+      else if (target.anchor && !page.headings.some((h) => h.id === target.anchor)) {
+        fail(where(p), `link "${href}": ${page.slug} has no heading #${target.anchor}`);
+      }
+    }
+    walk(p.blocks, (b) => {
+      if (b.type === "demo" && !demos[b.name]) fail(where(p), `:::demo ${b.name} isn't registered in src/docs/demos/index.ts`);
+    });
+  }
+  // README links into the site
+  for (const href of collectLinks(readmeBlocks)) {
+    if (!href.startsWith(`${SITE}#/`)) continue;
+    const [slug, anchor = ""] = href.slice(SITE.length + 2).split("#");
+    const page = bySlug.get(slug);
+    if (!page) fail("README.md", `link ${href} points at a page that doesn't exist`);
+    else if (anchor && !page.headings.some((h) => h.id === anchor)) fail("README.md", `link ${href}: no heading #${anchor}`);
+  }
+});
+
+// ── 4. API coverage ─────────────────────────────────────────────────────────
+await time("api", async () => {
+  // The extractor must see exactly what each entry point exports at runtime
+  for (const [spec, file] of ENTRY_POINTS) {
+    const runtime = new Set(Object.keys(await import(join(ROOT, file))));
+    const parsed = new Set([...api.exports.get(spec)!].filter(([, v]) => !v.isType).map(([k]) => k));
+    for (const n of runtime) if (!parsed.has(n)) fail(file, `scripts/docs/api.ts can't see the export "${n}" of ${spec}; fix the extractor`);
+    for (const n of parsed) if (!runtime.has(n)) fail(file, `scripts/docs/api.ts reports "${n}" for ${spec}, which isn't a runtime export`);
+  }
+
+  // Names mentioned in code (inline or blocks) on hand-written pages
+  const mentioned = new Set<string>();
+  const addCode = (text: string) => {
+    for (const m of text.matchAll(/[A-Za-z_$][\w$]*/g)) mentioned.add(m[0]);
+  };
+  for (const p of pages) {
+    if (!p.file) continue;
+    walk(p.blocks, (b) => {
+      if (b.type === "code") addCode(b.code);
+      const texts = b.type === "paragraph" || b.type === "heading" ? [b.text] : b.type === "table" ? [...b.head, ...b.rows.flat()] : [];
+      for (const t of texts) {
+        const visit = (nodes: ReturnType<typeof parseInline>) => {
+          for (const n of nodes) {
+            if (n.type === "code") addCode(n.text);
+            if ("children" in n) visit(n.children);
+          }
+        };
+        visit(parseInline(t));
+      }
+    });
+  }
+
+  for (const e of api.entries) {
+    const loc = e.source || e.from.join(", ");
+    if (e.kind === "element") continue; // listed by name; documented by the Elements and SVG guides
+    if (!e.doc.trim()) {
+      if (e.kind === "type" || e.kind === "interface") {
+        if (!/^SVG\w+Attributes$/.test(e.name)) fail(loc, `exported type ${e.name} has no JSDoc (document it, or tag it @internal)`);
+      } else {
+        fail(loc, `export ${e.name} has no JSDoc (document it, or tag it @internal)`);
+      }
+    }
+    if (e.kind !== "type" && e.kind !== "interface" && !mentioned.has(e.name)) {
+      fail(loc, `export ${e.name} isn't mentioned in any guide (src/docs/content). Document it where it belongs, or tag it @internal`);
+    }
+  }
+});
+
+// ── 5. Code samples ─────────────────────────────────────────────────────────
+await time("samples", () => {
+  const dir = join(ROOT, "node_modules/.cache/fia-docs-samples");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+
+  const valueExports = [...api.exports.get("fia")!].filter(([, v]) => !v.isType).map(([k]) => k);
+  const GLOBAL_TYPES = ["Signal<T>", "WritableSignal<T>", "MaybeSignal<T>", "Bindable<T>", "Mutable<T>", "Child"];
+  writeFileSync(
+    join(dir, "fia-globals.d.ts"),
+    [
+      "// Generated by scripts/check-docs.ts: Fia's exports as globals, so samples can skip imports.",
+      'import type * as Fia from "fia";',
+      "declare global {",
+      ...valueExports.map((n) => `  const ${n}: typeof Fia.${n};`),
+      ...GLOBAL_TYPES.map((t) => `  type ${t} = Fia.${t.replace(/<T>/, "")}${t.includes("<T>") ? "<T>" : ""};`),
+      "}",
+      "export {};",
+    ].join("\n"),
+  );
+
+  const paths: Record<string, string[]> = {};
+  for (const [spec, file] of ENTRY_POINTS) {
+    paths[spec] = [join(ROOT, file)];
+    paths[spec.replace(/^fia/, "@fia/core")] = [join(ROOT, file)]; // the published name, as README uses it
+  }
+  writeFileSync(
+    join(dir, "tsconfig.json"),
+    JSON.stringify(
+      {
+        extends: join(ROOT, "tsconfig.json"),
+        compilerOptions: {
+          noUnusedLocals: false,
+          noUnusedParameters: false,
+          allowUnreachableCode: true,
+          incremental: true,
+          tsBuildInfoFile: join(dir, ".tsbuildinfo"),
+          types: [],
+          paths,
+        },
+        include: ["./*.ts"],
+        exclude: [], // the base config excludes node_modules, where this folder lives
+      },
+      null,
+      2,
+    ),
+  );
+
+  const files = new Map<string, { page: Page; line: number }>();
+  const valueSet = new Set(valueExports);
+  let n = 0;
+  // README is checked like a page
+  const readmePage = { slug: "readme", file: "README.md", blocks: readmeBlocks } as Page;
+  for (const p of [...pages, readmePage]) {
+    if (!p.file) continue;
+    walk(p.blocks, (b) => {
+      if (b.type !== "code" || !CHECKED_LANGS.has(b.lang) || /\bnocheck\b/.test(b.meta)) return;
+      const name = `${p.slug.replace(/\W+/g, "_")}__${++n}.ts`;
+      writeFileSync(join(dir, name), `${b.code}\n`);
+      files.set(name, { page: p, line: b.line });
+
+      // A sample that imports from Fia must import everything of Fia it calls
+      const imports = [...b.code.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["'](?:fia|@fia\/core)(?:\/\w+)?["']/g)];
+      if (imports.length) {
+        const imported = new Set(imports.flatMap((m) => m[1].split(",").map((s) => s.trim().split(/\s+as\s+/).pop()!.replace(/^type\s+/, ""))));
+        const declared = new Set([...b.code.matchAll(/(?:const|let|var|function|class)\s+([\w$]+)/g)].map((m) => m[1]));
+        for (const m of b.code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(/g)) {
+          const id = m[1];
+          if (valueSet.has(id) && !imported.has(id) && !declared.has(id)) {
+            fail(where(p, b.line), `sample calls ${id}() but doesn't import it`);
+            imported.add(id);
+          }
+        }
+      }
+    });
+  }
+
+  const proc = Bun.spawnSync(["bun", "tsc", "--noEmit", "-p", join(dir, "tsconfig.json")], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
+  const out = proc.stdout.toString() + proc.stderr.toString();
+  for (const line of out.split("\n")) {
+    const m = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(line.trim());
+    if (!m) continue;
+    const file = m[1].split(/[\\/]/).pop()!;
+    const sample = files.get(file);
+    if (sample) fail(where(sample.page, sample.line + Number(m[2])), `sample doesn't type-check: ${m[5]} (${m[4]})`);
+    else fail(relative(ROOT, m[1]), `${m[5]} (${m[4]})`);
+  }
+  if (proc.exitCode !== 0 && !errors.some((e) => e.includes("type-check") || e.includes("TS"))) {
+    fail("samples", `tsc failed:\n${out.trim().split("\n").slice(-20).join("\n")}`);
+  }
+  timings.push(`(${files.size} samples)`);
+});
+
+// ── 6. docs/ is fresh ───────────────────────────────────────────────────────
+await time("build", async () => {
+  const fresh = join(tmpdir(), `fia-docs-check-${process.pid}`);
+  rmSync(fresh, { recursive: true, force: true });
+  try {
+    await buildDocs(fresh);
+    const list = (base: string): string[] =>
+      OUTPUTS.flatMap((name) => {
+        const p = join(base, name);
+        if (!existsSync(p)) return [];
+        if (!statSync(p).isDirectory()) return [name];
+        return readdirSync(p, { recursive: true })
+          .map((f) => join(name, String(f)))
+          .filter((f) => !statSync(join(base, f)).isDirectory() && !f.includes(":Zone.Identifier"));
+      });
+    const want = list(fresh);
+    const have = new Set(list(join(ROOT, "docs")));
+    const stale = want.filter((f) => !have.has(f) || !readFileSync(join(fresh, f)).equals(readFileSync(join(ROOT, "docs", f))));
+    const extra = [...have].filter((f) => !want.includes(f));
+    if (stale.length || extra.length) {
+      fail("docs/", `out of date with its sources (${[...stale, ...extra].join(", ")}). Run \`bun run build:docs\` and commit the result`);
+    }
+  } finally {
+    rmSync(fresh, { recursive: true, force: true });
+  }
+});
+
+if (errors.length) {
+  console.error(`✗ check:docs found ${errors.length} problem${errors.length === 1 ? "" : "s"}:\n`);
+  for (const e of errors) console.error(`  ${e}`);
+  console.error(`\nThe docs are part of the change: see src/docs/content/contributing.md. (${timings.join(", ")})`);
+  process.exit(1);
+}
+console.log(`✓ docs are up to date (${timings.join(", ")})`);

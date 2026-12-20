@@ -1,0 +1,158 @@
+import { $, Mut, a, button, code, div, h1, h2, h3, main, p, section, span } from "fia";
+import counter from "../demos/counter";
+import { CodeBlock, CopyButton } from "./code";
+import { Icon } from "./icons";
+import { SiteFooter } from "./layout";
+import { SITE, VERSION } from "./site";
+
+const kb = (name: string) => {
+  const entry = SITE.sizes.find((s) => s.name === name);
+  return entry ? `${(entry.gzip / 1024).toFixed(1)} KB` : "";
+};
+
+const INSTALL = [
+  { label: "Deno", command: "deno add jsr:@fia/core" },
+  { label: "Bun", command: "bunx jsr add @fia/core" },
+  { label: "npm", command: "npx jsr add @fia/core" },
+  { label: "pnpm", command: "pnpm dlx jsr add @fia/core" },
+] as const;
+
+function Install() {
+  const current = $(Mut(0));
+  return div({ class: "install" }, () => {
+    div({ class: "install-tabs", role: "tablist", ariaLabel: "Package manager" }, () => {
+      INSTALL.forEach((pm, i) => {
+        button({
+          type: "button",
+          role: "tab",
+          textContent: pm.label,
+          ariaSelected: $(() => (current.value === i ? "true" : "false")),
+          class: $(() => (current.value === i ? "active" : "")),
+          onclick: () => {
+            current.value = i;
+          },
+        });
+      });
+    });
+    div({ class: "install-line" }, () => {
+      span({ class: "prompt", textContent: "$" });
+      code($(() => INSTALL[current.value].command));
+      CopyButton(() => INSTALL[current.value].command);
+    });
+  });
+}
+
+const FEATURES = [
+  {
+    title: "Fine-grained signals",
+    body: "`$()` creates signals, computed values and stores. When state changes, only the text node or attribute that reads it updates.",
+  },
+  {
+    title: "Immutable by default",
+    body: "State is read-only until you opt in with `Mut` or by naming mutable keys. Enforced by the types and at runtime.",
+  },
+  {
+    title: "A typed DOM",
+    body: "Elements, attributes, ARIA, CSS values and events are all typed. In a handler, `e.currentTarget` is the element you're on.",
+  },
+  {
+    title: "Exhaustive matching",
+    body: "`Match` renders by union member, string, number or range. Forgetting a case is a compile error.",
+  },
+  {
+    title: "Small and dependency-free",
+    body: `About ${kb("full")} gzipped for everything, ${kb("signals-only")} for signals alone. Size budgets are checked in CI.`,
+  },
+  {
+    title: "Just functions",
+    body: "No JSX, no virtual DOM, no compiler. Components are functions, conditions are `if`, lists are `for` until they need to react.",
+  },
+];
+
+const LEARN = [
+  { title: "Tutorial", body: "Build a small task app in six steps.", href: "#/tutorial/1-first-app" },
+  { title: "Guides", body: "Elements, reactivity, stores, control flow and components.", href: "#/guide/elements" },
+  { title: "Best practices", body: "Conventions that keep Fia apps fast, typed and leak-free.", href: "#/best-practices" },
+  { title: "API reference", body: "Every export, generated from the source.", href: "#/api" },
+];
+
+function inline(text: string, el: HTMLElement) {
+  // `code` spans in the feature copy
+  text.split(/(`[^`]+`)/).forEach((part) => {
+    if (part.startsWith("`")) {
+      const c = document.createElement("code");
+      c.textContent = part.slice(1, -1);
+      el.append(c);
+    } else el.append(part);
+  });
+}
+
+export function Home() {
+  return main({ class: "home" }, () => {
+    section({ class: "hero" }, () => {
+      a({ class: "pill", href: "#/introduction" }, () => {
+        span({ class: "pill-tag", textContent: `v${VERSION}` });
+        span("Under active development: APIs may change");
+      });
+      h1("Reactive UI in plain TypeScript");
+      p({
+        class: "lead",
+        textContent:
+          "Fia is a small library of fine-grained signals and typed element functions. No JSX, no virtual DOM, no compiler and no dependencies.",
+      });
+      div({ class: "hero-actions" }, () => {
+        a({ class: "btn primary", href: "#/tutorial/1-first-app" }, () => {
+          span("Start the tutorial");
+          Icon("arrowRight", 16);
+        });
+        a({ class: "btn", href: "#/introduction", textContent: "Read the docs" });
+      });
+      Install();
+    });
+
+    section({ class: "showcase" }, () => {
+      div({ class: "showcase-code" }, () => {
+        CodeBlock(SITE.demos["counter"] ?? "", "ts", "counter.ts");
+      });
+      div({ class: "showcase-result" }, () => {
+        p({ class: "showcase-label", textContent: "Result" });
+        div({ class: "demo-preview" }, () => {
+          counter();
+        });
+        p({
+          class: "showcase-note",
+          textContent: "Each click updates one text node. Nothing else re-runs: there is no component render.",
+        });
+      });
+    });
+
+    section({ class: "features" }, () => {
+      h2({ class: "section-title", textContent: "Why Fia" });
+      div({ class: "feature-grid" }, () => {
+        for (const f of FEATURES) {
+          div({ class: "feature" }, () => {
+            h3(f.title);
+            p((el) => inline(f.body, el));
+          });
+        }
+      });
+    });
+
+    section({ class: "learn" }, () => {
+      h2({ class: "section-title", textContent: "Start learning" });
+      div({ class: "learn-grid" }, () => {
+        for (const l of LEARN) {
+          a({ class: "learn-card", href: l.href }, () => {
+            h3(() => {
+              span(l.title);
+              Icon("arrowRight", 16);
+            });
+            p(l.body);
+          });
+        }
+      });
+    });
+
+    SiteFooter();
+  });
+}

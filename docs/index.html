@@ -1,16 +1,25 @@
 <!doctype html>
 <html lang="en">
-
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
-  <title>Fia - Counter Example</title>
-</head>
-
-<body>
-  <link rel="stylesheet" href="styles.css">
-  <script defer src="main.js"></script>
-</body>
-
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fia · Reactive UI in plain TypeScript</title>
+    <meta name="description" content="Fia is a zero-dependency, type-safe reactive UI library: fine-grained signals and typed element functions. No JSX, no virtual DOM, no compiler." />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+    <link rel="stylesheet" href="styles.css" />
+    <script>
+      // Set the theme before first paint to avoid a flash
+      try {
+        var t = localStorage.getItem("fia-theme");
+        if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>The Fia docs need JavaScript. The same pages are readable as Markdown at https://github.com/o-sofos/fia/tree/main/src/docs/content</noscript>
+  </body>
 </html>

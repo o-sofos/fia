@@ -1,0 +1,76 @@
+# Contributing
+
+Fia is developed in the open at [github.com/o-sofos/fia](https://github.com/o-sofos/fia). This page covers the parts of contributing that are about this site. The repository's `AGENTS.md` covers the library itself: architecture, tests, benchmarks and release.
+
+## The docs rule
+
+**A change isn't done until the docs describe it.** If a change adds, removes or alters anything a user can observe (an export, a signature, a behaviour, an error message they might search for), update the docs in the same commit:
+
+- the JSDoc on the declaration, which becomes the [API reference](api.md);
+- the guide page that explains the feature, and any tutorial step or example that uses it;
+- the built site in `docs/`, with `bun run build:docs`.
+
+`bun run check:docs` enforces what a machine can check, in CI and in the agent hooks. Judging whether the prose still matches the behaviour is on the author and the reviewer.
+
+## Where things live
+
+| Path | What |
+|---|---|
+| `src/docs/content/*.md` | Every page, as Markdown. Readable on GitHub as-is. |
+| `src/docs/content/pages.ts` | The page list and sidebar order |
+| `src/docs/demos/*.ts` | Live demos embedded with `:::demo <name>` |
+| `src/docs/ui`, `src/docs/lib` | The site itself, written in Fia |
+| `scripts/build-docs.ts` | Builds the site into `docs/` (GitHub Pages) |
+| `scripts/check-docs.ts` | The docs gate |
+| `docs/` | Build output. Never edit it by hand. |
+
+The API reference is generated: it comes from the JSDoc on each export in `src/core`, so to change it, edit the comment.
+
+## Commands
+
+```bash
+bun run dev:docs     # serve the site on :4001, rebuild and reload on change
+bun run build:docs   # rebuild docs/ (commit the result)
+bun run check:docs   # what CI checks (below)
+```
+
+## What `check:docs` checks
+
+- **Every code sample type-checks** against the current source. TypeScript fences (`ts`) are compiled as modules; Fia's exports are available as globals, so samples can skip their imports.
+- **Every public export is documented.** Functions and other values need JSDoc and a mention in a guide; types need JSDoc. Exports tagged `@internal` are exempt and left out of the reference.
+- **Every link resolves**, to an existing page and heading.
+- **Every page is listed** in `pages.ts`, and every `:::demo` exists.
+- **`docs/` is up to date** with its sources.
+
+## Writing code samples
+
+Samples are compiled, so they can't drift. A few markers help:
+
+| In a fence | Effect |
+|---|---|
+| Language `ts` | Type-checked |
+| `ts nocheck` | Shown as-is, not checked. Use sparingly, e.g. for import lists. |
+| `ts title="main.ts"` | Shows a file name instead of the language |
+| a line ending in `// @hide` | Checked but not shown: setup a fragment needs, like `declare const user: …` |
+| `// @ts-expect-error` on its own line | Not shown; the next line **must** be a type error. Use it to show what the compiler rejects. |
+
+```md
+const count = $(0);
+// @ts-expect-error
+count.value = 1; // ❌ read-only
+```
+
+## Style
+
+- Write for someone who knows TypeScript and the DOM but not Fia. Lead with what the reader can do, then how.
+- Short sentences, active voice, present tense. Code beats prose: show the call, then explain it.
+- One idea per section. Use `##` and `###` headings; they feed the outline and search.
+- Link to the page that owns a topic rather than repeating it.
+- Use callouts (`> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`, `> [!CAUTION]`) for things readers must not miss, and only for those.
+- Samples follow the [best practices](best-practices.md): immutable by default, signals passed to bindings, handlers in props.
+
+## Adding a page
+
+1. Write `src/docs/content/<section>/<name>.md`, starting with a `# Title`.
+2. Import it in `pages.ts` and add it to a section.
+3. Run `bun run dev:docs` to preview, then `bun run check:docs` and `bun run build:docs`.

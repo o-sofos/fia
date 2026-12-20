@@ -1,12 +1,22 @@
 {
-  // Type-checks the harness tooling (benchmarks, size and coverage gates),
-  // which lives outside src/.
+  // Type-checks the harness tooling (benchmarks, size, coverage and docs
+  // gates, the docs build), which lives outside src/.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "types": ["bun"],
     "incremental": true,
     "tsBuildInfoFile": "./tools.tsbuildinfo"
   },
-  "include": ["bench", "scripts/size.ts", "scripts/coverage-gate.ts", "scripts/check-pure.ts", ".claude/hooks"],
+  "include": [
+    "bench",
+    "scripts/size.ts",
+    "scripts/coverage-gate.ts",
+    "scripts/check-pure.ts",
+    "scripts/build-docs.ts",
+    "scripts/check-docs.ts",
+    "scripts/docs",
+    "src/docs/env.d.ts",
+    ".claude/hooks"
+  ],
   "exclude": ["node_modules", "dist", "benchmark_repo", "bench/.results"]
 }

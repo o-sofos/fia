@@ -1,0 +1,154 @@
+# Coding agents
+
+This page is for anyone who has an AI coding agent write Fia code. It covers where an agent finds the docs, the instructions to put in your repository, and the loop an agent should follow. Nothing here depends on a particular agent, model or vendor: it works with any tool that can read files or fetch a URL and run a command.
+
+Fia suits agents well. There's no compiler step or framework runtime to reason about, the API is small, and the types reject most UI mistakes before the code runs, so `tsc` gives an agent fast, precise feedback.
+
+## Give it the docs
+
+Agents trained mostly on React and similar libraries will guess at Fia from habit. Give yours the docs before it writes code.
+
+| Source | What it is | Use it when |
+|---|---|---|
+| [`llms.txt`](https://o-sofos.github.io/fia/llms.txt) | An index: one line per page, each linking to the page's Markdown | The agent fetches pages on demand |
+| [`llms-full.txt`](https://o-sofos.github.io/fia/llms-full.txt) | Every page in one Markdown file, with the API reference | The agent should read everything once |
+| The installed package | Fia's type declarations, with the same JSDoc as the [API reference](api.md) | The project pins a version other than the latest |
+
+The site always describes the latest version; `llms.txt` states which one. Fia is before 1.0 and APIs can change between minor versions, so when the project's installed version differs, the installed types win.
+
+For an agent without web access, keep a copy in the repository and point at it from your instructions:
+
+```bash
+curl -o docs/fia.md https://o-sofos.github.io/fia/llms-full.txt
+```
+
+Refresh it when you update Fia.
+
+## Add instructions to your repository
+
+Most coding agents read an `AGENTS.md` file at the repository root. If yours reads a different file, make that file say "Follow AGENTS.md" (or include the block below in it too), so every agent works from one set of rules.
+
+Paste this block into `AGENTS.md` and adjust the commands at the end to your project:
+
+```md
+## UI: Fia (@fia/core)
+
+The UI is built with Fia: signals plus typed element functions. There is no JSX,
+no virtual DOM, no hooks and no re-render.
+
+Docs: https://o-sofos.github.io/fia/llms-full.txt (every page as Markdown). Read
+it, or at least the "Best practices" page, before writing UI code. If the
+installed version of Fia differs from the docs, its type declarations win.
+
+### How Fia works
+- Element functions (`div`, `button`, `input`, ...) create an element and append
+  it to the current parent. `div(() => { ... })` nests: everything created in the
+  callback goes inside the div.
+- A component is a function that runs once and returns its root element.
+  Bindings update the DOM afterwards; nothing re-renders.
+- State is read-only by default: `$(0)` and `$({ ... })` can't be written.
+  `$(Mut(0))` is a writable signal, `$(obj, "key")` makes only `key` writable,
+  `$(Mut(obj))` makes every top-level key writable.
+- `$(() => ...)` is a computed value, `$e(() => ...)` an effect, `batch(fn)` groups
+  writes, `onCleanup(fn)` releases what a scope started.
+- `Show`, `Each` and `Match` render structure that changes with state. Plain
+  `if` and `for` render structure that doesn't.
+
+### Rules
+- No JSX, no hooks, no virtual-DOM patterns. Never rebuild elements in an
+  effect: bind the one property that changes.
+- Pass signals to elements, not their values: `p(count)` or
+  ``p($(() => `Total: ${count.value}`))``. `p(count.value)` renders a constant.
+- Read store keys where they're used (`store.name` in the binding). Don't
+  destructure stores.
+- Derive values with `$(() => ...)`. Never keep one signal in sync with another
+  through an effect, and never write a signal in an effect that reads it.
+- Use `$e` only for side effects (storage, network, timers, imperative APIs).
+  Give timers, listeners and subscriptions an `onCleanup`.
+- A type error on a write means the state isn't declared mutable: opt in where
+  it's declared. Never use `as any` or `@ts-ignore` to get past Fia's types.
+- Handlers go in props (`onclick: save`) or in the two-argument form
+  `button("Save", save)`. In `button("Save", props, fn)`, `fn` is a children
+  callback and runs while rendering.
+- `Each` keys objects by identity; pass `(item) => item.id` for data that's
+  refetched. Never key or identify items by index.
+- Use `Match` over a union instead of several `Show`s; for a discriminated
+  union, `Match(value, "tag", { ... })`.
+- Keep stores flat: primitives and arrays at the top level.
+- Semantic elements: `button` for actions, `a` for navigation, a `label` for
+  every input, `ariaLabel` on icon-only buttons.
+
+### Before finishing
+- `npx tsc --noEmit` passes in strict mode. Fix errors at their cause.
+- The tests pass: `npm test`.
+```
+
+Keep the block short. It's a reminder of the rules an agent most often breaks, not a copy of the docs; the docs link carries the rest.
+
+## The loop
+
+Whatever the tool, an agent writing Fia code should work in this order.
+
+1. **Read first.** Load `llms-full.txt`, or the pages for the task from `llms.txt`. Check the installed version of Fia against the version the docs state.
+2. **Plan the state.** Decide what changes and what's derived before writing elements: which keys are mutable, which values are computed, which unions drive `Match`. This is where most Fia designs go right or wrong.
+3. **Write in the idioms.** Components run once, signals go to elements, structure that changes goes through `Show`, `Each` or `Match`. The [best practices](best-practices.md) list them all.
+4. **Type-check.** Run `tsc --noEmit` and read the errors as design feedback, not obstacles (see below).
+5. **Run it.** Mount the UI in a test or a page and exercise it (see [Testing](#testing)).
+
+### Reading type errors
+
+Fia's types encode its rules, so its errors usually point at the fix. An agent should never silence one with a cast.
+
+| Error | What it means | Fix |
+|---|---|---|
+| `Cannot assign to 'x' because it is a read-only property` | The state wasn't declared mutable | `Mut(...)`, or list the key: `$(obj, "x")` |
+| A `Match` case is missing (`property 'error' is missing`) | The union gained a member, or a case was forgotten | Handle the case, or add `_` for open types |
+| A prop name or value is rejected | A typo, or a prop that element doesn't have | Use the element's real prop; check the [API reference](api.md) |
+| An ARIA prop or role is rejected | Invalid `aria-*` value, or a role missing a required name | Fix the markup |
+
+At runtime, a write to read-only state throws an error that starts with `[Fia]` and says how to opt in.
+
+## Testing
+
+Fia needs only a DOM: run tests in a browser, or in Node or Bun with happy-dom or jsdom. Mount the component into a container, act on it, check the DOM, and unmount, which disposes every effect the component created:
+
+```ts
+const Counter = () => {
+  const count = $(Mut(0));
+  return div(() => {
+    span(count);
+    button("+1", () => count.value++);
+  });
+};
+
+const container = document.createElement("div");
+document.body.append(container);
+const unmount = mount(Counter, container);
+
+container.querySelector("button")!.click();
+console.assert(container.querySelector("span")!.textContent === "1");
+
+unmount();
+container.remove();
+```
+
+Two details trip agents up:
+
+- **Events must bubble to the document.** Fia delegates common events to one listener per type on `document`, so the container must be attached to the document, and synthetic events need `{ bubbles: true }`. `element.click()` already bubbles.
+- **Updates are synchronous.** A write updates the DOM before the next line runs, so there's nothing to await between acting and asserting.
+
+## Reviewing agent-written code
+
+When you review Fia code an agent wrote, these are the patterns worth searching for:
+
+- `.value` passed straight to an element function or prop: renders a constant.
+- `$e` that assigns a signal: should usually be a computed value.
+- `as any`, `@ts-ignore` or `@ts-expect-error` near state: a mutability opt-in was skipped.
+- `setInterval`, `addEventListener` or `new …Observer` without `onCleanup`: leaks after unmount.
+- `Each` with an index key, or `Show` around a condition that never changes.
+
+The full list is in [Common mistakes](best-practices.md#common-mistakes).
+
+## Working on Fia itself
+
+To have an agent change the library rather than an app, point it at the repository's [`AGENTS.md`](https://github.com/o-sofos/fia/blob/main/AGENTS.md). It covers the architecture, the commands and the checks every change must pass, and it is written for any agent.

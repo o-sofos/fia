@@ -1,0 +1,203 @@
+# Control flow
+
+`Show`, `Each` and `Match` change the **structure** of the page when state changes. Each drops a marker into the DOM and re-renders only its own region.
+
+> [!TIP]
+> Use them only for structure that depends on reactive state. For structure that's fixed once rendered, plain `if`, `for` and `forEach` are simpler and faster.
+
+```ts
+const items = ["Apple", "Banana", "Cherry"];
+const showFooter = true;
+
+ul(() => items.forEach((item) => li(item))); // static list: plain loop
+if (showFooter) p("Thanks for visiting");     // static condition: plain if
+```
+
+## Show
+
+`Show(when, render)` renders `render` while `when()` is truthy. With `{ then, else }`, it switches between two branches:
+
+```ts
+const loggedIn = $(Mut(false));
+
+Show(loggedIn, () => p("Welcome back"));
+
+Show(() => loggedIn.value, {
+  then: () => button("Log out", () => (loggedIn.value = false)),
+  else: () => button("Log in", () => (loggedIn.value = true)),
+});
+```
+
+A branch re-renders only when the condition flips between truthy and falsy. Changes inside a branch flow through that branch's own bindings. When a branch is removed, its effects and cleanups are disposed.
+
+## Each
+
+`Each(items, render, key?)` renders one block per item and keeps the blocks in sync with the array. `items` can be an array, a function that returns one, or a signal.
+
+```ts
+interface Todo { id: number; text: string } // @hide
+const todos = $({ items: [] as Todo[] }, "items");
+
+ul(() => {
+  Each(() => todos.items, (todo) => {
+    li(todo.text);
+  });
+});
+```
+
+### Keys
+
+`Each` reconciles by key. Items whose key is still present keep their DOM nodes, so focus, scroll position, input state and CSS transitions survive updates. Only new items render, and only removed items are disposed.
+
+Keys are automatic:
+
+- **Objects** are keyed by identity. A new object (for example after `{ ...todo, done: true }`) is a new item.
+- **Primitives** are keyed by value: `"apple"` and `42` are their own keys.
+
+Pass a key function when identity or value isn't enough: duplicate primitives, or objects recreated from server data that should keep their rows.
+
+```ts
+interface Todo { id: number; text: string } // @hide
+const todos = $({ items: [] as Todo[] }, "items"); // @hide
+Each(
+  () => todos.items,
+  (todo) => li(todo.text),
+  (todo) => todo.id, // database ids stay stable across refetches
+);
+
+const tags = ["new", "sale", "new"]; // duplicate primitive values
+Each(tags, (tag) => span(tag), (tag, index) => `${tag}-${index}`);
+```
+
+With a key function, an item whose key matches but whose object changed is re-rendered, so rows never show stale data.
+
+> [!NOTE]
+> The `index` argument is the item's position when its row rendered. Rows that are kept aren't re-rendered when they move, so don't use `index` to identify an item later; use the item or its id.
+
+| Good keys | Bad keys |
+|---|---|
+| `(item) => item.id` | `(item, index) => index` (rows follow positions, not items) |
+| `(item) => item.uuid` | `() => Math.random()` (nothing is ever reused) |
+| `(item) => item.category + "/" + item.slug` | `(item) => item.category` (collides) |
+
+Reconciliation moves the fewest nodes it can (it keeps the longest run of items already in order). Adding or removing one item among thousands touches one row.
+
+## Match
+
+`Match(value, cases)` renders the case that matches the current value, and returns a signal of that case's result. `value` is a signal or a function. Matching is checked like a `switch` over a union:
+
+- Case names must be values of the matched type. A misspelled case is a compile error.
+- A finite union (`"a" | "b"`, `boolean`, `0 | 1 | 2`, `T | null`) must handle every value, unless `_` handles the rest. A missing case is a compile error that names it.
+- Open types (`string`, `number`) always need `_`.
+- The result type is the union of what the cases return.
+
+### Unions
+
+```ts
+type Status = "idle" | "loading" | "error";
+const status = $(Mut<Status>("idle"));
+
+Match(status, {
+  idle: () => p("Ready"),
+  loading: () => p("Loading…"),
+  error: () => p("Something went wrong"),
+});
+
+// @ts-expect-error
+Match(status, { idle: () => p("Ready"), loading: () => p("…") }); // ❌ property 'error' is missing
+```
+
+### Strings
+
+A plain `string` is open, so `_` is required:
+
+```ts
+declare function Home(): HTMLElement; // @hide
+declare function Docs(): HTMLElement; // @hide
+declare function NotFound(): HTMLElement; // @hide
+const route = $(Mut("#home"));
+
+Match(route, {
+  "#home": () => Home(),
+  "#docs": () => Docs(),
+  _: () => NotFound(),
+});
+```
+
+### Booleans
+
+Booleans are matched by name:
+
+```ts
+const online = $(Mut(true));
+
+const label = Match(online, {
+  true: () => "Online",
+  false: () => "Offline",
+}); // Signal<"Online" | "Offline">
+```
+
+### Numbers and ranges
+
+Besides exact values, number cases can be comparisons (`"<18"`, `">=65"`) or ranges: `"18..64"` is inclusive, and interval notation picks each end with `[`/`]` (inclusive) or `(`/`)` (exclusive). Exact values are tried first, then patterns in the order written. A malformed pattern is a compile error.
+
+```ts
+const age = $(Mut(25));
+
+Match(age, {
+  "<13": () => "Child",
+  "[13..18)": () => "Teen",
+  "[18..65)": () => "Adult",
+  _: () => "Senior",
+});
+```
+
+### Discriminated unions
+
+Pass the name of the tag field before the cases. Each case receives a signal of its own member, so its fields are typed without casts:
+
+```ts
+type Load =
+  | { status: "loading" }
+  | { status: "ready"; items: string[] }
+  | { status: "error"; message: string };
+
+declare const load: Signal<Load>; // @hide
+Match(load, "status", {
+  loading: () => p("Loading…"),
+  ready: (s) => ul(() => s.value.items.forEach((item) => li(item))),
+  error: (s) => p(s.value.message),
+});
+```
+
+`load` can be any signal or function that returns a `Load`. Today the clean way to produce one is a **computed** signal over plain state, because `$(Mut(obj))` creates a store, and a store's type merges the union's members. [Loading data](../examples.md#loading-data) shows the pattern.
+
+When the value changes to a different tag, the case switches. A computed signal returns a fresh object for each change, which is what `Match` expects: don't change the tag of an object in place.
+
+### The case's value
+
+Every case receives a signal of the matched value, narrowed to that case (`_` receives the full type). A case re-renders only when the **matched case** changes, so read the signal inside a binding to follow changes within the same case:
+
+```ts
+const age = $(Mut(25)); // @hide
+Match(age, {
+  "[18..65)": (a) => p($(() => `Adult, ${a.value}`)), // updates as age changes within 18..64
+  _: (a) => p(a),
+});
+```
+
+### Match as a value
+
+Because `Match` returns a signal, it works anywhere a reactive value does:
+
+```ts
+const score = $(Mut(10));
+
+p({
+  textContent: Match(score, {
+    10: () => "Perfect score!",
+    0: () => "Maybe next time…",
+    _: (s) => `Score: ${s.value}`,
+  }),
+});
+```
