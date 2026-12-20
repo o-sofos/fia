@@ -22,6 +22,8 @@
     "deno": ">=1.30.0"
   },
   "scripts": {
+    "postinstall": "bun scripts/link-template.ts",
+    "link:template": "bun scripts/link-template.ts",
     "dev": "bun run dev.ts",
     "test": "bun test src/core src/testing",
     "test:coverage": "bun run scripts/coverage-gate.ts",

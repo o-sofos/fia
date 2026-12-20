@@ -141,7 +141,7 @@ interface Result {
     base?: Stats;
 }
 
-function benchesOf(suite: Suite, lib: FiaLib, args: Args): Bench<any>[] {
+function benchesOf(suite: Suite, lib: FiaLib, args: Args): Bench[] {
     return suite.benches(lib).filter((b) => !args.filter || args.filter.test(`${suite.name}/${b.name}`));
 }
 
@@ -169,7 +169,7 @@ function runAB(suites: Suite[], baseSuites: Suite[], current: FiaLib, base: FiaL
         const opts = options(suite, args.quick);
         const curBenches = benchesOf(suite, current, args);
         const baseSuite = baseSuites.find((s) => s.name === suite.name)!;
-        let baseBenches: Bench<any>[];
+        let baseBenches: Bench[];
         try {
             baseBenches = benchesOf(baseSuite, base, args);
         } catch (e) {

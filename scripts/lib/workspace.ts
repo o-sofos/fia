@@ -13,6 +13,14 @@ export const ROOT = join(import.meta.dir, "../..");
 /** Scaffold the starter template into `dir` (new or empty) and link its dependencies. */
 export function linkedApp(dir: string): void {
   scaffold(dir);
+  linkModules(dir);
+}
+
+/**
+ * Give the app in `dir` a node_modules that resolves to this checkout:
+ * @fia/core links to the repo, everything else to the repo's node_modules.
+ */
+export function linkModules(dir: string): void {
   const modules = join(dir, "node_modules");
   mkdirSync(join(modules, "@fia"), { recursive: true });
   symlinkSync(ROOT, join(modules, "@fia/core"), "dir");

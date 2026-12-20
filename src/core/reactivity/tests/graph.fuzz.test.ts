@@ -77,11 +77,11 @@ function referenceValues(nodes: NodeDef[], sources: number[]): number[] {
 const VALUES = 4; // small range → many equal writes and cut-offs
 
 function genExpr(r: Rng, upTo: number): Expr {
-    const any = () => r.int(upTo);
+    const pick = () => r.int(upTo);
     return r.weighted<() => Expr>([
-        [3, () => ({ kind: "sum", inputs: Array.from({ length: r.range(1, 3) }, any), mod: r.range(2, 5) })],
-        [2, () => ({ kind: "select", inputs: [any(), any(), any()] })],
-        [1, () => ({ kind: "gate", inputs: [any()], threshold: r.int(VALUES) })],
+        [3, () => ({ kind: "sum", inputs: Array.from({ length: r.range(1, 3) }, pick), mod: r.range(2, 5) })],
+        [2, () => ({ kind: "select", inputs: [pick(), pick(), pick()] })],
+        [1, () => ({ kind: "gate", inputs: [pick()], threshold: r.int(VALUES) })],
     ])();
 }
 

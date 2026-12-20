@@ -66,7 +66,9 @@ installed version of Fia differs from the docs, its type declarations win.
 - Use `$e` only for side effects (storage, network, timers, imperative APIs).
   Give timers, listeners and subscriptions an `onCleanup`.
 - A type error on a write means the state isn't declared mutable: opt in where
-  it's declared. Never use `as any` or `@ts-ignore` to get past Fia's types.
+  it's declared. Never write `any` (`: any`, `as any`, or an untyped parameter
+  that is implicitly `any`) or `@ts-ignore`: use the real type, or `unknown`
+  and narrow it. Treat type errors like Rust compiler errors: fix the cause.
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
   `optgroup` also take a click handler after the text: `button("Save", save)`
   or `button("Save", props, save)`.

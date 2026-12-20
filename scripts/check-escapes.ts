@@ -13,6 +13,12 @@
  * The budget is a ratchet: --update never raises it. A new escape needs a
  * reason good enough to raise the number by hand in the same change, and
  * the user's agreement (see AGENTS.md).
+ *
+ * `any` is also banned outright everywhere else: every TypeScript file in
+ * the repo (tests, scripts, benchmarks, docs, examples, the starter
+ * template, evals, hooks) must have none. That rule has no budget and no
+ * --update: type it, use `unknown` and narrow, or use `never` for a value
+ * a test deliberately feeds past the types.
  */
 
 import { readFileSync, writeFileSync } from "fs";
@@ -87,6 +93,8 @@ export function splitSource(source: string): { code: string; comments: { text: s
   return { code, comments };
 }
 
+const ANY = new RegExp("(?<![\\w$.])any(?![\\w$])", "g");
+
 const lineOf = (source: string, offset: number) => source.slice(0, offset).split("\n").length;
 
 export function findEscapes(file: string, source: string): Escape[] {
@@ -97,7 +105,8 @@ export function findEscapes(file: string, source: string): Escape[] {
     const line = lineOf(source, offset);
     found.push({ kind, file, line, text: lines[line - 1]!.trim() });
   };
-  for (const m of code.matchAll(/(?<![\w$.])any(?![\w$])/g)) add("any", m.index);
+  // Built from a string: as a regex literal, this line would count itself
+  for (const m of code.matchAll(ANY)) add("any", m.index);
   for (const m of code.matchAll(/\bas\s+unknown\s+as\b/g)) add("asUnknown", m.index);
   for (const c of comments) {
     for (const m of c.text.matchAll(/@ts-(ignore|expect-error|nocheck)\b/g)) add("tsDirective", c.offset + m.index);
@@ -112,6 +121,19 @@ export function scan(root = "src/core"): Escape[] {
     escapes.push(...findEscapes(file, readFileSync(file, "utf8")));
   }
   return escapes.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+}
+
+/** Folders that hold no TypeScript of ours: dependencies and build output. */
+const NOT_OURS = /(?:^|\/)(?:node_modules|docs|dist|coverage|benchmark_repo)\//;
+
+/** Every `any` in every TypeScript file of the repo (tests included). Must be empty. */
+export function scanAnyEverywhere(): Escape[] {
+  const found: Escape[] = [];
+  for (const file of new Glob("**/*.{ts,mts,cts,tsx}").scanSync({ dot: true })) {
+    if (NOT_OURS.test(file) || file.includes(":")) continue;
+    found.push(...findEscapes(file, readFileSync(file, "utf8")).filter((e) => e.kind === "any"));
+  }
+  return found.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 
 if (import.meta.main) {
@@ -139,6 +161,17 @@ if (import.meta.main) {
     writeFileSync(BUDGET_FILE, JSON.stringify(lowered, null, 2) + "\n");
     console.log("\ncheck:escapes: budget updated (it only goes down)");
   }
+  const anywhere = scanAnyEverywhere();
+  console.log(`${anywhere.length > 0 ? "FAIL" : "ok  "} ${"any (repo)".padEnd(11)} ${String(anywhere.length).padStart(3)} / 0`);
+  if (anywhere.length > 0) {
+    for (const e of anywhere) console.error(`  ${e.file}:${e.line}  ${e.text}`);
+    console.error(
+      "\ncheck:escapes: `any` is banned in every file, with no budget. Give it a real type, " +
+        "use `unknown` and narrow it, or `never` for a value a test deliberately passes past the types.",
+    );
+    process.exit(1);
+  }
+
   if (failed) {
     console.error(
       "\ncheck:escapes: src/core gained a type escape. Find it with `bun run check:escapes --list` " +

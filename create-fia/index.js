@@ -26,7 +26,8 @@ export function scaffold(target) {
   /** @type {{ version: string }} */
   const pkg = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
 
-  cpSync(TEMPLATE, dir, { recursive: true });
+  // The checkout links template/node_modules for editors (scripts/link-template.ts); never ship it
+  cpSync(TEMPLATE, dir, { recursive: true, filter: (src) => basename(src) !== "node_modules" });
   const fill = (/** @type {string} */ path) => {
     for (const entry of readdirSync(path)) {
       const full = join(path, entry);

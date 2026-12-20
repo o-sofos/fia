@@ -71,7 +71,7 @@ button({
 // 6. Reactive Props (Signal unwrap)
 // Mocking signal for type test
 type Signal<T> = (() => T) & { value: T } & { peek(): T };
-const sig = null as any as Signal<string>;
+const sig: Signal<string> = Object.assign(() => "", { value: "", peek: () => "" });
 
 input({
   value: sig, // Should be accepted
@@ -135,7 +135,7 @@ p("Note: ", { class: "note" }, () => {
 });
 
 // Reactive text
-const textSig = null as any as Signal<string>;
+const textSig: Signal<string> = Object.assign(() => "", { value: "", peek: () => "" });
 span(textSig);
 h1(textSig, { class: "reactive" });
 

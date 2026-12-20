@@ -6,6 +6,12 @@ This file provides guidance to any AI coding agent working in this repository, r
 
 Fia (`@fia/core` on JSR) is a zero-dependency, type-safe reactive UI library: fine-grained signals + direct DOM manipulation, no VDOM, no JSX, no compiler. The library ships as TypeScript source (JSR publishes `src/` directly; there is no build step for the library itself). Bun is the runtime for everything — dev server, tests, bundling, benchmarks.
 
+## Never `any`
+
+No agent ever writes `any` in this repository: not `: any`, not `as any`, not `any[]` or `Bench<any>`, not in tests, scripts, benchmarks, demos or the starter template. Implicit `any` counts too: an untyped parameter, or a type that degrades to `any` because an import doesn't resolve. Use the real type; use `unknown` and narrow it; in a test that deliberately feeds a value past the types, use `as never` or `// @ts-expect-error` on the line (which must then fail). A type error is a design message, the way a Rust compiler error is: fix its cause, never silence it. `bun run check:escapes` fails on any `any` anywhere in the repo, with no budget, and every tsconfig is `strict`.
+
+If your editor shows implicit `any` in `create-fia/template/`, its `node_modules` isn't linked: run `bun run link:template` (`bun install` does it too).
+
 ## Commands
 
 | Task | Command |
@@ -20,12 +26,13 @@ Fia (`@fia/core` on JSR) is a zero-dependency, type-safe reactive UI library: fi
 | Benchmarks | `bun run bench` · A/B vs HEAD: `bun run bench:ab` · vs any ref: `bun run bench --against <ref>` |
 | Bundle size budgets (gzip, size-limits.json) | `bun run size` (`--update` to accept growth) |
 | Tree-shaking guard | `bun run check:pure` |
-| Type-escape budget (`any`, `as unknown as`, `@ts-` in src/core vs type-escapes.json) | `bun run check:escapes` (`--list` shows each, `--update` lowers) |
+| Type escapes: no `any` anywhere in the repo; budget for `as unknown as` and `@ts-` in src/core (type-escapes.json) | `bun run check:escapes` (`--list` shows each, `--update` lowers) |
 | Starter template (create-fia/: scaffold, then the app's type-check, tests and build against this checkout) | `bun run check:template` |
 | Agent evals: references pass the hidden checks (gate) · score an agent | `bun run check:evals` · `bun run eval --agent '<cmd with {prompt}>'` (see evals/README.md) |
 | Docs site: preview with live reload (port 4001) | `bun run dev:docs` |
 | Docs site: rebuild docs/ (commit the result) | `bun run build:docs` |
 | Docs gate (samples type-check, links, API coverage, docs/ fresh) | `bun run check:docs` |
+| Link the starter template to this checkout, for editors (also runs on `bun install`) | `bun run link:template` |
 | js-framework-benchmark (real browser) | `bun run benchmark` (requires the gitignored `benchmark_repo/` clone; see benchmark_repo/INSTALL_DEPS.md) |
 
 Note: tsconfig.json loads no Bun types (`"types": []`), so library and browser code can't use Bun APIs by accident. It excludes `**/*.test.ts`, `src/testing/setup.ts` and `src/examples`, but includes the published harness (`src/testing`, so it stays runner-agnostic); `tsconfig.tests.json` type-checks the excluded files with Bun types (this is what makes `@ts-expect-error` in `*.types.test.ts` a gate — `bun test` strips types), and `tsconfig.tools.json` covers `bench/`, `scripts/` gates and `.claude/hooks/`. `test:types` runs all three.
@@ -139,7 +146,7 @@ Run these yourself before reporting a change as done. They are the same gates th
 - `bun run test` — unit and harness tests (add `bun run test:coverage` if you touched `src/core`)
 - `bun run size` — bundle-size budgets (only use `--update` if the growth is intentional)
 - `bun run check:pure` — tree-shaking guard
-- `bun run check:escapes` — type-escape budget: no new `any`, `as unknown as` or `@ts-` directive in `src/core`
+- `bun run check:escapes` — no `any` anywhere in the repo, and no new `as unknown as` or `@ts-` directive in `src/core`
 - `bun run check:docs` — the docs gate; if the change is user-observable, update the docs first (see "Documentation" above) and run `bun run build:docs`
 - `bun run check:template` and `bun run check:evals` — if you touched `create-fia/`, `evals/`, an entry point, the agent snippet in `src/docs/content/agents.md`, or the version
 

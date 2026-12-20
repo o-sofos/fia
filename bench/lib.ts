@@ -16,13 +16,20 @@ export type FiaLib = typeof Fia;
  */
 export type Bench<S = unknown> =
     | { name: string; fn: () => void }
-    | { name: string; setup: () => S; run: (state: S) => void; teardown?: (state: S) => void };
+    | {
+          name: string;
+          setup: () => S;
+          // Method syntax on purpose: its parameter is bivariant, so a suite's
+          // Bench<App> fits a Bench (= Bench<unknown>) without `any`
+          run(state: S): void;
+          teardown?(state: S): void;
+      };
 
 export interface Suite {
     name: string;
     /** Needs a DOM (the runner registers happy-dom once). */
     dom?: boolean;
-    benches(lib: FiaLib): Bench<any>[];
+    benches(lib: FiaLib): Bench[];
 }
 
 export function defineSuite(suite: Suite): Suite {
@@ -138,7 +145,7 @@ export interface Sampler {
  * Calibrate a bench: warm it up, then size the batch so one sample takes
  * ~sampleMs. Macro benches time every iteration individually.
  */
-export function prepare(bench: Bench<any>, opts: MeasureOptions, iterations?: number): { sampler: Sampler; iterations: number } {
+export function prepare(bench: Bench, opts: MeasureOptions, iterations?: number): { sampler: Sampler; iterations: number } {
     if ("fn" in bench) {
         // A fresh function per bench so the loop's call site stays monomorphic:
         // a shared loop would see every bench's `fn` (and both A/B sides) and
