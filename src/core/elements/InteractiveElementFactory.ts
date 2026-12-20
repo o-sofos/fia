@@ -5,11 +5,12 @@ import {
   getCurrentExecutionContext,
 } from "../context/context";
 import { registerEventHandler } from "../events/events";
+import { diagnoseHook } from "../errors";
 import {
   applyProps,
   applyTextContent,
   isChildrenCallback,
-  isClickHandler,
+  isDeprecatedChildren,
   isProps,
   isTextContent,
   type ChildrenCallback,
@@ -27,8 +28,8 @@ import type { TypedEvent } from "../attributes/html-attributes";
  * Factory for interactive elements with text + handler shorthand.
  * Adds: el(text), el(text, onclick), el(text, props), el(text, props, onclick)
  *
- * After text, a function with 0 or 1 parameter is a click handler; a children
- * callback takes both parameters, `(el, onMount)`.
+ * After text, a function is the click handler. To give the element children
+ * as well, use the props form: `button({ class: "icon" }, () => { … })`.
  *
  * Elements: button, summary, option, optgroup
  */
@@ -38,19 +39,14 @@ export interface InteractiveElementFactory<
   /** Create an empty element */
   (): E<K>;
 
-
   /** Create element with children callback only */
   (children: ChildrenCallback<E<K>>): E<K>;
-
 
   /** Create element with text content */
   (text: TextContent): E<K>;
 
   /** Create element with text and click handler shorthand */
   (text: TextContent, onclick: (e: TypedEvent<E<K>, PointerEvent>) => void): E<K>;
-
-  /** Create element with text content and children */
-  (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
 
   /** Create element with props only (generic, for SmartElement inference) */
   <const P extends LooseElementProps<K>>(
@@ -76,19 +72,33 @@ export interface InteractiveElementFactory<
     onclick: (e: TypedEvent<E<K>, PointerEvent>) => void,
   ): SmartElement<K, P>;
 
-  /** Create element with text content, props, and children (the callback takes `(el, onMount)`) */
+  /**
+   * Text, then a children callback taking `(el, onMount)`.
+   * @deprecated After text, a function is the click handler; this shape is
+   * told apart only by its parameter count and is removed before 1.0. Use
+   * `button({ textContent: "Save" }, (el, onMount) => { … })` or put the text
+   * inside the children callback.
+   */
+  (text: TextContent, children: (el: E<K>, onMount: OnMountCallback) => void): E<K>;
+
+  /**
+   * Text, props, then a children callback taking `(el, onMount)`.
+   * @deprecated After text, a function is the click handler; this shape is
+   * told apart only by its parameter count and is removed before 1.0. Use
+   * `button({ ...props, textContent: "Save" }, (el, onMount) => { … })`.
+   */
   <const P extends LooseElementProps<K>>(
     text: TextContent,
     props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-    children: ChildrenCallback<SmartElement<K, P>>,
+    children: (el: SmartElement<K, P>, onMount: OnMountCallback) => void,
   ): SmartElement<K, P>;
 }
 
 /**
  * Creates an interactive element factory with text + handler shorthand.
- * Supports: el(), el(text), el(text, onclick), el(text, props), el(text, children),
- *           el(text, props, onclick), el(text, props, children), el(props), el(children),
- *           el(props, children)
+ * Supports: el(), el(text), el(text, onclick), el(text, props),
+ *           el(text, props, onclick), el(props), el(children), el(props, children),
+ *           and the deprecated el(text, children) / el(text, props, children)
  */
 export function createInteractiveElement<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -107,34 +117,27 @@ export function createInteractiveElement<K extends keyof HTMLElementTagNameMap>(
 
     // Parse arguments
     if (arg1 === undefined) {
-      // 1. element()
+      // element()
     } else if (isTextContent(arg1)) {
       text = arg1;
-
-      if (arg2 === undefined) {
-        // 2. element(text)
-      } else if (isClickHandler(arg2)) {
-        // 3. element(text, onclick)
-        onclick = arg2;
-      } else if (isChildrenCallback<E<K>>(arg2)) {
-        // 5. element(text, children)
-        children = arg2;
-      } else if (isProps<K>(arg2)) {
-        // 4, 6 or 10. element(text, props), element(text, props, children)
-        // or element(text, props, onclick): after text, a function is a click
-        // handler unless it takes (el, onMount), the same rule as case 3.
-        props = arg2;
-        if (isClickHandler(arg3)) {
-          onclick = arg3;
-        } else if (arg3 !== undefined) {
-          children = arg3;
+      // After text: props (an object), then a function, which is the click
+      // handler; only the deprecated (el, onMount) form is children
+      let fn: ((e: MouseEvent) => void) | ChildrenCallback<E<K>> | undefined = arg3;
+      if (typeof arg2 === "function") fn = arg2;
+      else if (isProps<K>(arg2)) props = arg2;
+      if (fn !== undefined) {
+        if (isDeprecatedChildren(fn)) {
+          if (diagnoseHook !== undefined) diagnoseHook("W105");
+          children = fn as ChildrenCallback<E<K>>;
+        } else {
+          onclick = fn as (e: MouseEvent) => void;
         }
       }
     } else if (isChildrenCallback<E<K>>(arg1)) {
-      // 8. element(children)
+      // element(children)
       children = arg1;
     } else if (isProps<K>(arg1)) {
-      // 7 or 9. element(props) or element(props, children)
+      // element(props) or element(props, children)
       props = arg1;
       if (arg2 !== undefined && isChildrenCallback<E<K>>(arg2)) {
         children = arg2;

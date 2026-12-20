@@ -179,3 +179,14 @@ const initial = untrack(() => count.value); // ✅ a one-time read on purpose
 ```
 
 Read-only signals (`$(value)` without `Mut`) never change, so reading them while rendering is fine and isn't reported. Neither are the signals `Show` and `Match` pass to their branches.
+
+### W105
+
+**A children callback was passed after text to `button`, `summary`, `option` or `optgroup`.** After text, a function is the click handler. The `(el, onMount)` form was told apart only by its parameter count, so it's deprecated and will be removed before 1.0. Pass the text in props instead:
+
+```ts
+// ❌ button("Save", (el: HTMLButtonElement, onMount: OnMountCallback) => { … })
+button({ textContent: "Save", class: "primary" }, () => {
+  span(" ⌘S");
+});
+```

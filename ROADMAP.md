@@ -24,10 +24,10 @@ Gaps found:
 | ~~Stores~~ | ~~A store holding a union merges its members, so a union-typed state can't be read with its fields~~ | Fixed, see item 8 |
 | ~~Stores~~ | ~~Replacing an object held in a writable store field doesn't type-check; existing tests use `as any`~~ | Fixed, see item 8 |
 | ~~`Show`~~ | ~~The branch can't see the narrowed value: `user.value` is still `T \| null` inside~~ | Fixed, see item 2 |
-| Elements | Overloads are picked by guessing: a function with 0–1 parameters is a click handler, with 2 a children callback; string shape decides `href`/`src` | `isClickHandler` (`fn.length <= 1`), `looksLikeHref`, `looksLikeImgSrc` |
+| ~~Elements~~ | ~~Overloads are picked by guessing: a function with 0–1 parameters is a click handler, with 2 a children callback; string shape decides `href`/`src`~~ | Fixed, see item 3 (the arity rule survives only behind deprecated overloads) |
 | ~~Elements~~ | ~~`button("Save", props, fn)` type-checks, but `fn` runs once at render, not on click~~ | Fixed: after text, a 0–1 parameter function is the click handler in both shapes |
 | ~~Errors~~ | ~~Read-only signal writes throw with no `[Fia]` prefix and no fix hint~~ | Fixed, see item 4 |
-| Features | No context (dependency injection), async data, error boundary, portal or server rendering | not in `src/core` |
+| Features | ~~No context (dependency injection), async data, error boundary, portal~~ or server rendering | Context, resource, Catch and Portal fixed (items 9–11); server rendering is item 16 |
 | ~~Testing~~ | ~~The test harness isn't published for app authors~~ | Fixed, see item 12 |
 | ~~Agent docs~~ | ~~No docs written for agents that *use* Fia~~ | Fixed, see item 6 |
 
@@ -44,10 +44,11 @@ Gaps found:
    - The branch receives a signal of the value: `Show(() => user.value, (u) => …)` with `u: Signal<User>`, falsy members removed.
    - A type predicate goes before the branches: `Show(() => user.value, isAdmin, (admin) => …)`. (A zero-argument `() => isAdmin(user)` carries no narrowing, so the predicate takes the value.)
    - Gates: `src/core/control/show.types.test.ts` and the `Show` tests in `control.test.ts` (runtime, including leaks).
-3. **No guessing in element overloads.**
-   - ~~`button(text, props, fn)` ran `fn` at render~~: fixed, it is the click handler like `button(text, fn)`. Still open: give every element one unambiguous signature for handlers and children; after text, an `(el, onMount)` callback needs annotated parameters because TypeScript can't pick an overload by arity.
-   - Keep the arity and string-shape heuristics only behind deprecated overloads, then remove them before 1.0.
-   - Done when: every call shape means one thing, checked by type tests.
+3. **No guessing in element overloads.** ✅ Done.
+   - `button(text, props, fn)` ran `fn` at render: fixed, it is the click handler like `button(text, fn)`.
+   - On `button`/`summary`/`option`/`optgroup`, a function after text is always the click handler; children go with props (`button({ textContent: "Save" }, () => …)`). On text elements a function after text is always children. A signal is always text, whatever it holds (the factories no longer peek at its value), and the unused href/src string guessers are gone.
+   - The only remaining arity rule is behind the two `@deprecated` overloads (`button(text, (el, onMount) => …)` and the same with props); dev diagnostics flag them as W105. Remove them before 1.0.
+   - Gate: `src/core/elements/overloads.types.test.ts` (each call shape's types and runtime meaning).
 4. **Actionable errors with codes.** ✅ Done.
    - Every thrown error and logged warning goes through `fiaMessage()` (`src/core/errors.ts`): `[Fia E###]`, what went wrong, how to fix it, and a link to its entry on the [errors page](https://o-sofos.github.io/fia/#/errors).
    - Agents fix themselves from error text; a code they can search for makes that reliable.

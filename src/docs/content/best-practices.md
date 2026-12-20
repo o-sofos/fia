@@ -85,7 +85,7 @@ p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
 |---|---|---|
 | `p(count.value)` | The text never updates | `p(count)` or `p($(() => …))` |
 | `const { name } = store` | `name` is frozen at its first value | Read `store.name` in the binding |
-| `button("Save", props, () => { span("…") })` | The callback is the click handler, so nothing renders | Children after text take `(el, onMount)`; or use `button(props, () => …)` |
+| `button("Save", props, () => { span("…") })` | The callback is the click handler, so nothing renders | `button({ ...props, textContent: "Save" }, () => …)` |
 | Writing a read-only signal or key | Compile error; throws at runtime | `Mut(...)` or list the key in `$(obj, "key")` |
 | An effect writes what it reads | It re-runs itself | Derive with `$(() => …)` |
 | Using `Each`'s `index` as identity | The wrong item changes after a reorder | Use the item or its id |

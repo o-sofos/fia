@@ -120,52 +120,24 @@ export type TextContent = string | number | Signal<string | number>;
 // =============================================================================
 
 /**
- * Check if value is text content (string, number, or signal of same)
+ * Check if value is text content: a string, a number, or any signal. A
+ * signal is always text (it can't be props or children), whatever it holds
+ * right now, so a `Signal<string | undefined>` doesn't change meaning when
+ * its value does.
  * @internal Used by the element factories; exported for them, not part of the public API.
  */
 export function isTextContent(value: unknown): value is TextContent {
-  return (
-    typeof value === "string" ||
-    typeof value === "number" ||
-    (isSignal(value) &&
-      (typeof value.peek() === "string" || typeof value.peek() === "number"))
-  );
+  return typeof value === "string" || typeof value === "number" || isSignal(value);
 }
 
 /**
- * Check if value is a click handler function.
- * Distinguishes from children callbacks by checking function.length:
- * - Click handlers: 0-1 parameters (e) => ...
- * - Children callbacks: 2 parameters (el, onMount) => ...
+ * The deprecated children-after-text shape on interactive elements: a
+ * function taking `(el, onMount)`. Any other function after text is the
+ * click handler. Removed before 1.0.
  * @internal Used by the element factories; exported for them, not part of the public API.
  */
-export function isClickHandler(
-  value: unknown,
-): value is (e: MouseEvent) => void {
-  if (typeof value !== "function") return false;
-  if (isSignal(value)) return false;
-  return (value as (...args: unknown[]) => unknown).length <= 1;
-}
-
-/**
- * Check if first argument looks like an href (common URL patterns)
- * @internal Used by the element factories; exported for them, not part of the public API.
- */
-export function looksLikeHref(value: unknown): boolean {
-  if (typeof value !== "string") return false;
-  return /^(\/|#|https?:|mailto:|tel:|\.\.?\/)/.test(value);
-}
-
-/**
- * Check if first argument looks like an image src
- * @internal Used by the element factories; exported for them, not part of the public API.
- */
-export function looksLikeImgSrc(value: unknown): boolean {
-  if (typeof value !== "string") return false;
-  return (
-    /^(\/|https?:|data:image\/|blob:|\.\.?\/)/.test(value) ||
-    /\.(jpg|jpeg|png|gif|svg|webp|avif|ico|bmp)$/i.test(value)
-  );
+export function isDeprecatedChildren(value: unknown): boolean {
+  return typeof value === "function" && !isSignal(value) && value.length >= 2;
 }
 
 /**

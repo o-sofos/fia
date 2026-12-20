@@ -52,7 +52,10 @@ button("Save", { type: "button" }, (e) => {
 ```
 
 > [!NOTE]
-> After text, a function with zero or one parameter is the **click handler**. A children callback in that position must take both parameters, `(el, onMount)`, and TypeScript needs them annotated. To add children to a button, the props form is simpler: `button({ class: "icon" }, () => { … })`.
+> On these four elements, a function after text is always the **click handler**. To give a button children, use the props form, with the text in props or inside the callback: `button({ class: "icon", ariaLabel: "Close" }, () => { … })`. Text elements like `p` and `div` have no handler shorthand, so a function after their text is always children.
+
+> [!WARNING]
+> Deprecated: `button(text, (el, onMount) => …)` and `button(text, props, (el, onMount) => …)` still render children, told apart from a handler only by the parameter count. They'll be removed before 1.0, and [dev diagnostics](../errors.md#w105) flag them as W105.
 
 ### Void elements
 

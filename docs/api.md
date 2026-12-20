@@ -959,6 +959,7 @@ Turn on dev-mode warnings (`[Fia W1xx]`) for common mistakes:
 - **W102**: a write inside a computed.
 - **W103**: an element created with no parent context (it lands in `document.body`).
 - **W104**: a writable signal read once while rendering where a reactive binding was meant.
+- **W105**: a deprecated call shape (children after text on `button` and the other interactive elements).
 
 Each code is reported once per call site. Returns a function that turns
 the warnings off again.
@@ -978,7 +979,7 @@ if (import.meta.env?.DEV) {
 }
 ```
 
-Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L72)
+Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L75)
 
 
 ## Types {#types}
@@ -1040,7 +1041,7 @@ Branded string type that prevents union simplification.
 This allows `"1rem" | AssignableString` to remain as-is instead of
 being simplified to just `string` or `CSSLength`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L222)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L194)
 
 
 ### `Bindable` {#Bindable}
@@ -1073,7 +1074,7 @@ type Child =
 Valid child types for element content.
 Can be text, numbers, booleans, reactive signals, elements, or render callbacks.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L202)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L174)
 
 
 ### `ChildrenCallback` {#ChildrenCallback}
@@ -1092,7 +1093,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L196)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L168)
 
 
 ### `Context` {#Context}
@@ -1199,7 +1200,7 @@ type DOMPropertyKey =
 Properties that should be set as DOM properties rather than attributes.
 These properties have special behavior and must be set directly on the element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L304)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L276)
 
 
 ### `ElementFactory` {#ElementFactory}
@@ -1371,19 +1372,14 @@ interface InteractiveElementFactory<
   /** Create an empty element */
   (): E<K>;
 
-
   /** Create element with children callback only */
   (children: ChildrenCallback<E<K>>): E<K>;
-
 
   /** Create element with text content */
   (text: TextContent): E<K>;
 
   /** Create element with text and click handler shorthand */
   (text: TextContent, onclick: (e: TypedEvent<E<K>, PointerEvent>) => void): E<K>;
-
-  /** Create element with text content and children */
-  (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
 
   /** Create element with props only (generic, for SmartElement inference) */
   <const P extends LooseElementProps<K>>(
@@ -1403,6 +1399,11 @@ interface InteractiveElementFactory<
   ): SmartElement<K, P>;
 
   /** Create element with text content, props and click handler shorthand */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    onclick: (e: TypedEvent<E<K>, PointerEvent>) => void,
+  ): SmartElement<K, P>;
   // … see source
 }
 ```
@@ -1410,12 +1411,12 @@ interface InteractiveElementFactory<
 Factory for interactive elements with text + handler shorthand.
 Adds: el(text), el(text, onclick), el(text, props), el(text, props, onclick)
 
-After text, a function with 0 or 1 parameter is a click handler; a children
-callback takes both parameters, `(el, onMount)`.
+After text, a function is the click handler. To give the element children
+as well, use the props form: `button({ class: "icon" }, () => { … })`.
 
 Elements: button, summary, option, optgroup
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L35)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L36)
 
 
 ### `MaybeSignal` {#MaybeSignal}
@@ -1456,7 +1457,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L182)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L154)
 
 
 ### `Renderable` {#Renderable}
