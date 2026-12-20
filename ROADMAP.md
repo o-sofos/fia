@@ -59,10 +59,9 @@ Gaps found:
 6. **Docs for agents using Fia.** ✅ Done: the docs site publishes `llms.txt` and `llms-full.txt`, and the [For coding agents](https://o-sofos.github.io/fia/#/agents) page has the drop-in snippet.
    - Generate `llms.txt` and `llms-full.txt` (API reference plus idioms) on the docs site.
    - Ship a short `AGENTS.md` snippet for app repos: conventions, the plain-`if` vs `Show` rule, immutability, common mistakes.
-7. **Release.** 🟡 Ready, waiting for the maintainer. Publishes every entry point added since 0.3.16: `signals`, `elements`, `control`, plus `testing`, `dev`, `devtools` and `server`.
-   - All release gates pass (types, coverage, size, check:pure, check:escapes, check:docs, check:template, check:evals, deep fuzz ×20), and `jsr publish --dry-run` lists only `src/core`, `src/testing`, the README and `jsr.json`.
-   - Proposed version: 0.4.0 (new entry points; behaviour changes: a signal is always text content, `button(text, (el, onMount) => …)` is deprecated).
-   - Steps (release skill): bump `jsr.json` and `create-fia/package.json`, `bun run build:docs`, commit, tag `v0.4.0`, push the tag (publishes to JSR, irreversible), then `npm publish` in `create-fia/` so `bun create fia` works.
+7. **Release.** ✅ Released as 0.4.0 on JSR, with every entry point added since 0.3.16: `signals`, `elements`, `control`, plus `testing`, `dev`, `devtools` and `server`.
+   - Behaviour changes: a signal is always text content, `button(text, (el, onMount) => …)` is deprecated, `mount()` uses its target as the parent while the app renders.
+   - Left: `npm publish` in `create-fia/` so `bun create fia` works (release skill, step 6).
 
 8. **Stores that hold unions and objects.** ✅ Done.
    - Make `ReactiveStore<T>` split unions, so a store field holding `A | B` keeps each member's fields (and narrows on its tag like any union).
