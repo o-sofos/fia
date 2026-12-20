@@ -80,7 +80,7 @@ How Fia compares to other popular frameworks:
 </div>
 
 > 💡 **All sizes are minified + gzipped.** Fia's tree-shaking ensures you only bundle what you use.
-> Fia's numbers are measured with Bun 1.4.2 (`bun run size` checks them in CI); other frameworks' are approximate.
+> Fia's numbers are measured with Bun 1.4.2 (`bun run size` checks the full, signals-only, elements and hello-world bundles in CI); other frameworks' are approximate.
 
 
 ## Documentation

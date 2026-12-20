@@ -4,7 +4,7 @@ Every HTML tag has a function of the same name: `div`, `button`, `input`, `table
 
 ## Call shapes
 
-All elements accept the same four shapes:
+Elements that hold children accept four shapes (void elements, below, take props only):
 
 ```ts
 section();                                 // empty
@@ -124,9 +124,7 @@ For resources tied to a component rather than an element, use [`onCleanup`](reac
 
 ## How nesting works
 
-Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes the new element, runs, and pops it. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`.
-
-A children callback also collects its children in a `DocumentFragment` and inserts them in one operation. `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
+Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes a `DocumentFragment` for the new element's children, runs, pops it, and inserts the fragment into the element in one operation. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`. (While the callback runs, its children aren't in the element or the document yet.) `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
 
 ## Element types at a glance
 

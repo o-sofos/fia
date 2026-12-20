@@ -24,7 +24,7 @@ ul(() => {
 });
 ```
 
-When the array changes, `Each` reconciles by key: items that stayed keep their DOM nodes (and focus, and scroll position); only new items render and only removed items are destroyed. Objects are keyed by identity and unique primitives by value, so you rarely need a key function. See [Control flow](../guide/control-flow.md#each).
+When the array changes, `Each` reconciles by key: items that stayed keep their DOM nodes (and their input state); only new items render and only removed items are destroyed. Objects are keyed by identity and unique primitives by value, so you rarely need a key function. See [Control flow](../guide/control-flow.md#each).
 
 ## Update items immutably
 

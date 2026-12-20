@@ -28,7 +28,7 @@ Before writing Fia code, read the best practices page: it lists the idioms and t
 - [Components](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/components.md): A component is a function that creates elements. There's no component type, no lifecycle class and no re-render: the function runs once, and its bindings keep the DOM current.
 - [Performance](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/performance.md): Fia is fast by construction: updates touch only the DOM that depends on what changed, and creating DOM is batched. This page explains the mechanisms, and the few habits that keep an app fast.
 - [Type safety](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/type-safety.md): Fia is designed so that the compiler catches UI mistakes: a typo in a prop, a write to state that shouldn't change, a missing case, an event handler that assumes the wrong element. This page tours what's checked.
-- [SVG](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/svg.md): SVG elements live in their own entry point, `fia/svg`, because several SVG tag names (`a`, `title`, `style`, `script`) clash with HTML ones. They're created in the SVG namespace and take typed SVG attributes.
+- [SVG](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/svg.md): SVG elements live in their own entry point, `fia/svg`, because several SVG tag names (`a`, `title`, …) clash with HTML ones. They're created in the SVG namespace and take typed SVG attributes. Most are exported under their tag names; five carry an `svg` prefix even here: `svgTitle`, `svgMask`, `svgFilter`, `svgSwitch` and `svgSet`.
 
 ## Best practices
 

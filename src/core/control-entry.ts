@@ -6,13 +6,13 @@
  *
  * @example
  * ```typescript
- * import { $, Show, Each } from "@fia/core/control";
+ * import { $, Mut, Show, Each } from "@fia/core/control";
  *
- * const items = $([1, 2, 3]);
- * const isVisible = $(true);
+ * const todos = $({ items: [1, 2, 3] }, "items");
+ * const isVisible = $(Mut(true));
  *
- * Show(() => isVisible.value, () => {
- *   Each(() => items.value, (item) => {
+ * Show(isVisible, () => {
+ *   Each(() => todos.items, (item) => {
  *     console.log(item);
  *   });
  * });

@@ -67,11 +67,13 @@ installed version of Fia differs from the docs, its type declarations win.
   Give timers, listeners and subscriptions an `onCleanup`.
 - A type error on a write means the state isn't declared mutable: opt in where
   it's declared. Never use `as any` or `@ts-ignore` to get past Fia's types.
-- Handlers go in props (`onclick: save`) or in the two-argument form
-  `button("Save", save)`. In `button("Save", props, fn)`, `fn` is a children
-  callback and runs while rendering.
-- `Each` keys objects by identity; pass `(item) => item.id` for data that's
-  refetched. Never key or identify items by index.
+- Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
+  `optgroup` also take the two-argument form `button("Save", save)`. In
+  `button("Save", props, fn)`, `fn` is a children callback and runs while
+  rendering.
+- `Each` keys objects by identity. A key function is for values that collide
+  (duplicates); it doesn't keep rows for recreated objects. Never key or
+  identify items by index.
 - Use `Match` over a union instead of several `Show`s; for a discriminated
   union, `Match(value, "tag", { ... })`.
 - Keep stores flat: primitives and arrays at the top level.
@@ -106,7 +108,7 @@ Fia's types encode its rules, so its errors usually point at the fix. An agent s
 | A prop name or value is rejected | A typo, or a prop that element doesn't have | Use the element's real prop; check the [API reference](api.md) |
 | An ARIA prop or role is rejected | Invalid `aria-*` value, or a role missing a required name | Fix the markup |
 
-At runtime, a write to read-only state throws an error that starts with `[Fia]` and says how to opt in.
+At runtime, a write to a read-only store throws an error that starts with `[Fia]` and says how to opt in. Writing a read-only signal throws `Cannot update a read-only signal.`; create it with `$(Mut(value))` instead.
 
 ## Testing
 

@@ -23,10 +23,9 @@ A children callback builds its children into a `DocumentFragment` and inserts th
 
 ```ts
 const rows = Array.from({ length: 1000 }, (_, i) => `Row ${i}`); // @hide
-ul(() => {
-  fragment(() => {
-    rows.forEach((row) => li(row)); // one insertion
-  });
+// In a component body, outside any children callback:
+fragment(() => {
+  rows.forEach((row) => p(row)); // one insertion into the current parent
 });
 ```
 

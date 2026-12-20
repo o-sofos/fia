@@ -47,14 +47,14 @@ ul(() => {
 
 ### Keys
 
-`Each` reconciles by key. Items whose key is still present keep their DOM nodes, so focus, scroll position, input state and CSS transitions survive updates. Only new items render, and only removed items are disposed.
+`Each` reconciles by key. Items whose key is still present keep their DOM nodes and aren't re-rendered, so their input state and running transitions are kept. Only new items render, and only removed items are disposed. A kept row that moves is re-inserted, which in browsers can drop focus inside it; rows that stay in place keep focus and scroll position.
 
 Keys are automatic:
 
 - **Objects** are keyed by identity. A new object (for example after `{ ...todo, done: true }`) is a new item.
 - **Primitives** are keyed by value: `"apple"` and `42` are their own keys.
 
-Pass a key function when identity or value isn't enough: duplicate primitives, or objects recreated from server data that should keep their rows.
+Pass a key function when the automatic keys collide: duplicate primitive values, or the same object listed more than once. Keys must be unique.
 
 ```ts
 interface Todo { id: number; text: string } // @hide
@@ -62,14 +62,14 @@ const todos = $({ items: [] as Todo[] }, "items"); // @hide
 Each(
   () => todos.items,
   (todo) => li(todo.text),
-  (todo) => todo.id, // database ids stay stable across refetches
+  (todo) => todo.id,
 );
 
 const tags = ["new", "sale", "new"]; // duplicate primitive values
 Each(tags, (tag) => span(tag), (tag, index) => `${tag}-${index}`);
 ```
 
-With a key function, an item whose key matches but whose object changed is re-rendered, so rows never show stale data.
+With a key function, an item whose key matches but whose object changed is re-rendered, so rows never show stale data. This means a key function doesn't keep rows for refetched data: objects recreated from a server response re-render even when their ids match. To keep those rows, keep the objects that didn't change (reuse the previous object for an id whose fields are the same).
 
 > [!NOTE]
 > The `index` argument is the item's position when its row rendered. Rows that are kept aren't re-rendered when they move, so don't use `index` to identify an item later; use the item or its id.
@@ -134,7 +134,7 @@ const online = $(Mut(true));
 const label = Match(online, {
   true: () => "Online",
   false: () => "Offline",
-}); // Signal<"Online" | "Offline">
+}); // Signal<string>
 ```
 
 ### Numbers and ranges
@@ -188,7 +188,7 @@ Match(age, {
 
 ### Match as a value
 
-Because `Match` returns a signal, it works anywhere a reactive value does:
+Because `Match` returns a signal, it works anywhere a reactive value does. It still drops its markers into the current parent where it's called, so call it inside the element it belongs to:
 
 ```ts
 const score = $(Mut(10));

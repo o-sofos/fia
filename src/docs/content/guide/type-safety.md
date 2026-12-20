@@ -62,7 +62,7 @@ const count = $(0);
 // @ts-expect-error
 count.value = 1; // ❌ read-only
 
-const list = $({ items: [1, 2, 3] });
+const list = $({ items: [1, 2, 3] as number[] });
 // @ts-expect-error
 list.items.push(4); // ❌ readonly array
 ```

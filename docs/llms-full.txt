@@ -159,7 +159,7 @@ Without `mount`, elements created at the top level append to `document.body`. Th
 | `fia/signals` | `$`, `$e`, `batch`, `Mut`, `untrack`, `onCleanup`, `root` | Reactive state without the DOM |
 | `fia/elements` | Signals, HTML elements and `mount` | UI code that doesn't need control flow |
 | `fia/control` | Signals and `Show`, `Each`, `Match` | Control-flow helpers |
-| `fia/svg` | SVG elements, under their tag names | Graphics |
+| `fia/svg` | SVG elements, under their tag names (`svgTitle`, `svgMask`, `svgFilter`, `svgSwitch`, `svgSet` keep a prefix) | Graphics |
 
 ```ts
 import { $, $e, batch } from "fia/signals";
@@ -434,7 +434,7 @@ ul(() => {
 });
 ```
 
-When the array changes, `Each` reconciles by key: items that stayed keep their DOM nodes (and focus, and scroll position); only new items render and only removed items are destroyed. Objects are keyed by identity and unique primitives by value, so you rarely need a key function. See [Control flow](../guide/control-flow.md#each).
+When the array changes, `Each` reconciles by key: items that stayed keep their DOM nodes (and their input state); only new items render and only removed items are destroyed. Objects are keyed by identity and unique primitives by value, so you rarely need a key function. See [Control flow](../guide/control-flow.md#each).
 
 ## Update items immutably
 
@@ -681,7 +681,7 @@ Every HTML tag has a function of the same name: `div`, `button`, `input`, `table
 
 ## Call shapes
 
-All elements accept the same four shapes:
+Elements that hold children accept four shapes (void elements, below, take props only):
 
 ```ts
 section();                                 // empty
@@ -798,9 +798,7 @@ For resources tied to a component rather than an element, use [`onCleanup`](reac
 
 ## How nesting works
 
-Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes the new element, runs, and pops it. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`.
-
-A children callback also collects its children in a `DocumentFragment` and inserts them in one operation. `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
+Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes a `DocumentFragment` for the new element's children, runs, pops it, and inserts the fragment into the element in one operation. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`. (While the callback runs, its children aren't in the element or the document yet.) `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
 
 ## Element types at a glance
 
@@ -1002,7 +1000,7 @@ form.submittedAt = Date.now();   // ❌ not listed
 ```ts
 const todos = $(Mut({ items: [] as string[] }));
 
-todos.items.push("Buy milk");  // reactive: readers of items update
+todos.items.push("Buy milk");  // reactive: readers of its items and length update
 todos.items.splice(0, 1);
 ```
 
@@ -1018,13 +1016,13 @@ state.items = state.items.filter((item) => item !== "Buy milk");
 
 Replacing is explicit and works with `Each`'s keying out of the box: a replaced object is a new item.
 
-**Mutate in place** with a `Mut` store: `push`, `splice` and nested assignments are reactive. It's convenient for forms and large collections where copying would be wasteful. Prefer one style per piece of state.
+**Mutate in place** with a `Mut` store: `push`, `splice` and item assignments are reactive. It's convenient for forms and large collections where copying would be wasteful. Prefer one style per piece of state.
 
 ## Keep stores flat
 
-Nested objects and arrays are reactive too: they're wrapped lazily, when first read, and the same object always yields the same proxy, so `===` comparisons work.
+Nested objects and arrays are reactive too: they're wrapped lazily, when first read, and within a store the same object always yields the same proxy, so `===` comparisons work.
 
-In the types, though, a nested **object** is read-only whatever the store's mutability, and assigning a new object to a key that holds one doesn't type-check yet. (At runtime both work when the key is mutable. Typing them is [on the roadmap](https://github.com/o-sofos/fia/blob/main/ROADMAP.md).) So keep stores flat: primitives and arrays at the top level, objects inside arrays.
+In the types, though, a nested **object** is read-only unless you wrap it in `Mut()`, and assigning a new object to a key that holds one doesn't type-check yet. (At runtime the assignment works when the key is mutable. Typing it is [on the roadmap](https://github.com/o-sofos/fia/blob/main/ROADMAP.md).) So keep stores flat: primitives and arrays at the top level, objects inside arrays.
 
 ```ts
 // ✅ flat: every field is a top-level key
@@ -1037,19 +1035,22 @@ todos.items = todos.items.map((t) => (t.id === 1 ? { ...t, done: true } : t));
 
 const nested = $(Mut({ settings: { theme: "dark" } }));
 nested.settings.theme = "light"; // ❌ nested objects are read-only in the types
+
+const prefs = $({ settings: Mut({ theme: "dark" }) });
+prefs.settings.theme = "light";  // ✅ Mut() makes this object's keys writable
 ```
 
 ## Snapshots and raw values
 
-Spreading a store gives a plain, non-reactive snapshot of its current values:
+Spreading a store gives a non-reactive snapshot of its top-level values. Nested objects in it are still the store's proxies:
 
 ```ts
 const user = $({ name: "Ada", age: 36 });
-const snapshot = { ...user };     // plain object
-const copy = $({ ...user });      // a new, independent store
+const snapshot = { ...user };     // plain object, not reactive
+const copy = $({ ...user });      // a new store over the same values
 ```
 
-`store.$raw` returns the underlying object, for passing to code that shouldn't see a proxy (serialisers, third-party libraries, debugging).
+`store.$raw` returns the object the store wraps. A fully read-only store (`$(obj)` with no mutable keys) **freezes the object you pass in** and replaces its nested objects with read-only proxies, so its `$raw` still contains proxies. Stores with mutable keys leave the object as it is. For a plain deep copy to hand to other code, use `JSON.parse(JSON.stringify(store))`.
 
 ## Pitfalls
 
@@ -1111,27 +1112,27 @@ ul(() => {
 
 ### Keys
 
-`Each` reconciles by key. Items whose key is still present keep their DOM nodes, so focus, scroll position, input state and CSS transitions survive updates. Only new items render, and only removed items are disposed.
+`Each` reconciles by key. Items whose key is still present keep their DOM nodes and aren't re-rendered, so their input state and running transitions are kept. Only new items render, and only removed items are disposed. A kept row that moves is re-inserted, which in browsers can drop focus inside it; rows that stay in place keep focus and scroll position.
 
 Keys are automatic:
 
 - **Objects** are keyed by identity. A new object (for example after `{ ...todo, done: true }`) is a new item.
 - **Primitives** are keyed by value: `"apple"` and `42` are their own keys.
 
-Pass a key function when identity or value isn't enough: duplicate primitives, or objects recreated from server data that should keep their rows.
+Pass a key function when the automatic keys collide: duplicate primitive values, or the same object listed more than once. Keys must be unique.
 
 ```ts
 Each(
   () => todos.items,
   (todo) => li(todo.text),
-  (todo) => todo.id, // database ids stay stable across refetches
+  (todo) => todo.id,
 );
 
 const tags = ["new", "sale", "new"]; // duplicate primitive values
 Each(tags, (tag) => span(tag), (tag, index) => `${tag}-${index}`);
 ```
 
-With a key function, an item whose key matches but whose object changed is re-rendered, so rows never show stale data.
+With a key function, an item whose key matches but whose object changed is re-rendered, so rows never show stale data. This means a key function doesn't keep rows for refetched data: objects recreated from a server response re-render even when their ids match. To keep those rows, keep the objects that didn't change (reuse the previous object for an id whose fields are the same).
 
 > [!NOTE]
 > The `index` argument is the item's position when its row rendered. Rows that are kept aren't re-rendered when they move, so don't use `index` to identify an item later; use the item or its id.
@@ -1192,7 +1193,7 @@ const online = $(Mut(true));
 const label = Match(online, {
   true: () => "Online",
   false: () => "Offline",
-}); // Signal<"Online" | "Offline">
+}); // Signal<string>
 ```
 
 ### Numbers and ranges
@@ -1244,7 +1245,7 @@ Match(age, {
 
 ### Match as a value
 
-Because `Match` returns a signal, it works anywhere a reactive value does:
+Because `Match` returns a signal, it works anywhere a reactive value does. It still drops its markers into the current parent where it's called, so call it inside the element it belongs to:
 
 ```ts
 const score = $(Mut(10));
@@ -1428,10 +1429,9 @@ There's no tree to diff, so the cost of an update is proportional to what change
 A children callback builds its children into a `DocumentFragment` and inserts them in one operation, so rendering a subtree causes one layout, not one per element. `fragment(fn)` does the same for siblings rendered outside a children callback:
 
 ```ts
-ul(() => {
-  fragment(() => {
-    rows.forEach((row) => li(row)); // one insertion
-  });
+// In a component body, outside any children callback:
+fragment(() => {
+  rows.forEach((row) => p(row)); // one insertion into the current parent
 });
 ```
 
@@ -1540,7 +1540,7 @@ Read-only state is read-only in the types, not just at runtime: signals without 
 const count = $(0);
 count.value = 1; // ❌ read-only
 
-const list = $({ items: [1, 2, 3] });
+const list = $({ items: [1, 2, 3] as number[] });
 list.items.push(4); // ❌ readonly array
 ```
 
@@ -1570,7 +1570,7 @@ Use `"strict": true`. Fia's guarantees about `null`, read-only state and narrowi
 
 # SVG
 
-SVG elements live in their own entry point, `fia/svg`, because several SVG tag names (`a`, `title`, `style`, `script`) clash with HTML ones. They're created in the SVG namespace and take typed SVG attributes.
+SVG elements live in their own entry point, `fia/svg`, because several SVG tag names (`a`, `title`, …) clash with HTML ones. They're created in the SVG namespace and take typed SVG attributes. Most are exported under their tag names; five carry an `svg` prefix even here: `svgTitle`, `svgMask`, `svgFilter`, `svgSwitch` and `svgSet`.
 
 ```ts
 import { svg, circle, path } from "fia/svg";
@@ -1613,7 +1613,7 @@ svg({ width: 200, height: 20, viewBox: "0 0 200 20" }, () => {
 
 ## Names
 
-Attributes accept both their SVG spelling and camel case: `stroke-width` and `strokeWidth` are the same prop. Text-bearing elements (`text`, `tspan`, `title`, …) take their text as an argument, like HTML text elements.
+Attributes accept both their SVG spelling and camel case: `stroke-width` and `strokeWidth` are the same prop. Text-bearing elements (`text`, `tspan`, `textPath`, `svgTitle`) take their text as an argument. Unlike HTML text elements, props come **first** when you pass both: `text({ x: 10, y: 20 }, "Label")`.
 
 The [API reference](../api.md#svg-elements) lists every SVG element.
 
@@ -1646,7 +1646,7 @@ $e(() => (totalCopy.value = items.reduce((sum, n) => sum + n, 0)));
 
 **Batch writes that belong together.** Effects run synchronously after every write; `batch` runs them once, after the last.
 
-**Keep stores flat.** Primitives and arrays at the top level, objects inside arrays. Nested objects are read-only in a store's types (see [Stores](guide/stores.md#keep-stores-flat)).
+**Keep stores flat.** Primitives and arrays at the top level, objects inside arrays. Nested objects are read-only in a store's types unless wrapped in `Mut()` (see [Stores](guide/stores.md#keep-stores-flat)).
 
 **Derive union-shaped values.** A value that is one of several shapes (`loading | ready | error`) is best a computed signal over plain state, read with `Match(value, "status", …)`. See [Loading data](examples.md#loading-data).
 
@@ -1668,9 +1668,9 @@ p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
 
 **Bind narrowly.** Bind the one property that changes (`textContent`, a `class`, one `style` property). Rebuilding elements inside an effect throws away Fia's main advantage.
 
-**Key lists by identity or id, never by index.** `Each` keys objects by identity already; give a key function for database ids. The `index` argument is the position at render time, not a stable identity.
+**Key lists by identity or id, never by index.** `Each` keys objects by identity already; give a key function only when keys would collide (duplicate values). The `index` argument is the position at render time, not a stable identity.
 
-**Put handlers in props.** `button("Save", save)` is fine. `button("Save", { class: "primary" }, save)` is not: the third argument is a children callback, so `save` runs while rendering. Write `button({ textContent: "Save", class: "primary", onclick: save })`.
+**Put handlers in props.** `button("Save", save)` is fine (the shorthand works on `button`, `summary`, `option` and `optgroup`). `button("Save", { class: "primary" }, save)` is not: the third argument is a children callback, so `save` runs while rendering. Write `button({ textContent: "Save", class: "primary", onclick: save })`.
 
 ## Components
 
@@ -1790,11 +1790,13 @@ installed version of Fia differs from the docs, its type declarations win.
   Give timers, listeners and subscriptions an `onCleanup`.
 - A type error on a write means the state isn't declared mutable: opt in where
   it's declared. Never use `as any` or `@ts-ignore` to get past Fia's types.
-- Handlers go in props (`onclick: save`) or in the two-argument form
-  `button("Save", save)`. In `button("Save", props, fn)`, `fn` is a children
-  callback and runs while rendering.
-- `Each` keys objects by identity; pass `(item) => item.id` for data that's
-  refetched. Never key or identify items by index.
+- Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
+  `optgroup` also take the two-argument form `button("Save", save)`. In
+  `button("Save", props, fn)`, `fn` is a children callback and runs while
+  rendering.
+- `Each` keys objects by identity. A key function is for values that collide
+  (duplicates); it doesn't keep rows for recreated objects. Never key or
+  identify items by index.
 - Use `Match` over a union instead of several `Show`s; for a discriminated
   union, `Match(value, "tag", { ... })`.
 - Keep stores flat: primitives and arrays at the top level.
@@ -1829,7 +1831,7 @@ Fia's types encode its rules, so its errors usually point at the fix. An agent s
 | A prop name or value is rejected | A typo, or a prop that element doesn't have | Use the element's real prop; check the [API reference](api.md) |
 | An ARIA prop or role is rejected | Invalid `aria-*` value, or a role missing a required name | Fix the markup |
 
-At runtime, a write to read-only state throws an error that starts with `[Fia]` and says how to opt in.
+At runtime, a write to a read-only store throws an error that starts with `[Fia]` and says how to opt in. Writing a read-only signal throws `Cannot update a read-only signal.`; create it with `$(Mut(value))` instead.
 
 ## Testing
 

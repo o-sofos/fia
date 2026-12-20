@@ -6,13 +6,13 @@
  *
  * @example
  * ```typescript
- * import { $, div, button, p } from "@fia/core/elements";
+ * import { $, Mut, div, button, p } from "@fia/core/elements";
  *
- * const count = $(0);
+ * const count = $(Mut(0));
  *
  * div({ class: "app" }, () => {
- *   p("Count: ", count);
- *   button("Increment", { onclick: () => count.value++ });
+ *   p($(() => `Count: ${count.value}`));
+ *   button("Increment", () => count.value++);
  * });
  * ```
  */

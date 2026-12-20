@@ -49,7 +49,7 @@ form.submittedAt = Date.now();   // ❌ not listed
 ```ts
 const todos = $(Mut({ items: [] as string[] }));
 
-todos.items.push("Buy milk");  // reactive: readers of items update
+todos.items.push("Buy milk");  // reactive: readers of its items and length update
 todos.items.splice(0, 1);
 ```
 
@@ -65,13 +65,13 @@ state.items = state.items.filter((item) => item !== "Buy milk");
 
 Replacing is explicit and works with `Each`'s keying out of the box: a replaced object is a new item.
 
-**Mutate in place** with a `Mut` store: `push`, `splice` and nested assignments are reactive. It's convenient for forms and large collections where copying would be wasteful. Prefer one style per piece of state.
+**Mutate in place** with a `Mut` store: `push`, `splice` and item assignments are reactive. It's convenient for forms and large collections where copying would be wasteful. Prefer one style per piece of state.
 
 ## Keep stores flat
 
-Nested objects and arrays are reactive too: they're wrapped lazily, when first read, and the same object always yields the same proxy, so `===` comparisons work.
+Nested objects and arrays are reactive too: they're wrapped lazily, when first read, and within a store the same object always yields the same proxy, so `===` comparisons work.
 
-In the types, though, a nested **object** is read-only whatever the store's mutability, and assigning a new object to a key that holds one doesn't type-check yet. (At runtime both work when the key is mutable. Typing them is [on the roadmap](https://github.com/o-sofos/fia/blob/main/ROADMAP.md).) So keep stores flat: primitives and arrays at the top level, objects inside arrays.
+In the types, though, a nested **object** is read-only unless you wrap it in `Mut()`, and assigning a new object to a key that holds one doesn't type-check yet. (At runtime the assignment works when the key is mutable. Typing it is [on the roadmap](https://github.com/o-sofos/fia/blob/main/ROADMAP.md).) So keep stores flat: primitives and arrays at the top level, objects inside arrays.
 
 ```ts
 // ✅ flat: every field is a top-level key
@@ -86,19 +86,22 @@ todos.items = todos.items.map((t) => (t.id === 1 ? { ...t, done: true } : t));
 const nested = $(Mut({ settings: { theme: "dark" } }));
 // @ts-expect-error
 nested.settings.theme = "light"; // ❌ nested objects are read-only in the types
+
+const prefs = $({ settings: Mut({ theme: "dark" }) });
+prefs.settings.theme = "light";  // ✅ Mut() makes this object's keys writable
 ```
 
 ## Snapshots and raw values
 
-Spreading a store gives a plain, non-reactive snapshot of its current values:
+Spreading a store gives a non-reactive snapshot of its top-level values. Nested objects in it are still the store's proxies:
 
 ```ts
 const user = $({ name: "Ada", age: 36 });
-const snapshot = { ...user };     // plain object
-const copy = $({ ...user });      // a new, independent store
+const snapshot = { ...user };     // plain object, not reactive
+const copy = $({ ...user });      // a new store over the same values
 ```
 
-`store.$raw` returns the underlying object, for passing to code that shouldn't see a proxy (serialisers, third-party libraries, debugging).
+`store.$raw` returns the object the store wraps. A fully read-only store (`$(obj)` with no mutable keys) **freezes the object you pass in** and replaces its nested objects with read-only proxies, so its `$raw` still contains proxies. Stores with mutable keys leave the object as it is. For a plain deep copy to hand to other code, use `JSON.parse(JSON.stringify(store))`.
 
 ## Pitfalls
 

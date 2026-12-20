@@ -24,7 +24,7 @@ $e(() => (totalCopy.value = items.reduce((sum, n) => sum + n, 0)));
 
 **Batch writes that belong together.** Effects run synchronously after every write; `batch` runs them once, after the last.
 
-**Keep stores flat.** Primitives and arrays at the top level, objects inside arrays. Nested objects are read-only in a store's types (see [Stores](guide/stores.md#keep-stores-flat)).
+**Keep stores flat.** Primitives and arrays at the top level, objects inside arrays. Nested objects are read-only in a store's types unless wrapped in `Mut()` (see [Stores](guide/stores.md#keep-stores-flat)).
 
 **Derive union-shaped values.** A value that is one of several shapes (`loading | ready | error`) is best a computed signal over plain state, read with `Match(value, "status", …)`. See [Loading data](examples.md#loading-data).
 
@@ -47,9 +47,9 @@ p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
 
 **Bind narrowly.** Bind the one property that changes (`textContent`, a `class`, one `style` property). Rebuilding elements inside an effect throws away Fia's main advantage.
 
-**Key lists by identity or id, never by index.** `Each` keys objects by identity already; give a key function for database ids. The `index` argument is the position at render time, not a stable identity.
+**Key lists by identity or id, never by index.** `Each` keys objects by identity already; give a key function only when keys would collide (duplicate values). The `index` argument is the position at render time, not a stable identity.
 
-**Put handlers in props.** `button("Save", save)` is fine. `button("Save", { class: "primary" }, save)` is not: the third argument is a children callback, so `save` runs while rendering. Write `button({ textContent: "Save", class: "primary", onclick: save })`.
+**Put handlers in props.** `button("Save", save)` is fine (the shorthand works on `button`, `summary`, `option` and `optgroup`). `button("Save", { class: "primary" }, save)` is not: the third argument is a children callback, so `save` runs while rendering. Write `button({ textContent: "Save", class: "primary", onclick: save })`.
 
 ## Components
 

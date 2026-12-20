@@ -1,6 +1,6 @@
 # SVG
 
-SVG elements live in their own entry point, `fia/svg`, because several SVG tag names (`a`, `title`, `style`, `script`) clash with HTML ones. They're created in the SVG namespace and take typed SVG attributes.
+SVG elements live in their own entry point, `fia/svg`, because several SVG tag names (`a`, `title`, …) clash with HTML ones. They're created in the SVG namespace and take typed SVG attributes. Most are exported under their tag names; five carry an `svg` prefix even here: `svgTitle`, `svgMask`, `svgFilter`, `svgSwitch` and `svgSet`.
 
 ```ts
 import { svg, circle, path } from "fia/svg";
@@ -43,6 +43,6 @@ svg({ width: 200, height: 20, viewBox: "0 0 200 20" }, () => {
 
 ## Names
 
-Attributes accept both their SVG spelling and camel case: `stroke-width` and `strokeWidth` are the same prop. Text-bearing elements (`text`, `tspan`, `title`, …) take their text as an argument, like HTML text elements.
+Attributes accept both their SVG spelling and camel case: `stroke-width` and `strokeWidth` are the same prop. Text-bearing elements (`text`, `tspan`, `textPath`, `svgTitle`) take their text as an argument. Unlike HTML text elements, props come **first** when you pass both: `text({ x: 10, y: 20 }, "Label")`.
 
 The [API reference](../api.md#svg-elements) lists every SVG element.
