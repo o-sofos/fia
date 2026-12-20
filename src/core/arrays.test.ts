@@ -74,7 +74,8 @@ describe("Array Reactivity (Store)", () => {
         const list = $<string[]>(["Apple"]);
 
         expect(() => {
-            (list as any)[0] = "Banana";
+            // @ts-expect-error - immutable arrays are readonly in the types too
+            list[0] = "Banana";
         }).toThrow(TypeError);
         expect(list[0]).toBe("Apple");
     });

@@ -1103,11 +1103,13 @@ function triggerAll(nodes: ReactiveNode[]): void {
 /**
  * Utility type to extract keys that are wrapped in Mutable<T>
  */
-export type MutableKeys<T> = {
-  [K in keyof T]-?: T[K] extends Mutable<infer U>
-  ? (IsPlainObject<U> extends true ? never : K)
-  : never
-}[keyof T];
+export type MutableKeys<T> = T extends readonly unknown[]
+  ? never // Over an array this mapping yields `number` (from length), which would make indexes writable
+  : {
+      [K in keyof T]-?: T[K] extends Mutable<infer U>
+      ? (IsPlainObject<U> extends true ? never : K)
+      : never
+    }[keyof T];
 
 /**
  * Reactive store type - immutable by default.
