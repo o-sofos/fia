@@ -841,6 +841,11 @@ export type SVGProps<K extends keyof SVGElementPropsMap> = SVGElementPropsMap[K]
     (SVGElementPropsMap[K] extends SVGEventTarget ? SVGEventHandlers<SVGElementOf<K>> : unknown) &
     (SVGElementPropsMap[K] extends SVGAnimationTarget ? SVGAnimationEventHandlers<SVGElementOf<K>> : unknown);
 
+/**
+ * An SVG container element factory (`svg`, `g`, `defs`, …): call it with
+ * props, a children callback, both, or nothing. Creates the element in the
+ * SVG namespace and appends it to the current parent.
+ */
 export interface SVGElementFactory<K extends keyof SVGElementPropsMap> {
     (props: SVGProps<K>, children: () => void): SVGElementOf<K>;
     (children: () => void): SVGElementOf<K>;
@@ -848,10 +853,15 @@ export interface SVGElementFactory<K extends keyof SVGElementPropsMap> {
     (): SVGElementOf<K>;
 }
 
+/** An SVG element factory that takes props only (`circle`, `rect`, `path`, …). */
 export interface SVGVoidElementFactory<K extends keyof SVGElementPropsMap> {
     (props?: SVGProps<K>): SVGElementOf<K>;
 }
 
+/**
+ * An SVG element factory for elements that hold text (`text`, `tspan`,
+ * `title`, …): pass the text (or a signal of it) with or without props.
+ */
 export interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
     (props: SVGProps<K>, text: string | number | Signal<unknown>): SVGElementOf<K>;
     (props: SVGProps<K>, children: () => void): SVGElementOf<K>;

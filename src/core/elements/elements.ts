@@ -49,6 +49,7 @@ export type DistributiveOmit<T, K extends keyof any> = T extends any
   ? Omit<T, K>
   : never;
 
+/** @internal Used by the element factories; exported for them, not part of the public API. */
 export type LooseElementProps<K extends keyof HTMLElementTagNameMap> =
   DistributiveOmit<ElementProps<K>, "style"> & {
     style?: string | ReactiveCSSProperties | Signal<string>;
@@ -120,6 +121,7 @@ export type TextContent = string | number | Signal<string | number>;
 
 /**
  * Check if value is text content (string, number, or signal of same)
+ * @internal Used by the element factories; exported for them, not part of the public API.
  */
 export function isTextContent(value: unknown): value is TextContent {
   return (
@@ -135,6 +137,7 @@ export function isTextContent(value: unknown): value is TextContent {
  * Distinguishes from children callbacks by checking function.length:
  * - Click handlers: 0-1 parameters (e) => ...
  * - Children callbacks: 2 parameters (el, onMount) => ...
+ * @internal Used by the element factories; exported for them, not part of the public API.
  */
 export function isClickHandler(
   value: unknown,
@@ -146,6 +149,7 @@ export function isClickHandler(
 
 /**
  * Check if first argument looks like an href (common URL patterns)
+ * @internal Used by the element factories; exported for them, not part of the public API.
  */
 export function looksLikeHref(value: unknown): boolean {
   if (typeof value !== "string") return false;
@@ -154,6 +158,7 @@ export function looksLikeHref(value: unknown): boolean {
 
 /**
  * Check if first argument looks like an image src
+ * @internal Used by the element factories; exported for them, not part of the public API.
  */
 export function looksLikeImgSrc(value: unknown): boolean {
   if (typeof value !== "string") return false;
@@ -219,6 +224,7 @@ export type AssignableString = string & {
 };
 
 // Shorthand for simple element type (no specific props inference needed for return usually)
+/** @internal Used by the element factories; exported for them, not part of the public API. */
 export type E<K extends keyof HTMLElementTagNameMap> = HTMLElementTagNameMap[K];
 
 // =============================================================================
@@ -325,6 +331,7 @@ const DOM_PROPERTY_KEYS: Record<string, true> = {
   innerText: true,
 };
 
+/** @internal Used by the element factories; exported for them, not part of the public API. */
 export function isDOMPropertyKey(key: string): key is DOMPropertyKey {
   return DOM_PROPERTY_KEYS[key] === true;
 }
@@ -332,6 +339,7 @@ export function isDOMPropertyKey(key: string): key is DOMPropertyKey {
 /**
  * Type-safe property setter for HTMLElement properties.
  * Properly narrows element types and ensures runtime safety.
+ * @internal Used by the element factories; exported for them, not part of the public API.
  */
 export function setElementProperty(
   element: HTMLElement,
@@ -418,6 +426,7 @@ function attributeName(key: string): string {
   return key;
 }
 
+/** @internal Used by the element factories; exported for them, not part of the public API. */
 export function assignProp(
   element: HTMLElement,
   key: string,
@@ -450,6 +459,7 @@ export function assignProp(
   }
 }
 
+/** @internal Used by the element factories; exported for them, not part of the public API. */
 export function applyProps<K extends keyof HTMLElementTagNameMap>(
   element: HTMLElementTagNameMap[K],
   props: ElementProps<K>,
@@ -470,6 +480,7 @@ export function applyProps<K extends keyof HTMLElementTagNameMap>(
   }
 }
 
+/** @internal Used by the element factories; exported for them, not part of the public API. */
 export function applyClass(element: HTMLElement, value: unknown): void {
   if (value === null || value === undefined || value === false) {
     element.removeAttribute("class");
@@ -716,6 +727,7 @@ function transformStyleValue(property: string, value: unknown): string {
  * @param style - The CSSStyleDeclaration to modify
  * @param property - The CSS property name (camelCase)
  * @param value - The CSS value as a string
+ * @internal Used by the element factories; exported for them, not part of the public API.
  */
 export function setStyleProperty(
   style: CSSStyleDeclaration,
@@ -751,6 +763,7 @@ export function setStyleProperty(
   }
 }
 
+/** @internal Used by the element factories; exported for them, not part of the public API. */
 export function applyStyle(element: HTMLElement, value: unknown): void {
   if (typeof value === "string") {
     element.setAttribute("style", value);
@@ -793,6 +806,7 @@ export function applyStyle(element: HTMLElement, value: unknown): void {
 
 /**
  * Applies text content to an element, with reactive support.
+ * @internal Used by the element factories; exported for them, not part of the public API.
  */
 export function applyTextContent(
   element: HTMLElement,
@@ -811,6 +825,7 @@ export function applyTextContent(
 // HELPER: TYPE GUARDS
 // =============================================================================
 
+/** @internal Used by the element factories; exported for them, not part of the public API. */
 export function isProps<K extends keyof HTMLElementTagNameMap>(
   value: unknown,
 ): value is ElementProps<K> {
@@ -822,6 +837,7 @@ export function isProps<K extends keyof HTMLElementTagNameMap>(
   );
 }
 
+/** @internal Used by the element factories; exported for them, not part of the public API. */
 export function isChildrenCallback<E extends HTMLElement>(
   value: unknown,
 ): value is ChildrenCallback<E> {

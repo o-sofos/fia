@@ -336,6 +336,11 @@ type NarrowableTarget =
     | { defaultValue: string; select(): void } // input, textarea
     | { complete: boolean; naturalWidth: number }; // img
 
+/**
+ * The event an element's `on*` handler receives: the DOM event `Ev` with
+ * `currentTarget` typed as the element `E` itself, so handlers read
+ * `e.currentTarget.value` without a cast.
+ */
 export type TypedEvent<E, Ev extends Event = Event> = Ev & {
     readonly currentTarget: E;
     /**

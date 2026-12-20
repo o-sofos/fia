@@ -362,9 +362,9 @@ function cleanupSubscriber(sub: Subscriber): void {
 }
 
 /**
- * Batch multiple signal updates into a single effect run.
+ * Batch multiple signal updates into a single effect run: effects that
+ * depend on the written signals run once, after `fn` returns.
  *
- * Usage:
  * ```ts
  * batch(() => {
  *   count.value = 1;
@@ -385,13 +385,14 @@ export function batch(fn: () => void): void {
 }
 
 /**
- * Create a reactive effect that runs whenever its dependencies change.
+ * Create a reactive effect: runs `fn` now, and again (synchronously)
+ * whenever a signal it read changes.
  *
- * Usage:
  * ```ts
- * $e(() => {
- *   // console.log("Count is:", count.value);
+ * const stop = $e(() => {
+ *   document.title = `Count: ${count.value}`;
  * });
+ * stop(); // never runs again
  * ```
  *
  * Effects created inside another effect (or inside a Show/Each/Match branch)
@@ -527,12 +528,12 @@ export type Readable<T> =
  * 
  * @example
  * ```ts
- * const count = $(0);
+ * const count = $(Mut(0));
  * const double = $(() => count.value * 2); // Signal<number>
- * 
- * // console.log(double.value); // 0
+ *
+ * double.value; // 0
  * count.value = 5;
- * // console.log(double.value); // 10
+ * double.value; // 10
  * ```
  * 
  * @template T - The type of the signal's value
@@ -548,17 +549,17 @@ export interface Signal<T> {
 
 /**
  * A writable reactive signal for primitives.
- * 
- * Create with `$(initialValue)` where initialValue is a primitive (string, number, boolean, etc.).
- * Write by setting `.value` or calling with a new value.
- * 
+ *
+ * Create with `$(Mut(initialValue))`, where the initial value is a primitive
+ * (string, number, boolean, null or undefined); `$(value)` alone is read-only.
+ * Write by setting `.value` or by calling the signal with a new value.
+ *
  * @example
  * ```ts
- * const name = $("Evan");
- * name.value = "John";  // Update via .value
- * name("Jane");         // Or call as function
- * 
- * // console.log(name.value); // "Jane"
+ * const name = $(Mut("Ada"));
+ * name.value = "Grace"; // update via .value
+ * name("Hedy");         // or call with the new value
+ * name.value;           // "Hedy"
  * ```
  * 
  * @template T - The type of the signal's value
@@ -766,16 +767,16 @@ const MUTABLE = Symbol("mutable");
 export type Mutable<T> = { value: T;[MUTABLE]: true };
 
 /**
- * Mark a primitive value as mutable.
- * Used with `$` to create a writable signal.
- * 
+ * Opt in to mutability: `$(Mut(primitive))` creates a writable signal, and
+ * `$(Mut(object))` a store whose top-level keys are writable.
+ *
  * @example
  * ```ts
  * const count = $(Mut(0));
- * count.value++; // Works
- * 
- * const immutable = $(0);
- * immutable.value++; // Error
+ * count.value++; // ✅
+ *
+ * const fixed = $(0);
+ * fixed.value++; // ❌ compile error; throws at runtime
  * ```
  */
 export function Mut<T>(value: T): Mutable<T> {
@@ -1193,33 +1194,29 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
  * Used to detect branded types (e.g., `Pixels = number & { [brand]: "px" }`).
  */
 /**
- * Create a signal, computed value, or reactive store.
+ * Create a signal, a computed value, or a reactive store. Everything is
+ * read-only unless you opt in.
  *
- * **Signal (Primitives):**
+ * - `$(primitive)` → a read-only `Signal<T>`
+ * - `$(Mut(primitive))` → a `WritableSignal<T>`
+ * - `$(() => expr)` → a computed `Signal<T>`, cached and recomputed lazily
+ * - `$(object)` → a frozen `ReactiveStore`; each property is reactive
+ * - `$(object, "key", …)` → a store whose listed keys are writable
+ * - `$(Mut(object))` → a store whose top-level keys are all writable
+ *
  * ```ts
- * const count = $(0);
+ * const count = $(Mut(0));
  * count.value++;
- * ```
  *
- * **Reactive Store (Objects):**
- * ```ts
- * const state = $({ name: "Evan", age: 17 });
- * state.age++;  // Direct mutation is reactive!
- * ```
- *
- * **Computed (Derived State):**
- * ```ts
  * const double = $(() => count.value * 2);
- * const isAdult = $(() => state.age >= 18);
- * ```
  *
- * Type inference:
- * - Primitives: `$(0)` → `WritableSignal<number>`
- * - Objects: `$({a: 1})` → `ReactiveStore<{a: number}>`
- * - Functions: `$(() => x)` → `Signal<typeof x>`
+ * const state = $({ name: "Ada", age: 36 }, "age");
+ * state.age++;         // ✅ listed as writable
+ * state.name = "Grace"; // ❌ compile error; throws at runtime
+ * ```
  *
  * @param initial - The initial value, object, or computation function
- * @returns Signal for primitives, ReactiveStore for objects, or computed Signal for functions
+ * @returns A signal for primitives and functions, a store for objects
  */
 // Overload 1: Computed (function)
 export function $<T>(compute: () => T): Signal<T>;
