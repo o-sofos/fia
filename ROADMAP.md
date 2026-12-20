@@ -99,10 +99,10 @@ Gaps found:
     - With `global`, an agent driving a browser reads `__fia.snapshot()` to see *why* something re-ran or leaked. Builds on the internal dev hook, which gained a `"run"` event (an `undefined` check per run when no inspector is installed).
     - Gate: `src/core/devtools/devtools.test.ts`. Docs: [Debugging guide](https://o-sofos.github.io/fia/#/guide/debugging).
 16. **Server rendering and hydration.** Render to string, resume on the client. Needed for "best in class", but large: design it after context and resources.
-17. **Agent eval suite.**
-    - A fixed set of app tasks (todo list, form with validation, async list) that coding agents solve using only the published docs.
-    - The suite is run per release, scoring how often the result passes the published test harness.
-    - Failures point at confusing APIs or docs. This measures "agentic engineering" instead of claiming it.
+17. **Agent eval suite.** ✅ Done (the harness and three tasks; scoring real agents is a per-release run).
+    - `evals/`: tasks `todo`, `signup` (form validation) and `users` (async search), each a `TASK.md` spec, hidden checks on the published harness, and a reference solution. `bun run eval --agent '<cmd>' --runs N` scaffolds a fresh app per run from the starter template, runs the agent with only the task and the docs, then scores hidden checks + strict type-check + no type escapes, and writes JSON results.
+    - Gate: `bun run check:evals` (CI, stop hook): every reference passes, so each task is solvable and its checks sound.
+    - First finding: `input` props typed per `type` reject a union-typed `type` (see evals/README.md).
 18. **Starter template** (`bun create fia`). ✅ Done in the repo; reaches users when `create-fia` is published to npm (with the next release, see the release skill).
     - `create-fia/`: a dependency-free scaffolder (`index.js`, runs under Node and Bun) and a template: strict tsconfig, a todo app using stores, `Show`, `Each` and labelled inputs, its tests with `@fia/core/testing` (including a leak check), a happy-dom preload that fails tests leaving the runtime dirty, dev diagnostics on localhost, `bun run check` as the gate, and `AGENTS.md` with the docs' agent snippet.
     - Gate: `bun run check:template` (CI, stop hook) scaffolds an app, links it to this checkout, and runs its type-check, tests and production build; it also fails when create-fia's version drifts from jsr.json or the template's `AGENTS.md` from the docs' snippet.

@@ -4792,3 +4792,7 @@ count.value = 1; // ❌ read-only
 1. Write `src/docs/content/<section>/<name>.md`, starting with a `# Title`.
 2. Import it in `pages.ts` and add it to a section.
 3. Run `bun run dev:docs` to preview, then `bun run check:docs` and `bun run build:docs`.
+
+## Measuring the docs with agents
+
+The repository's `evals/` suite gives coding agents app tasks (a todo list, a validated form, an async search) with only these docs to go on, and scores the result against hidden tests written with `fia/testing`. A task agents keep failing points at a page or an API to improve. `bun run eval --agent '<command>'` runs it; `evals/README.md` explains the tasks and the scoring.

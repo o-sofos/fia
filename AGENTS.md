@@ -22,6 +22,7 @@ Fia (`@fia/core` on JSR) is a zero-dependency, type-safe reactive UI library: fi
 | Tree-shaking guard | `bun run check:pure` |
 | Type-escape budget (`any`, `as unknown as`, `@ts-` in src/core vs type-escapes.json) | `bun run check:escapes` (`--list` shows each, `--update` lowers) |
 | Starter template (create-fia/: scaffold, then the app's type-check, tests and build against this checkout) | `bun run check:template` |
+| Agent evals: references pass the hidden checks (gate) · score an agent | `bun run check:evals` · `bun run eval --agent '<cmd with {prompt}>'` (see evals/README.md) |
 | Docs site: preview with live reload (port 4001) | `bun run dev:docs` |
 | Docs site: rebuild docs/ (commit the result) | `bun run build:docs` |
 | Docs gate (samples type-check, links, API coverage, docs/ fresh) | `bun run check:docs` |
@@ -29,7 +30,7 @@ Fia (`@fia/core` on JSR) is a zero-dependency, type-safe reactive UI library: fi
 
 Note: tsconfig.json loads no Bun types (`"types": []`), so library and browser code can't use Bun APIs by accident. It excludes `**/*.test.ts`, `src/testing/setup.ts` and `src/examples`, but includes the published harness (`src/testing`, so it stays runner-agnostic); `tsconfig.tests.json` type-checks the excluded files with Bun types (this is what makes `@ts-expect-error` in `*.types.test.ts` a gate — `bun test` strips types), and `tsconfig.tools.json` covers `bench/`, `scripts/` gates and `.claude/hooks/`. `test:types` runs all three.
 
-CI (`.github/workflows/ci.yml`, every push/PR): types, tests+coverage, size, check:pure, check:escapes, check:docs, check:template; a deep-fuzz job with a random seed (printed in the job summary); an informational A/B bench vs the base ref.
+CI (`.github/workflows/ci.yml`, every push/PR): types, tests+coverage, size, check:pure, check:escapes, check:docs, check:template, check:evals; a deep-fuzz job with a random seed (printed in the job summary); an informational A/B bench vs the base ref.
 
 ## Publishing
 
@@ -140,7 +141,7 @@ Run these yourself before reporting a change as done. They are the same gates th
 - `bun run check:pure` — tree-shaking guard
 - `bun run check:escapes` — type-escape budget: no new `any`, `as unknown as` or `@ts-` directive in `src/core`
 - `bun run check:docs` — the docs gate; if the change is user-observable, update the docs first (see "Documentation" above) and run `bun run build:docs`
-- `bun run check:template` — if you touched `create-fia/`, an entry point, the agent snippet in `src/docs/content/agents.md`, or the version
+- `bun run check:template` and `bun run check:evals` — if you touched `create-fia/`, `evals/`, an entry point, the agent snippet in `src/docs/content/agents.md`, or the version
 
 Do not edit generated or ratcheted files directly: `docs/`, `dist/`, `coverage/`, `size-limits.json`, `coverage-thresholds.json`, `type-escapes.json`. Regenerate them with the matching command instead.
 

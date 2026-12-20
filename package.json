@@ -32,6 +32,8 @@
     "check:pure": "bun scripts/check-pure.ts",
     "check:escapes": "bun scripts/check-escapes.ts",
     "check:template": "bun scripts/check-template.ts",
+    "check:evals": "bun evals/run.ts --reference",
+    "eval": "bun evals/run.ts",
     "benchmark": "bun run scripts/benchmark.ts",
     "build:docs": "bun scripts/build-docs.ts",
     "dev:docs": "bun scripts/build-docs.ts --serve",

@@ -1,7 +1,8 @@
 /**
  * Stop: before Claude finishes a turn that changed code, run the same gates
  * CI runs (types, tests incl. runtime-idle checks, size, check-pure, check-escapes,
- * check:docs, and check:template when the starter template or what it uses changed). On failure, exit 2 so Claude keeps working with the failure in
+ * check:docs, and check:template + check:evals when the starter template, the evals or what
+ * they use changed). On failure, exit 2 so Claude keeps working with the failure in
  * front of it.
  *
  * - Docs reminder: when src/core source changed but no docs page did, block
@@ -29,7 +30,7 @@ const session = String(input?.session_id ?? "default").replace(/[^\w-]/g, "");
 const stateFile = join(tmpdir(), `fia-stop-gate-${session}.json`);
 const MAX_BLOCKS = 3;
 
-const RELEVANT = /^(src\/|bench\/|scripts\/|create-fia\/|tsconfig[^/]*\.json$|bunfig\.toml$|package\.json$|jsr\.json$|size-limits\.json$|coverage-thresholds\.json$|type-escapes\.json$|README\.md$)/;
+const RELEVANT = /^(src\/|bench\/|scripts\/|create-fia\/|evals\/|tsconfig[^/]*\.json$|bunfig\.toml$|package\.json$|jsr\.json$|size-limits\.json$|coverage-thresholds\.json$|type-escapes\.json$|README\.md$)/;
 
 function run(cmd: string[]): { ok: boolean; out: string } {
     const p = Bun.spawnSync(cmd, { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
@@ -83,7 +84,7 @@ const touchesCore = changed.some((f) => f.startsWith("src/core/"));
 // Anything the docs site is built from: the docs gate also checks docs/ is rebuilt
 const touchesDocs = changed.some((f) => /^(src\/(core|docs)\/|scripts\/(docs\/|build-docs|check-docs)|jsr\.json$|size-limits\.json$|README\.md$)/.test(f));
 // The starter template, what it's checked against, and its own gate
-const touchesTemplate = changed.some((f) => /^(create-fia\/|src\/(core|testing)\/.*mod\.ts$|src\/docs\/content\/agents\.md$|jsr\.json$|scripts\/check-template\.ts$)/.test(f));
+const touchesTemplate = changed.some((f) => /^(create-fia\/|evals\/|scripts\/lib\/|src\/(core|testing)\/.*mod\.ts$|src\/docs\/content\/agents\.md$|jsr\.json$|scripts\/check-template\.ts$)/.test(f));
 const gates: [string, string[]][] = [
     ["types", ["bun", "run", "test:types"]],
     ["tests", ["bun", "run", "test"]],
@@ -91,7 +92,9 @@ const gates: [string, string[]][] = [
         ? ([["size", ["bun", "run", "size"]], ["check:pure", ["bun", "run", "check:pure"]], ["check:escapes", ["bun", "run", "check:escapes"]]] as [string, string[]][])
         : []),
     ...(touchesDocs ? ([["docs", ["bun", "run", "check:docs"]]] as [string, string[]][]) : []),
-    ...(touchesTemplate ? ([["check:template", ["bun", "run", "check:template"]]] as [string, string[]][]) : []),
+    ...(touchesTemplate
+        ? ([["check:template", ["bun", "run", "check:template"]], ["check:evals", ["bun", "run", "check:evals"]]] as [string, string[]][])
+        : []),
 ];
 
 const failures: string[] = [];

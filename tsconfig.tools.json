@@ -16,6 +16,8 @@
     "scripts/check-pure.ts",
     "scripts/check-escapes.ts",
     "scripts/check-template.ts",
+    "scripts/lib",
+    "evals/run.ts",
     "create-fia/index.js",
     "scripts/build-docs.ts",
     "scripts/check-docs.ts",

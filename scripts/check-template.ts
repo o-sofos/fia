@@ -10,12 +10,10 @@
  * Run: bun run check:template
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { scaffold } from "../create-fia/index.js";
-
-const ROOT = join(import.meta.dir, "..");
+import { ROOT, linkedApp, sh } from "./lib/workspace";
 const problems: string[] = [];
 
 // ── In step with the repo ───────────────────────────────────────────────────
@@ -38,35 +36,24 @@ const tmp = mkdtempSync(join(tmpdir(), "fia-template-"));
 const app = join(tmp, "my-app");
 
 function run(cmd: string[], what: string): void {
-  const proc = Bun.spawnSync(cmd, { cwd: app, stdout: "pipe", stderr: "pipe", env: { ...process.env, FORCE_COLOR: "0" } });
-  if (proc.exitCode !== 0) {
-    problems.push(`${what} failed in the scaffolded app (${cmd.join(" ")}):\n${proc.stdout.toString()}${proc.stderr.toString()}`.trim());
-  }
+  const { ok, out } = sh(cmd, app);
+  if (!ok) problems.push(`${what} failed in the scaffolded app (${cmd.join(" ")}):\n${out}`.trim());
 }
 
 try {
-  scaffold(app);
+  linkedApp(app);
 
   for (const f of [".gitignore", ".npmrc", "AGENTS.md", "src/App.ts", "src/App.test.ts"]) {
     if (!existsSync(join(app, f))) problems.push(`the scaffolded app has no ${f}`);
   }
   const leftovers = (dir: string): string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    readdirSync(dir, { withFileTypes: true }).filter((e) => e.name !== "node_modules").flatMap((e) =>
       e.isDirectory() ? leftovers(join(dir, e.name)) : readFileSync(join(dir, e.name), "utf8").includes("{{") ? [join(dir, e.name)] : [],
     );
   for (const f of leftovers(app)) problems.push(`unfilled {{placeholder}} in ${f.slice(app.length + 1)}`);
   const pkg = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
   if (pkg.dependencies["@fia/core"] !== `npm:@jsr/fia__core@^${jsrVersion}`) {
     problems.push(`the app depends on ${pkg.dependencies["@fia/core"]}, not the current release ${jsrVersion}`);
-  }
-
-  // Instead of installing: this checkout as @fia/core, the repo's dev dependencies for the rest
-  const modules = join(app, "node_modules");
-  mkdirSync(join(modules, "@fia"), { recursive: true });
-  symlinkSync(ROOT, join(modules, "@fia/core"), "dir");
-  for (const entry of readdirSync(join(ROOT, "node_modules"))) {
-    if (entry.startsWith(".")) continue;
-    symlinkSync(join(ROOT, "node_modules", entry), join(modules, entry), "dir");
   }
 
   if (problems.length === 0) {

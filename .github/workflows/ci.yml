@@ -32,6 +32,9 @@ jobs:
       # builds against this checkout, and stays in step with jsr.json and the
       # docs' agent snippet
       - run: bun run check:template
+      # Every agent-eval task is solvable: the reference solutions pass the
+      # hidden checks, type-check and use no type escapes
+      - run: bun run check:evals
 
   fuzz:
     name: Deep fuzz (random seed)
