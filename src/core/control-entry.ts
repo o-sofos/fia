@@ -30,7 +30,7 @@ export type { Signal, WritableSignal, Mutable } from "./reactivity/reactivity";
 // CONTROL FLOW
 // =============================================================================
 
-export { Show, Each, Match } from "./control/control";
+export { Show, Each, Match, Catch, Portal } from "./control/control";
 
 // =============================================================================
 // CONTEXT (needed by control flow)

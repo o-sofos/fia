@@ -303,6 +303,24 @@ export function provide<T, R>(context: ContextKey<T>, value: NoInfer<T>, fn: () 
 }
 
 /**
+ * Context key under which `Catch` registers its error handler.
+ * @internal
+ */
+export const ERROR_HANDLER: unique symbol = Symbol("fia.catch");
+
+/** Hands `error` to the nearest `Catch` above `owner`; false when there is none. */
+function handleError(owner: Owner | undefined, error: unknown): boolean {
+  for (; owner !== undefined; owner = owner.parent) {
+    const handler = owner.context?.[ERROR_HANDLER] as ((error: unknown) => void) | undefined;
+    if (handler !== undefined) {
+      handler(error);
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Read the nearest value `provide`d for `context`, or its default. Throws
  * E005 when nothing provides it and it has no default.
  *
@@ -549,6 +567,9 @@ export function $e(fn: EffectFn): () => void {
     currentOwner = subscriber;
     try {
       fn();
+    } catch (error) {
+      // A Catch above takes it; without one it propagates as before
+      if (!handleError(subscriber.parent, error)) throw error;
     } finally {
       activeSubscriber = prevSubscriber;
       currentOwner = prevOwner;

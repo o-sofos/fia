@@ -1349,6 +1349,48 @@ p({
 });
 ```
 
+## Catch
+
+`Catch(render, fallback)` is an error boundary. If `render` throws, or an effect, binding or control-flow block inside it throws later, the content is disposed and `fallback(error, reset)` renders in its place. `reset()` tries the content again:
+
+```ts
+type Point = { x: number; y: number };
+const data = $({ points: [] as Point[] }, "points");
+
+Catch(
+  () => Chart(data.points),
+  (error, reset) =>
+    div({ class: "error" }, () => {
+      p(`The chart failed: ${String(error)}`);
+      button("Try again", reset);
+    }),
+);
+```
+
+- The nearest boundary handles the error. An error thrown by a fallback goes to the next `Catch` up.
+- Without a boundary, an error thrown during an update propagates to the code that wrote the signal, as before.
+- Event handlers, timers and promise callbacks run outside the render tree, so `Catch` doesn't see their errors. Handle those where they happen; for requests, [`resource`](reactivity.md#async-data) turns failures into its `error` state.
+
+## Portal
+
+`Portal(target, render)` renders content into another element, typically `document.body` for modals, toasts and menus that must escape `overflow: hidden` or a stacking context. The content still belongs to the component that rendered it: it sees that component's [context](components.md#context), and it's removed when the component is.
+
+```ts
+const ui = $({ open: false }, "open");
+
+button("Open", () => (ui.open = true));
+Show(() => ui.open, () => {
+  Portal(document.body, () =>
+    div({ class: "modal", role: "dialog", ariaModal: true, ariaLabel: "Example" }, () => {
+      p("Rendered at the end of <body>");
+      button("Close", () => (ui.open = false));
+    }),
+  );
+});
+```
+
+`target` can also be a selector. A selector that matches nothing throws [E103](../errors.md#e103).
+
 ---
 
 <!-- src/docs/content/guide/components.md -->
@@ -2333,7 +2375,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1405)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1426)
 
 
 ### `$e` {#$e}
@@ -2361,7 +2403,7 @@ are owned by it and disposed automatically when it re-runs or is disposed.
 
 **Returns** A dispose function to stop the effect
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L517)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L535)
 
 
 ### `batch` {#batch}
@@ -2385,7 +2427,7 @@ batch(() => {
 
 - `fn`: The function containing state updates to batch
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L491)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L509)
 
 
 ### `createContext` {#createContext}
@@ -2430,7 +2472,7 @@ Checks if a value is a Signal.
 
 **Returns** True if the value is a Signal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1477)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1498)
 
 
 ### `Mut` {#Mut}
@@ -2450,7 +2492,7 @@ const fixed = $(0);
 fixed.value++; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L927)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L948)
 
 
 ### `onCleanup` {#onCleanup}
@@ -2602,7 +2644,7 @@ state.name = "Grace"; // ❌ compile error; throws at runtime
 
 **Returns** A signal for primitives and functions, a store for objects
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1405)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1426)
 
 
 ### `untrack` {#untrack}
@@ -2621,7 +2663,7 @@ $e(() => {
 });
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L346)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L364)
 
 
 ### `useContext` {#useContext}
@@ -2644,10 +2686,38 @@ function Avatar() {
 }
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L320)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L338)
 
 
 ## Control flow {#control-flow}
+
+### `Catch` {#Catch}
+
+```ts
+function Catch(render: () => void, fallback: (error: unknown, reset: () => void) => void): void;
+```
+
+Error boundary: renders `render`, and if it throws, or an effect, binding
+or control-flow block inside it throws later, replaces it with
+`fallback(error, reset)`. `reset()` renders the content again.
+
+Errors in event handlers, timers and promises happen outside the render
+tree and aren't caught (handle them where they occur; `resource` turns
+request failures into its `error` state). An error in the fallback goes to
+the next `Catch` up; with none, it's thrown as usual.
+
+```ts
+Catch(
+  () => Chart(data),
+  (error, reset) => div(() => {
+    p(`The chart failed: ${String(error)}`);
+    button("Try again", reset);
+  }),
+);
+```
+
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L222)
+
 
 ### `Each` {#Each}
 
@@ -2693,7 +2763,7 @@ Each(() => todos.items, (todo) => {
 }, (todo) => todo.id);
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L289)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L397)
 
 
 ### `Match` {#Match}
@@ -2759,7 +2829,28 @@ Match(load, "status", {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L635)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L743)
+
+
+### `Portal` {#Portal}
+
+```ts
+function Portal(target: Element | string, render: () => void): void;
+```
+
+Render `render`'s content into another element, such as `document.body`
+for a modal or a toast, while it stays part of the component that called
+`Portal`: it sees that component's context, and it's removed when that
+component is (a Show branch swapped out, a list item removed, the app
+unmounted).
+
+```ts
+Show(() => state.open, () => {
+  Portal(document.body, () => div({ class: "modal" }, () => p("Hello")));
+});
+```
+
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L282)
 
 
 ### `Show` {#Show}
@@ -2796,7 +2887,7 @@ Show(() => data.loading, {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L148)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L149)
 
 
 ## Execution context {#execution-context}
@@ -2908,7 +2999,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1460)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1481)
 
 
 ### `Child` {#Child}
@@ -3283,7 +3374,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1454)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1475)
 
 
 ### `Mutable` {#Mutable}
@@ -3294,7 +3385,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L912)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L933)
 
 
 ### `OnMountCallback` {#OnMountCallback}
@@ -3384,7 +3475,7 @@ count.value = 5;
 double.value; // 10
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L675)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L696)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -3638,7 +3729,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L701)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L722)
 
 
 ### SVG attribute types {#svg-attribute-types}
@@ -3751,6 +3842,10 @@ or give the context a default, `createContext<User>("User", guest)`. If a provid
 ### E102
 
 **`mount()` needs an HTMLElement.** The target is an SVG element, a text node or another non-HTML node. Mount into an HTML element such as a `div`.
+
+### E103
+
+**`Portal` found no element for the selector.** As with [E101](#e101), the selector matches nothing, usually because the element doesn't exist yet. Pass the element itself (`Portal(document.body, …)`), or render the portal after its target exists.
 
 ## Warnings
 

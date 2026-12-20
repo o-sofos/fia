@@ -30,7 +30,7 @@ export type { Resource, ResourceState } from "./reactivity/resource";
 // CONTROL FLOW
 // =============================================================================
 
-export { Show, Each, Match } from "./control/control";
+export { Show, Each, Match, Catch, Portal } from "./control/control";
 
 // =============================================================================
 // HTML ELEMENTS

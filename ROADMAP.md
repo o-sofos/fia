@@ -76,9 +76,9 @@ Gaps found:
 10. **Async data as a discriminated union.** ✅ Done.
    - `resource(fetcher)` / `resource(source, fetcher)` returns a signal of `loading (previous) | ready (data) | error (error)` plus `refetch()`. A source change aborts the previous request (an `AbortSignal` goes to the fetcher) and late results are ignored; disposal aborts the request in flight.
    - Pairs with the exhaustive `Match` from item 1. Gate: `reactivity/tests/resource.test.ts` (ordering, aborts, disposal, leaks). `expectNoLeaks` now awaits async test bodies.
-11. **Error boundary and portal.**
-    - `Catch(fn, fallback)` scoped to the owner tree.
-    - `Portal(target, fn)` that keeps ownership and cleanup.
+11. **Error boundary and portal.** ✅ Done.
+    - `Catch(fn, fallback)` scoped to the owner tree: errors thrown while rendering, and later by effects, bindings and control flow inside it, render `fallback(error, reset)`. Effects hand an error to the nearest boundary up the owner chain; with none it propagates as before.
+    - `Portal(target, fn)` renders elsewhere but keeps ownership, context and cleanup (E103 for a missing target). Gate: `control/catch-portal.test.ts`.
 12. **Publish the test harness** as `@fia/core/testing`: `render`, `fire`, `trackLeaks`/`expectNoLeaks`, `checkProperty`.
     - App authors and their agents can then check their own work, including leaks, which few UI libraries offer.
 13. **Dev-mode diagnostics.**

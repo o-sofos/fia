@@ -232,3 +232,46 @@ p({
   }),
 });
 ```
+
+## Catch
+
+`Catch(render, fallback)` is an error boundary. If `render` throws, or an effect, binding or control-flow block inside it throws later, the content is disposed and `fallback(error, reset)` renders in its place. `reset()` tries the content again:
+
+```ts
+type Point = { x: number; y: number };
+declare function Chart(points: Point[]): void; // @hide
+const data = $({ points: [] as Point[] }, "points");
+
+Catch(
+  () => Chart(data.points),
+  (error, reset) =>
+    div({ class: "error" }, () => {
+      p(`The chart failed: ${String(error)}`);
+      button("Try again", reset);
+    }),
+);
+```
+
+- The nearest boundary handles the error. An error thrown by a fallback goes to the next `Catch` up.
+- Without a boundary, an error thrown during an update propagates to the code that wrote the signal, as before.
+- Event handlers, timers and promise callbacks run outside the render tree, so `Catch` doesn't see their errors. Handle those where they happen; for requests, [`resource`](reactivity.md#async-data) turns failures into its `error` state.
+
+## Portal
+
+`Portal(target, render)` renders content into another element, typically `document.body` for modals, toasts and menus that must escape `overflow: hidden` or a stacking context. The content still belongs to the component that rendered it: it sees that component's [context](components.md#context), and it's removed when the component is.
+
+```ts
+const ui = $({ open: false }, "open");
+
+button("Open", () => (ui.open = true));
+Show(() => ui.open, () => {
+  Portal(document.body, () =>
+    div({ class: "modal", role: "dialog", ariaModal: true, ariaLabel: "Example" }, () => {
+      p("Rendered at the end of <body>");
+      button("Close", () => (ui.open = false));
+    }),
+  );
+});
+```
+
+`target` can also be a selector. A selector that matches nothing throws [E103](../errors.md#e103).

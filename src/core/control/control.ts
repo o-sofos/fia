@@ -8,6 +8,7 @@ import {
   $,
   $e,
   Mut,
+  ERROR_HANDLER,
   createOwner,
   disposeOwner,
   onCleanup,
@@ -196,6 +197,113 @@ export function Show(
     });
 
     region.end.parentNode?.insertBefore(renderFragment(() => thenFn(value)).frag, region.end);
+  });
+}
+
+/**
+ * Error boundary: renders `render`, and if it throws, or an effect, binding
+ * or control-flow block inside it throws later, replaces it with
+ * `fallback(error, reset)`. `reset()` renders the content again.
+ *
+ * Errors in event handlers, timers and promises happen outside the render
+ * tree and aren't caught (handle them where they occur; `resource` turns
+ * request failures into its `error` state). An error in the fallback goes to
+ * the next `Catch` up; with none, it's thrown as usual.
+ *
+ * @example
+ * Catch(
+ *   () => Chart(data),
+ *   (error, reset) => div(() => {
+ *     p(`The chart failed: ${String(error)}`);
+ *     button("Try again", reset);
+ *   }),
+ * );
+ */
+export function Catch(render: () => void, fallback: (error: unknown, reset: () => void) => void): void {
+  const region = createRegion("Catch");
+  const attempt = $(Mut(0));
+  let failed = false;
+  let error: unknown = undefined;
+  let rendering = false;
+
+  const fail = (e: unknown): void => {
+    if (failed) return; // the fallback is already up
+    failed = true;
+    error = e;
+    // During our own render the effect below switches to the fallback itself
+    if (!rendering) attempt.value = attempt.peek() + 1;
+  };
+  const reset = (): void => {
+    if (!failed) return;
+    failed = false;
+    error = undefined;
+    attempt.value = attempt.peek() + 1;
+  };
+
+  $e(() => {
+    attempt.value;
+    clearRegion(region);
+    if (!failed) {
+      const owner = createOwner();
+      owner.context = { [ERROR_HANDLER]: fail };
+      onCleanup(() => disposeOwner(owner));
+      rendering = true;
+      let frag: DocumentFragment | undefined;
+      try {
+        frag = runWithOwner(owner, () => renderFragment(render).frag);
+      } catch (e) {
+        fail(e);
+      } finally {
+        rendering = false;
+      }
+      if (!failed) {
+        region.end.parentNode?.insertBefore(frag!, region.end);
+        return;
+      }
+      disposeOwner(owner); // drop whatever the failed render created
+    }
+    const caught = error;
+    region.end.parentNode?.insertBefore(renderFragment(() => fallback(caught, reset)).frag, region.end);
+  });
+}
+
+/**
+ * Render `render`'s content into another element, such as `document.body`
+ * for a modal or a toast, while it stays part of the component that called
+ * `Portal`: it sees that component's context, and it's removed when that
+ * component is (a Show branch swapped out, a list item removed, the app
+ * unmounted).
+ *
+ * @example
+ * Show(() => state.open, () => {
+ *   Portal(document.body, () => div({ class: "modal" }, () => p("Hello")));
+ * });
+ */
+export function Portal(target: Element | string, render: () => void): void {
+  const host = typeof target === "string" ? document.querySelector(target) : target;
+  if (!host) {
+    throw new Error(fiaMessage("E103", `Portal found no element for "${String(target)}". Check the selector, and render the portal after the element exists.`));
+  }
+  const frag = document.createDocumentFragment();
+  const start = document.createComment("Portal");
+  const end = document.createComment("/Portal");
+  frag.appendChild(start);
+  pushExecutionContext(frag);
+  try {
+    untrack(render);
+  } finally {
+    popExecutionContext();
+  }
+  frag.appendChild(end);
+  host.appendChild(frag);
+  onCleanup(() => {
+    // Remove the live range: content a nested Show/Each added later goes too
+    let node: Node | null = start;
+    while (node) {
+      const next: Node | null = node === end ? null : node.nextSibling;
+      node.parentNode?.removeChild(node);
+      node = next;
+    }
   });
 }
 

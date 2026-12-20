@@ -85,6 +85,10 @@ or give the context a default, `createContext<User>("User", guest)`. If a provid
 
 **`mount()` needs an HTMLElement.** The target is an SVG element, a text node or another non-HTML node. Mount into an HTML element such as a `div`.
 
+### E103
+
+**`Portal` found no element for the selector.** As with [E101](#e101), the selector matches nothing, usually because the element doesn't exist yet. Pass the element itself (`Portal(document.body, …)`), or render the portal after its target exists.
+
 ## Warnings
 
 ### W001
