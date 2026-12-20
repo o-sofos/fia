@@ -23,6 +23,7 @@ export const ENTRY_POINTS: readonly [specifier: string, file: string][] = [
   ["fia/control", "src/core/control-entry.ts"],
   ["fia/svg", "src/core/svg/svg.ts"],
   ["fia/dev", "src/core/dev/dev.ts"],
+  ["fia/a11y", "src/core/a11y/audit.ts"],
   ["fia/devtools", "src/core/devtools/devtools.ts"],
   ["fia/server", "src/core/server/server.ts"],
   ["fia/testing", "src/testing/mod.ts"],

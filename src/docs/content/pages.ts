@@ -21,6 +21,7 @@ import reactivity from "./guide/reactivity.md" with { type: "text" };
 import stores from "./guide/stores.md" with { type: "text" };
 import controlFlow from "./guide/control-flow.md" with { type: "text" };
 import components from "./guide/components.md" with { type: "text" };
+import accessibility from "./guide/accessibility.md" with { type: "text" };
 import performance from "./guide/performance.md" with { type: "text" };
 import typeSafety from "./guide/type-safety.md" with { type: "text" };
 import svg from "./guide/svg.md" with { type: "text" };
@@ -71,6 +72,7 @@ export const SECTIONS: SectionDef[] = [
       { slug: "guide/stores", source: stores },
       { slug: "guide/control-flow", source: controlFlow },
       { slug: "guide/components", source: components },
+      { slug: "guide/accessibility", source: accessibility },
       { slug: "guide/performance", source: performance },
       { slug: "guide/type-safety", source: typeSafety },
       { slug: "guide/server-rendering", source: serverRendering },

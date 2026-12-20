@@ -67,7 +67,7 @@ img({ src: "/photo.jpg", alt: "A photo", loading: "lazy" });
 hr();
 ```
 
-`img` requires `alt`, in the props and in the `img(src, alt)` shorthand: describe what the image shows or does, or pass `""` for a decorative image.
+`img` requires `alt`, in the props and in the `img(src, alt)` shorthand: describe what the image shows or does, or pass `""` for a decorative image. See [Accessibility](accessibility.md).
 
 ## Props
 

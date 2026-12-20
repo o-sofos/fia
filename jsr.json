@@ -10,6 +10,7 @@
     "./control": "./src/core/control-entry.ts",
     "./svg": "./src/core/svg/svg.ts",
     "./dev": "./src/core/dev/dev.ts",
+    "./a11y": "./src/core/a11y/audit.ts",
     "./devtools": "./src/core/devtools/devtools.ts",
     "./server": "./src/core/server/server.ts",
     "./testing": "./src/testing/mod.ts"

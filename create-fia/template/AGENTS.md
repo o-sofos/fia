@@ -57,12 +57,14 @@ installed version of Fia differs from the docs, its type declarations win.
 - Values many components need (user, theme, services) go through context:
   `createContext<T>(name)`, `provide(key, value, () => ...)`, and
   `useContext(key)` in the component body, never in a handler.
-- Semantic elements: `button` for actions, `a` for navigation, a `label` for
-  every input, `ariaLabel` on icon-only buttons.
+- Accessible by default (WCAG 2.2 AA): `button` for actions and `a` for
+  navigation (never `onclick` on a `div`), a `label` for every input,
+  `ariaLabel` on icon-only buttons, real `alt` text on every `img` (`""` only
+  if decorative), headings in order, `role: "status"` for live updates.
 
 ### Testing
-- Test components with `@fia/core/testing`: `render(() => App())`, `fire.click(view.get("button"))`, assert on `view.text()`, then `view.dispose()`. Wrap stateful tests in `expectNoLeaks`.
-- In development, call `enableDiagnostics()` from `@fia/core/dev` and fix every `[Fia W…]` warning. To see why something re-ran or leaked in a running page, use `startInspector({ global: "__fia" })` from `@fia/core/devtools` and read `__fia.snapshot()`.
+- Test components with `@fia/core/testing`: `render(() => App())`, `fire.click(view.get("button"))`, assert on `view.text()`, call `expectAccessible(view)` after each state change, then `view.dispose()`. Wrap stateful tests in `expectNoLeaks`.
+- In development, call `enableDiagnostics()` from `@fia/core/dev` and fix every `[Fia W…]` warning, including the accessibility ones (W2xx). To see why something re-ran or leaked in a running page, use `startInspector({ global: "__fia" })` from `@fia/core/devtools` and read `__fia.snapshot()`.
 
 ### Before finishing
 - `bun run check` passes: `tsc --noEmit` in strict mode, then the tests. Fix errors at their cause.

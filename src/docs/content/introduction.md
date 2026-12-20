@@ -25,6 +25,7 @@ There's no JSX to compile, no virtual DOM to diff and no component re-render. Th
 - **Immutable by default.** State is read-only until you opt in, with `Mut()` or by naming the keys that may change. The types and the runtime both enforce it. See [Stores and immutability](guide/stores.md).
 - **A typed DOM.** Props, attributes, ARIA, CSS values and event handlers are typed per element. In an `input`'s `oninput`, `e.currentTarget` is an `HTMLInputElement`.
 - **Exhaustive control flow.** `Match` checks at compile time that every member of a union is handled.
+- **Accessible by default.** The types reject images without `alt` and invalid ARIA, development builds audit every render against WCAG 2.2 AA, and `expectAccessible()` turns accessibility into a test. See [Accessibility](guide/accessibility.md).
 - **Small, with no dependencies.** About 10 KB gzipped for everything and under 2.5 KB for signals alone. CI fails if a bundle outgrows its budget.
 
 ## How it works

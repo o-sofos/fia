@@ -41,7 +41,7 @@ CI (`.github/workflows/ci.yml`, every push/PR): types, tests+coverage, size, che
 
 ## Publishing
 
-Push a `v*` tag → GitHub Actions (`.github/workflows/publish.yml`) runs `tsc --noEmit`, `bun test`, then `bunx jsr publish`. **The published version lives in `jsr.json`** — bump it there (package.json's `version` is not what JSR publishes and has drifted). `jsr.json` exposes the same entry points as package.json (`.`, `./signals`, `./elements`, `./control`, `./svg`, `./testing`); keep the two in sync, and add a new one to `ENTRY_POINTS` in `scripts/docs/api.ts` so the docs gate covers it. The docs site shows jsr.json's version, so a bump needs `bun run build:docs` too. Its `publish.include` allowlist ships only `src/core`, `src/testing` and the README, minus `*.test.ts` and `src/testing/setup.ts`; check with `bun x jsr publish --dry-run`. Pushing the tag publishes irreversibly, so it needs the maintainer's go-ahead. A release isn't done at the push: watch the publish run to the end, confirm on JSR that the version is live and the package score is still 100%, and write the GitHub release notes for users (upgrade notes first). `.claude/skills/release/SKILL.md` walks through it.
+Push a `v*` tag → GitHub Actions (`.github/workflows/publish.yml`) runs `tsc --noEmit`, `bun test`, then `bunx jsr publish`. **The published version lives in `jsr.json`** — bump it there (package.json's `version` is not what JSR publishes and has drifted). `jsr.json` exposes the same entry points as package.json (`.`, `./signals`, `./elements`, `./control`, `./svg`, `./dev`, `./a11y`, `./devtools`, `./server`, `./testing`); keep the two in sync, and add a new one to `ENTRY_POINTS` in `scripts/docs/api.ts` so the docs gate covers it. The docs site shows jsr.json's version, so a bump needs `bun run build:docs` too. Its `publish.include` allowlist ships only `src/core`, `src/testing` and the README, minus `*.test.ts` and `src/testing/setup.ts`; check with `bun x jsr publish --dry-run`. Pushing the tag publishes irreversibly, so it needs the maintainer's go-ahead. A release isn't done at the push: watch the publish run to the end, confirm on JSR that the version is live and the package score is still 100%, and write the GitHub release notes for users (upgrade notes first). `.claude/skills/release/SKILL.md` walks through it.
 
 ## Architecture
 
@@ -95,6 +95,10 @@ Global event delegation: one `document`-level listener per event type in `DELEGA
 ### Type-only layers
 
 `src/core/css/` (branded CSS value types, per-property typing), `src/core/attributes/` (per-element HTML attribute types), and `src/core/a11y/aria.ts` are almost entirely type-level — they exist for autocomplete/safety and must not add runtime weight.
+
+### Accessibility audit (`src/core/a11y/audit.ts`)
+
+The `fia/a11y` entry: a WCAG 2.2 rule engine over rendered DOM (`audit`, `accessibleName`, `contrastRatio`, `A11Y_RULES`). Each rule has a `W2xx` code with an entry on the errors page. `fia/dev`'s `enableDiagnostics()` runs it after DOM changes (MutationObserver, debounced) and `fia/testing`'s `expectAccessible()` asserts on it. It must never be imported from `mod.ts` or another production entry: accessibility checking costs production bundles nothing. A new rule gets the next free `W2xx` code, a row in the table in `src/docs/content/guide/accessibility.md`, an errors-page entry, and a failing and a passing case in `audit.test.ts`. The keyboard rule reads Fia's delegated-handler map through `hasHandler` in `events.ts`.
 
 ### Entry points
 

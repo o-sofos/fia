@@ -230,3 +230,255 @@ if (config.compact) p("Compact view"); // ✅ static structure
 ```
 
 If it should update, make the value reactive (`$(Mut(…))` or a store field) and read it inside the function.
+
+## Accessibility
+
+The `W2xx` warnings come from Fia's accessibility audit, which checks the rendered page against WCAG 2.2 AA. You see them in three places: live in the console while you develop (`enableDiagnostics()` runs the audit after every DOM change), as test failures from `expectAccessible()`, and from `audit()` in `fia/a11y` if you call it yourself. Each message names the element, what is wrong, how to fix it and the WCAG success criterion. [Accessibility](guide/accessibility.md) explains how the audit works and what it can't check.
+
+```text
+[Fia W203] <button class="icon"> has no accessible name, so screen readers announce only "button". Give it text (button("Save", onSave)), or an aria-label for an icon-only button: button({ "aria-label": "Close" }, () => icon()). (WCAG 4.1.2) See https://o-sofos.github.io/fia/#/errors#w203
+```
+
+### W201
+
+**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this warning for images built by hand, cast, or given `role="img"` with no name.
+
+```ts
+img({ src: "/team.jpg", alt: "The team at the 2025 offsite" });
+img({ src: "/divider.svg", alt: "" }); // decorative
+span({ role: "img", ariaLabel: "4 out of 5 stars" }, () => span("★★★★☆"));
+```
+
+### W202
+
+**Alt text is a file name or a placeholder** (`"IMG_2041.jpg"`, `"image"`, `"photo"`), not a description (WCAG 1.1.1). Screen readers already announce it as an image; the alt text should say what it shows or what it does.
+
+```ts
+img({ src: "/q3.png", alt: "Revenue doubled from Q2 to Q3" });
+```
+
+### W203
+
+**A button has no accessible name** (WCAG 4.1.2), so screen readers announce only "button". Give it text, or an `ariaLabel` if it shows only an icon:
+
+```ts
+button("Save", () => {});
+button({ ariaLabel: "Close", onclick: () => {} }, () => span("×", { ariaHidden: "true" }));
+```
+
+### W204
+
+**A link has no accessible name** (WCAG 2.4.4). Give it text, an `ariaLabel` for an icon link, or alt text on the image it wraps:
+
+```ts
+a("/pricing", "Pricing");
+a({ href: "/" }, () => img({ src: "/logo.svg", alt: "Acme home" }));
+```
+
+### W205
+
+**A form field has no label** (WCAG 3.3.2). Wrap it in a `label`, point a label at its id, or give it an `ariaLabel`. A placeholder is not a label: it disappears as soon as someone types, and many screen readers don't announce it.
+
+```ts
+label({ htmlFor: "email", textContent: "Email" });
+input({ id: "email", type: "email", autocomplete: "email" });
+
+label(() => {
+  input({ type: "checkbox" });
+  span(" Remember me");
+});
+```
+
+### W206
+
+**A frame has no title** (WCAG 4.1.2). Screen readers announce frames by their title; say what the frame holds:
+
+```ts
+iframe({ src: "https://maps.example.com/office", title: "Map of our office" });
+```
+
+### W207
+
+**The page has no language**, or `<html lang>` isn't a valid language tag (WCAG 3.1.1). Screen readers pick their voice and pronunciation from it. Set it in `index.html`:
+
+```html
+<html lang="en">
+```
+
+### W208
+
+**An element's `lang` isn't a valid language tag** (WCAG 3.1.2). Use a BCP 47 tag such as `en`, `en-GB`, `fr` or `pt-BR`, with a hyphen, not an underscore:
+
+```ts
+p("Bonjour tout le monde", { lang: "fr" });
+```
+
+### W209
+
+**The page has no `<title>`** (WCAG 2.4.2). The title is the first thing a screen reader says and what tabs and history show. Add one to `index.html`, and update `document.title` when the view changes in a single-page app.
+
+### W210
+
+**A heading skips a level**, such as an `h4` right after an `h2` (best practice, WCAG 1.3.1). Screen-reader users move around a page by its headings, and a skipped level suggests missing content. Go down one level at a time and change how a heading looks with CSS, not by picking a different level. Turn best-practice rules off with `bestPractices: false`.
+
+### W211
+
+**A heading has no text** (WCAG 2.4.6). Give it text, or use a plain element if it isn't a heading.
+
+### W212
+
+**A list is malformed** (WCAG 1.3.1): something other than `li` directly inside `ul` or `ol`, something other than `dt`, `dd` or `div` inside `dl`, or an `li` outside a list. Screen readers announce "list, 3 items" from this structure.
+
+```ts
+ul(() => {
+  li("First");
+  li("Second");
+});
+```
+
+### W213
+
+**A data table has no header cells** (WCAG 1.3.1), so screen readers can't say which column a cell is in. Use `th`, with `scope` where it helps. A table used only for layout should have `role: "presentation"`. Also reported for a `scope` other than `col`, `row`, `colgroup` or `rowgroup`.
+
+```ts
+table(() => {
+  thead(() => tr(() => { th("Name", { scope: "col" }); th("Role", { scope: "col" }); }));
+  tbody(() => tr(() => { td("Ada"); td("Engineer"); }));
+});
+```
+
+### W214
+
+**Two elements share an id** (WCAG 4.1.2). Labels and ARIA references reach only the first one, so the second field ends up unlabelled. Components rendered more than once must generate their ids:
+
+```ts
+let nextId = 0;
+function Field(text: string) {
+  const id = `field-${nextId++}`;
+  label({ htmlFor: id, textContent: text });
+  input({ id });
+}
+```
+
+### W215
+
+**A role or ARIA attribute doesn't exist, or has a value it doesn't accept** (WCAG 4.1.2): `role="buton"`, `aria-labeledby` (the attribute is `aria-labelledby`), `aria-pressed="yes"`. Fia's ARIA types reject these at compile time; the warning catches markup that crossed the type checker. Prefer the native element to an ARIA role wherever one exists.
+
+### W216
+
+**A role is missing a state it requires** (WCAG 4.1.2), such as `role="checkbox"` without `aria-checked`, `role="slider"` without `aria-valuenow`, or `role="heading"` without `aria-level`. Add the state and keep it in sync, or use the native element, which manages it for you:
+
+```ts
+const agreed = $(Mut(false));
+label(() => {
+  input({ type: "checkbox", checked: agreed, onchange: (e) => (agreed.value = e.currentTarget.checked) });
+  span(" I agree");
+});
+```
+
+### W217
+
+**An ARIA reference or `label for` points at an id that doesn't exist** (WCAG 1.3.1): `aria-labelledby`, `aria-describedby`, `aria-controls` and the rest. Point it at an element on the page, or render the target before the element that refers to it.
+
+### W218
+
+**Something focusable is inside `aria-hidden="true"`** (WCAG 4.1.2). Keyboard users tab onto it, but screen readers announce nothing. Remove `aria-hidden`, take the element out of the tab order (`tabIndex: -1`, `disabled`), or make the whole hidden region `inert`, which does both.
+
+### W219
+
+**Something has a click handler but can't be used from the keyboard** (WCAG 2.1.1). A `div` or `span` with `onclick` can't take focus, and Enter and Space do nothing on it. Use `button` for actions and `a` for navigation; they do both for free. Fia sees handlers registered through its props, so this check covers every `onclick` in your components.
+
+```ts
+// ❌ div({ class: "card", onclick: open }, …)
+button({ class: "card", onclick: () => {} }, () => {
+  h3("Project Apollo");
+  p("Updated today");
+});
+```
+
+If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `onkeydown` that handles Enter and Space; the message says which of these is missing.
+
+### W220
+
+**An element has a positive `tabindex`** (WCAG 2.4.3). It jumps ahead of everything else in the tab order, which is rarely what a keyboard user expects. Use `tabIndex: 0` to make something focusable in reading order, and reorder the DOM if the order is wrong.
+
+### W221
+
+**An element has a widget role (`button`, `link`, `checkbox`, `tab`, …) but can't take focus** (WCAG 2.1.1). Add `tabIndex: 0`, or `-1` for the inactive items of a widget that moves focus with a roving tabindex. Items of a composite that uses `aria-activedescendant` aren't reported.
+
+### W222
+
+**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. Keep the outline, or style a clear indicator for `:focus-visible`:
+
+```css
+button:focus-visible {
+  outline: 3px solid #1a73e8;
+  outline-offset: 2px;
+}
+```
+
+### W223
+
+**A button or link contains another interactive element** (WCAG 4.1.2): a link inside a button, a button inside a link. Keyboards and screen readers can't reach the inner control reliably. Put the controls next to each other instead.
+
+### W224
+
+**Text doesn't contrast enough with its background** (WCAG 1.4.3). AA needs 4.5:1 for normal text and 3:1 for large text (24px, or 18.66px bold); with `level: "AAA"` the audit holds you to 7:1 and 4.5:1 (WCAG 1.4.6). The message gives the measured ratio and both colours. Check a pair with `contrastRatio()` from `fia/a11y`:
+
+```ts
+import { contrastRatio } from "fia/a11y";
+
+contrastRatio("#999999", "#ffffff"); // 2.85: fails
+contrastRatio("#767676", "#ffffff"); // 4.54: passes AA
+```
+
+Text over a background image and disabled controls are skipped, since the audit can't measure the first and WCAG exempts the second.
+
+### W225
+
+**A video has no captions** (WCAG 1.2.2). Add a captions track. A video with no meaningful sound, such as a background loop, should be `muted`, which the audit takes as a sign that it needs none.
+
+```ts
+video({ src: "/talk.mp4", controls: true }, () => {
+  track({ kind: "captions", src: "/talk.en.vtt", srclang: "en", label: "English" });
+});
+```
+
+### W226
+
+**Audio or video plays sound by itself** (WCAG 1.4.2). Sound that starts on page load talks over screen readers. Add `muted` (people can unmute), or don't autoplay.
+
+### W227
+
+**The viewport blocks zoom** with `user-scalable=no` or a `maximum-scale` below 2 (WCAG 1.4.4). People with low vision zoom to read. Use:
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1">
+```
+
+### W228
+
+**The page refreshes or redirects on a timer** with `<meta http-equiv="refresh">` (WCAG 2.2.1), which may not leave people time to finish reading. Redirect on the server, or let people choose when to move on.
+
+### W229
+
+**A `marquee` or `blink` element** moves with no way to stop it (WCAG 2.2.2). Remove it. If motion matters, animate with CSS, give people a pause control, and respect `prefers-reduced-motion`.
+
+### W230
+
+**An `autocomplete` value isn't an autofill token** (WCAG 1.3.5), so browsers can't fill the field and assistive tech can't tell what it asks for. Use the standard tokens: `name`, `email`, `tel`, `street-address`, `postal-code`, `cc-number`, `one-time-code`, `new-password` and the rest, optionally after `shipping`/`billing` or `section-*`.
+
+### W231
+
+**The page has no `main` landmark** (best practice, WCAG 2.4.1), so keyboard and screen-reader users can't jump past the navigation to the content. Mount the app into `<main id="app"></main>` in `index.html`, or render `main()`.
+
+### W232
+
+**A dialog or custom widget has no accessible name** (WCAG 4.1.2). Screen readers announce a dialog by its name when it opens; a custom slider, listbox or tab needs one to be identified. Point `ariaLabelledBy` at its visible title, or use `ariaLabel`:
+
+```ts
+dialog({ ariaLabelledBy: "confirm-title" }, () => {
+  h2("Delete this file?", { id: "confirm-title" });
+  button("Delete", () => {});
+});
+```

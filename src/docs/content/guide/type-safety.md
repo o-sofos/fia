@@ -53,6 +53,8 @@ button({ textContent: "Menu", ariaExpanded: $(() => (open.value ? "true" : "fals
 div({ role: "listbox", ariaLabel: "Fruits" });
 ```
 
+`img` requires `alt` the same way. The types catch what can be known from one call; the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast, labels and keyboard access.
+
 ## Immutability in the types
 
 Read-only state is read-only in the types, not just at runtime: signals without `Mut` have a read-only `.value`, and stores mark every key you didn't opt in as `readonly`, including array methods like `push`.

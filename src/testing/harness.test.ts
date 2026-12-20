@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { $, $e, Mut } from "../core/reactivity/reactivity";
 import { button, div, li, p, ul } from "../core/elements/elements";
 import { Each, Show } from "../core/control/control";
-import { checkProperty, expectNoLeaks, fire, render, rng, shrinkArray, shrinkInt, trackLeaks } from "./mod";
+import { checkProperty, expectAccessible, expectNoLeaks, fire, render, rng, shrinkArray, shrinkInt, trackLeaks } from "./mod";
 
 describe("render", () => {
     test("renders into a container and disposes its bindings", () => {
@@ -151,4 +151,37 @@ describe("fuzz", () => {
             },
         });
     });
+});
+
+describe("expectAccessible", () => {
+  test("passes for accessible UI", () => {
+    const view = render(() => ul(() => li(() => button("Save", () => {}))));
+    expectAccessible(view);
+    expectAccessible(view.container);
+    view.dispose();
+  });
+
+  test("throws with every violation and its fix", () => {
+    const view = render(() => {
+      button();
+      div({ onclick: () => {} }, () => p("Open"));
+    });
+    let message = "";
+    try {
+      expectAccessible(view);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    view.dispose();
+    expect(message).toContain("found 2:");
+    expect(message).toContain("1. [Fia W203]");
+    expect(message).toContain("2. [Fia W219]");
+    expect(message).toContain("Use button() for actions");
+  });
+
+  test("takes audit options", () => {
+    const view = render(() => button());
+    expectAccessible(view, { disable: ["button-name"] });
+    view.dispose();
+  });
 });

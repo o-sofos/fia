@@ -57,6 +57,28 @@ test("counts clicks", () => {
 - `fire.click`, `fire.input(el, value)`, `fire.change`, `fire.keydown(el, key)`, `fire.submit` and the rest dispatch bubbling events, so they reach Fia's delegated listeners just like real input. `fire(el, type)` dispatches any other event.
 - `onMount` callbacks run on the next animation frame: `await nextFrame()` before checking what they did.
 
+## Accessibility
+
+`expectAccessible(view)` fails the test with every WCAG 2.2 AA problem the [accessibility audit](accessibility.md) finds in the rendered UI, each with its fix. Call it after the first render and again after interactions that change the DOM:
+
+```ts
+import { button, input, label } from "fia";
+import { expectAccessible, render } from "fia/testing";
+declare function test(name: string, fn: () => void | Promise<void>): void; // @hide
+
+test("the search form is accessible", () => {
+  const view = render(() => {
+    label({ htmlFor: "q", textContent: "Search" });
+    input({ id: "q", type: "search" });
+    button("Go", () => {});
+  });
+  expectAccessible(view);
+  view.dispose();
+});
+```
+
+It takes the same options as `audit()`: `expectAccessible(view, { level: "AAA" })` for stricter contrast, `{ disable: ["heading-order"] }` to skip a rule.
+
 ## Leaks
 
 `expectNoLeaks(fn)` fails if an effect or computed created inside `fn` is still subscribed after `fn` disposed what it rendered. The error lists each leak with the stack that created it. Pass an async function to check code that awaits:

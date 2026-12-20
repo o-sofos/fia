@@ -71,6 +71,15 @@ function globalListener(event: Event) {
 }
 
 /**
+ * Whether Fia registered a delegated handler for `eventType` on `element`.
+ * Used by the accessibility audit to find click handlers with no keyboard path.
+ * @internal
+ */
+export function hasHandler(element: Element, eventType: string): boolean {
+    return handlerMap.get(element)?.[eventType] !== undefined;
+}
+
+/**
  * Registers an event handler for an element.
  * If the event is delegatable, it attaches the global listener if not present.
  * Otherwise, it falls back to native addEventListener (handled by caller usually, 

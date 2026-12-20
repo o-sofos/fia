@@ -1,0 +1,186 @@
+# Accessibility
+
+Fia checks accessibility at every stage: the types reject inaccessible markup as you write it, development builds audit the rendered page after every change, and tests fail when the UI breaks WCAG. The standard is **WCAG 2.2 level AA**, the level the European Accessibility Act, the ADA and Section 508 point to.
+
+| Stage | What checks it | What it catches |
+|---|---|---|
+| Writing code | The types | Images without `alt`, invalid ARIA values, roles missing a required name or state |
+| Developing | `enableDiagnostics()` from `fia/dev` | Every rule below, live in the console, after each DOM change |
+| Testing | `expectAccessible()` from `fia/testing` | Every rule below, as a failing test |
+| Anywhere | `audit()` from `fia/a11y` | Every rule below, as data |
+
+None of it reaches production: the audit lives in its own entry point, so it adds nothing to your bundle.
+
+## In the types
+
+Many accessibility mistakes are compile errors in Fia.
+
+`img` requires `alt` in every form. Say what the image shows or does, or pass `""` for a purely decorative image so screen readers skip it:
+
+```ts
+img({ src: "/team.jpg", alt: "The team at the 2025 offsite" });
+img("/avatar.png", "Your profile picture");
+img({ src: "/divider.svg", alt: "" }); // decorative
+
+// @ts-expect-error - an image needs alt text
+img({ src: "/team.jpg" });
+```
+
+ARIA props take only the values the spec allows, and roles get the attributes they require. A `listbox`, `dialog` or `slider` without a name doesn't compile, nor does a `checkbox` role without `aria-checked`. See [Type safety](type-safety.md#aria).
+
+## While you develop
+
+`enableDiagnostics()` from `fia/dev` audits the page after every render and DOM change, and logs each problem once, with the element, so you can reveal it in the browser's inspector:
+
+```ts
+import { enableDiagnostics } from "fia/dev";
+
+if (location.hostname === "localhost") enableDiagnostics();
+```
+
+```text
+[Fia W219] <div class="card"> ("Project Apollo") has a click handler but isn't a control, so keyboard and screen-reader users can't use it. Use button() for actions and a() for navigation: they take focus and fire click on Enter and Space by themselves. ... (WCAG 2.1.1) See https://o-sofos.github.io/fia/#/errors#w219
+```
+
+The audit is on by default. The `a11y` option takes the same options as `audit()`, or `false` to turn it off:
+
+```ts
+import { enableDiagnostics } from "fia/dev"; // @hide
+enableDiagnostics({ a11y: { level: "AAA" } });           // stricter contrast
+enableDiagnostics({ a11y: { disable: ["heading-order"] } });
+enableDiagnostics({ a11y: false });
+```
+
+Projects made with `bun create fia` turn diagnostics on in development already.
+
+## In tests
+
+`expectAccessible()` from `fia/testing` fails the test with every violation, each with its fix. Check each state of a component, not only the first render:
+
+```ts
+import { expectAccessible, fire, render } from "fia/testing";
+declare function test(name: string, fn: () => void): void; // @hide
+declare function App(): HTMLElement; // @hide
+
+test("the todo list is accessible", () => {
+  const view = render(() => App());
+  expectAccessible(view);
+
+  fire.input(view.get("input[type=text]"), "Write tests");
+  fire.submit(view.get("form"));
+  expectAccessible(view); // with a todo in the list
+
+  view.dispose();
+});
+```
+
+Pass `document` instead of a render result to add the page-level rules (`<html lang>`, `<title>`, zoom, a main landmark, focus styles in stylesheets).
+
+## Running the audit yourself
+
+`audit(root, options)` from `fia/a11y` returns the violations as data, for a custom report, a CI script, or a browser extension of your own. Each `A11yViolation` has the `code`, `rule` id, `wcag` criterion, `level`, `element` and the full `message`:
+
+```ts
+import { audit } from "fia/a11y";
+
+for (const v of audit(document)) {
+  console.warn(`${v.code} ${v.rule} (WCAG ${v.wcag})`, v.element);
+}
+```
+
+`AuditOptions` has three settings:
+
+- `level`: a `WcagLevel`, `"A"`, `"AA"` (the default) or `"AAA"`. AAA raises the contrast minimum to 7:1.
+- `bestPractices`: run the rules marked as best practice below. Default `true`.
+- `disable`: rule ids or codes to skip, such as `["color-contrast"]` or `["W224"]`.
+
+`A11Y_RULES` lists every rule as an `A11yRule` with its code, id, criterion, level and title. Two helpers are exported too. `contrastRatio(foreground, background)` measures a colour pair the way WCAG does, so you can check a palette before it ships. `accessibleName(element)` returns what a screen reader announces for an element.
+
+```ts
+import { accessibleName, contrastRatio } from "fia/a11y";
+
+contrastRatio("#767676", "#ffffff"); // 4.54: passes AA for body text
+accessibleName(document.querySelector("button")!); // "Close dialog"
+```
+
+## The rules
+
+Each rule links to its entry on the [errors page](../errors.md#accessibility), which explains the problem and the fix.
+
+| Code | Rule | WCAG | What it requires |
+|---|---|---|---|
+| [W201](../errors.md#w201) | `img-alt` | 1.1.1 A | Images, image buttons, image-map areas and `role="img"` have a text alternative |
+| [W202](../errors.md#w202) | `alt-text-quality` | 1.1.1 A | Alt text isn't a file name or a placeholder word |
+| [W203](../errors.md#w203) | `button-name` | 4.1.2 A | Buttons have an accessible name |
+| [W204](../errors.md#w204) | `link-name` | 2.4.4 A | Links have an accessible name |
+| [W205](../errors.md#w205) | `form-label` | 3.3.2 A | Form fields have a label; a placeholder isn't one |
+| [W206](../errors.md#w206) | `frame-title` | 4.1.2 A | Frames have a title |
+| [W207](../errors.md#w207) | `html-lang` | 3.1.1 A | The page declares a valid language |
+| [W208](../errors.md#w208) | `lang-valid` | 3.1.2 AA | `lang` attributes are valid language tags |
+| [W209](../errors.md#w209) | `document-title` | 2.4.2 A | The page has a title |
+| [W210](../errors.md#w210) | `heading-order` | 1.3.1, best practice | Heading levels go down one at a time |
+| [W211](../errors.md#w211) | `empty-heading` | 2.4.6 AA | Headings have text |
+| [W212](../errors.md#w212) | `list-structure` | 1.3.1 A | Lists contain list items, and list items sit in lists |
+| [W213](../errors.md#w213) | `table-headers` | 1.3.1 A | Data tables have header cells with valid scope |
+| [W214](../errors.md#w214) | `duplicate-id` | 4.1.2 A | Ids are unique |
+| [W215](../errors.md#w215) | `aria-valid` | 4.1.2 A | Roles and ARIA attributes exist and have valid values |
+| [W216](../errors.md#w216) | `aria-required` | 4.1.2 A | Roles have the states they require |
+| [W217](../errors.md#w217) | `aria-idref` | 1.3.1 A | ARIA and `label for` references point at existing ids |
+| [W218](../errors.md#w218) | `aria-hidden-focus` | 4.1.2 A | Content hidden from screen readers can't take focus |
+| [W219](../errors.md#w219) | `keyboard-click` | 2.1.1 A | Anything with a click handler works from the keyboard |
+| [W220](../errors.md#w220) | `tabindex-positive` | 2.4.3 A | No positive `tabindex` |
+| [W221](../errors.md#w221) | `role-focusable` | 2.1.1 A | Elements with a widget role can take focus |
+| [W222](../errors.md#w222) | `focus-visible` | 2.4.7 AA | Focus outlines aren't removed without a replacement |
+| [W223](../errors.md#w223) | `nested-interactive` | 4.1.2 A | Buttons and links don't contain other controls |
+| [W224](../errors.md#w224) | `color-contrast` | 1.4.3 AA (1.4.6 AAA) | Text contrasts enough with its background |
+| [W225](../errors.md#w225) | `media-captions` | 1.2.2 A | Videos have captions |
+| [W226](../errors.md#w226) | `media-autoplay` | 1.4.2 A | Nothing plays sound by itself |
+| [W227](../errors.md#w227) | `meta-viewport` | 1.4.4 AA | The page can be zoomed |
+| [W228](../errors.md#w228) | `meta-refresh` | 2.2.1 A | The page doesn't refresh or redirect on a timer |
+| [W229](../errors.md#w229) | `no-blink` | 2.2.2 A | Nothing blinks or scrolls without a way to stop it |
+| [W230](../errors.md#w230) | `autocomplete-valid` | 1.3.5 AA | `autocomplete` uses valid autofill tokens |
+| [W231](../errors.md#w231) | `landmark-main` | 2.4.1, best practice | The page has a main landmark |
+| [W232](../errors.md#w232) | `aria-name` | 4.1.2 A | Dialogs and custom widgets have an accessible name |
+
+Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks.
+
+## What no tool can check
+
+An automated audit catches the mistakes a machine can see. Many WCAG criteria need a person's judgement, and passing the audit is where testing starts, not where it ends. Before you ship, check by hand:
+
+- **Alt text is accurate.** The audit can tell that alt text exists, not that it describes the image.
+- **Keyboard flow.** Tab through every screen: the order follows the reading order, focus is always visible, nothing traps it, and dialogs move focus in and give it back when they close.
+- **Screen reader.** Use the main tasks with VoiceOver, NVDA or TalkBack. Listen for changes that happen silently, and announce them with `role: "status"` or `ariaLive: "polite"`.
+- **Zoom and reflow.** At 200% zoom and at a 320px-wide viewport, nothing is cut off and nothing needs scrolling in two directions.
+- **Colour alone.** Errors, required fields and states are not shown by colour alone.
+- **Motion.** Animations respect `prefers-reduced-motion`.
+- **Errors and help.** Form errors say what is wrong and how to fix it, next to the field, and link to it with `ariaDescribedBy`.
+- **Contrast the audit can't measure**, such as text over images and gradients, and the contrast of icons, borders and focus rings against what's next to them (3:1, WCAG 1.4.11).
+
+## Patterns
+
+Prefer native elements: `button`, `a`, `input`, `select`, `dialog` and `details` come with focus, keyboard support and screen-reader semantics. Use an ARIA role only when no element fits.
+
+```ts
+const open = $(Mut(false));
+
+button({
+  textContent: "Menu",
+  ariaExpanded: $(() => (open.value ? "true" : "false")),
+  ariaControls: "main-menu",
+  onclick: () => (open.value = !open.value),
+});
+nav({ id: "main-menu", ariaLabel: "Main", hidden: $(() => !open.value) }, () => {
+  ul(() => {
+    li(() => a("/", "Home"));
+    li(() => a("/docs", "Docs"));
+  });
+});
+```
+
+Announce changes that happen without a page load, such as a saved form or a filtered list, in a status region that exists before the change:
+
+```ts
+const results = $(Mut(12));
+p($(() => `${results.value} results`), { role: "status" });
+```

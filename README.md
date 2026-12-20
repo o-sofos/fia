@@ -33,6 +33,7 @@ mount(Counter, "#app");
 - **Immutable by default.** State is read-only until you opt in with `Mut()` or by naming mutable keys, in the types and at runtime.
 - **A typed DOM.** Props, attributes, ARIA, CSS values and events are typed per element.
 - **Exhaustive `Match`.** Forgetting a case of a union is a compile error.
+- **Accessible by default.** Types reject images without `alt` and invalid ARIA; dev builds audit every render against WCAG 2.2 AA; `expectAccessible()` makes it a test. See [Accessibility](https://o-sofos.github.io/fia/#/guide/accessibility).
 - **Small.** Zero dependencies, about 10 KB gzipped in full and 2.3 KB for signals alone.
 
 ## Install

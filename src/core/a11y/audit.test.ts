@@ -1,0 +1,411 @@
+import { describe, expect, test } from "bun:test";
+import { audit, accessibleName, contrastRatio, A11Y_RULES, type AuditOptions } from "./audit";
+import {
+  a, button, dd, dialog, div, dl, dt, form, h1, h2, h4, iframe, img, input, label, li, main, nav, option, p,
+  section, select, span, table, tbody, td, textarea, th, thead, tr, track, ul, video,
+} from "../elements/elements";
+import { render } from "../../testing/mod";
+
+/** Render `ui` and return the codes the audit reports for it. */
+function codes(ui: () => unknown, options?: AuditOptions): string[] {
+  const view = render(ui);
+  try {
+    return audit(view.container, options).map((v) => v.code);
+  } finally {
+    view.dispose();
+  }
+}
+
+/** Run the audit over the whole document, with `setup` applied to it. */
+function pageCodes(setup: (doc: Document) => void, options?: AuditOptions): string[] {
+  const doc = document.implementation.createHTMLDocument("Page");
+  doc.title = "Page";
+  doc.documentElement.lang = "en";
+  doc.body.appendChild(doc.createElement("main")).textContent = "Hello";
+  setup(doc);
+  return audit(doc, options).map((v) => v.code);
+}
+
+describe("audit: rule table", () => {
+  test("every rule has a unique code and id, in W2xx", () => {
+    const codeSet = new Set(A11Y_RULES.map((r) => r.code));
+    const idSet = new Set(A11Y_RULES.map((r) => r.id));
+    expect(codeSet.size).toBe(A11Y_RULES.length);
+    expect(idSet.size).toBe(A11Y_RULES.length);
+    for (const r of A11Y_RULES) expect(r.code).toMatch(/^W2\d\d$/);
+  });
+
+  test("an accessible page has no violations", () => {
+    expect(
+      codes(() =>
+        main(() => {
+          h1("Settings");
+          nav({ "aria-label": "Sections" }, () => ul(() => li(() => a("/profile", "Profile"))));
+          img({ src: "/me.png", alt: "Your avatar" });
+          label(() => {
+            span("Email");
+            input({ type: "email", autocomplete: "email" });
+          });
+          button("Save", () => {});
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  test("messages carry the code, element, fix, WCAG criterion and docs link", () => {
+    const view = render(() => img({ src: "/logo.png" } as never));
+    const [v] = audit(view.container);
+    view.dispose();
+    expect(v!.code).toBe("W201");
+    expect(v!.rule).toBe("img-alt");
+    expect(v!.wcag).toBe("1.1.1");
+    expect(v!.message).toContain("[Fia W201]");
+    expect(v!.message).toContain('<img src="/logo.png">');
+    expect(v!.message).toContain('alt: ""');
+    expect(v!.message).toContain("(WCAG 1.1.1)");
+    expect(v!.message).toContain("#/errors#w201");
+  });
+});
+
+describe("audit: text alternatives", () => {
+  test("W201: img without alt; decorative alt=\"\" is fine", () => {
+    expect(codes(() => img({ src: "/a.png" } as never))).toEqual(["W201"]);
+    expect(codes(() => img({ src: "/a.png", alt: "" }))).toEqual([]);
+    expect(codes(() => img({ src: "/a.png", "aria-label": "Chart" } as never))).toEqual([]);
+  });
+
+  test("W201: role=img and image inputs need a name", () => {
+    expect(codes(() => span({ role: "img" } as never))).toEqual(["W201"]);
+    expect(codes(() => span({ role: "img", "aria-label": "4 stars" }))).toEqual([]);
+    expect(codes(() => input({ type: "image", src: "/go.png" }))).toEqual(["W201"]);
+    expect(codes(() => input({ type: "image", src: "/go.png", alt: "Search" }))).toEqual([]);
+  });
+
+  test("W201: hidden images are skipped", () => {
+    expect(codes(() => div({ hidden: true }, () => img({ src: "/a.png" } as never)))).toEqual([]);
+    expect(codes(() => div({ "aria-hidden": "true" }, () => img({ src: "/a.png" } as never)))).toEqual([]);
+  });
+
+  test("W202: file names and placeholders as alt text", () => {
+    expect(codes(() => img({ src: "/a.png", alt: "IMG_2041.jpg" }))).toEqual(["W202"]);
+    expect(codes(() => img({ src: "/a.png", alt: "image" }))).toEqual(["W202"]);
+    expect(codes(() => img({ src: "/a.png", alt: "Team photo at the 2025 offsite" }))).toEqual([]);
+  });
+});
+
+describe("audit: names and labels", () => {
+  test("W203: buttons need a name", () => {
+    expect(codes(() => button())).toEqual(["W203"]);
+    expect(codes(() => button(() => img({ src: "/x.svg", alt: "" })))).toEqual(["W203"]);
+    expect(codes(() => button("Save"))).toEqual([]);
+    expect(codes(() => button({ "aria-label": "Close" }))).toEqual([]);
+    expect(codes(() => button(() => img({ src: "/x.svg", alt: "Close" })))).toEqual([]);
+    expect(codes(() => input({ type: "submit" }))).toEqual([]);
+    expect(codes(() => div({ role: "button", tabIndex: 0 }))).toEqual(["W203"]);
+  });
+
+  test("W203: aria-labelledby names a button", () => {
+    expect(
+      codes(() => {
+        span("Delete file", { id: "t" });
+        button({ "aria-labelledby": "t" });
+      }),
+    ).toEqual([]);
+  });
+
+  test("W204: links need a name", () => {
+    expect(codes(() => a({ href: "/home" }))).toEqual(["W204"]);
+    expect(codes(() => a("/home", "Home"))).toEqual([]);
+    expect(codes(() => a({ href: "/home" }, () => img({ src: "/logo.svg", alt: "Acme home" })))).toEqual([]);
+    expect(codes(() => a({}))).toEqual([]); // no href: not a link
+  });
+
+  test("W205: form fields need a label, and a placeholder isn't one", () => {
+    expect(codes(() => input({ type: "text" }))).toEqual(["W205"]);
+    const view = render(() => input({ placeholder: "Email" }));
+    const [v] = audit(view.container);
+    view.dispose();
+    expect(v!.code).toBe("W205");
+    expect(v!.message).toContain("placeholder doesn't count");
+    expect(codes(() => select(() => option("A")))).toEqual(["W205"]);
+    expect(codes(() => textarea())).toEqual(["W205"]);
+  });
+
+  test("W205: label[for], wrapping label, aria-label and title all label a field", () => {
+    expect(
+      codes(() => {
+        label("Email", { htmlFor: "e" });
+        input({ id: "e" });
+      }),
+    ).toEqual([]);
+    expect(codes(() => label(() => { span("Name"); input(); }))).toEqual([]);
+    expect(codes(() => input({ "aria-label": "Search" }))).toEqual([]);
+    expect(codes(() => input({ title: "Search" }))).toEqual([]);
+    expect(codes(() => input({ type: "hidden" }))).toEqual([]);
+  });
+
+  test("W206: iframes need a title", () => {
+    expect(codes(() => iframe({ src: "/map" }))).toEqual(["W206"]);
+    expect(codes(() => iframe({ src: "/map", title: "Office map" }))).toEqual([]);
+  });
+
+  test("W232: dialogs and custom widgets need a name", () => {
+    expect(codes(() => dialog({ open: true }, () => p("Hi")))).toEqual(["W232"]);
+    expect(codes(() => dialog({ open: true, "aria-label": "Settings" }, () => p("Hi")))).toEqual([]);
+    expect(codes(() => div({ role: "slider", tabIndex: 0, "aria-valuenow": 3 } as never))).toEqual(["W232"]);
+    expect(
+      codes(() => {
+        h2("Delete?", { id: "dt" });
+        div({ role: "alertdialog", "aria-labelledby": "dt" });
+      }),
+    ).toEqual([]);
+  });
+
+  test("accessibleName follows accname order", () => {
+    const view = render(() => {
+      button({ "aria-label": "Close" }, () => span("×"));
+      button(() => {
+        span("★", { "aria-hidden": "true" });
+        span("Favourite");
+      });
+      input({ placeholder: "Search" });
+    });
+    const [close, fav, search] = view.all("button, input");
+    expect(accessibleName(close!)).toBe("Close");
+    expect(accessibleName(fav!)).toBe("Favourite");
+    expect(accessibleName(search!)).toBe("Search");
+    view.dispose();
+  });
+});
+
+describe("audit: page-level rules", () => {
+  test("whole-document rules don't run on a subtree", () => {
+    expect(codes(() => div("Hi"))).toEqual([]);
+  });
+
+  test("W207: <html lang> missing or invalid", () => {
+    expect(pageCodes((d) => d.documentElement.removeAttribute("lang"))).toEqual(["W207"]);
+    expect(pageCodes((d) => (d.documentElement.lang = "english!"))).toEqual(["W207"]);
+    expect(pageCodes(() => {})).toEqual([]);
+  });
+
+  test("W208: invalid lang on an element", () => {
+    expect(codes(() => p("Bonjour", { lang: "fr_FR" }))).toEqual(["W208"]);
+    expect(codes(() => p("Bonjour", { lang: "fr-FR" }))).toEqual([]);
+    expect(codes(() => p("Bonjour", { lang: "fr_FR" }), { level: "A" })).toEqual([]);
+  });
+
+  test("W209: no <title>", () => {
+    expect(pageCodes((d) => (d.title = ""))).toEqual(["W209"]);
+  });
+
+  test("W227: zoom blocked by the viewport", () => {
+    const viewport = (content: string) => (d: Document) => {
+      const m = d.createElement("meta");
+      m.name = "viewport";
+      m.content = content;
+      d.head.appendChild(m);
+    };
+    expect(pageCodes(viewport("width=device-width, user-scalable=no"))).toEqual(["W227"]);
+    expect(pageCodes(viewport("width=device-width, maximum-scale=1"))).toEqual(["W227"]);
+    expect(pageCodes(viewport("width=device-width, initial-scale=1"))).toEqual([]);
+  });
+
+  test("W228: timed refresh", () => {
+    const refresh = (content: string) => (d: Document) => {
+      const m = d.createElement("meta");
+      m.httpEquiv = "refresh";
+      m.content = content;
+      d.head.appendChild(m);
+    };
+    expect(pageCodes(refresh("5; url=/next"))).toEqual(["W228"]);
+    expect(pageCodes(refresh("0; url=/next"))).toEqual([]);
+  });
+
+  test("W231: no main landmark (best practice)", () => {
+    const noMain = (d: Document) => d.querySelector("main")!.remove();
+    expect(pageCodes(noMain)).toEqual(["W231"]);
+    expect(pageCodes(noMain, { bestPractices: false })).toEqual([]);
+  });
+
+  test("W222: a stylesheet that removes :focus outlines", () => {
+    const css = (text: string) => (d: Document) => {
+      const s = d.createElement("style");
+      s.textContent = text;
+      d.head.appendChild(s);
+    };
+    expect(pageCodes(css("button:focus { outline: none }"))).toEqual(["W222"]);
+    expect(pageCodes(css("button:focus { outline: none; box-shadow: 0 0 0 3px blue }"))).toEqual([]);
+    expect(pageCodes(css("button:focus:not(:focus-visible) { outline: none }"))).toEqual([]);
+  });
+});
+
+describe("audit: structure", () => {
+  test("W210: skipped heading levels (best practice)", () => {
+    expect(codes(() => { h1("A"); h4("B"); })).toEqual(["W210"]);
+    expect(codes(() => { h1("A"); h2("B"); h1("C"); h2("D"); })).toEqual([]);
+    expect(codes(() => { h1("A"); h4("B"); }, { bestPractices: false })).toEqual([]);
+  });
+
+  test("W211: empty heading", () => {
+    expect(codes(() => h2())).toEqual(["W211"]);
+  });
+
+  test("W212: list structure", () => {
+    expect(codes(() => ul(() => div("x")))).toEqual(["W212"]);
+    expect(codes(() => div(() => li("x")))).toEqual(["W212"]);
+    expect(codes(() => dl(() => p("x")))).toEqual(["W212"]);
+    expect(codes(() => dl(() => { dt("Term"); dd("Def"); }))).toEqual([]);
+    expect(codes(() => ul(() => li("x")))).toEqual([]);
+  });
+
+  test("W213: data tables need header cells", () => {
+    expect(codes(() => table(() => tbody(() => tr(() => td("1")))))).toEqual(["W213"]);
+    expect(
+      codes(() =>
+        table(() => {
+          thead(() => tr(() => th("N", { scope: "col" })));
+          tbody(() => tr(() => td("1")));
+        }),
+      ),
+    ).toEqual([]);
+    expect(codes(() => table({ role: "presentation" }, () => tbody(() => tr(() => td("1")))))).toEqual([]);
+    expect(codes(() => table(() => tr(() => { th("N", { scope: "column" } as never); td("1"); })))).toEqual(["W213"]);
+  });
+
+  test("W214: duplicate ids", () => {
+    expect(codes(() => { p("a", { id: "x" }); p("b", { id: "x" }); })).toEqual(["W214"]);
+  });
+});
+
+describe("audit: ARIA", () => {
+  test("W215: unknown role, unknown attribute, bad value", () => {
+    expect(codes(() => div({ role: "buton" } as never))).toEqual(["W215"]);
+    const el = render(() => div({ "aria-labeledby": "x" } as never));
+    expect(audit(el.container).map((v) => v.code)).toEqual(["W215"]);
+    el.dispose();
+    expect(codes(() => button("B", { "aria-pressed": "yes" } as never))).toEqual(["W215"]);
+    expect(codes(() => div("x", { "aria-level": "two" } as never))).toEqual(["W215"]);
+    expect(codes(() => button("B", { "aria-pressed": "mixed" }))).toEqual([]);
+  });
+
+  test("W216: role without its required state", () => {
+    expect(codes(() => div({ role: "checkbox", tabIndex: 0, "aria-label": "Agree" } as never))).toEqual(["W216"]);
+    expect(codes(() => div({ role: "checkbox", tabIndex: 0, "aria-label": "Agree", "aria-checked": "false" }))).toEqual([]);
+    expect(codes(() => input({ type: "checkbox", role: "checkbox", "aria-label": "Agree" }))).toEqual([]);
+  });
+
+  test("W217: references to ids that don't exist", () => {
+    expect(codes(() => button("Go", { "aria-describedby": "nope" }))).toEqual(["W217"]);
+    expect(codes(() => { label("Name", { htmlFor: "missing" }); })).toEqual(["W217"]);
+    expect(codes(() => { p("Help", { id: "help" }); button("Go", { "aria-describedby": "help" }); })).toEqual([]);
+  });
+
+  test("W218: focusable content inside aria-hidden", () => {
+    expect(codes(() => div({ "aria-hidden": "true" }, () => button("X")))).toEqual(["W218"]);
+    expect(codes(() => div({ "aria-hidden": "true" }, () => button("X", { tabIndex: -1 })))).toEqual([]);
+    expect(codes(() => div({ "aria-hidden": "true", inert: true }, () => button("X")))).toEqual([]);
+  });
+});
+
+describe("audit: keyboard and focus", () => {
+  test("W219: a clickable div has no keyboard path", () => {
+    expect(codes(() => div("Open", { onclick: () => {} }))).toEqual(["W219"]);
+    expect(codes(() => div("Open", { role: "button", onclick: () => {} }))).toContain("W219");
+    expect(codes(() => div("Open", { role: "button", tabIndex: 0, onclick: () => {} }))).toEqual(["W219"]);
+    expect(codes(() => div("Open", { role: "button", tabIndex: 0, onclick: () => {}, onkeydown: () => {} }))).toEqual([]);
+    expect(codes(() => button("Open", () => {}))).toEqual([]);
+  });
+
+  test("W220: positive tabindex", () => {
+    expect(codes(() => button("Go", { tabIndex: 3 }))).toEqual(["W220"]);
+    expect(codes(() => div("x", { tabIndex: 0 }))).toEqual([]);
+  });
+
+  test("W221: widget role that can't take focus", () => {
+    expect(codes(() => span("Docs", { role: "link" }))).toEqual(["W221"]);
+    expect(codes(() => span("Docs", { role: "link", tabIndex: 0 }))).toEqual([]);
+    expect(
+      codes(() =>
+        div({ role: "listbox", tabIndex: 0, "aria-label": "Fruit", "aria-activedescendant": "o1" }, () =>
+          div("Apple", { role: "option", id: "o1", "aria-selected": "true" }),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  test("W222: inline outline: none on a focusable element", () => {
+    expect(codes(() => button("Go", { style: { outline: "none" } }))).toEqual(["W222"]);
+    expect(codes(() => button("Go", { style: { outline: "none" } }), { level: "A" })).toEqual([]);
+    expect(codes(() => div("x", { style: { outline: "none" } }))).toEqual([]);
+  });
+
+  test("W223: interactive content inside a button or link", () => {
+    expect(codes(() => button(() => { span("Row"); a("/x", "Edit"); }))).toEqual(["W223"]);
+    expect(codes(() => a({ href: "/x" }, () => button("Go")))).toEqual(["W223"]);
+    expect(codes(() => a({ href: "/x" }, () => span("Go")))).toEqual([]);
+  });
+});
+
+describe("audit: colour contrast", () => {
+  test("contrastRatio", () => {
+    expect(contrastRatio("#000", "#fff")).toBeCloseTo(21, 1);
+    expect(contrastRatio("#767676", "white")).toBeCloseTo(4.54, 2);
+    expect(contrastRatio("rgb(255, 255, 255)", "hsl(0, 0%, 100%)")).toBeCloseTo(1, 5);
+    expect(contrastRatio("rgba(0, 0, 0, 0.5)", "#fff")).toBeCloseTo(3.95, 1);
+    expect(contrastRatio("oklch(0.5 0.1 200)", "#fff")).toBeUndefined();
+  });
+
+  test("W224: low-contrast text", () => {
+    expect(codes(() => p("Faint", { style: { color: "#999999" } }))).toEqual(["W224"]);
+    expect(codes(() => p("Fine", { style: { color: "#767676" } }))).toEqual([]);
+    expect(codes(() => div({ style: { backgroundColor: "#000" } }, () => p("Dark", { style: { color: "#333" } })))).toEqual(["W224"]);
+    expect(codes(() => div({ style: { backgroundColor: "#000" } }, () => p("Bright", { style: { color: "#fff" } })))).toEqual([]);
+  });
+
+  test("W224: large text needs 3:1; AAA raises the bar", () => {
+    expect(codes(() => p("Big", { style: { color: "#949494", fontSize: "24px" } }))).toEqual([]);
+    expect(codes(() => p("Small", { style: { color: "#949494" } }))).toEqual(["W224"]);
+    expect(codes(() => p("AA only", { style: { color: "#767676" } }), { level: "AAA" })).toEqual(["W224"]);
+    const view = render(() => p("AA only", { style: { color: "#767676" } }));
+    expect(audit(view.container, { level: "AAA" })[0]!.wcag).toBe("1.4.6");
+    view.dispose();
+  });
+
+  test("W224: background images and disabled controls are skipped", () => {
+    expect(codes(() => p("On photo", { style: { color: "#999", backgroundImage: "url(/bg.png)" } }))).toEqual([]);
+    expect(codes(() => button("Off", { disabled: true, style: { color: "#bbb" } }))).toEqual([]);
+  });
+});
+
+describe("audit: media, motion and forms", () => {
+  test("W225: video without captions", () => {
+    expect(codes(() => video({ src: "/talk.mp4", controls: true }))).toEqual(["W225"]);
+    expect(codes(() => video({ src: "/talk.mp4", controls: true }, () => track({ kind: "captions", src: "/talk.vtt", srclang: "en" })))).toEqual([]);
+    expect(codes(() => video({ src: "/bg.mp4", muted: true, autoplay: true }))).toEqual([]);
+  });
+
+  test("W226: autoplay with sound", () => {
+    expect(codes(() => video({ src: "/a.mp4", autoplay: true }, () => track({ kind: "captions", src: "/a.vtt" })))).toEqual(["W226"]);
+  });
+
+  test("W229: marquee", () => {
+    expect(codes(() => section(() => { document.createElement("marquee"); }))).toEqual([]);
+    const view = render(() => section());
+    view.container.firstElementChild!.appendChild(document.createElement("marquee")).textContent = "Sale!";
+    expect(audit(view.container).map((v) => v.code)).toEqual(["W229"]);
+    view.dispose();
+  });
+
+  test("W230: invalid autocomplete tokens", () => {
+    expect(codes(() => input({ "aria-label": "Email", autocomplete: "e-mail" } as never))).toEqual(["W230"]);
+    expect(codes(() => input({ "aria-label": "Phone", autocomplete: "shipping tel" } as never))).toEqual([]);
+    expect(codes(() => input({ "aria-label": "Code", autocomplete: "section-a one-time-code" } as never))).toEqual([]);
+    expect(codes(() => form(() => input({ "aria-label": "Email", autocomplete: "off" }))) ).toEqual([]);
+  });
+
+  test("disable skips rules by id or code", () => {
+    expect(codes(() => button(), { disable: ["button-name"] })).toEqual([]);
+    expect(codes(() => button(), { disable: ["W203"] })).toEqual([]);
+  });
+});

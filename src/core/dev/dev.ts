@@ -7,6 +7,7 @@
  */
 
 import { fiaMessage, setDiagnoseHook } from "../errors";
+import { audit, type AuditOptions } from "../a11y/audit";
 
 /** A diagnostic Fia reported. */
 export interface Diagnostic {
@@ -14,7 +15,10 @@ export interface Diagnostic {
   code: string;
   /** The full message: code, what went wrong, how to fix it, and a docs link. */
   message: string;
-  /** The value the warning is about: the signal read or written, the effect function, or `undefined`. */
+  /**
+   * The value the warning is about: the signal read or written, the effect
+   * function, the element at fault (accessibility warnings, W2xx), or `undefined`.
+   */
   subject: unknown;
   /** Where it happened, captured when the warning fired. */
   stack: string;
@@ -27,6 +31,13 @@ export interface DiagnosticsOptions {
    * probably meant (W104). Default `true`.
    */
   untrackedReads?: boolean;
+  /**
+   * Audit the page for accessibility problems (W201–W232) after each render
+   * and DOM change, against WCAG 2.2 AA. Default `true`. Pass audit options
+   * to change the level or skip rules: `{ a11y: { level: "AAA" } }`, or
+   * `false` to turn it off.
+   */
+  a11y?: boolean | AuditOptions;
   /**
    * Receives each diagnostic instead of the default `console.warn`. A given
    * code at a given call site is reported once.
@@ -61,6 +72,9 @@ const MESSAGES: Record<string, string> = {
  * - **W105**: a deprecated call shape (children after text on `button` and the other interactive elements).
  * - **W106**: an effect that writes a signal it read in the same run (it re-runs itself).
  * - **W107**: `Show`, `Each` or `Match` over something that reads no signals (static structure).
+ * - **W201–W232**: accessibility problems in the rendered page, checked against
+ *   WCAG 2.2 AA after every DOM change (see `audit` in `fia/a11y`). Each is
+ *   reported once per element, with the element as the diagnostic's `subject`.
  *
  * Each code is reported once per call site. Returns a function that turns
  * the warnings off again.
@@ -79,7 +93,13 @@ const MESSAGES: Record<string, string> = {
  * @returns A function that disables diagnostics
  */
 export function enableDiagnostics(options: DiagnosticsOptions = {}): () => void {
-  const report = options.onWarning ?? ((d: Diagnostic) => console.warn(`${d.message}\n${d.stack}`));
+  const report =
+    options.onWarning ??
+    ((d: Diagnostic) => {
+      // An element logs as a live node the console can reveal in the page
+      if (d.code.startsWith("W2")) console.warn(d.message, d.subject);
+      else console.warn(`${d.message}\n${d.stack}`);
+    });
   const reads = options.untrackedReads ?? true;
   const seen = new Set<string>();
   let reporting = false;
@@ -101,7 +121,42 @@ export function enableDiagnostics(options: DiagnosticsOptions = {}): () => void 
   };
 
   const prev = setDiagnoseHook(hook);
+  const stopAudit = options.a11y === false ? undefined : watchAccessibility(options.a11y === true ? {} : (options.a11y ?? {}), report);
   return () => {
     setDiagnoseHook(prev);
+    stopAudit?.();
+  };
+}
+
+/**
+ * Audit the document once the DOM settles after each change, reporting every
+ * violation once per element and code. Returns a function that stops it.
+ */
+function watchAccessibility(options: AuditOptions, report: (d: Diagnostic) => void): (() => void) | undefined {
+  if (typeof document === "undefined" || typeof MutationObserver === "undefined") return undefined;
+  const reported = new WeakMap<Element, Set<string>>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const run = (): void => {
+    timer = undefined;
+    for (const v of audit(document, options)) {
+      let codes = reported.get(v.element);
+      if (!codes) reported.set(v.element, (codes = new Set()));
+      if (codes.has(v.code)) continue;
+      codes.add(v.code);
+      report({ code: v.code, message: v.message, subject: v.element, stack: "" });
+    }
+  };
+  // Coalesce bursts of mutations (a render, a list update) into one audit
+  const schedule = (): void => {
+    if (timer === undefined) timer = setTimeout(run, 100);
+  };
+
+  const observer = new MutationObserver(schedule);
+  observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  schedule();
+  return () => {
+    observer.disconnect();
+    if (timer !== undefined) clearTimeout(timer);
   };
 }

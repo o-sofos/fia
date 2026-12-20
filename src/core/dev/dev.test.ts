@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { enableDiagnostics, type Diagnostic } from "./dev";
 import { $, $e, Mut, root, untrack } from "../reactivity/reactivity";
 import { Each, Match, Show } from "../control/control";
-import { div, p, span } from "../elements/elements";
+import { button, div, p, span } from "../elements/elements";
 import { mount } from "../mount";
 import { render } from "../../testing/mod";
 
@@ -242,5 +242,72 @@ describe("dev diagnostics", () => {
       r.dispose();
     });
     expect(ds).toEqual([]);
+  });
+});
+
+describe("dev diagnostics: accessibility (W2xx)", () => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  /** Diagnostics about elements inside `root`, so page-level rules on the test document don't interfere. */
+  async function a11y(ui: () => void, options: Parameters<typeof enableDiagnostics>[0] = {}) {
+    const seen: Diagnostic[] = [];
+    const off = enableDiagnostics({ ...options, onWarning: (d) => seen.push(d) });
+    const view = render(ui);
+    try {
+      await wait(150);
+      return {
+        view,
+        seen,
+        codes: () => seen.filter((d) => view.container.contains(d.subject as Node)).map((d) => d.code),
+        off,
+      };
+    } catch (e) {
+      off();
+      view.dispose();
+      throw e;
+    }
+  }
+
+  test("reports violations after render, with the element as subject", async () => {
+    const { view, seen, codes, off } = await a11y(() => button());
+    expect(codes()).toEqual(["W203"]);
+    const d = seen.find((x) => x.code === "W203")!;
+    expect(d.subject).toBe(view.get("button"));
+    expect(d.message).toContain("[Fia W203]");
+    off();
+    view.dispose();
+  });
+
+  test("re-audits after DOM changes and reports each element once", async () => {
+    const { view, codes, off } = await a11y(() => button());
+    view.get("button").setAttribute("data-x", "1");
+    const extra = document.createElement("img");
+    view.container.appendChild(extra);
+    await wait(150);
+    expect(codes()).toEqual(["W203", "W201"]);
+    off();
+    view.dispose();
+  });
+
+  test("a11y: false turns it off; options pass through to the audit", async () => {
+    const quiet = await a11y(() => button(), { a11y: false });
+    expect(quiet.codes()).toEqual([]);
+    quiet.off();
+    quiet.view.dispose();
+
+    const skip = await a11y(() => button(), { a11y: { disable: ["button-name"] } });
+    expect(skip.codes()).toEqual([]);
+    skip.off();
+    skip.view.dispose();
+  });
+
+  test("turning diagnostics off stops the audit", async () => {
+    const seen: Diagnostic[] = [];
+    const off = enableDiagnostics({ onWarning: (d) => seen.push(d) });
+    off();
+    const view = render(() => button());
+    await wait(150);
+    expect(seen).toEqual([]);
+    view.dispose();
   });
 });

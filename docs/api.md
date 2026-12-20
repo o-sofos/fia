@@ -719,6 +719,93 @@ ul(() => {
 Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L116)
 
 
+## Element utilities {#element-utilities}
+
+### `accessibleName` {#accessibleName}
+
+```ts nocheck
+function accessibleName(el: Element): string;
+```
+
+The accessible name a screen reader announces for `el`: from
+`aria-labelledby`, `aria-label`, `alt`, an associated `<label>`, its text
+content (for buttons, links, headings and the like), `title`, or, for
+inputs, the placeholder as a last resort.
+
+**Parameters**
+
+- `el`: The element to name
+
+**Returns** The name, with whitespace collapsed; `""` if it has none
+
+```ts nocheck
+const close = button({ "aria-label": "Close dialog" }, () => span("×"));
+accessibleName(close); // "Close dialog"
+```
+
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L476)
+
+
+### `audit` {#audit}
+
+```ts nocheck
+function audit(root: Element | Document = document, options: AuditOptions = {}): A11yViolation[];
+```
+
+Check rendered DOM for accessibility problems against WCAG 2.2 (level AA
+by default) and return each one as a violation with a `[Fia W2xx]`
+message saying what is wrong and how to fix it.
+
+Audit `document` to include the page-level rules (`<html lang>`, `<title>`,
+zoom, a main landmark, focus styles in stylesheets); audit an element to
+check only that subtree. Hidden content (`hidden`, `display: none`,
+`aria-hidden`) is skipped where the rule allows.
+
+Automated checks find a large share of real problems, but not all of them:
+whether alt text is *accurate*, focus order is *logical* or an error
+message is *helpful* still needs a person. See the accessibility guide.
+
+**Parameters**
+
+- `root`: The document or element to check. Default: `document`.
+- `options`: Level, best-practice rules, and rules to skip
+
+**Returns** The violations, in rule order then document order
+
+```ts nocheck
+const problems = audit(document.body);
+for (const v of problems) console.warn(v.message, v.element);
+```
+
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1148)
+
+
+### `contrastRatio` {#contrastRatio}
+
+```ts nocheck
+function contrastRatio(foreground: string, background: string): number | undefined;
+```
+
+The WCAG contrast ratio between two CSS colours, from 1 (none) to 21
+(black on white). WCAG AA asks for 4.5 for body text and 3 for large text
+(24px, or 18.66px bold); AAA asks for 7 and 4.5. A translucent
+foreground is blended over the background first.
+
+**Parameters**
+
+- `foreground`: Text colour: hex, rgb(), hsl() or a common named colour
+- `background`: Background colour, in the same forms
+
+**Returns** The ratio, or `undefined` if either colour can't be parsed
+
+```ts nocheck
+contrastRatio("#767676", "#ffffff"); // 4.54: passes AA
+contrastRatio("#999", "white");      // 2.85: fails
+```
+
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L568)
+
+
 ## Testing {#testing}
 
 ### `assertRuntimeIdle` {#assertRuntimeIdle}
@@ -762,6 +849,34 @@ checkProperty("property: sum is order-independent", {
 ```
 
 Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/fuzz.ts#L213)
+
+
+### `expectAccessible` {#expectAccessible}
+
+```ts nocheck
+function expectAccessible(target: { readonly container: Element } | Element | Document, options?: AuditOptions): void;
+```
+
+Fail the test if the rendered UI has any accessibility problem that
+`audit` from `@fia/core/a11y` can find (WCAG 2.2 AA by default). The error
+lists every violation: its code, the element, what is wrong and how to fix it.
+
+Pass a `render()` result, an element, or `document` (which adds the
+page-level rules: `<html lang>`, `<title>`, zoom, a main landmark).
+
+**Parameters**
+
+- `target`: What to check: a `render()` result, an element or a document
+- `options`: Level, best-practice rules, and rules to skip
+
+```ts nocheck
+const view = render(() => App());
+expectAccessible(view);                       // WCAG 2.2 AA
+expectAccessible(view, { level: "AAA" });     // stricter contrast
+view.dispose();
+```
+
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/a11y.ts#L27)
 
 
 ### `expectNoLeaks` {#expectNoLeaks}
@@ -1052,7 +1167,10 @@ interface Diagnostic {
   code: string;
   /** The full message: code, what went wrong, how to fix it, and a docs link. */
   message: string;
-  /** The value the warning is about: the signal read or written, the effect function, or `undefined`. */
+  /**
+   * The value the warning is about: the signal read or written, the effect
+   * function, the element at fault (accessibility warnings, W2xx), or `undefined`.
+   */
   subject: unknown;
   /** Where it happened, captured when the warning fired. */
   stack: string;
@@ -1061,7 +1179,7 @@ interface Diagnostic {
 
 A diagnostic Fia reported.
 
-Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L12)
+Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L13)
 
 
 ### `DiagnosticsOptions` {#DiagnosticsOptions}
@@ -1074,6 +1192,13 @@ interface DiagnosticsOptions {
    */
   untrackedReads?: boolean;
   /**
+   * Audit the page for accessibility problems (W201–W232) after each render
+   * and DOM change, against WCAG 2.2 AA. Default `true`. Pass audit options
+   * to change the level or skip rules: `{ a11y: { level: "AAA" } }`, or
+   * `false` to turn it off.
+   */
+  a11y?: boolean | AuditOptions;
+  /**
    * Receives each diagnostic instead of the default `console.warn`. A given
    * code at a given call site is reported once.
    */
@@ -1083,7 +1208,7 @@ interface DiagnosticsOptions {
 
 Options for {@link enableDiagnostics}.
 
-Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L24)
+Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L28)
 
 
 ### `enableDiagnostics` {#enableDiagnostics}
@@ -1101,6 +1226,9 @@ Turn on dev-mode warnings (`[Fia W1xx]`) for common mistakes:
 - **W105**: a deprecated call shape (children after text on `button` and the other interactive elements).
 - **W106**: an effect that writes a signal it read in the same run (it re-runs itself).
 - **W107**: `Show`, `Each` or `Match` over something that reads no signals (static structure).
+- **W201–W232**: accessibility problems in the rendered page, checked against
+  WCAG 2.2 AA after every DOM change (see `audit` in `fia/a11y`). Each is
+  reported once per element, with the element as the diagnostic's `subject`.
 
 Each code is reported once per call site. Returns a function that turns
 the warnings off again.
@@ -1120,7 +1248,7 @@ if (import.meta.env?.DEV) {
 }
 ```
 
-Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L81)
+Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L95)
 
 
 ### `InspectedNode` {#InspectedNode}
@@ -1278,6 +1406,52 @@ Exported from `fia/devtools` · [Source](https://github.com/o-sofos/fia/blob/mai
 
 ## Types {#types}
 
+### `A11yRule` {#A11yRule}
+
+```ts nocheck
+interface A11yRule {
+  /** The warning code, e.g. `"W201"`; see the errors page. */
+  readonly code: string;
+  /** A short stable id, e.g. `"img-alt"`. */
+  readonly id: string;
+  /** The WCAG 2.2 success criterion it checks, e.g. `"1.1.1"`. */
+  readonly wcag: string;
+  /** The criterion's level, or `"best-practice"` for checks beyond WCAG. */
+  readonly level: WcagLevel | "best-practice";
+  /** One line on what the rule requires. */
+  readonly title: string;
+}
+```
+
+What an audit rule checks.
+
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L23)
+
+
+### `A11yViolation` {#A11yViolation}
+
+```ts nocheck
+interface A11yViolation {
+  /** The warning code, e.g. `"W201"`. */
+  readonly code: string;
+  /** The rule id, e.g. `"img-alt"`. */
+  readonly rule: string;
+  /** The WCAG success criterion, e.g. `"1.1.1"`. */
+  readonly wcag: string;
+  /** The criterion's level, or `"best-practice"`. */
+  readonly level: WcagLevel | "best-practice";
+  /** The element at fault. */
+  readonly element: Element;
+  /** The full message: code, element, what is wrong, how to fix it, and a docs link. */
+  readonly message: string;
+}
+```
+
+One accessibility problem found by {@link audit}.
+
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L37)
+
+
 ### `AnchorElementFactory` {#AnchorElementFactory}
 
 ```ts nocheck
@@ -1336,6 +1510,28 @@ This allows `"1rem" | AssignableString` to remain as-is instead of
 being simplified to just `string` or `CSSLength`.
 
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L197)
+
+
+### `AuditOptions` {#AuditOptions}
+
+```ts nocheck
+interface AuditOptions {
+  /**
+   * The WCAG level to hold the UI to. `"AA"` (the default) is the level laws
+   * and procurement rules ask for; `"AAA"` also raises the contrast minimum
+   * to 7:1; `"A"` skips the AA rules.
+   */
+  level?: WcagLevel;
+  /** Include best-practice rules (heading order, a main landmark). Default `true`. */
+  bestPractices?: boolean;
+  /** Rule ids or codes to skip, e.g. `["color-contrast"]` or `["W224"]`. */
+  disable?: readonly string[];
+}
+```
+
+Options for {@link audit}.
+
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L53)
 
 
 ### `Bindable` {#Bindable}
@@ -2094,6 +2290,17 @@ variant, while `input({ type: "email", value: 123 })` is rejected.
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/VoidElementFactory.ts#L24)
 
 
+### `WcagLevel` {#WcagLevel}
+
+```ts nocheck
+type WcagLevel = "A" | "AA" | "AAA";
+```
+
+A WCAG conformance level.
+
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L20)
+
+
 ### `WritableSignal` {#WritableSignal}
 
 ```ts nocheck
@@ -2132,7 +2339,7 @@ Props accepted by each SVG element factory, exported from `fia/svg`:
 
 One factory per HTML tag, all with the call shapes described in [Elements](guide/elements.md). Exported from `fia` and `fia/elements`.
 
-`a` `abbr` `address` `area` `article` `aside` `audio` `b` `base` `bdi` `bdo` `blockquote` `body` `br` `button` `canvas` `caption` `cite` `code` `col` `colgroup` `data` `datalist` `dd` `del` `details` `dfn` `dialog` `div` `dl` `dt` `em` `embed` `fieldset` `figcaption` `figure` `footer` `form` `h1` `h2` `h3` `h4` `h5` `h6` `head` `header` `hgroup` `hr` `html` `i` `iframe` `img` `input` `ins` `kbd` `label` `legend` `li` `link` `main` `map` `mark` `menu` `meta` `meter` `nav` `noscript` `object` `ol` `optgroup` `option` `output` `p` `picture` `pre` `progress` `q` `rp` `rt` `ruby` `s` `samp` `script` `search` `section` `select` `slot` `small` `source` `span` `strong` `style` `sub` `summary` `sup` `table` `tbody` `td` `template` `textarea` `tfoot` `th` `thead` `time` `title` `tr` `track` `u` `ul` `var_` `video` `wbr`
+`a` `A11Y_RULES` `abbr` `address` `area` `article` `aside` `audio` `b` `base` `bdi` `bdo` `blockquote` `body` `br` `button` `canvas` `caption` `cite` `code` `col` `colgroup` `data` `datalist` `dd` `del` `details` `dfn` `dialog` `div` `dl` `dt` `em` `embed` `fieldset` `figcaption` `figure` `footer` `form` `h1` `h2` `h3` `h4` `h5` `h6` `head` `header` `hgroup` `hr` `html` `i` `iframe` `img` `input` `ins` `kbd` `label` `legend` `li` `link` `main` `map` `mark` `menu` `meta` `meter` `nav` `noscript` `object` `ol` `optgroup` `option` `output` `p` `picture` `pre` `progress` `q` `rp` `rt` `ruby` `s` `samp` `script` `search` `section` `select` `slot` `small` `source` `span` `strong` `style` `sub` `summary` `sup` `table` `tbody` `td` `template` `textarea` `tfoot` `th` `thead` `time` `title` `tr` `track` `u` `ul` `var_` `video` `wbr`
 
 ## SVG elements {#svg-elements}
 

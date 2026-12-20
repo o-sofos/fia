@@ -1,6 +1,6 @@
 /**
  * Fia's test harness, published as `@fia/core/testing`: render components,
- * fire events, check for leaks and run property tests, in any test runner
+ * fire events, check accessibility, check for leaks and run property tests, in any test runner
  * with a DOM (happy-dom, jsdom or a browser).
  *
  * Call `resetDom()` before each test and `assertRuntimeIdle()` after it, from
@@ -27,3 +27,4 @@ export { fire } from "./fire";
 export { trackLeaks, expectNoLeaks, type LeakTracker, type LeakedNode } from "./leaks";
 export { checkProperty, rng, shrinkArray, shrinkInt, type PropertySpec, type Rng } from "./fuzz";
 export { resetDom, assertRuntimeIdle } from "./runtime";
+export { expectAccessible } from "./a11y";

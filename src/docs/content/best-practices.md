@@ -72,6 +72,10 @@ p(`Count: ${count.value}`);            // ❌ renders "Count: 0" forever
 - Give icon-only buttons an `ariaLabel`.
 - Fia's ARIA types reject roles without required names (`listbox`, `dialog`, …) and invalid `aria-*` values. Fix the markup rather than casting.
 - Prefer native `dialog`, `details` and form validation to hand-built versions.
+- Never put `onclick` on a `div` or `span`: use `button` or `a`, which work from the keyboard.
+- Give every `img` meaningful `alt` text, or `alt: ""` if it is decorative.
+- Announce changes that happen without a page load in a `role: "status"` region.
+- Fix every `[Fia W2xx]` warning, and call `expectAccessible(view)` in component tests. Then check what no tool can: tab through each screen and try it with a screen reader. See [Accessibility](guide/accessibility.md).
 
 ## TypeScript
 
