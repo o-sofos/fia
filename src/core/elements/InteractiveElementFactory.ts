@@ -1,9 +1,5 @@
-import { scheduleMount, type MountCallback } from "./mount-callbacks";
-import {
-  pushExecutionContext,
-  popExecutionContext,
-  getCurrentExecutionContext,
-} from "../context/context";
+import { renderChildren } from "./mount-callbacks";
+import { getCurrentExecutionContext } from "../context/context";
 import { registerEventHandler } from "../events/events";
 import { diagnoseHook } from "../errors";
 import {
@@ -18,7 +14,6 @@ import {
   type E,
   type ElementProps,
   type LooseElementProps,
-  type OnMountCallback,
   type TextContent,
 } from "./elements";
 import type { SmartElement } from "./SmartElement";
@@ -140,27 +135,12 @@ export function createInteractiveElement<K extends keyof HTMLElementTagNameMap>(
       registerEventHandler(element, "click", onclick as EventListener);
     }
 
-    // Execute children with implicit fragment batching
-    const mountCallbacks: MountCallback[] = [];
-    const onMount: OnMountCallback = (cb) => mountCallbacks.push(cb);
-
-    if (children) {
-      const frag = document.createDocumentFragment();
-      pushExecutionContext(frag);
-      try {
-        children(element, onMount);
-      } finally {
-        popExecutionContext();
-      }
-      element.appendChild(frag);
-    }
+    // Children go straight into the element (it isn't attached yet)
+    if (children) renderChildren(element, children);
 
     // Mount to current context
     getCurrentExecutionContext().appendChild(element);
 
-    // Run onMount callbacks once the element is in the document
-
-    if (mountCallbacks.length > 0) scheduleMount(element, mountCallbacks);
 
     return element;
   }) as InteractiveElementFactory<K>;

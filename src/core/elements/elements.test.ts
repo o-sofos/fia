@@ -699,3 +699,25 @@ describe("ARIA attributes", () => {
         expect(el.getAttribute("title")).toBe("aria");
     });
 });
+
+describe("children callback", () => {
+    it("builds children straight into the element, before the element is attached", () => {
+        let seen = -1;
+        let connected = true;
+        const el = div((parent) => {
+            span("a");
+            span("b");
+            seen = parent.childNodes.length;
+            connected = parent.isConnected;
+        });
+        expect(seen).toBe(2);
+        expect(connected).toBe(false);
+        expect(el.isConnected).toBe(true);
+        expect(el.innerHTML).toBe("<span>a</span><span>b</span>");
+    });
+
+    it("keeps the order of text, then children", () => {
+        const el = p("intro ", () => { strong("bold"); });
+        expect(el.innerHTML).toBe("intro <strong>bold</strong>");
+    });
+});

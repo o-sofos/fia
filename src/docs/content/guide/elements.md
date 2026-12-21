@@ -138,7 +138,7 @@ For resources tied to a component rather than an element, use [`onCleanup`](reac
 
 ## How nesting works
 
-Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes a `DocumentFragment` for the new element's children, runs, pops it, and inserts the fragment into the element in one operation. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`. (While the callback runs, its children aren't in the element or the document yet.) `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
+Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes the new element, runs, and pops it, and only then is the element appended to its parent. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`. (While the callback runs, its children are in the element but the element isn't in the document yet, so a layout read like `el.offsetHeight` belongs in `onMount`.) `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
 
 ## Element types at a glance
 

@@ -19,7 +19,7 @@ There's no tree to diff, so the cost of an update is proportional to what change
 
 ## Batched DOM creation
 
-A children callback builds its children into a `DocumentFragment` and inserts them in one operation, so rendering a subtree causes one layout, not one per element. `fragment(fn)` does the same for siblings rendered outside a children callback:
+An element is attached to its parent only after its children callback has run, so a whole subtree is built off the page and inserted in one operation: one layout, not one per element. The children go straight into their element while it's detached, which costs the browser no style or layout work. `fragment(fn)` gives the same single insertion to siblings rendered outside a children callback:
 
 ```ts
 const rows = Array.from({ length: 1000 }, (_, i) => `Row ${i}`); // @hide

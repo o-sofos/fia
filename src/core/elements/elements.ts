@@ -455,7 +455,10 @@ export function applyProps<K extends keyof HTMLElementTagNameMap>(
     const value = (props as Record<string, unknown>)[key];
     if (value === null || value === undefined) continue;
 
-    if (key.startsWith("on") && typeof value === "function") {
+    // Most props are static strings: they skip the handler and signal checks
+    if (typeof value !== "function") {
+      assignProp(element, key, value);
+    } else if (key.startsWith("on")) {
       const eventName = key.slice(2).toLowerCase();
       // Use event delegation for better performance
       registerEventHandler(element, eventName, value as EventListener);

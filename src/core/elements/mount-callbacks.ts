@@ -3,7 +3,7 @@
  */
 
 import { getOwner, onCleanup, runWithOwner, untrack } from "../reactivity/reactivity";
-import { serverRendering } from "../context/context";
+import { popExecutionContext, pushExecutionContext, serverRendering } from "../context/context";
 
 /** A mount callback may return a cleanup, run when the element's scope is torn down. */
 export type MountCallback = () => void | (() => void);
@@ -42,4 +42,31 @@ export function scheduleMount(element: Element, callbacks: MountCallback[]): voi
         if (element.isConnected) run();
         else requestAnimationFrame(run);
     });
+}
+
+/**
+ * Run an element factory's children callback with `element` as the context,
+ * then schedule what it passed to `onMount`.
+ *
+ * Children go straight into `element`, with no fragment in between: the
+ * element isn't in the document yet (the factory attaches it afterwards), so
+ * the browser does no style or layout work for them, and a fragment would
+ * only cost each child a second move. The `onMount` list is created on first
+ * use, since most callbacks never call it.
+ */
+export function renderChildren<E extends Element>(
+    element: E,
+    children: (el: E, onMount: (cb: MountCallback) => void) => void,
+): void {
+    let callbacks: MountCallback[] | undefined;
+    pushExecutionContext(element);
+    try {
+        children(element, (cb) => {
+            if (callbacks === undefined) callbacks = [cb];
+            else callbacks.push(cb);
+        });
+    } finally {
+        popExecutionContext();
+    }
+    if (callbacks !== undefined) scheduleMount(element, callbacks);
 }

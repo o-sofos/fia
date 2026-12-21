@@ -853,7 +853,7 @@ For resources tied to a component rather than an element, use [`onCleanup`](reac
 
 ## How nesting works
 
-Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes a `DocumentFragment` for the new element's children, runs, pops it, and inserts the fragment into the element in one operation. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`. (While the callback runs, its children aren't in the element or the document yet.) `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
+Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes the new element, runs, and pops it, and only then is the element appended to its parent. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`. (While the callback runs, its children are in the element but the element isn't in the document yet, so a layout read like `el.offsetHeight` belongs in `onMount`.) `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
 
 ## Element types at a glance
 
@@ -1850,7 +1850,7 @@ There's no tree to diff, so the cost of an update is proportional to what change
 
 ## Batched DOM creation
 
-A children callback builds its children into a `DocumentFragment` and inserts them in one operation, so rendering a subtree causes one layout, not one per element. `fragment(fn)` does the same for siblings rendered outside a children callback:
+An element is attached to its parent only after its children callback has run, so a whole subtree is built off the page and inserted in one operation: one layout, not one per element. The children go straight into their element while it's detached, which costs the browser no style or layout work. `fragment(fn)` gives the same single insertion to siblings rendered outside a children callback:
 
 ```ts
 // In a component body, outside any children callback:
@@ -4504,7 +4504,7 @@ interface AnchorElementFactory {
 Factory for anchor elements with href/text shorthand.
 Overloads: a(), a(href), a(href, text), a(href, text, props), plus existing patterns
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/AnchorElementFactory.ts#L26)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/AnchorElementFactory.ts#L21)
 
 
 ### `AssignableString` {#AssignableString}
@@ -4855,7 +4855,7 @@ article({ textContent: "Title", class: "post" }, () => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L79)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L74)
 
 
 ### `ElementProps` {#ElementProps}
@@ -4959,7 +4959,7 @@ as well, use the props form: `button({ class: "icon" }, () => { … })`.
 
 Elements: button, summary, option, optgroup
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L36)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L31)
 
 
 ### `MaybeSignal` {#MaybeSignal}
@@ -5288,7 +5288,7 @@ Elements: h1-h6, p, div, span, article, section, aside, header, footer,
           em, small, mark, code, pre, samp, kbd, var_, i, b, u, s, del,
           ins, sub, sup, li, td, th, output
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L32)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L27)
 
 
 ### `TsApi` {#TsApi}

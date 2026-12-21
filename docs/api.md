@@ -1609,7 +1609,7 @@ interface AnchorElementFactory {
 Factory for anchor elements with href/text shorthand.
 Overloads: a(), a(href), a(href, text), a(href, text, props), plus existing patterns
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/AnchorElementFactory.ts#L26)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/AnchorElementFactory.ts#L21)
 
 
 ### `AssignableString` {#AssignableString}
@@ -1960,7 +1960,7 @@ article({ textContent: "Title", class: "post" }, () => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L79)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L74)
 
 
 ### `ElementProps` {#ElementProps}
@@ -2064,7 +2064,7 @@ as well, use the props form: `button({ class: "icon" }, () => { … })`.
 
 Elements: button, summary, option, optgroup
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L36)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L31)
 
 
 ### `MaybeSignal` {#MaybeSignal}
@@ -2393,7 +2393,7 @@ Elements: h1-h6, p, div, span, article, section, aside, header, footer,
           em, small, mark, code, pre, samp, kbd, var_, i, b, u, s, del,
           ins, sub, sup, li, td, th, output
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L32)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L27)
 
 
 ### `TsApi` {#TsApi}
