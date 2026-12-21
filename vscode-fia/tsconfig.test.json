@@ -1,0 +1,11 @@
+{
+  // The extension's tests, with Bun types (they start a real language server).
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["bun", "vscode"],
+    "incremental": true,
+    "tsBuildInfoFile": "../vscode-tests.tsbuildinfo"
+  },
+  "include": ["src", "test"],
+  "exclude": ["dist"]
+}

@@ -1,0 +1,66 @@
+{
+  "name": "fia",
+  "displayName": "Fia",
+  "description": "Fia's compile-time checks as you type: the mistakes TypeScript's types can't see, like p(count.value), underlined with the fix and a link to the errors page.",
+  "version": "0.8.1",
+  "publisher": "o-sofos",
+  "license": "MIT",
+  "icon": "icon.png",
+  "homepage": "https://o-sofos.github.io/fia/#/guide/type-safety",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/o-sofos/fia.git",
+    "directory": "vscode-fia"
+  },
+  "bugs": {
+    "url": "https://github.com/o-sofos/fia/issues"
+  },
+  "engines": {
+    "vscode": "^1.126.0"
+  },
+  "categories": ["Linters", "Programming Languages"],
+  "keywords": ["fia", "signals", "reactive", "typescript", "lint", "accessibility"],
+  "activationEvents": [
+    "onLanguage:typescript",
+    "onLanguage:typescriptreact",
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact"
+  ],
+  "main": "./dist/extension.js",
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "fia.checkOpenProjects",
+        "title": "Check Open Projects",
+        "category": "Fia"
+      }
+    ],
+    "configuration": {
+      "title": "Fia",
+      "properties": {
+        "fia.check.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check TypeScript and JavaScript files for Fia's mistakes (W101–W106) and slow spots (P301–P302) as you type."
+        },
+        "fia.check.severity.mistakes": {
+          "type": "string",
+          "enum": ["error", "warning", "information", "hint"],
+          "default": "warning",
+          "description": "How W1xx problems show: code that type-checks but misbehaves at run time, such as p(count.value) never updating."
+        },
+        "fia.check.severity.performance": {
+          "type": "string",
+          "enum": ["error", "warning", "information", "hint"],
+          "default": "information",
+          "description": "How P3xx problems show: code that works but is measurably slow."
+        }
+      }
+    }
+  }
+}

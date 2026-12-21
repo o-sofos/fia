@@ -37,3 +37,6 @@ bench/.results
 
 # Generated page of `fia dev` / `fia build`
 .fia
+
+# VS Code extension packages (vscode-fia)
+*.vsix

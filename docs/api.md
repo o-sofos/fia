@@ -949,7 +949,44 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L234)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L263)
+
+
+### `checkFile` {#checkFile}
+
+```ts nocheck
+async function checkFile(options: CheckFileOptions): Promise<CheckProblem[]>;
+```
+
+Check one file of a project that is already open, for the same mistakes as
+{@link check}. This is what an editor runs as you type: it reads the
+snapshot you pass, so it sees unsaved changes when that snapshot is the
+language server's, and opens nothing itself.
+
+Declaration files, files under `node_modules` and Fia's own modules give no
+problems, as in {@link check}.
+
+**Parameters**
+
+- `options`: The project, its `SyntaxKind` enum, and the file to check
+
+**Returns** The file's problems, in position order
+
+````ts nocheck
+```ts nocheck
+import { API } from "typescript/async";
+import { SyntaxKind } from "typescript/ast";
+import { checkFile } from "@fia/core/check";
+
+const api = await API.fromLSPConnection({ pipe }); // the editor's language server
+const snapshot = await api.getCurrentLanguageServerSnapshot();
+const project = await snapshot.getDefaultProjectForFile(fileName);
+if (project) for (const problem of await checkFile({ project, SyntaxKind, file: fileName })) show(problem);
+await snapshot.dispose();
+```
+````
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L329)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -1000,7 +1037,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L271)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L353)
 
 
 ## Testing {#testing}
@@ -1820,13 +1857,35 @@ structurally so Fia needs no Bun types: pass `Bun` itself.
 Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L26)
 
 
+### `CheckFileOptions` {#CheckFileOptions}
+
+```ts nocheck
+interface CheckFileOptions {
+  /**
+   * The project the file belongs to, from a snapshot you hold: in an editor,
+   * `snapshot.getDefaultProjectForFile(file)` on the language server's
+   * current snapshot, which includes unsaved changes.
+   */
+  readonly project: TsProject;
+  /** `SyntaxKind` from `typescript/unstable/ast` (7.0) or `typescript/ast` (7.1). */
+  readonly SyntaxKind: TsSyntaxKind;
+  /** The file's absolute path. */
+  readonly file: string;
+}
+```
+
+What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L291)
+
+
 ### `CheckOptions` {#CheckOptions}
 
 ```ts nocheck
 interface CheckOptions {
-  /** `new API({ cwd })` from `typescript/unstable/async`. check() doesn't close it. */
+  /** `new API({ cwd })` from `typescript/unstable/async` (7.0) or `typescript/async` (7.1). check() doesn't close it. */
   readonly api: TsApi;
-  /** `SyntaxKind` from `typescript/unstable/ast`. */
+  /** `SyntaxKind` from `typescript/unstable/ast` (7.0) or `typescript/ast` (7.1). */
   readonly SyntaxKind: TsSyntaxKind;
   /** The tsconfig to check, relative to the API's `cwd`. */
   readonly project: string;
@@ -1840,7 +1899,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L128)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L149)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -1859,6 +1918,10 @@ interface CheckProblem {
   readonly line: number;
   /** 1-based column. */
   readonly column: number;
+  /** 1-based line where the code the problem is about ends. */
+  readonly endLine: number;
+  /** 1-based column just past the end of the code the problem is about, so an editor can underline it. */
+  readonly endColumn: number;
   /** What is wrong and how to fix it, starting with `[Fia W1xx]` and ending with a link to the errors page. */
   readonly message: string;
 }
@@ -1866,7 +1929,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L143)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L164)
 
 
 ### `Child` {#Child}
@@ -2679,15 +2742,40 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 ### `TsApi` {#TsApi}
 
 ```ts nocheck
-interface TsApi {
+type TsApi = TsApi70 | TsApi71;
+```
+
+An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L128)
+
+
+### `TsApi70` {#TsApi70}
+
+```ts nocheck
+interface TsApi70 {
   /** Open a project; check() opens the one you name. */
-  updateSnapshot(params: { openProject: string }): Promise<{ getProjects(): readonly TsProject[] }>;
+  updateSnapshot(params: { openProject: string }): Promise<TsSnapshot>;
 }
 ```
 
-An instance of `API` from `typescript/unstable/async`.
+An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L104)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L116)
+
+
+### `TsApi71` {#TsApi71}
+
+```ts nocheck
+interface TsApi71 {
+  /** Open projects; check() opens the one you name. */
+  createSnapshot(params: { openProjects: readonly string[] }): Promise<TsSnapshot>;
+}
+```
+
+An instance of `API` from TypeScript 7.1's `typescript/async`.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L122)
 
 
 ### `TsChecker` {#TsChecker}
@@ -2703,7 +2791,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L83)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L87)
 
 
 ### `TsNode` {#TsNode}
@@ -2718,6 +2806,8 @@ interface TsNode {
   forEachChild<T>(visit: (node: TsNode) => T): T | undefined;
   /** Where the node's text starts, without leading trivia. */
   getStart(sourceFile?: TsSourceFile): number;
+  /** Where the node's text ends. */
+  readonly end: number;
   /** The node's source text. */
   getText(sourceFile?: TsSourceFile): string;
 }
@@ -2725,15 +2815,15 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L39)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L41)
 
 
 ### `TsProject` {#TsProject}
 
 ```ts nocheck
 interface TsProject {
-  /** The tsconfig's absolute path. */
-  readonly configFileName: string;
+  /** The tsconfig's absolute path; undefined for a project with no tsconfig (TypeScript 7.1). */
+  readonly configFileName?: string | undefined;
   /** The project's program: its source files. */
   readonly program: {
     getSourceFileNames(): Promise<readonly string[]>;
@@ -2746,7 +2836,23 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L91)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L95)
+
+
+### `TsSnapshot` {#TsSnapshot}
+
+```ts nocheck
+interface TsSnapshot {
+  /** The projects in the snapshot. */
+  getProjects(): readonly TsProject[];
+  /** Release the snapshot; check() does once it has read it. */
+  dispose(): Promise<void>;
+}
+```
+
+A snapshot of the projects a TypeScript API has open.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L108)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -2764,7 +2870,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L53)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L57)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -2782,7 +2888,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L63)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L67)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -2808,7 +2914,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L110)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L131)
 
 
 ### `TsType` {#TsType}
@@ -2826,7 +2932,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L73)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L77)
 
 
 ### `TypedEvent` {#TypedEvent}

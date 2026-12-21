@@ -19,12 +19,12 @@ Publishing happens in `.github/workflows/publish.yml` when a `v*` tag is pushed.
 
 2. **Run every gate.** These are the same checks CI runs. All must pass:
    ```bash
-   bun run test:types && bun run test:coverage && bun run size && bun run check:pure && bun run check:escapes && bun run check:docs && bun run check:template && bun run check:evals \
+   bun run test:types && bun run test:coverage && bun run size && bun run check:pure && bun run check:escapes && bun run check:docs && bun run check:template && bun run check:evals && bun run check:vscode \
      && FIA_FUZZ_SCALE=20 bun test src/core -t property
    ```
    Also check what will be published: `bun x jsr publish --dry-run --allow-dirty` should list only `src/core`, `src/testing` (the `@fia/core/testing` harness, without `setup.ts` or tests), the README and `jsr.json`. `publish.include` in `jsr.json` is an allowlist.
 
-3. **Bump and commit.** Edit the `version` in `jsr.json` and the same version in `create-fia/package.json` (check:template fails when they differ), run `bun run build:docs` (the site shows the version) and `bun run check:docs`, then commit them with the message `release <version>`, following the repo style (lowercase, no prefix).
+3. **Bump and commit.** Edit the `version` in `jsr.json` and the same version in `create-fia/package.json` and `vscode-fia/package.json` (check:template and check:vscode fail when they differ), run `bun run build:docs` (the site shows the version) and `bun run check:docs`, then commit them with the message `release <version>`, following the repo style (lowercase, no prefix).
 
 4. **Tag locally:** `git tag v<version>`.
 
@@ -53,3 +53,11 @@ Publishing happens in `.github/workflows/publish.yml` when a `v*` tag is pushed.
    A release can be edited later (`gh release edit`), so this needs no confirmation; the tag push in step 5 does.
 
 8. **The starter template (`create-fia`).** After the JSR publish succeeds, `create-fia` can go to npm so `bun create fia` scaffolds an app on the new version. It's a separate, irreversible publish under the maintainer's npm account: ask first, then run `cd create-fia && npm publish` (check the contents beforehand with `npm pack --dry-run`).
+
+9. **The VS Code extension (`vscode-fia`).** It bundles this release's `fia/check`, so it goes out after the JSR publish, and **before `create-fia`**: the starter template recommends it in `.vscode/extensions.json`, so it must already be on the Marketplace. It is two more irreversible publishes, to the VS Code Marketplace and Open VSX (for VSCodium, Cursor and other forks). Ask first, then:
+   ```bash
+   bun run package:vscode                                   # gates, then writes vscode-fia/fia-<version>.vsix
+   bunx @vscode/vsce publish --packagePath vscode-fia/fia-<version>.vsix   # needs VSCE_PAT for the o-sofos publisher
+   bunx ovsx publish vscode-fia/fia-<version>.vsix          # needs OVSX_PAT for the o-sofos namespace
+   ```
+   The first time, the maintainer creates the `o-sofos` publisher at marketplace.visualstudio.com/manage and the `o-sofos` namespace on open-vsx.org, and makes the tokens. Then check the extension's page on both sites shows the new version. Don't commit the `.vsix` (it is gitignored).

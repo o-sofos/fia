@@ -1,0 +1,4 @@
+{
+  // Fia's checks as you type (W101–W106, P301–P302), on TypeScript 7's language server
+  "recommendations": ["o-sofos.fia", "TypeScriptTeam.native-preview"]
+}

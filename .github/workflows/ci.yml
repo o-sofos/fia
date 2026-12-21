@@ -34,6 +34,9 @@ jobs:
       # builds against this checkout, and stays in step with jsr.json and the
       # docs' agent snippet
       - run: bun run check:template
+      # The VS Code extension (vscode-fia/): its tests against TypeScript 7.1's
+      # language server, the bundle, and the .vsix it packages into
+      - run: bun run check:vscode
       # Every agent-eval task is solvable: the reference solutions pass the
       # hidden checks, type-check and use no type escapes
       - run: bun run check:evals

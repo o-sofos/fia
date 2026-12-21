@@ -1,0 +1,113 @@
+/**
+ * The extension's session against TypeScript 7.1's real language server,
+ * started the way the TypeScript 7 VS Code extension starts it: problems come
+ * from the editor's unsaved text, follow each change, and only files in a
+ * project that uses Fia are checked.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { API } from "typescript-7-1/async";
+import { SyntaxKind } from "typescript-7-1/ast";
+import { createSession, type FiaSession, type FileCheck } from "../src/session";
+import { startLanguageServer, type LanguageServer } from "./lsp-server";
+
+const TSC_71 = resolve(import.meta.dir, "../../node_modules/typescript-7-1/bin/tsc");
+const FIA = resolve(import.meta.dir, "../../src/core/mod.ts");
+
+const CLEAN = `import { $, Mut, p, div } from "fia";
+const count = $(Mut(0));
+export const App = () => div(() => {
+  p(count);
+});
+`;
+const BROKEN = CLEAN.replace("p(count);", "p(count.value);");
+
+let dir = "";
+let app = "";
+let other = "";
+let server: LanguageServer | undefined;
+let session: FiaSession | undefined;
+
+const compilerOptions = {
+  strict: true, target: "ES2024", module: "ESNext", moduleResolution: "bundler", lib: ["ES2024", "DOM"],
+  types: [], noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true,
+};
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), "fia-vscode-"));
+  // A project that uses Fia, and one that doesn't
+  mkdirSync(join(dir, "app"));
+  writeFileSync(join(dir, "app/tsconfig.json"), JSON.stringify({ compilerOptions: { ...compilerOptions, paths: { fia: [FIA] } }, include: ["*.ts"] }));
+  app = join(dir, "app/app.ts");
+  writeFileSync(app, CLEAN);
+  mkdirSync(join(dir, "other"));
+  writeFileSync(join(dir, "other/tsconfig.json"), JSON.stringify({ compilerOptions, include: ["*.ts"] }));
+  other = join(dir, "other/main.ts");
+  writeFileSync(other, `const values = [1, 2, 3];\nexport const total = values.map((v) => v * 2);\n`);
+
+  server = await startLanguageServer(TSC_71, dir);
+  server.open(app, BROKEN); // unsaved: the file on disk is still CLEAN
+  server.open(other, `const values = [1, 2, 3];\nexport const total = values.map((v) => v * 2);\n`);
+  const api = await API.fromLSPConnection({ pipe: await server.initializeAPISession() });
+  session = createSession(api, SyntaxKind);
+}, 60_000);
+
+afterAll(async () => {
+  await session?.close();
+  await server?.stop();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** Check until the language server has the expected text (it applies a change a few ms after the editor sends it). */
+async function checkWhenCaughtUp(file: string, text: string): Promise<FileCheck> {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const result = await session!.checkFile(file);
+    if (result.kind === "skipped" || result.text === text) return result;
+    await Bun.sleep(10);
+  }
+  throw new Error("the language server never had the editor's text");
+}
+
+describe("the extension's session on TypeScript 7.1's language server", () => {
+  test("problems come from the editor's unsaved text, with the range to underline", async () => {
+    const result = await checkWhenCaughtUp(app, BROKEN);
+    if (result.kind !== "checked") throw new Error("app.ts wasn't checked");
+    expect(result.text).toBe(BROKEN);
+    expect(result.problems.map((p) => `${p.code} ${p.line}:${p.column}-${p.endLine}:${p.endColumn}`)).toEqual(["W104 4:5-4:16"]);
+  }, 30_000);
+  test("a change in the editor shows in the next check: the fix clears the problem", async () => {
+    server!.change(app, CLEAN);
+    const fixed = await checkWhenCaughtUp(app, CLEAN);
+    expect(fixed.kind === "checked" ? fixed.problems : undefined).toEqual([]);
+    server!.change(app, BROKEN);
+    const broken = await checkWhenCaughtUp(app, BROKEN);
+    expect(broken.kind === "checked" ? broken.problems.map((p) => p.code) : undefined).toEqual(["W104"]);
+  }, 30_000);
+  test("a file in a project that doesn't use Fia isn't checked, nor is Fia's own source", async () => {
+    expect(await session!.checkFile(other)).toEqual({ kind: "skipped" });
+    expect(await session!.checkFile(resolve(FIA, "../reactivity/reactivity.ts"))).toEqual({ kind: "skipped" });
+  }, 30_000);
+  test("several quick changes, with no other request to the language server between them, are each seen", async () => {
+    for (const text of [CLEAN, BROKEN, CLEAN.replace("p(count);", "p(count());"), BROKEN]) {
+      server!.change(app, text);
+      // The change and the check travel on different channels: allow the notification a moment to land
+      const result = await checkWhenCaughtUp(app, text);
+      expect(result.kind === "checked" ? result.text : undefined).toBe(text);
+    }
+  }, 30_000);
+  test("checking the open projects reports each file of the Fia projects, and only those", async () => {
+    const byFile = await session!.checkOpenProjects();
+    expect(byFile.get(app)?.map((p) => p.code)).toEqual(["W104"]);
+    expect(byFile.has(other)).toBe(false);
+    expect([...byFile.values()].flat().map((p) => p.code)).toEqual(["W104"]);
+  }, 30_000);
+  test("one check of a file, as the editor runs it after a keystroke, takes milliseconds", async () => {
+    const started = performance.now();
+    for (let i = 0; i < 10; i++) await session!.checkFile(app);
+    const each = (performance.now() - started) / 10;
+    console.log(`checkFile on a warm language server: ${each.toFixed(1)} ms`);
+    expect(each).toBeLessThan(250);
+  }, 30_000);
+});

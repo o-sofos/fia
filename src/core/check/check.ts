@@ -10,7 +10,9 @@
  * but is provably slow (P301, P302), with the change that makes it fast.
  *
  * Fia stays dependency-free: you pass in the TypeScript compiler's API
- * (TypeScript 7, `typescript/unstable/async`), which your project already has.
+ * (TypeScript 7.0's `typescript/unstable/async` or 7.1's `typescript/async`),
+ * which your project already has. Editors use {@link checkFile}, which checks
+ * one file of a project the language server already has open.
  *
  * @example
  * ```ts nocheck
@@ -45,6 +47,8 @@ export interface TsNode {
   forEachChild<T>(visit: (node: TsNode) => T): T | undefined;
   /** Where the node's text starts, without leading trivia. */
   getStart(sourceFile?: TsSourceFile): number;
+  /** Where the node's text ends. */
+  readonly end: number;
   /** The node's source text. */
   getText(sourceFile?: TsSourceFile): string;
 }
@@ -89,8 +93,8 @@ export interface TsChecker {
 
 /** A TypeScript project opened from a tsconfig. */
 export interface TsProject {
-  /** The tsconfig's absolute path. */
-  readonly configFileName: string;
+  /** The tsconfig's absolute path; undefined for a project with no tsconfig (TypeScript 7.1). */
+  readonly configFileName?: string | undefined;
   /** The project's program: its source files. */
   readonly program: {
     getSourceFileNames(): Promise<readonly string[]>;
@@ -100,11 +104,28 @@ export interface TsProject {
   readonly checker: TsChecker;
 }
 
-/** An instance of `API` from `typescript/unstable/async`. */
-export interface TsApi {
-  /** Open a project; check() opens the one you name. */
-  updateSnapshot(params: { openProject: string }): Promise<{ getProjects(): readonly TsProject[] }>;
+/** A snapshot of the projects a TypeScript API has open. */
+export interface TsSnapshot {
+  /** The projects in the snapshot. */
+  getProjects(): readonly TsProject[];
+  /** Release the snapshot; check() does once it has read it. */
+  dispose(): Promise<void>;
 }
+
+/** An instance of `API` from TypeScript 7.0's `typescript/unstable/async`. */
+export interface TsApi70 {
+  /** Open a project; check() opens the one you name. */
+  updateSnapshot(params: { openProject: string }): Promise<TsSnapshot>;
+}
+
+/** An instance of `API` from TypeScript 7.1's `typescript/async`. */
+export interface TsApi71 {
+  /** Open projects; check() opens the one you name. */
+  createSnapshot(params: { openProjects: readonly string[] }): Promise<TsSnapshot>;
+}
+
+/** An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`). */
+export type TsApi = TsApi70 | TsApi71;
 
 /** The members of TypeScript's `SyntaxKind` enum that check() reads. */
 export type TsSyntaxKind = Readonly<
@@ -126,9 +147,9 @@ export type TsSyntaxKind = Readonly<
 
 /** What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read. */
 export interface CheckOptions {
-  /** `new API({ cwd })` from `typescript/unstable/async`. check() doesn't close it. */
+  /** `new API({ cwd })` from `typescript/unstable/async` (7.0) or `typescript/async` (7.1). check() doesn't close it. */
   readonly api: TsApi;
-  /** `SyntaxKind` from `typescript/unstable/ast`. */
+  /** `SyntaxKind` from `typescript/unstable/ast` (7.0) or `typescript/ast` (7.1). */
   readonly SyntaxKind: TsSyntaxKind;
   /** The tsconfig to check, relative to the API's `cwd`. */
   readonly project: string;
@@ -153,6 +174,10 @@ export interface CheckProblem {
   readonly line: number;
   /** 1-based column. */
   readonly column: number;
+  /** 1-based line where the code the problem is about ends. */
+  readonly endLine: number;
+  /** 1-based column just past the end of the code the problem is about, so an editor can underline it. */
+  readonly endColumn: number;
   /** What is wrong and how to fix it, starting with `[Fia W1xx]` and ending with a link to the errors page. */
   readonly message: string;
 }
@@ -167,8 +192,12 @@ export interface CheckProblem {
  */
 type FiaCall = "element" | "document" | "control" | "effect" | "signal";
 
-/** Fia's source files that declare the types check() looks for, wherever the package is installed. */
-const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|svg\/svg|elements\/\w+)\.ts$/i;
+/**
+ * Fia's files that declare the types check() looks for, wherever the package
+ * is installed: the TypeScript source (a checkout, or JSR for Deno), or the
+ * declaration files JSR's npm layer ships (`_dist/src/core/...d.ts`).
+ */
+const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|svg\/svg|elements\/\w+)(?:\.d)?\.ts$/i;
 const CONTROL = new Set(["Show", "Each", "Match", "Portal"]);
 
 /**
@@ -232,23 +261,76 @@ function classify(symbol: TsSymbol): FiaCall | undefined {
  * ```
  */
 export async function check(options: CheckOptions): Promise<CheckProblem[]> {
-  const snapshot = await options.api.updateSnapshot({ openProject: options.project });
-  // The snapshot holds every project the API has opened: pick this one
-  const wanted = "/" + options.project.replace(/^\.\//, "");
-  const project = snapshot.getProjects().find((p) => p.configFileName === options.project || p.configFileName.endsWith(wanted));
-  if (project === undefined) throw new Error(`fia/check: TypeScript opened no project for ${options.project}`);
-  const fileNames = await project.program.getSourceFileNames();
-  // Fia's own source is wherever its reactivity module is (a checkout mapped with `paths` included)
-  const fiaRoots = fileNames.flatMap((f) => /^(.*\/core\/)reactivity\/reactivity\.ts$/.exec(f)?.[1] ?? []);
-  const include = options.include ?? ((f: string) => defaultInclude(f) && !fiaRoots.some((root) => f.startsWith(root)));
-  const problems: CheckProblem[] = [];
-  for (const fileName of fileNames) {
-    if (!include(fileName)) continue;
-    const file = await project.program.getSourceFile(fileName);
-    if (file === undefined || file.isDeclarationFile) continue;
-    problems.push(...(await checkFile(file, project.checker, options.SyntaxKind)));
+  const { api, project: config } = options;
+  const snapshot = "createSnapshot" in api
+    ? await api.createSnapshot({ openProjects: [config] })
+    : await api.updateSnapshot({ openProject: config });
+  try {
+    // The snapshot holds every project the API has opened: pick this one
+    const wanted = "/" + config.replace(/^\.\//, "");
+    const project = snapshot.getProjects().find((p) => p.configFileName === config || p.configFileName?.endsWith(wanted) === true);
+    if (project === undefined) throw new Error(`fia/check: TypeScript opened no project for ${config}`);
+    const fileNames = await project.program.getSourceFileNames();
+    // Fia's own source is wherever its reactivity module is (a checkout mapped with `paths` included)
+    const fiaRoots = fileNames.flatMap((f) => /^(.*\/core\/)reactivity\/reactivity(?:\.d)?\.ts$/.exec(f)?.[1] ?? []);
+    const include = options.include ?? ((f: string) => defaultInclude(f) && !fiaRoots.some((root) => f.startsWith(root)));
+    const problems: CheckProblem[] = [];
+    for (const fileName of fileNames) {
+      if (!include(fileName)) continue;
+      const file = await project.program.getSourceFile(fileName);
+      if (file === undefined || file.isDeclarationFile) continue;
+      problems.push(...(await checkSource(file, project.checker, options.SyntaxKind)));
+    }
+    return problems;
+  } finally {
+    await snapshot.dispose();
   }
-  return problems;
+}
+
+/** What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check. */
+export interface CheckFileOptions {
+  /**
+   * The project the file belongs to, from a snapshot you hold: in an editor,
+   * `snapshot.getDefaultProjectForFile(file)` on the language server's
+   * current snapshot, which includes unsaved changes.
+   */
+  readonly project: TsProject;
+  /** `SyntaxKind` from `typescript/unstable/ast` (7.0) or `typescript/ast` (7.1). */
+  readonly SyntaxKind: TsSyntaxKind;
+  /** The file's absolute path. */
+  readonly file: string;
+}
+
+/**
+ * Check one file of a project that is already open, for the same mistakes as
+ * {@link check}. This is what an editor runs as you type: it reads the
+ * snapshot you pass, so it sees unsaved changes when that snapshot is the
+ * language server's, and opens nothing itself.
+ *
+ * Declaration files, files under `node_modules` and Fia's own modules give no
+ * problems, as in {@link check}.
+ *
+ * @param options - The project, its `SyntaxKind` enum, and the file to check
+ * @returns The file's problems, in position order
+ *
+ * @example
+ * ```ts nocheck
+ * import { API } from "typescript/async";
+ * import { SyntaxKind } from "typescript/ast";
+ * import { checkFile } from "@fia/core/check";
+ *
+ * const api = await API.fromLSPConnection({ pipe }); // the editor's language server
+ * const snapshot = await api.getCurrentLanguageServerSnapshot();
+ * const project = await snapshot.getDefaultProjectForFile(fileName);
+ * if (project) for (const problem of await checkFile({ project, SyntaxKind, file: fileName })) show(problem);
+ * await snapshot.dispose();
+ * ```
+ */
+export async function checkFile(options: CheckFileOptions): Promise<CheckProblem[]> {
+  if (!defaultInclude(options.file)) return [];
+  const file = await options.project.program.getSourceFile(options.file);
+  if (file === undefined || file.isDeclarationFile) return [];
+  return checkSource(file, options.project.checker, options.SyntaxKind);
 }
 
 function defaultInclude(fileName: string): boolean {
@@ -316,7 +398,7 @@ interface Access {
   readonly write: boolean;
 }
 
-async function checkFile(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKind): Promise<CheckProblem[]> {
+async function checkSource(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKind): Promise<CheckProblem[]> {
   const isCall = (n: TsNode): n is CallNode => n.kind === K.CallExpression;
   const isAccess = (n: TsNode): n is AccessNode => n.kind === K.PropertyAccessExpression;
   const isBinary = (n: TsNode): n is BinaryNode => n.kind === K.BinaryExpression;
@@ -331,8 +413,12 @@ async function checkFile(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKind
 
   const problems: CheckProblem[] = [];
   const report = (code: CheckProblem["code"], node: TsNode, message: string): void => {
-    const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
-    problems.push({ code, file: file.fileName, line: line + 1, column: character + 1, message: fiaMessage(code, message) });
+    const start = file.getLineAndCharacterOfPosition(node.getStart(file));
+    const end = file.getLineAndCharacterOfPosition(node.end);
+    problems.push({
+      code, file: file.fileName, line: start.line + 1, column: start.character + 1,
+      endLine: end.line + 1, endColumn: end.character + 1, message: fiaMessage(code, message),
+    });
   };
   const sorted = (): CheckProblem[] => problems.sort((a, b) => a.line - b.line || a.column - b.column);
   const text = (node: TsNode): string => node.getText(file);

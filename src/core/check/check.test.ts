@@ -6,10 +6,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { check, formatProblem, type CheckOptions, type CheckProblem } from "./check";
+import { API as API71 } from "typescript-7-1/async";
+import { SyntaxKind as SyntaxKind71 } from "typescript-7-1/ast";
+import { check, checkFile, formatProblem, type CheckOptions, type CheckProblem, type TsSnapshot } from "./check";
 
 const FIXTURES: Record<string, string> = {
   "module-scope.ts": `
@@ -168,6 +170,38 @@ html({ lang: "en" }, () => {
 head(() => title("also without html()"));
 page({ class: theme.value }, () => h1("still a render read")); // W104
 `,
+  // Fia installed from JSR's npm layer: its types are declaration files (see INSTALLED below)
+  "installed.ts": `
+import { $, Mut, p } from "fia-installed";
+const count = $(Mut(0));
+export const App = () => p(count.value); // W104
+export const Fine = () => p(count);
+`,
+};
+
+/**
+ * A stand-in for Fia as JSR's npm layer installs it: declaration files under
+ * `_dist/src/core/`, the layout of `npm:@jsr/fia__core`. check() must find Fia's
+ * functions and types there as it does in the TypeScript source.
+ */
+const INSTALLED: Record<string, string> = {
+  "_dist/src/core/reactivity/reactivity.d.ts": `
+export interface WritableSignal<T> { value: T; (): T; (next: T): void }
+export interface Mutable<T> { readonly mutable: T }
+export declare function Mut<T>(value: T): Mutable<T>;
+export declare function $<T>(value: Mutable<T>): WritableSignal<T>;
+`,
+  "_dist/src/core/elements/ElementFactory.d.ts": `
+export interface TextElementFactory<K extends string> { (content: unknown): HTMLElement; readonly tag?: K }
+`,
+  "_dist/src/core/elements/elements.d.ts": `
+import type { TextElementFactory } from "./ElementFactory.d.ts";
+export declare const p: TextElementFactory<"p">;
+`,
+  "_dist/src/core/mod.d.ts": `
+export { $, Mut } from "./reactivity/reactivity.d.ts";
+export { p } from "./elements/elements.d.ts";
+`,
 };
 
 let dir = "";
@@ -182,12 +216,17 @@ beforeAll(async () => {
     JSON.stringify({
       compilerOptions: {
         strict: true, target: "ES2024", module: "ESNext", moduleResolution: "bundler",
-        lib: ["ES2024", "DOM"], types: [], noEmit: true, skipLibCheck: true, paths: { fia: [fia] },
+        lib: ["ES2024", "DOM"], types: [], noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true,
+        paths: { fia: [fia], "fia-installed": ["./installed/_dist/src/core/mod.d.ts"] },
       },
       include: ["*.ts"],
     }),
   );
   for (const [name, source] of Object.entries(FIXTURES)) writeFileSync(join(dir, name), source);
+  for (const [name, source] of Object.entries(INSTALLED)) {
+    mkdirSync(dirname(join(dir, "installed", name)), { recursive: true });
+    writeFileSync(join(dir, "installed", name), source);
+  }
   // A second project in the same API: check() must read the one it's given
   writeFileSync(join(dir, "clean.tsconfig.json"), JSON.stringify({ extends: "./tsconfig.json", include: ["clean/*.ts"] }));
   mkdirSync(join(dir, "clean"));
@@ -211,10 +250,10 @@ function expected(code: string): string[] {
       if (line.endsWith(`// ${code}`)) marks.push(`${name}:${i + 1} ${code}`);
     });
   }
-  return marks;
+  return marks.sort();
 }
 function found(code: string): string[] {
-  return problems.filter((p) => p.code === code).map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}`);
+  return problems.filter((p) => p.code === code).map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}`).sort();
 }
 
 describe("fia/check reports what the runtime would warn about, at compile time", () => {
@@ -257,9 +296,85 @@ describe("fia/check reports what the runtime would warn about, at compile time",
     expect(await check({ api: api!, SyntaxKind, project: "tsconfig.json" })).toHaveLength(problems.length);
   }, 30_000);
   test("messages carry the code, the fix and the errors-page link; formatProblem prints file:line:column", () => {
-    const first = problems.find((p) => p.code === "W104")!;
+    const first = problems.find((p) => p.code === "W104" && p.file.endsWith("/render-reads.ts"))!;
     expect(first.message).toStartWith("[Fia W104] count.value is read once while rendering");
     expect(first.message).toEndWith("See https://o-sofos.github.io/fia/#/errors#w104");
     expect(formatProblem(first, dir)).toStartWith(`render-reads.ts:${first.line}:${first.column} - error W104: [Fia W104]`);
+  });
+});
+
+/** Problems in file, then position, order: check() follows the program's file order. */
+const byPlace = (list: readonly CheckProblem[]): CheckProblem[] =>
+  [...list].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column);
+
+/** The fixture text a problem's range covers. */
+function spanText(problem: CheckProblem): string {
+  const lines = FIXTURES[problem.file.slice(dir.length + 1)]!.split("\n");
+  if (problem.line === problem.endLine) return lines[problem.line - 1]!.slice(problem.column - 1, problem.endColumn - 1);
+  const first = lines[problem.line - 1]!.slice(problem.column - 1);
+  const middle = lines.slice(problem.line, problem.endLine - 1);
+  const last = lines[problem.endLine - 1]!.slice(0, problem.endColumn - 1);
+  return [first, ...middle, last].join("\n");
+}
+
+/** checkFile() on every fixture, through the project the snapshot says each file belongs to, as an editor does. */
+async function checkEachFile(snapshot: TsSnapshot & { getDefaultProjectForFile(file: string): Promise<Parameters<typeof checkFile>[0]["project"] | undefined> }, K: CheckOptions["SyntaxKind"]): Promise<CheckProblem[]> {
+  const all: CheckProblem[] = [];
+  for (const name of Object.keys(FIXTURES)) {
+    const file = join(dir, name);
+    const project = await snapshot.getDefaultProjectForFile(file);
+    if (project === undefined) throw new Error(`no project for ${name}`);
+    all.push(...(await checkFile({ project, SyntaxKind: K, file })));
+  }
+  return all;
+}
+
+describe("fia/check on TypeScript 7.1, and checkFile() for editors", () => {
+  test("check() takes TypeScript 7.1's API and reports the same problems", async () => {
+    const api71 = new API71({ cwd: dir });
+    try {
+      const options: CheckOptions = { api: api71, SyntaxKind: SyntaxKind71, project: "tsconfig.json" };
+      expect(await check(options)).toEqual(problems);
+    } finally {
+      await api71.close();
+    }
+  }, 30_000);
+  test("checkFile() reports, file by file, what check() reports for the project (7.0)", async () => {
+    const snapshot = await api!.updateSnapshot({ openProject: "tsconfig.json" });
+    try {
+      expect(byPlace(await checkEachFile(snapshot, SyntaxKind))).toEqual(byPlace(problems));
+    } finally {
+      await snapshot.dispose();
+    }
+  }, 30_000);
+  test("checkFile() reports, file by file, what check() reports for the project (7.1)", async () => {
+    const api71 = new API71({ cwd: dir });
+    try {
+      const snapshot = await api71.createSnapshot({ openFiles: Object.keys(FIXTURES).map((name) => join(dir, name)) });
+      expect(byPlace(await checkEachFile(snapshot, SyntaxKind71))).toEqual(byPlace(problems));
+      await snapshot.dispose();
+    } finally {
+      await api71.close();
+    }
+  }, 30_000);
+  test("checkFile() skips declaration files, node_modules and files the project doesn't have", async () => {
+    const snapshot = await api!.updateSnapshot({ openProject: "tsconfig.json" });
+    try {
+      const project = snapshot.getProjects().find((p) => p.configFileName.endsWith("/tsconfig.json"))!;
+      for (const file of [join(dir, "missing.ts"), join(dir, "node_modules/x/index.ts"), join(dir, "types.d.ts")]) {
+        expect(await checkFile({ project, SyntaxKind, file })).toEqual([]);
+      }
+    } finally {
+      await snapshot.dispose();
+    }
+  }, 30_000);
+  test("each problem's range covers the code it is about, so an editor can underline it", () => {
+    const spans = problems.map((p) => `${p.code} ${spanText(p)}`);
+    expect(spans).toContain("W104 count.value");
+    expect(spans).toContain("W104 count()");
+    expect(spans).toContain("W106 count.value");
+    expect(spans).toContain("P301 delete draft.note");
+    expect(spans.find((s) => s.startsWith("W101 "))).toBe("W101 $e(() => console.log(count.value))");
+    for (const p of problems) expect(p.endLine * 10_000 + p.endColumn).toBeGreaterThan(p.line * 10_000 + p.column);
   });
 });

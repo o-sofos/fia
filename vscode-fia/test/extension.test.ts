@@ -1,0 +1,200 @@
+/**
+ * The extension end to end, without an editor: `activate()` runs against a
+ * fake VS Code (test/fake-vscode.ts) and a fake TypeScript 7 extension whose
+ * SDK is backed by TypeScript 7.1's real language server. What the user would
+ * see, the diagnostics and the messages, is asserted.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fakeVscode, freshState, TextDocument, type Diagnostic, type FakeState } from "./fake-vscode";
+import { startLanguageServer, type LanguageServer } from "./lsp-server";
+
+let state: FakeState = freshState();
+mock.module("vscode", () => fakeVscode(() => state));
+const { activate } = await import("../src/extension");
+
+const TSC_71 = resolve(import.meta.dir, "../../node_modules/typescript-7-1/bin/tsc");
+const FIA = resolve(import.meta.dir, "../../src/core/mod.ts");
+const CLEAN = `import { $, Mut, p, div } from "fia";
+const count = $(Mut(0));
+export const App = () => div(() => {
+  p(count);
+});
+`;
+const BROKEN = CLEAN.replace("p(count);", "p(count.value);");
+
+let dir = "";
+let app = "";
+let server: LanguageServer | undefined;
+let subscriptions: { dispose(): unknown }[] = [];
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), "fia-vscode-ext-"));
+  mkdirSync(join(dir, "app"));
+  writeFileSync(join(dir, "app/tsconfig.json"), JSON.stringify({
+    compilerOptions: {
+      strict: true, target: "ES2024", module: "ESNext", moduleResolution: "bundler", lib: ["ES2024", "DOM"],
+      types: [], noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true, paths: { fia: [FIA] },
+    },
+    include: ["*.ts"],
+  }));
+  app = join(dir, "app/app.ts");
+  writeFileSync(app, CLEAN);
+  server = await startLanguageServer(TSC_71, dir);
+}, 60_000);
+
+afterEach(() => {
+  for (const s of subscriptions) s.dispose();
+  subscriptions = [];
+});
+
+afterAll(async () => {
+  await server?.stop();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** The SDK the TypeScript 7 extension (1.1+) hands its listeners, on the real language server. */
+function sdk(version = "7.1.2") {
+  return {
+    version,
+    importModule: (specifier: string) =>
+      version.startsWith("7.0.")
+        ? import(specifier.replace(/^typescript\//, "typescript/unstable/"))
+        : import(specifier.replace(/^typescript\//, "typescript-7-1/")),
+    initializeAPIConnection: () => server!.initializeAPISession(),
+  };
+}
+
+/** Install a fake TypeScript 7 extension; returns the function that (re)starts its language server. */
+function installTs7(): (handed: unknown) => void {
+  let listener: ((sdk: unknown) => unknown) | undefined;
+  state.extensions.set("TypeScriptTeam.native-preview", {
+    activate: () => Promise.resolve({
+      onLanguageServerInitialized: (l: (sdk: unknown) => unknown) => {
+        listener = l;
+        return { dispose: () => (listener = undefined) };
+      },
+    }),
+  });
+  return (handed) => listener?.(handed);
+}
+
+async function start(): Promise<void> {
+  const context = { subscriptions: [] as { dispose(): unknown }[] };
+  await activate(context as never);
+  subscriptions = context.subscriptions;
+}
+
+async function until<T>(read: () => T | undefined, what: string): Promise<T> {
+  for (let i = 0; i < 300; i++) {
+    const value = read();
+    if (value !== undefined) return value;
+    await Bun.sleep(10);
+  }
+  throw new Error(`timed out waiting for ${what}; log:\n${state.log.join("\n")}`);
+}
+
+const diagnosticsOf = (doc: TextDocument): Diagnostic[] | undefined => state.diagnostics.get(doc.uri.toString());
+
+describe("the extension in a (fake) editor on TypeScript 7.1's language server", () => {
+  test("an unsaved mistake is underlined, as a warning whose code links to the errors page; fixing it clears it", async () => {
+    state = freshState();
+    const restart = installTs7();
+    const doc = new TextDocument(app, BROKEN);
+    state.documents.push(doc);
+    server!.open(app, BROKEN);
+    await start();
+    restart(sdk());
+
+    const [diagnostic, ...rest] = await until(() => diagnosticsOf(doc)?.length ? diagnosticsOf(doc) : undefined, "the W104 diagnostic");
+    expect(rest).toEqual([]);
+    expect(diagnostic!.range).toEqual({ start: { line: 3, character: 4 }, end: { line: 3, character: 15 } });
+    expect(diagnostic!.severity).toBe(1); // Warning
+    expect(diagnostic!.source).toBe("fia");
+    expect(diagnostic!.code?.value).toBe("W104");
+    expect(diagnostic!.code?.target.toString()).toBe("https://o-sofos.github.io/fia/#/errors#w104");
+    expect(diagnostic!.message).toStartWith("count.value is read once while rendering");
+
+    doc.edit(CLEAN);
+    server!.change(app, CLEAN);
+    state.change.fire({ document: doc, contentChanges: [{}] });
+    await until(() => diagnosticsOf(doc)?.length === 0 ? true : undefined, "the diagnostic to clear");
+  }, 30_000);
+
+  test("the severity settings apply, and closing the file removes its diagnostics", async () => {
+    state = freshState();
+    state.settings.set("fia.check.severity.mistakes", "error");
+    const restart = installTs7();
+    const doc = new TextDocument(app, BROKEN);
+    state.documents.push(doc);
+    server!.change(app, BROKEN);
+    await start();
+    restart(sdk());
+    const [diagnostic] = await until(() => diagnosticsOf(doc)?.length ? diagnosticsOf(doc) : undefined, "the diagnostic");
+    expect(diagnostic!.severity).toBe(0); // Error
+
+    doc.isClosed = true;
+    state.close.fire(doc);
+    expect(diagnosticsOf(doc)).toBeUndefined();
+  }, 30_000);
+
+  test("Fia: Check Open Projects reports the problems of the language server's projects", async () => {
+    state = freshState();
+    const restart = installTs7();
+    const doc = new TextDocument(app, BROKEN);
+    state.documents.push(doc);
+    server!.change(app, BROKEN);
+    await start();
+    restart(sdk());
+    await until(() => diagnosticsOf(doc)?.length ? true : undefined, "the first check");
+    state.diagnostics.clear();
+    await state.commands.get("fia.checkOpenProjects")!();
+    expect(diagnosticsOf(doc)?.map((d) => d.code?.value)).toEqual(["W104"]);
+    expect(state.messages.at(-1)).toBe("Fia: 1 problem(s); see the Problems panel.");
+  }, 30_000);
+
+  test("a restarted language server gets a new session, and the open files are checked again", async () => {
+    state = freshState();
+    const restart = installTs7();
+    const doc = new TextDocument(app, BROKEN);
+    state.documents.push(doc);
+    server!.change(app, BROKEN);
+    await start();
+    restart(sdk());
+    await until(() => diagnosticsOf(doc)?.length ? true : undefined, "the first check");
+    restart(sdk());
+    expect(diagnosticsOf(doc)).toBeUndefined(); // cleared while reconnecting
+    await until(() => diagnosticsOf(doc)?.length ? true : undefined, "the check after the restart");
+    expect(state.log.filter((l) => l.startsWith("info: Connected"))).toHaveLength(2);
+  }, 30_000);
+
+  test("on TypeScript 7.0 as the editor's version, it says 7.1 is needed and offers to select another", async () => {
+    state = freshState();
+    state.answers.push("Select Version");
+    const restart = installTs7();
+    await start();
+    restart(sdk("7.0.2"));
+    await until(() => state.executed.length > 0 ? true : undefined, "the select-version command");
+    expect(state.messages[0]).toContain("need TypeScript 7.1 or later as the editor's TypeScript version, and 7.0.2 is selected");
+    expect(state.executed[0]?.command).toBe("typescript.native-preview.selectVersion");
+  }, 30_000);
+
+  test("an older TypeScript 7 extension, with no SDK, gets a message to update it", async () => {
+    state = freshState();
+    const restart = installTs7();
+    await start();
+    restart(undefined);
+    await until(() => state.messages.length > 0 ? true : undefined, "the message");
+    expect(state.messages[0]).toContain("need version 1.1 or later of the TypeScript 7 extension");
+  }, 30_000);
+
+  test("without the TypeScript 7 extension, it offers to install it and does nothing else", async () => {
+    state = freshState();
+    state.answers.push("Install");
+    await start();
+    expect(state.messages[0]).toContain("isn't installed");
+    expect(state.executed).toEqual([{ command: "workbench.extensions.installExtension", args: ["TypeScriptTeam.native-preview"] }]);
+  }, 30_000);
+});

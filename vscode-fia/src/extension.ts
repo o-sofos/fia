@@ -1,0 +1,253 @@
+/**
+ * Fia for VS Code: `fia/check` as you type. TypeScript 7 has no in-editor
+ * plugins, so this extension asks TypeScript 7's own VS Code extension for an
+ * API session on its language server, checks each open file against the
+ * server's current snapshot (unsaved changes included), and shows each
+ * problem as a diagnostic whose code links to the errors page.
+ */
+import * as vscode from "vscode";
+import { DEFAULT_SEVERITIES, readSeverity, toDiagnosticData, type Severity, type SeveritySettings } from "./diagnostics";
+import type { CheckProblem } from "../../src/core/check/check";
+import { createSession, type FiaSession } from "./session";
+import { TS7_EXTENSION_ID, isApiModule, isAstModule, isTs7ExtensionApi, isTs7Sdk, type Ts7Sdk } from "./ts7";
+
+/** How long to wait after a keystroke before checking the file. */
+const CHANGE_DELAY = 250;
+/** Other open files are checked a little later: a change in one file can change another's problems. */
+const OTHERS_DELAY = 750;
+/** When the language server hasn't caught up with the editor yet, ask again this soon, this often. */
+const RETRY_DELAY = 100;
+const MAX_RETRIES = 20;
+/** If TypeScript 7's language server hasn't started by then, it is probably turned off. */
+const START_TIMEOUT = 20_000;
+const LANGUAGES = new Set(["typescript", "typescriptreact", "javascript", "javascriptreact"]);
+/** Saving one of these can add or remove Fia from a project. */
+const PROJECT_FILE = /(?:^|[\\/])(?:package\.json|jsr\.json|deno\.jsonc?|[tj]sconfig[^\\/]*\.json)$/;
+
+const SEVERITY: Readonly<Record<Severity, vscode.DiagnosticSeverity>> = {
+  error: vscode.DiagnosticSeverity.Error,
+  warning: vscode.DiagnosticSeverity.Warning,
+  information: vscode.DiagnosticSeverity.Information,
+  hint: vscode.DiagnosticSeverity.Hint,
+};
+
+/** Called by VS Code when a TypeScript or JavaScript file opens. */
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  const log = vscode.window.createOutputChannel("Fia", { log: true });
+  const collection = vscode.languages.createDiagnosticCollection("fia");
+  context.subscriptions.push(log, collection);
+
+  let session: FiaSession | undefined;
+  let startTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Bumped on every (re)connect, so a slow connect that lost the race closes itself. */
+  let generation = 0;
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const retries = new Map<string, number>();
+  /** Open files whose last check found them in a Fia project: the ones to re-check when another file changes. */
+  const fiaDocuments = new Set<string>();
+
+  const config = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration("fia.check");
+  const enabled = (): boolean => config().get<boolean>("enable", true);
+  const severities = (): SeveritySettings => ({
+    mistakes: readSeverity(config().get<unknown>("severity.mistakes"), DEFAULT_SEVERITIES.mistakes),
+    performance: readSeverity(config().get<unknown>("severity.performance"), DEFAULT_SEVERITIES.performance),
+  });
+  const toDiagnostics = (problems: readonly CheckProblem[]): vscode.Diagnostic[] => {
+    const chosen = severities();
+    return problems.map((problem) => {
+      const data = toDiagnosticData(problem, chosen);
+      const range = new vscode.Range(data.start.line, data.start.character, data.end.line, data.end.character);
+      const diagnostic = new vscode.Diagnostic(range, data.message, SEVERITY[data.severity]);
+      diagnostic.source = "fia";
+      diagnostic.code = { value: data.code, target: vscode.Uri.parse(data.href) };
+      return diagnostic;
+    });
+  };
+  const checkable = (doc: vscode.TextDocument): boolean =>
+    doc.uri.scheme === "file" && LANGUAGES.has(doc.languageId) && enabled();
+
+  const schedule = (doc: vscode.TextDocument, delay: number): void => {
+    if (!checkable(doc)) return;
+    const key = doc.uri.toString();
+    clearTimeout(timers.get(key));
+    timers.set(key, setTimeout(() => {
+      timers.delete(key);
+      void run(doc);
+    }, delay));
+  };
+  const scheduleAll = (delay: number, except?: vscode.TextDocument): void => {
+    for (const doc of vscode.workspace.textDocuments) if (doc !== except) schedule(doc, delay);
+  };
+  const forget = (uri: vscode.Uri): void => {
+    const key = uri.toString();
+    if (fiaDocuments.has(key) || timers.has(key)) void session?.release(uri.fsPath).catch(() => undefined);
+    clearTimeout(timers.get(key));
+    timers.delete(key);
+    retries.delete(key);
+    fiaDocuments.delete(key);
+    collection.delete(uri);
+  };
+
+  async function run(doc: vscode.TextDocument): Promise<void> {
+    const current = session;
+    if (current === undefined || doc.isClosed) return;
+    const key = doc.uri.toString();
+    const version = doc.version;
+    let result;
+    try {
+      result = await current.checkFile(doc.uri.fsPath);
+    } catch (error) {
+      log.warn(`Checking ${vscode.workspace.asRelativePath(doc.uri)} failed: ${String(error)}`);
+      return;
+    }
+    if (current !== session || doc.isClosed) return;
+    if (result.kind === "skipped") {
+      fiaDocuments.delete(key);
+      collection.delete(doc.uri);
+      return;
+    }
+    // The language server may not have the latest keystrokes yet: ask again shortly
+    if (doc.version !== version || result.text !== doc.getText()) {
+      const attempt = (retries.get(key) ?? 0) + 1;
+      retries.set(key, attempt);
+      if (attempt <= MAX_RETRIES) schedule(doc, RETRY_DELAY);
+      else log.warn(`${vscode.workspace.asRelativePath(doc.uri)}: the language server's text never matched the editor's; skipped.`);
+      return;
+    }
+    retries.delete(key);
+    fiaDocuments.add(key);
+    collection.set(doc.uri, toDiagnostics(result.problems));
+  }
+
+  /** Each time TypeScript's language server (re)starts: open a new API session on it. */
+  async function connect(sdk: unknown): Promise<void> {
+    clearTimeout(startTimer);
+    const mine = ++generation;
+    const previous = session;
+    session = undefined;
+    collection.clear();
+    fiaDocuments.clear();
+    await previous?.close().catch(() => undefined);
+    if (!isTs7Sdk(sdk)) {
+      log.error("This version of the TypeScript 7 extension hands out no API session. Update it to 1.1 or later.");
+      void notify("update", "Fia's editor checks need version 1.1 or later of the TypeScript 7 extension. Update it from the Extensions view.");
+      return;
+    }
+    try {
+      const next = await open(sdk);
+      if (mine !== generation) {
+        await next.close();
+        return;
+      }
+      session = next;
+      log.info(`Connected to TypeScript ${sdk.version}'s language server.`);
+      scheduleAll(0);
+    } catch (error) {
+      log.error(`Couldn't connect to TypeScript ${sdk.version}'s language server: ${String(error)}`);
+      if (/^7\.0\./.test(sdk.version)) {
+        const choice = await notify(
+          "version",
+          `Fia's editor checks need TypeScript 7.1 or later as the editor's TypeScript version, and ${sdk.version} is selected. Your project keeps building with its own version.`,
+          "Select Version",
+        );
+        if (choice === "Select Version") await vscode.commands.executeCommand("typescript.native-preview.selectVersion");
+      }
+    }
+  }
+
+  async function open(sdk: Ts7Sdk): Promise<FiaSession> {
+    const [apiModule, astModule] = await Promise.all([sdk.importModule("typescript/async"), sdk.importModule("typescript/ast")]);
+    if (!isApiModule(apiModule)) throw new Error("typescript/async has no language-server API (TypeScript 7.1 or later is needed)");
+    if (!isAstModule(astModule)) throw new Error("typescript/ast has no SyntaxKind enum");
+    const pipe = await sdk.initializeAPIConnection();
+    return createSession(await apiModule.API.fromLSPConnection({ pipe }), astModule.SyntaxKind);
+  }
+
+  /** Show a message once per kind, per window. */
+  const shown = new Set<string>();
+  async function notify(kind: string, message: string, ...actions: string[]): Promise<string | undefined> {
+    if (shown.has(kind)) return undefined;
+    shown.add(kind);
+    return vscode.window.showInformationMessage(message, ...actions);
+  }
+
+  context.subscriptions.push(
+    vscode.workspace.onDidOpenTextDocument((doc) => schedule(doc, 0)),
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      if (event.contentChanges.length === 0) return;
+      schedule(event.document, CHANGE_DELAY);
+      for (const doc of vscode.workspace.textDocuments) {
+        if (doc !== event.document && fiaDocuments.has(doc.uri.toString())) schedule(doc, OTHERS_DELAY);
+      }
+    }),
+    vscode.workspace.onDidSaveTextDocument((doc) => {
+      if (PROJECT_FILE.test(doc.uri.fsPath)) {
+        session?.forgetProjects();
+        scheduleAll(OTHERS_DELAY);
+      } else schedule(doc, 0);
+    }),
+    vscode.workspace.onDidCloseTextDocument((doc) => forget(doc.uri)),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (!event.affectsConfiguration("fia.check")) return;
+      if (!enabled()) {
+        collection.clear();
+        fiaDocuments.clear();
+      }
+      scheduleAll(0);
+    }),
+    vscode.commands.registerCommand("fia.checkOpenProjects", async () => {
+      const current = session;
+      if (current === undefined) {
+        void vscode.window.showWarningMessage("Fia isn't connected to TypeScript 7's language server yet: see the Fia output channel.");
+        return;
+      }
+      const byFile = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: "Fia: checking open projects" },
+        () => current.checkOpenProjects(),
+      );
+      let count = 0;
+      for (const [file, problems] of byFile) {
+        const uri = vscode.Uri.file(file);
+        if (problems.length === 0) {
+          if (!fiaDocuments.has(uri.toString())) collection.delete(uri);
+          continue;
+        }
+        count += problems.length;
+        collection.set(uri, toDiagnostics(problems));
+      }
+      void vscode.window.showInformationMessage(count === 0 ? "Fia: no problems in the open projects." : `Fia: ${count} problem(s); see the Problems panel.`);
+    }),
+    {
+      dispose: () => {
+        clearTimeout(startTimer);
+        for (const timer of timers.values()) clearTimeout(timer);
+        void session?.close();
+      },
+    },
+  );
+
+  const ts7 = vscode.extensions.getExtension(TS7_EXTENSION_ID);
+  if (ts7 === undefined) {
+    log.warn(`The TypeScript 7 extension (${TS7_EXTENSION_ID}) isn't installed; Fia's checks need its language server.`);
+    const choice = await notify("install", "Fia shows its checks through the TypeScript 7 extension, which isn't installed.", "Install");
+    if (choice === "Install") await vscode.commands.executeCommand("workbench.extensions.installExtension", TS7_EXTENSION_ID);
+    return;
+  }
+  const exported: unknown = await ts7.activate();
+  if (!isTs7ExtensionApi(exported)) {
+    log.error("The TypeScript 7 extension exports no onLanguageServerInitialized event; update it to 1.1 or later.");
+    return;
+  }
+  // The event replays for a server that is already running; if none starts, TypeScript 7 is probably off
+  startTimer = setTimeout(() => {
+    if (generation > 0) return;
+    log.info("TypeScript 7's language server hasn't started: TypeScript 7 may be turned off (js/ts.experimental.useTsgo).");
+    void notify("enable", "Fia's checks run on TypeScript 7's language server, which hasn't started. Is TypeScript 7 turned on?", "Enable TypeScript 7").then(
+      (choice) => choice === "Enable TypeScript 7" ? vscode.commands.executeCommand("typescript.native-preview.enable") : undefined,
+    );
+  }, START_TIMEOUT);
+  context.subscriptions.push(exported.onLanguageServerInitialized((sdk) => void connect(sdk)));
+}
+
+/** Called by VS Code on shutdown; the subscriptions close the session. */
+export function deactivate(): void {}

@@ -1,0 +1,12 @@
+{
+  // The extension's source: runs in VS Code's extension host, so it sees the
+  // VS Code API and no Bun types. Tests are checked by tsconfig.test.json.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vscode"],
+    "incremental": true,
+    "tsBuildInfoFile": "../vscode.tsbuildinfo"
+  },
+  "include": ["src"],
+  "exclude": ["dist"]
+}

@@ -143,4 +143,26 @@ for (const problem of problems) console.error(formatProblem(problem, process.cwd
 if (problems.length > 0) process.exit(1);
 ```
 
-Fia doesn't depend on TypeScript: you pass in the compiler's API (TypeScript 7), which your project already has. That API is still marked unstable, so keep `typescript` on the 7.0 line (`~7.0.2`) until Fia's release notes say otherwise. The [errors page](../errors.md#caught-by) lists, for every code, whether the compiler, `fia/check` or only the running app catches it.
+Fia doesn't depend on TypeScript: you pass in the compiler's API, which your project already has. `check()` takes TypeScript 7.0's API (`typescript/unstable/async` and `typescript/unstable/ast`, as above) or 7.1's, which moved to `typescript/async` and `typescript/ast`: on 7.1, change the two import paths and nothing else. The [errors page](../errors.md#caught-by) lists, for every code, whether the compiler, `fia/check` or only the running app catches it.
+
+### In your editor {#fia-check-editor}
+
+The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. It runs on the language server of the [TypeScript 7 extension](https://marketplace.visualstudio.com/items?itemName=TypeScriptTeam.native-preview), version 1.1 or later, the server that already gives you completions and type errors. So it sees your unsaved changes and starts no second compiler. TypeScript 7 has no in-editor plugins, which is why this is an extension rather than a `tsconfig.json` entry. It needs TypeScript 7.1 or later as the editor's TypeScript version. The TypeScript 7 extension's bundled version is recent enough, and your project can keep building with 7.0.
+
+Every other editor tool can do the same with `checkFile()`. It checks one file of a project the language server already has open:
+
+```ts nocheck
+import { API } from "typescript/async";
+import { SyntaxKind } from "typescript/ast";
+import { checkFile } from "@fia/core/check";
+
+// The pipe comes from the language server's custom/initializeAPISession request
+const api = await API.fromLSPConnection({ pipe });
+// Naming the file in openFiles brings the editor's latest changes to it into the snapshot
+const snapshot = await api.getCurrentLanguageServerSnapshot({ openFiles: [fileName] });
+const project = await snapshot.getDefaultProjectForFile(fileName);
+const problems = project ? await checkFile({ project, SyntaxKind, file: fileName }) : [];
+await snapshot.dispose();
+```
+
+Each problem has `line`, `column`, `endLine` and `endColumn` (1-based, the end just past the code), so an editor can underline exactly the code it is about.
