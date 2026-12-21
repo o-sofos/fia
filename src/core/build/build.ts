@@ -69,8 +69,13 @@ export interface DevOptions {
   readonly entry?: string;
   /** Port to listen on. Default 3000. */
   readonly port?: number;
-  /** Hot reload. Default true. */
+  /**
+   * Hot reload. Default true. When the system has no file watcher left to
+   * give it, `dev` serves without it and warns with W002.
+   */
   readonly hmr?: boolean;
+  /** Where to print warnings. Default `console.warn`. */
+  readonly warn?: (message: string) => void;
 }
 
 /** Options for {@link build}. */
@@ -107,6 +112,8 @@ export interface BuildResult {
 export interface DevServer {
   /** Where it serves the app. */
   readonly url: URL;
+  /** Whether hot reload is on: false when turned off, or when the system had no file watcher for it (W002). */
+  readonly hmr: boolean;
   /** Stop serving. */
   stop(): void;
 }
@@ -249,7 +256,7 @@ async function prerender(file: string, dom: PrerenderDom, url: string, timeout: 
  * ```
  *
  * @param options - `Bun`, the project folder, and optionally the entry, port and hot reload
- * @returns The running server
+ * @returns The running server, and whether hot reload is on
  * @throws E105 when there's no entry
  */
 export async function dev(options: DevOptions): Promise<DevServer> {
@@ -259,13 +266,38 @@ export async function dev(options: DevOptions): Promise<DevServer> {
   await bun.write(html, page(entry, EMPTY));
   // Bun (1.2+; Fia needs 1.5) gives an HTMLBundle as an HTML file's default export
   const { default: bundle } = (await import(html)) as { readonly default: HtmlBundle };
-  const hmr = options.hmr ?? true;
-  const server = bun.serve({
-    port: options.port ?? 3000,
-    routes: { "/*": bundle },
-    development: hmr ? { hmr: true, console: true } : true,
-  });
-  return { url: server.url, stop: () => void server.stop() };
+  // `development: true` would still start the file watcher: say hmr: false
+  const serve = (hmr: boolean) =>
+    bun.serve({ port: options.port ?? 3000, routes: { "/*": bundle }, development: { hmr, console: true } });
+  let hmr = options.hmr ?? true;
+  let server: ReturnType<typeof serve>;
+  try {
+    server = serve(hmr);
+  } catch (e) {
+    const limit = hmr ? watcherLimit(e) : undefined;
+    if (limit === undefined) throw e;
+    const warn = options.warn ?? ((message: string) => console.warn(message));
+    warn(
+      fiaMessage(
+        "W002",
+        `hot reload is off: the system has no file watcher left for it (${limit}). The app is served without it, so reload the page to see a change. To get it back, close programs that watch files (editors, other dev servers), or raise the limit on Linux: sudo sysctl ${limit === "EMFILE" ? "fs.inotify.max_user_instances=1024" : "fs.inotify.max_user_watches=524288"}.`,
+      ),
+    );
+    hmr = false;
+    server = serve(false);
+  }
+  const running = server;
+  return { url: running.url, hmr, stop: () => void running.stop() };
+}
+
+/**
+ * Whether `error` is Bun failing to start the dev server's file watcher
+ * because the system ran out of them: `EMFILE` (no inotify instance left)
+ * or `ENOSPC` (no watch left). Bun reports it only in the message.
+ */
+function watcherLimit(error: unknown): "EMFILE" | "ENOSPC" | undefined {
+  if (!(error instanceof Error) || !/file watcher/i.test(error.message)) return undefined;
+  return /\bEMFILE\b/.test(error.message) ? "EMFILE" : /\bENOSPC\b/.test(error.message) ? "ENOSPC" : undefined;
 }
 
 /**
@@ -348,8 +380,8 @@ export async function run(options: RunOptions): Promise<number> {
   }
   try {
     if (command === "dev") {
-      const server = await dev({ bun: options.bun, cwd: options.cwd, hmr, ...(entry !== undefined && { entry }), ...(port !== undefined && { port }) });
-      log(`fia dev: serving at ${server.url}`);
+      const server = await dev({ bun: options.bun, cwd: options.cwd, hmr, warn: error, ...(entry !== undefined && { entry }), ...(port !== undefined && { port }) });
+      log(`fia dev: serving at ${server.url}${server.hmr ? "" : " (hot reload off)"}`);
       return 0;
     }
     if (command === "build") {

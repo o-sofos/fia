@@ -139,7 +139,7 @@ const result = await build({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(
 if (!result.success) process.exit(1);
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L289)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L321)
 
 
 ### `dev` {#dev}
@@ -156,7 +156,7 @@ entry's imports (TypeScript, CSS, assets).
 
 - `options`: `Bun`, the project folder, and optionally the entry, port and hot reload
 
-**Returns** The running server
+**Returns** The running server, and whether hot reload is on
 
 ```ts nocheck
 import { dev } from "@fia/core/build";
@@ -165,7 +165,7 @@ const server = await dev({ bun: Bun, cwd: process.cwd() });
 console.log(`Serving at ${server.url}`);
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L255)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L262)
 
 
 ### `run` {#run}
@@ -191,7 +191,7 @@ import { run } from "@fia/core/build";
 process.exitCode = await run({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(), argv: process.argv.slice(2) });
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L324)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L356)
 
 
 ## Reactivity {#reactivity}
@@ -1770,7 +1770,7 @@ interface BuildOptions {
 
 Options for {@link build}.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L77)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L82)
 
 
 ### `BuildResult` {#BuildResult}
@@ -1788,7 +1788,7 @@ interface BuildResult {
 
 What {@link build} produced.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L97)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L102)
 
 
 ### `BuildRuntime` {#BuildRuntime}
@@ -1990,8 +1990,13 @@ interface DevOptions {
   readonly entry?: string;
   /** Port to listen on. Default 3000. */
   readonly port?: number;
-  /** Hot reload. Default true. */
+  /**
+   * Hot reload. Default true. When the system has no file watcher left to
+   * give it, `dev` serves without it and warns with W002.
+   */
   readonly hmr?: boolean;
+  /** Where to print warnings. Default `console.warn`. */
+  readonly warn?: (message: string) => void;
 }
 ```
 
@@ -2006,6 +2011,8 @@ Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/s
 interface DevServer {
   /** Where it serves the app. */
   readonly url: URL;
+  /** Whether hot reload is on: false when turned off, or when the system had no file watcher for it (W002). */
+  readonly hmr: boolean;
   /** Stop serving. */
   stop(): void;
 }
@@ -2013,7 +2020,7 @@ interface DevServer {
 
 A running dev server.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L107)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L112)
 
 
 ### `DistributiveOmit` {#DistributiveOmit}
@@ -2452,7 +2459,7 @@ interface RunOptions extends BuildOptions {
 
 Options for {@link run}: those of {@link build} plus the command line.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L115)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L122)
 
 
 ### `ServerWindow` {#ServerWindow}

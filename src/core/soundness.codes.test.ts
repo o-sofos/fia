@@ -20,7 +20,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { build } from "./build/build";
+import { build, dev, type BuildRuntime } from "./build/build";
 import { Each, Match, Portal, Show } from "./control/control";
 import { enableDiagnostics } from "./dev/dev";
 import { button, div, li, p, span } from "./elements/elements";
@@ -45,6 +45,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   E105: { by: "runtime", note: "Whether the entry file exists depends on the project's files." },
   E106: { by: "runtime", note: "What the entry does outside the browser shows only when it runs." },
   W001: { by: "runtime", note: "Keys come from the list's data." },
+  W002: { by: "runtime", note: "Whether the system has a file watcher left shows only when the dev server starts." },
   W101: { by: "check", note: "At the top level of a module. An effect created outside an owner some other way is reported by fia/dev." },
   W102: { by: "check", note: "In the computed's own body. A write in a function it calls is reported by fia/dev." },
   W103: { by: "check", note: "At the top level of a module, except `html()`, `head()` and `body()`, which belong there. An element created outside a parent some other way is reported by fia/dev." },
@@ -185,6 +186,31 @@ test("E106: fia build when main.ts throws while prerendering", async () => {
     writeFileSync(join(dir, "main.ts"), `throw new Error("window.matchMedia is not a function");`);
     const dom = { register: () => {}, unregister: async () => {} };
     await expect(build({ bun: Bun, dom, cwd: dir })).rejects.toThrow("[Fia E106]");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("W002: fia dev when the system has no file watcher left", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fia-w002-"));
+  try {
+    writeFileSync(join(dir, "main.ts"), "");
+    const warnings: string[] = [];
+    const bun: BuildRuntime = {
+      build: (options) => Bun.build(options),
+      write: (path, data) => Bun.write(path, data),
+      file: (path) => Bun.file(path),
+      // What Bun throws when no inotify instance is left
+      serve: (options) => {
+        if (typeof options.development === "object" && options.development.hmr) {
+          throw new Error("Failed to start the file watcher of the development server: EMFILE");
+        }
+        return Bun.serve({ ...options, port: 0 });
+      },
+    };
+    const server = await dev({ bun, cwd: dir, warn: (m) => void warnings.push(m) });
+    server.stop();
+    expect(warnings[0]).toStartWith("[Fia W002]");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

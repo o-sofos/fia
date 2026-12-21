@@ -24,6 +24,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E105](#e105) | Run time | Whether the entry file exists depends on the project's files. |
 | [E106](#e106) | Run time | What the entry does outside the browser shows only when it runs. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
+| [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
 | [W101](#w101) | `fia/check` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
 | [W102](#w102) | `fia/check` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
 | [W103](#w103) | `fia/check` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there. An element created outside a parent some other way is reported by fia/dev. |
@@ -165,6 +166,17 @@ type Row = { id: number; label: string };
 const rows = $({ list: [] as Row[] }, "list");
 
 Each(() => rows.list, (row) => li(row.label), (row) => row.id);
+```
+
+### W002
+
+**`fia dev` started without hot reload**, because the system had no file watcher left to give it: Bun reported `EMFILE` (no inotify instance left) or `ENOSPC` (no watch left). Editors, language servers and other dev servers each hold some, and Linux allows 128 instances per user by default. The app is still served: reload the page to see a change. To get hot reload back, close programs that watch files, or raise the limit (`EMFILE` names the first setting, `ENOSPC` the second):
+
+```bash
+sudo sysctl fs.inotify.max_user_instances=1024      # EMFILE
+sudo sysctl fs.inotify.max_user_watches=524288      # ENOSPC
+# keep it after a reboot
+echo 'fs.inotify.max_user_instances=1024' | sudo tee /etc/sysctl.d/99-inotify.conf
 ```
 
 ## Dev diagnostics

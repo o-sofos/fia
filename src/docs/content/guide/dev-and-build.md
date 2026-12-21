@@ -42,7 +42,7 @@ Fia itself stays dependency-free: it takes `Bun` and the DOM as arguments, typed
 bun run dev                  # src/main.ts, else main.ts
 bun run dev app/page.ts      # another entry
 bun run dev --port 8080      # default 3000
-bun run dev --no-hmr         # reload by hand
+bun run dev --no-hmr         # reload by hand; watches no files
 ```
 
 It writes the page for the entry to `.fia/index.html` (add `.fia` to `.gitignore`) and serves it with Bun's bundler, which follows `main.ts`'s imports: TypeScript, CSS and assets. Every path serves the app, so a client-side router can take over. With hot reload on, `import.meta.hot` is defined, which is how the template loads [`fia/dev`](debugging.md) only while developing:
@@ -56,6 +56,8 @@ if (import.meta.hot) {
 ```
 
 A production build has no `import.meta.hot`, so Bun leaves that code, and the diagnostics chunk, out of `dist/`.
+
+Hot reload needs a file watcher from the system. When none is left (Bun reports `EMFILE` or `ENOSPC`, common on Linux with an editor and other dev servers open), `fia dev` serves the app without hot reload, prints [W002](../errors.md#w002) with the limit to raise, and says `(hot reload off)` after the URL.
 
 ## `fia build`
 
@@ -89,7 +91,7 @@ const result = await build({ bun: Bun, dom: GlobalRegistrator, cwd: "/path/to/ap
 for (const file of result.files) console.log(file.path, file.size);
 ```
 
-- `DevOptions`: `bun`, `cwd`, and optionally `entry`, `port` and `hmr`. `dev` returns a `DevServer` with its `url` and `stop()`.
+- `DevOptions`: `bun`, `cwd`, and optionally `entry`, `port`, `hmr`, and `warn` to print [W002](../errors.md#w002) somewhere other than `console.warn`. `dev` returns a `DevServer` with its `url`, `hmr` (whether hot reload is on) and `stop()`.
 - `BuildOptions`: `bun`, `cwd`, `dom`, and optionally `entry`, `outdir`, `prerender`, `url` (what `location` says while prerendering) and `timeout`. `build` returns a `BuildResult`: `success`, the `files` written, and the bundler's `logs`. A failed bundle doesn't throw; check `success`.
 - `RunOptions`: those of `build`, plus `argv`, and `log` and `error` to print somewhere other than the console.
 

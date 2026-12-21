@@ -6,7 +6,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { build, dev, run, type PrerenderDom } from "./build";
+import { build, dev, run, type BuildRuntime, type PrerenderDom } from "./build";
 
 const FIA = resolve(import.meta.dir, "../mod.ts");
 const projects: string[] = [];
@@ -148,6 +148,75 @@ describe("dev()", () => {
       server.stop();
     }
     expect(existsSync(join(dir, ".fia/index.html"))).toBe(true);
+  });
+});
+
+/**
+ * Bun, except that starting a dev server with a file watcher fails the way it
+ * does when the system has none left. Records the `development` it was given.
+ */
+function outOfWatchers(errno: "EMFILE" | "ENOSPC" | "other"): BuildRuntime & { modes: unknown[]; servers: { stop(): unknown }[] } {
+  const modes: unknown[] = [];
+  const servers: { stop(): unknown }[] = [];
+  return {
+    modes,
+    servers,
+    build: (options) => Bun.build(options),
+    write: (path, data) => Bun.write(path, data),
+    file: (path) => Bun.file(path),
+    serve: (options) => {
+      modes.push(options.development);
+      const dev = options.development;
+      if (typeof dev === "object" && dev.hmr) {
+        throw new Error(errno === "other" ? "Failed to bind to port" : `Failed to start the file watcher of the development server: ${errno}`);
+      }
+      const server = Bun.serve({ ...options, port: 0 });
+      servers.push(server);
+      return server;
+    },
+  };
+}
+
+describe("dev() when the system has no file watcher left", () => {
+  test("serves without hot reload and warns with W002, naming the limit to raise", async () => {
+    const dir = project({ "main.ts": `import { body, p } from "FIA"; body(() => p("dev"));` });
+    for (const [errno, setting] of [["EMFILE", "max_user_instances"], ["ENOSPC", "max_user_watches"]] as const) {
+      const bun = outOfWatchers(errno);
+      const warnings: string[] = [];
+      const server = await dev({ bun, cwd: dir, warn: (m) => void warnings.push(m) });
+      try {
+        expect(server.hmr).toBe(false);
+        expect(bun.modes).toEqual([{ hmr: true, console: true }, { hmr: false, console: true }]);
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toStartWith(`[Fia W002] hot reload is off: the system has no file watcher left for it (${errno})`);
+        expect(warnings[0]).toContain(`fs.inotify.${setting}`);
+        expect(await (await Bun.fetch(server.url)).text()).toContain("<script");
+      } finally {
+        server.stop();
+      }
+    }
+  });
+
+  test("other errors still throw, and hmr: false never asks for a watcher", async () => {
+    const dir = project({ "main.ts": `import { body, p } from "FIA"; body(() => p("dev"));` });
+    await expect(dev({ bun: outOfWatchers("other"), cwd: dir, warn: () => {} })).rejects.toThrow("Failed to bind to port");
+    const bun = outOfWatchers("EMFILE");
+    const server = await dev({ bun, cwd: dir, hmr: false });
+    server.stop();
+    // `development: true` would start the watcher anyway
+    expect(bun.modes).toEqual([{ hmr: false, console: true }]);
+  });
+
+  test("fia dev prints the warning and says hot reload is off", async () => {
+    const dir = project({ "main.ts": `import { body, p } from "FIA"; body(() => p("dev"));` });
+    const out: string[] = [];
+    const err: string[] = [];
+    // run() leaves the server running, as on the command line: stop it through the runtime
+    const bun = outOfWatchers("EMFILE");
+    expect(await run({ bun, cwd: dir, argv: ["dev"], log: (l) => void out.push(l), error: (l) => void err.push(l) })).toBe(0);
+    for (const server of bun.servers) server.stop();
+    expect(err.join("\n")).toContain("[Fia W002]");
+    expect(out.join("\n")).toMatch(/^fia dev: serving at http:\/\/localhost:\d+\/ \(hot reload off\)$/);
   });
 });
 
