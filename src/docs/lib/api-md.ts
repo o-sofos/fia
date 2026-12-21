@@ -1,8 +1,9 @@
 /**
- * Renders the extracted API (`__SITE__.api`) as a Markdown page, so the API
- * reference goes through the same renderer, outline and search as the
- * hand-written pages. Pure: scripts/check-docs.ts uses it to validate links
- * into the reference, and the build writes it into llms-full.txt.
+ * Renders the extracted API as a Markdown page, so the API reference goes
+ * through the same renderer, outline and search as the hand-written pages.
+ * Pure: the build writes it to docs/api.md (which the site fetches for
+ * #/api) and into llms-full.txt, and scripts/check-docs.ts uses it to
+ * validate links into the reference.
  */
 
 import type { ApiEntry } from "../site-data";

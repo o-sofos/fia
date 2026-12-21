@@ -1,4 +1,4 @@
-import { $, $e, Each, Mut, a, article, aside, button, div, footer, header, img, kbd, li, main, nav, onCleanup, p, span, ul } from "fia";
+import { $, $e, Each, Match, Mut, a, article, aside, button, div, footer, header, img, kbd, li, main, nav, onCleanup, p, span, ul } from "fia";
 import type { WritableSignal } from "fia";
 import { SECTIONS } from "../content/pages";
 import type { Page } from "../lib/site-model";
@@ -6,7 +6,7 @@ import { Icon } from "./icons";
 import { MarkdownView } from "./markdown-view";
 import { route } from "./router";
 import { openSearch } from "./search";
-import { REPO, VERSION, pageBySlug } from "./site";
+import { API_SLUG, REPO, VERSION, apiState, loadApi, pageBySlug } from "./site";
 import { theme, toggleTheme } from "./theme";
 
 /** Whether the mobile navigation drawer is open */
@@ -172,19 +172,52 @@ function Article(slug: string) {
       });
       return;
     }
-    article({ class: "prose" }, () => {
-      p({ class: "eyebrow", textContent: page.section });
-      MarkdownView(page.blocks, page.slug);
-      Pager(page);
-      footer({ class: "page-meta" }, () => {
-        const href = page.file ? `${REPO}/edit/main/${page.file}` : `${REPO}/tree/main/src/core`;
-        a({ href, target: "_blank", rel: "noopener noreferrer" }, () => {
-          Icon("edit", 14);
-          span(page.file ? "Edit this page on GitHub" : "Generated from the JSDoc in src/core");
-        });
+    if (page.slug !== API_SLUG) {
+      PageBody(page);
+      return;
+    }
+    // The API reference arrives separately (api.md): most visits never open it
+    void loadApi();
+    Match(() => apiState.value, {
+      ready: () => PageBody(page),
+      failed: () => ApiPending(page, "failed"),
+      _: () => ApiPending(page, "loading"),
+    });
+  });
+}
+
+function PageBody(page: Page) {
+  article({ class: "prose" }, () => {
+    p({ class: "eyebrow", textContent: page.section });
+    MarkdownView(page.blocks, page.slug);
+    Pager(page);
+    footer({ class: "page-meta" }, () => {
+      const href = page.file ? `${REPO}/edit/main/${page.file}` : `${REPO}/tree/main/src/core`;
+      a({ href, target: "_blank", rel: "noopener noreferrer" }, () => {
+        Icon("edit", 14);
+        span(page.file ? "Edit this page on GitHub" : "Generated from the JSDoc in src/core");
       });
     });
-    Outline(page);
+  });
+  Outline(page);
+}
+
+/** The API page while api.md is on its way, or after it failed to load */
+function ApiPending(page: Page, state: "loading" | "failed") {
+  article({ class: "prose" }, () => {
+    p({ class: "eyebrow", textContent: page.section });
+    MarkdownView([{ type: "heading", level: 1, text: page.title, id: "api-reference" }], page.slug);
+    if (state === "loading") {
+      p({ role: "status", textContent: "Loading the API reference…" });
+      return;
+    }
+    p({ role: "alert" }, () => {
+      span("The API reference didn't load. Check your connection and ");
+      button({ class: "link-button", textContent: "try again", onclick: (): void => void loadApi() });
+      span(", or read ");
+      a({ href: "api.md", textContent: "the reference as Markdown" });
+      span(".");
+    });
   });
 }
 
@@ -228,6 +261,13 @@ export function startPageEffects(navSignal: WritableSignal<boolean> = navOpen) {
       if (target) target.scrollIntoView();
       else window.scrollTo(0, 0);
     });
+  });
+  // A link into the API reference (#/api#mount) reaches its section once the reference has loaded
+  $e(() => {
+    if (apiState.value !== "ready") return;
+    const { slug, anchor } = route.peek();
+    if (slug !== API_SLUG || !anchor) return;
+    requestAnimationFrame(() => document.getElementById(anchor)?.scrollIntoView());
   });
   $e(() => {
     document.body.classList.toggle("nav-open", navSignal.value);

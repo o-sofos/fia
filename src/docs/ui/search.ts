@@ -1,12 +1,14 @@
 import { $, Each, Mut, Show, a, dialog, div, input, kbd, p, span } from "fia";
 import { search } from "../lib/search";
 import { Icon } from "./icons";
-import { searchIndex } from "./site";
+import { apiState, loadApi, searchIndex } from "./site";
 
 let dialogEl: HTMLDialogElement | undefined;
 
 export function openSearch() {
   if (!dialogEl || dialogEl.open) return;
+  // Search covers the API reference too: fetch it now, results update when it lands
+  void loadApi();
   dialogEl.showModal();
   dialogEl.querySelector("input")?.select();
 }
@@ -25,7 +27,11 @@ export function startSearchShortcuts() {
 export function SearchDialog() {
   const query = $(Mut(""));
   const active = $(Mut(0));
-  const results = $(() => search(searchIndex, query.value));
+  const results = $(() => {
+    // The index grows when the API reference arrives
+    void apiState.value;
+    return search(searchIndex, query.value);
+  });
 
   const go = (href: string) => {
     dialogEl?.close();

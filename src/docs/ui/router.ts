@@ -1,7 +1,7 @@
 /** Hash routing: `#/` home, `#/<page slug>`, `#/<page slug>#<heading id>`. */
 
 import { $, Mut } from "fia";
-import { findLegacyAnchor } from "./site";
+import { findLegacyAnchor, loadApi } from "./site";
 
 export interface Route {
   slug: string;
@@ -33,8 +33,18 @@ export const route = $(() => {
 
 export function startRouter() {
   // Links from the old single-page site (#control-flow-match) still land on their section
-  const legacy = location.hash && !location.hash.startsWith("#/") ? findLegacyAnchor(location.hash.slice(1)) : null;
+  const old = location.hash && !location.hash.startsWith("#/") ? location.hash : "";
+  const legacy = old ? findLegacyAnchor(old.slice(1)) : null;
   if (legacy) history.replaceState(null, "", legacy);
+  else if (old) {
+    // Not a guide heading: it may be an API entry, which loads separately
+    void loadApi().then(() => {
+      const moved = location.hash === old ? findLegacyAnchor(old.slice(1)) : null;
+      if (!moved) return;
+      history.replaceState(null, "", moved);
+      hash.value = location.hash;
+    });
+  }
   hash.value = location.hash;
   window.addEventListener("hashchange", () => (hash.value = location.hash));
   // A link to the hash already in the URL fires no hashchange: scroll anyway

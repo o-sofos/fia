@@ -471,6 +471,21 @@ kbd {
   text-decoration-color: var(--accent);
 }
 
+/* A button that reads as a link inside text ("try again") */
+.prose .link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.prose .link-button:hover {
+  text-decoration-color: var(--accent);
+}
+
 .prose :not(pre) > code {
   font-size: 0.86em;
   padding: 2px 6px;

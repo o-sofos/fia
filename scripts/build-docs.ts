@@ -6,8 +6,9 @@
  *
  * Everything in docs/ is generated here; never edit it by hand. Facts the
  * site shows come from the repository at build time (`__SITE__`): the version
- * (jsr.json), size budgets (size-limits.json), the API reference (JSDoc in
- * src/core) and the demo sources (src/docs/demos).
+ * (jsr.json), size budgets (size-limits.json) and the demo sources
+ * (src/docs/demos). The API reference (JSDoc in src/core) goes to
+ * docs/api.md, which the site fetches only when #/api or search needs it.
  */
 
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, watch, writeFileSync } from "fs";
@@ -35,10 +36,6 @@ export function siteData(): SiteData {
     version: JSON.parse(read("jsr.json")).version,
     repo: REPO,
     sizes: (JSON.parse(read("size-limits.json")) as { name: string; gzip: number }[]).map(({ name, gzip }) => ({ name, gzip })),
-    // Element factories are listed by name only on the reference page
-    api: extractApi().entries.map((e) =>
-      e.kind === "element" ? { ...e, signature: "", doc: "", params: [], returns: "", examples: [], source: "" } : e,
-    ),
     demos: Object.fromEntries(
       readdirSync(demosDir)
         .filter((f) => f.endsWith(".ts") && f !== "index.ts")
@@ -48,13 +45,21 @@ export function siteData(): SiteData {
   };
 }
 
+/** The API reference page as Markdown: docs/api.md, which the site fetches for #/api */
+export function apiPage(): string {
+  // Element factories are listed by name only on the reference page
+  const entries = extractApi().entries.map((e) =>
+    e.kind === "element" ? { ...e, signature: "", doc: "", params: [], returns: "", examples: [], source: "" } : e,
+  );
+  return apiMarkdown(entries, REPO);
+}
+
 /**
  * llms.txt (an index for coding agents), llms-full.txt (every page as
  * Markdown) and api.md (the generated API reference as Markdown, which the
  * site shows as #/api and pages link to on GitHub)
  */
-function llmsFiles(site: SiteData): { index: string; full: string; api: string } {
-  const api = apiMarkdown(site.api, REPO);
+function llmsFiles(site: SiteData, api: string): { index: string; full: string } {
   const pages = buildPages(SECTIONS, { api });
   const index = [
     "# Fia",
@@ -83,7 +88,7 @@ function llmsFiles(site: SiteData): { index: string; full: string; api: string }
       return `<!-- ${p.file ?? `generated: ${SITE_URL}${p.slug}.md`} -->\n\n${md.trim()}\n`;
     })
     .join("\n---\n\n");
-  return { index: index.join("\n"), full, api };
+  return { index: index.join("\n"), full };
 }
 
 /** Build the site into `outDir` (default docs/). Throws on a bundling error. */
@@ -116,10 +121,11 @@ export async function buildDocs(outDir = join(ROOT, "docs"), extraHead = ""): Pr
     recursive: true,
     filter: (src) => !src.includes(":Zone.Identifier"),
   });
-  const llms = llmsFiles(site);
+  const api = apiPage();
+  const llms = llmsFiles(site, api);
   writeFileSync(join(outDir, "llms.txt"), llms.index);
   writeFileSync(join(outDir, "llms-full.txt"), llms.full);
-  writeFileSync(join(outDir, "api.md"), llms.api);
+  writeFileSync(join(outDir, "api.md"), api);
 }
 
 if (import.meta.main) {

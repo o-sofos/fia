@@ -2,7 +2,9 @@
  * Data the docs build (scripts/build-docs.ts) computes from the repository
  * and injects as the `__SITE__` global, so the site never hard-codes facts
  * that live elsewhere: the version (jsr.json), size budgets
- * (size-limits.json), the API reference (JSDoc in src/core) and demo sources.
+ * (size-limits.json) and demo sources. The API reference (JSDoc in
+ * src/core) is written next to the site as api.md instead, and the site
+ * fetches it when someone opens it: most visits never need it.
  */
 
 export interface ApiParam {
@@ -36,7 +38,6 @@ export interface SiteData {
   repo: string;
   /** Gzip budgets from size-limits.json, enforced in CI */
   sizes: { name: string; gzip: number }[];
-  api: ApiEntry[];
   /** Demo name → its source file, shown next to the live demo */
   demos: Record<string, string>;
 }
