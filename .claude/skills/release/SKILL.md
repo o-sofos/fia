@@ -20,7 +20,7 @@ Publishing happens in `.github/workflows/publish.yml` when a `v*` tag is pushed.
 2. **Run every gate.** These are the same checks CI runs. All must pass:
    ```bash
    bun run test:types && bun run test:coverage && bun run size && bun run check:pure && bun run check:escapes && bun run check:docs && bun run check:template && bun run check:evals && bun run check:vscode \
-     && FIA_FUZZ_SCALE=20 bun test src/core -t property
+     && FIA_FUZZ_SCALE=20 bun test src/core -t property --timeout 120000   # the timeout CI uses: properties outlast bun's 5s default
    ```
    Also check what will be published: `bun x jsr publish --dry-run --allow-dirty` should list only `src/core`, `src/testing` (the `@fia/core/testing` harness, without `setup.ts` or tests), the README and `jsr.json`. `publish.include` in `jsr.json` is an allowlist.
 
