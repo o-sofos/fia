@@ -101,7 +101,9 @@ describe("the extension's session on TypeScript 7.1's language server", () => {
     const byFile = await session!.checkOpenProjects();
     expect(byFile.get(app)?.map((p) => p.code)).toEqual(["W104"]);
     expect(byFile.has(other)).toBe(false);
-    expect([...byFile.values()].flat().map((p) => p.code)).toEqual(["W104"]);
+    // Only this test's folder: opening Fia's own source above loads this repo's project too, whose apps may have problems of their own
+    const here = [...byFile].filter(([file]) => file.startsWith(dir + "/"));
+    expect(here.flatMap(([, problems]) => problems).map((p) => p.code)).toEqual(["W104"]);
   }, 30_000);
   test("one check of a file, as the editor runs it after a keystroke, takes milliseconds", async () => {
     const started = performance.now();

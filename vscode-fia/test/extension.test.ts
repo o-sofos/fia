@@ -178,6 +178,7 @@ describe("the extension in a (fake) editor on TypeScript 7.1's language server",
     restart(sdk("7.0.2"));
     await until(() => state.executed.length > 0 ? true : undefined, "the select-version command");
     expect(state.messages[0]).toContain("need TypeScript 7.1 or later as the editor's TypeScript version, and 7.0.2 is selected");
+    expect(state.messages[0]).toContain("reload the window to finish updating the TypeScript 7 extension");
     expect(state.executed[0]?.command).toBe("typescript.native-preview.selectVersion");
   }, 30_000);
 

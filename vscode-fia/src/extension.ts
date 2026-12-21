@@ -147,7 +147,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (/^7\.0\./.test(sdk.version)) {
         const choice = await notify(
           "version",
-          `Fia's editor checks need TypeScript 7.1 or later as the editor's TypeScript version, and ${sdk.version} is selected. Your project keeps building with its own version.`,
+          `Fia's editor checks need TypeScript 7.1 or later as the editor's TypeScript version, and ${sdk.version} is selected. ` +
+            `Pick "Use TypeScript 7" (7.1 or later); if it shows 7.0, reload the window to finish updating the TypeScript 7 extension. ` +
+            `Your project keeps building with its own version.`,
           "Select Version",
         );
         if (choice === "Select Version") await vscode.commands.executeCommand("typescript.native-preview.selectVersion");

@@ -26,7 +26,7 @@ The editor shows the same problems as `bun run check` (`fia/check`), with the sa
 ## Requirements
 
 - The [TypeScript 7](https://marketplace.visualstudio.com/items?itemName=TypeScriptTeam.native-preview) extension (`TypeScriptTeam.native-preview`), version 1.1 or later, turned on. Fia reads your code through its language server, the one that already powers your editor's TypeScript, so it doesn't start a second compiler or re-read your files.
-- TypeScript 7.1 or later as the editor's TypeScript version. The TypeScript 7 extension's bundled version is recent enough. If you picked your workspace's version and it is 7.0, Fia asks you to switch with **TypeScript: Select Version**. The version your project builds with doesn't change.
+- TypeScript 7.1 or later as the editor's TypeScript version. The TypeScript 7 extension's bundled version is recent enough. If you picked your workspace's version and it is 7.0, Fia asks you to switch with **TypeScript: Select Version** and pick **Use TypeScript 7**. If that entry still shows 7.0, the TypeScript 7 extension was updated without a reload: run **Developer: Reload Window** first. The version your project builds with doesn't change.
 
 Fia checks a file only if its project uses Fia (`@fia/core`, whether installed from JSR with npm, Bun or Deno, or mapped with `paths`). Other TypeScript projects aren't affected.
 
