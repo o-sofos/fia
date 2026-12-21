@@ -75,13 +75,13 @@ if (!loads.ok) failures.push(`the bundle doesn't load in Node as VS Code loads i
 // 4. The package
 const out = mkdtempSync(join(tmpdir(), "fia-vsix-"));
 const vsix = keep ? join(extension, `fia-${version}.vsix`) : join(out, "fia.vsix");
-const packaged = run([join(root, "node_modules/.bin/vsce"), "package", "--no-dependencies", "--skip-license", "--out", vsix], extension);
+const packaged = run([join(root, "node_modules/.bin/vsce"), "package", "--no-dependencies", "--out", vsix], extension);
 if (!packaged.ok) failures.push(`vsce package failed:\n${packaged.output}`);
 else {
   const listing = run(["unzip", "-Z1", vsix]);
   const files = listing.output.split("\n").filter((f) => f.startsWith("extension/")).sort();
-  // vsce stores the README as readme.md
-  const expected = ["extension/dist/extension.js", "extension/icon.png", "extension/package.json", "extension/readme.md"];
+  // vsce stores the README as readme.md and the license as LICENSE.txt
+  const expected = ["extension/LICENSE.txt", "extension/dist/extension.js", "extension/icon.png", "extension/package.json", "extension/readme.md"];
   if (JSON.stringify(files) !== JSON.stringify(expected)) {
     failures.push(`the .vsix holds ${files.join(", ")}; expected exactly ${expected.join(", ")} (see vscode-fia/.vscodeignore).`);
   }

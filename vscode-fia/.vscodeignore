@@ -1,6 +1,7 @@
-# Only the bundle, the manifest, the README and the icon ship in the .vsix
+# Only the bundle, the manifest, the README, the license and the icon ship in the .vsix
 **
 !dist/extension.js
 !package.json
 !README.md
 !icon.png
+!LICENSE
