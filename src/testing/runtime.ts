@@ -8,9 +8,12 @@
 
 import { hasExecutionContext, popExecutionContext } from "../core/context/context";
 import { inspectRuntime } from "../core/reactivity/reactivity";
+import { disposeDocument } from "../core/elements/DocumentElementFactory";
 
 /**
- * Drain the execution-context stack and empty the document.
+ * Drain the execution-context stack, dispose what a top-level `html()`,
+ * `head()` or `body()` rendered, and empty the document (attributes on
+ * `<html>` included).
  *
  * @example
  * ```ts
@@ -19,8 +22,11 @@ import { inspectRuntime } from "../core/reactivity/reactivity";
  */
 export function resetDom(): void {
     while (hasExecutionContext()) popExecutionContext();
+    disposeDocument();
     document.body.innerHTML = "";
     document.head.innerHTML = "";
+    const root = document.documentElement;
+    for (const attr of Array.from(root.attributes)) root.removeAttribute(attr.name);
 }
 
 /**

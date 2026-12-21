@@ -235,13 +235,15 @@ You need a project with Fia installed; [Installation](../installation.md#your-fi
 Every HTML tag has a function with the same name. Calling it creates the element and appends it to the current parent:
 
 ```ts
-import { h1, p } from "fia";
+import { body, h1, p } from "fia";
 
-h1("My tasks");
-p("Nothing is reactive yet.");
+body(() => {
+  h1("My tasks");
+  p("Nothing is reactive yet.");
+});
 ```
 
-With no parent, elements go to `document.body`. To nest, pass a **children callback**: everything created inside it is appended to the new element.
+`body()` renders into the page's own `<body>`. Everything created inside its callback is appended to it, and every element takes a callback the same way: pass a **children callback** to nest, and everything created inside it is appended to the new element.
 
 ```ts
 div({ class: "tasks" }, () => {
@@ -848,9 +850,40 @@ div((el, onMount) => {
 
 For resources tied to a component rather than an element, use [`onCleanup`](reactivity.md#cleanup).
 
+## The page: `html()`, `head()` and `body()`
+
+At the top level of `main.ts`, `html`, `head` and `body` don't create new elements: they render into the page's own. The page's language, title, metadata and content all come from TypeScript:
+
+```ts
+import { $, Mut, html, head, body, title, meta, h1, button } from "fia";
+
+const count = $(Mut(0));
+const label = $(() => `Clicked ${count.value} times`);
+
+html({ lang: "en" }, () => {
+  head(() => {
+    title(label); // the tab title follows the count
+    meta({ name: "description", content: "A counter" });
+    meta({ property: "og:title", content: "A counter" });
+  });
+  body({ class: "app" }, () => {
+    h1("Counter");
+    button({ textContent: label, onclick: () => count.value++ });
+  });
+});
+```
+
+- `html(props, children)` sets attributes on `<html>` (`lang` is how screen readers pick a voice) and runs its children with `<html>` as the parent. It's optional: `head()` and `body()` work at the top level on their own.
+- `body()` replaces the body's content, as `mount()` replaces its target's, and applies its props to `<body>`.
+- `head()` adds its tags to `<head>`. A `<title>` or `<base>`, a `<meta>` with the same `name`, `property`, `http-equiv`, `itemprop` or `charset`, and a `<link>` with the same `rel` and `href` replace the tag already in the page, so an HTML file can keep a fallback title. `<style>` and `<script>` are always added. Keep `<meta charset>` in the HTML file: the browser reads it from the first bytes of the page, before any script runs.
+- Each renders under a root of its own, so effects inside have an owner, and each returns the page's element. Calling one again (when hot reload re-runs the module) disposes what the last call rendered and renders afresh.
+- Inside any other parent they're ordinary element functions: in a [server render](server-rendering.md), `html(() => { head(...); body(...) })` builds a whole document.
+
+`fia/check` and `fia/dev` don't report these three at the top level of a module: [W103](../errors.md#w103) is for the other elements.
+
 ## How nesting works
 
-Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes the new element, runs, and pops it, and only then is the element appended to its parent. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`. (While the callback runs, its children are in the element but the element isn't in the document yet, so a layout read like `el.offsetHeight` belongs in `onMount`.) `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
+Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes the new element, runs, and pops it, and only then is the element appended to its parent. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body` (reported as [W103](../errors.md#w103): at the top level, put it in `body()`). (While the callback runs, its children are in the element but the element isn't in the document yet, so a layout read like `el.offsetHeight` belongs in `onMount`.) `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
 
 ## Element types at a glance
 
@@ -860,6 +893,7 @@ Fia keeps a stack of parents. An element function appends its element to the top
 | Text | `h1`–`h6`, `p`, `div`, `span`, `li`, `td`, `label`, `code` | text first |
 | Interactive | `button`, `summary`, `option`, `optgroup` | text + click handler |
 | Void | `input`, `img`, `br`, `hr`, `meta`, `link` | props only |
+| Document | `html`, `head`, `body` | the page's own at the top level |
 
 The [API reference](../../../../docs/api.md#html-elements) lists every element function.
 
@@ -3723,7 +3757,8 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
 
 - **W101**: `$e()` at the top level of a module, outside any owner.
 - **W102**: a computed `$(() => ...)` that writes a signal.
-- **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent.
+- **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
+  (`head()` and `body()` are meant for the top level, so they aren't reported).
 - **W104**: a writable signal read in the arguments of an element or
   control-flow call (`p(count.value)`), which shows its first value forever.
 - **W106**: an effect that writes a signal it also reads.
@@ -3759,7 +3794,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L229)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L234)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -3810,7 +3845,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L266)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L271)
 
 
 ## Testing {#testing}
@@ -3832,7 +3867,7 @@ afterEach(() => {
 });
 ```
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L39)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L45)
 
 
 ### `checkProperty` {#checkProperty}
@@ -4057,13 +4092,15 @@ Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main
 function resetDom(): void;
 ```
 
-Drain the execution-context stack and empty the document.
+Drain the execution-context stack, dispose what a top-level `html()`,
+`head()` or `body()` rendered, and empty the document (attributes on
+`<html>` included).
 
 ```ts
 afterEach(() => resetDom()); // when your runner has no Fia preload
 ```
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L20)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L23)
 
 
 ### `rng` {#rng}
@@ -4726,6 +4763,33 @@ are preserved, and discriminated unions stay discriminated.
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L48)
 
 
+### `DocumentElementFactory` {#DocumentElementFactory}
+
+```ts
+interface DocumentElementFactory<K extends DocumentTag> extends ElementFactory<K> {}
+```
+
+The type of `html`, `head` and `body`. Called at the top level of a
+program (no parent, or `head`/`body` inside a top-level `html()`), they
+render into `document.documentElement` / `document.head` /
+`document.body` instead of creating a new element, and return it. Inside
+any other parent they create a new element like any other element
+function (a whole document in a server render, for example).
+
+Its own name lets `fia/check` tell them apart from other element
+functions: they're meant to be called at the top level, so W103 doesn't
+apply to them.
+
+```ts
+html({ lang: "en" }, () => {
+  head(() => title("My app"));
+  body(() => h1("Hello"));
+});
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L36)
+
+
 ### `DOMPropertyKey` {#DOMPropertyKey}
 
 ```ts
@@ -4867,7 +4931,7 @@ type ElementProps<K extends keyof HTMLElementTagNameMap> =
 
 Union of all attributes and event handlers for a given element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L529)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L530)
 
 
 ### `ImgElementFactory` {#ImgElementFactory}
@@ -5459,7 +5523,7 @@ The event an element's `on*` handler receives: the DOM event `Ev` with
 `currentTarget` typed as the element `E` itself, so handlers read
 `e.currentTarget.value` without a cast.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L344)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L345)
 
 
 ### `VoidElementFactory` {#VoidElementFactory}
@@ -5589,7 +5653,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W101](#w101) | `fia/check` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
 | [W102](#w102) | `fia/check` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
-| [W103](#w103) | `fia/check` | At the top level of a module. An element created outside a parent some other way is reported by fia/dev. |
+| [W103](#w103) | `fia/check` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there. An element created outside a parent some other way is reported by fia/dev. |
 | [W104](#w104) | `fia/check` | In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
 | [W106](#w106) | `fia/check` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
@@ -5760,7 +5824,15 @@ const total = $(() => todos.list.length); // ✅ derive it
 
 ### W103
 
-**An element was created with no parent context**, so Fia appended it to `document.body`. Create elements inside a parent element's children callback, or inside the component you pass to `mount()`, which uses the mount target as the parent:
+**An element was created with no parent context**, so Fia appended it to `document.body`. Create elements inside a parent element's children callback: at the top level of `main.ts`, that's [`body()`](guide/elements.md#the-page-html-head-and-body), which renders into the page's own `<body>`:
+
+```ts
+body(() => {
+  p("inside the page"); // ✅ appended to <body>
+});
+```
+
+Or inside the component you pass to `mount()`, which uses the mount target as the parent:
 
 ```ts
 mount(() => div(() => {

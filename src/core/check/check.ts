@@ -161,8 +161,11 @@ export interface CheckProblem {
 // Which Fia function a call is
 // =============================================================================
 
-/** What a call to one of Fia's functions does, for the rules. */
-type FiaCall = "element" | "control" | "effect" | "signal";
+/**
+ * What a call to one of Fia's functions does, for the rules. "document" is
+ * `head`/`body`, element functions meant for the top level of a program.
+ */
+type FiaCall = "element" | "document" | "control" | "effect" | "signal";
 
 /** Fia's source files that declare the types check() looks for, wherever the package is installed. */
 const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|svg\/svg|elements\/\w+)\.ts$/i;
@@ -179,6 +182,7 @@ function classify(symbol: TsSymbol): FiaCall | undefined {
   if (file === undefined) return undefined;
   if (file === "reactivity/reactivity") return symbol.name === "$e" ? "effect" : symbol.name === "$" ? "signal" : undefined;
   if (file === "control/control") return CONTROL.has(symbol.name) ? "control" : undefined;
+  if (symbol.name === "DocumentElementFactory") return "document";
   return symbol.name.endsWith("ElementFactory") ? "element" : undefined;
 }
 
@@ -194,7 +198,8 @@ function classify(symbol: TsSymbol): FiaCall | undefined {
  *
  * - **W101**: `$e()` at the top level of a module, outside any owner.
  * - **W102**: a computed `$(() => ...)` that writes a signal.
- * - **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent.
+ * - **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
+ *   (`head()` and `body()` are meant for the top level, so they aren't reported).
  * - **W104**: a writable signal read in the arguments of an element or
  *   control-flow call (`p(count.value)`), which shows its first value forever.
  * - **W106**: an effect that writes a signal it also reads.
@@ -458,7 +463,7 @@ async function checkFile(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKind
         }
       }
     } else {
-      if (atModuleScope(call)) {
+      if (kind !== "document" && atModuleScope(call)) {
         report("W103", call, `${name}() runs at the top level of the module, with no parent element, so it is appended to document.body. Create it inside a component passed to mount(), or inside a parent element's children callback.`);
       }
       for (const arg of call.arguments) {

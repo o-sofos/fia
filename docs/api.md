@@ -831,7 +831,8 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
 
 - **W101**: `$e()` at the top level of a module, outside any owner.
 - **W102**: a computed `$(() => ...)` that writes a signal.
-- **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent.
+- **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
+  (`head()` and `body()` are meant for the top level, so they aren't reported).
 - **W104**: a writable signal read in the arguments of an element or
   control-flow call (`p(count.value)`), which shows its first value forever.
 - **W106**: an effect that writes a signal it also reads.
@@ -867,7 +868,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L229)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L234)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -918,7 +919,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L266)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L271)
 
 
 ## Testing {#testing}
@@ -940,7 +941,7 @@ afterEach(() => {
 });
 ```
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L39)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L45)
 
 
 ### `checkProperty` {#checkProperty}
@@ -1165,13 +1166,15 @@ Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main
 function resetDom(): void;
 ```
 
-Drain the execution-context stack and empty the document.
+Drain the execution-context stack, dispose what a top-level `html()`,
+`head()` or `body()` rendered, and empty the document (attributes on
+`<html>` included).
 
 ```ts nocheck
 afterEach(() => resetDom()); // when your runner has no Fia preload
 ```
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L20)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/runtime.ts#L23)
 
 
 ### `rng` {#rng}
@@ -1834,6 +1837,33 @@ are preserved, and discriminated unions stay discriminated.
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L48)
 
 
+### `DocumentElementFactory` {#DocumentElementFactory}
+
+```ts nocheck
+interface DocumentElementFactory<K extends DocumentTag> extends ElementFactory<K> {}
+```
+
+The type of `html`, `head` and `body`. Called at the top level of a
+program (no parent, or `head`/`body` inside a top-level `html()`), they
+render into `document.documentElement` / `document.head` /
+`document.body` instead of creating a new element, and return it. Inside
+any other parent they create a new element like any other element
+function (a whole document in a server render, for example).
+
+Its own name lets `fia/check` tell them apart from other element
+functions: they're meant to be called at the top level, so W103 doesn't
+apply to them.
+
+```ts nocheck
+html({ lang: "en" }, () => {
+  head(() => title("My app"));
+  body(() => h1("Hello"));
+});
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L36)
+
+
 ### `DOMPropertyKey` {#DOMPropertyKey}
 
 ```ts nocheck
@@ -1975,7 +2005,7 @@ type ElementProps<K extends keyof HTMLElementTagNameMap> =
 
 Union of all attributes and event handlers for a given element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L529)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L530)
 
 
 ### `ImgElementFactory` {#ImgElementFactory}
@@ -2567,7 +2597,7 @@ The event an element's `on*` handler receives: the DOM event `Ev` with
 `currentTarget` typed as the element `E` itself, so handlers read
 `e.currentTarget.value` without a cast.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L344)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L345)
 
 
 ### `VoidElementFactory` {#VoidElementFactory}

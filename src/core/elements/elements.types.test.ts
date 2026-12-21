@@ -19,6 +19,10 @@ import {
   textarea,
   form,
   dialog,
+  meta,
+  html,
+  head,
+  body,
   type OnMountCallback,
 } from "./elements";
 import { $, Mut } from "../reactivity/reactivity";
@@ -511,4 +515,29 @@ input({
   div({ title: $(Mut(5)) });
   // @ts-expect-error - wrong static type
   div({ title: 5 });
+}
+
+// <meta>: exactly one of name, httpEquiv, charset or property (Open Graph)
+{
+  meta({ name: "description", content: "An app" });
+  meta({ property: "og:title", content: "An app" });
+  meta({ charset: "utf-8" });
+  // @ts-expect-error - name and property are different kinds of meta
+  meta({ name: "description", property: "og:title", content: "An app" });
+  // @ts-expect-error - property metadata needs content
+  meta({ property: "og:title" });
+}
+
+// html(), head() and body() return the page's own elements, typed
+{
+  const page: HTMLHtmlElement = html({ lang: "en" }, () => {
+    const h: HTMLHeadElement = head();
+    const b: HTMLBodyElement = body({ class: "app" }, (el) => {
+      const same: HTMLBodyElement = el;
+      void same;
+    });
+    void h;
+    void b;
+  });
+  void page;
 }

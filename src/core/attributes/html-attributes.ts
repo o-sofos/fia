@@ -125,6 +125,7 @@ export type {
     MetaNameAttrs,
     MetaHttpEquivAttrs,
     MetaCharsetAttrs,
+    MetaPropertyAttrs,
     MetaAttrs,
     BaseScriptAttrs,
     ScriptClassicAttrs,

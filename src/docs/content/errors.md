@@ -24,7 +24,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W101](#w101) | `fia/check` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
 | [W102](#w102) | `fia/check` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
-| [W103](#w103) | `fia/check` | At the top level of a module. An element created outside a parent some other way is reported by fia/dev. |
+| [W103](#w103) | `fia/check` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there. An element created outside a parent some other way is reported by fia/dev. |
 | [W104](#w104) | `fia/check` | In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
 | [W106](#w106) | `fia/check` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
@@ -197,7 +197,15 @@ const total = $(() => todos.list.length); // ✅ derive it
 
 ### W103
 
-**An element was created with no parent context**, so Fia appended it to `document.body`. Create elements inside a parent element's children callback, or inside the component you pass to `mount()`, which uses the mount target as the parent:
+**An element was created with no parent context**, so Fia appended it to `document.body`. Create elements inside a parent element's children callback: at the top level of `main.ts`, that's [`body()`](guide/elements.md#the-page-html-head-and-body), which renders into the page's own `<body>`:
+
+```ts
+body(() => {
+  p("inside the page"); // ✅ appended to <body>
+});
+```
+
+Or inside the component you pass to `mount()`, which uses the mount target as the parent:
 
 ```ts
 mount(() => div(() => {

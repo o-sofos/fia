@@ -547,6 +547,12 @@ import {
   createAnchorElement,
   type AnchorElementFactory,
 } from "./AnchorElementFactory";
+import {
+  createBodyElement,
+  createHeadElement,
+  createHtmlElement,
+  type DocumentElementFactory,
+} from "./DocumentElementFactory";
 
 // Re-export types for external use
 export type {
@@ -556,6 +562,7 @@ export type {
   InteractiveElementFactory,
   AnchorElementFactory,
   ImgElementFactory,
+  DocumentElementFactory,
 };
 
 /**
@@ -1120,12 +1127,57 @@ export const canvas = /*#__PURE__*/ createElement("canvas") as ElementFactory<"c
 export const map = /*#__PURE__*/ createElement("map") as ElementFactory<"map">;
 
 // Document structure
-/** Creates `<body>`: the document body. */
-export const body = /*#__PURE__*/ createElement("body") as ElementFactory<"body">;
-/** Creates `<head>`: the document head. */
-export const head = /*#__PURE__*/ createElement("head") as ElementFactory<"head">;
-/** Creates `<html>`: the root of an HTML document. */
-export const html = /*#__PURE__*/ createElement("html") as ElementFactory<"html">;
+/**
+ * Renders the page's `<body>`. At the top level of a program (no parent
+ * element, or inside a top-level `html()`) it renders into `document.body`: it replaces what's there (a
+ * prerendered page, or the previous `body()` call under hot reload) and
+ * returns `document.body`, with props applied to it. Inside a parent it
+ * creates a new `<body>` element, like any element function.
+ *
+ * @example
+ * ```ts
+ * body({ class: "app" }, () => {
+ *   h1("Hello");
+ *   p("No index.html needed.");
+ * });
+ * ```
+ */
+export const body = /*#__PURE__*/ createBodyElement() as DocumentElementFactory<"body">;
+/**
+ * Renders into the page's `<head>`. At the top level of a program (or inside a
+ * top-level `html()`) it renders
+ * into `document.head` and returns it: a new `<title>`, `<base>`, `<meta>`
+ * (per `name`, `property`, `http-equiv`, `itemprop` or `charset`) or `<link>`
+ * (per `rel` and `href`) replaces the matching tag already in the page, and
+ * the previous top-level `head()` call's tags are removed. Inside a parent it
+ * creates a new `<head>` element.
+ *
+ * @example
+ * ```ts
+ * const unread = $(Mut(0));
+ * head(() => {
+ *   title($(() => `Inbox (${unread.value})`));
+ *   meta({ name: "description", content: "Your messages" });
+ * });
+ * ```
+ */
+export const head = /*#__PURE__*/ createHeadElement() as DocumentElementFactory<"head">;
+/**
+ * The page's `<html>`. At the top level of a program it applies its props
+ * (`lang`, `dir`, `class`, ...) to `document.documentElement` and runs the
+ * children with it as the parent, so `head()` and `body()` inside render into
+ * the page's own; it returns `document.documentElement`. Inside a parent it
+ * creates a new `<html>` element (a whole document in a server render).
+ *
+ * @example
+ * ```ts
+ * html({ lang: "en" }, () => {
+ *   head(() => title("My app"));
+ *   body(() => h1("Hello"));
+ * });
+ * ```
+ */
+export const html = /*#__PURE__*/ createHtmlElement() as DocumentElementFactory<"html">;
 /** Creates `<hgroup>`: a heading grouped with subtitles or taglines. */
 export const hgroup = /*#__PURE__*/ createElement("hgroup") as ElementFactory<"hgroup">;
 

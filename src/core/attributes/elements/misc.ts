@@ -338,6 +338,7 @@ export interface MetaNameAttrs extends BaseMetaAttrs {
     name: Bindable<string>;
     httpEquiv?: never;
     charset?: never;
+    property?: never;
 }
 
 export interface MetaHttpEquivAttrs extends BaseMetaAttrs {
@@ -345,6 +346,7 @@ export interface MetaHttpEquivAttrs extends BaseMetaAttrs {
     /** Pragma directive. */
     httpEquiv: Bindable<HttpEquiv>;
     charset?: never;
+    property?: never;
 }
 
 export interface MetaCharsetAttrs extends GlobalAttributes {
@@ -353,12 +355,25 @@ export interface MetaCharsetAttrs extends GlobalAttributes {
     name?: never;
     httpEquiv?: never;
     content?: never;
+    property?: never;
+}
+
+/**
+ * Open Graph (and other RDFa) metadata, which link previews read:
+ * `meta({ property: "og:title", content: "My app" })`.
+ */
+export interface MetaPropertyAttrs extends BaseMetaAttrs {
+    /** The property, e.g. `"og:title"`, `"og:image"`. */
+    property: Bindable<string>;
+    name?: never;
+    httpEquiv?: never;
+    charset?: never;
 }
 
 /**
  * Attributes for meta elements (discriminated union).
  */
-export type MetaAttrs = StrictUnion<MetaNameAttrs | MetaHttpEquivAttrs | MetaCharsetAttrs>;
+export type MetaAttrs = StrictUnion<MetaNameAttrs | MetaHttpEquivAttrs | MetaCharsetAttrs | MetaPropertyAttrs>;
 
 /**
  * Base attributes for script elements.

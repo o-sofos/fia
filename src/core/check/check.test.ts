@@ -158,6 +158,16 @@ export function fine(): void {
   $(() => rows.list.filter((row) => ids.slice().length > row.id));
 }
 `,
+  "top-level-page.ts": `
+import { $, Mut, html, head, body, body as page, title, h1 } from "fia";
+const theme = $(Mut("light"));
+html({ lang: "en" }, () => {
+  head(() => title("No index.html"));
+  body(() => h1("html(), head() and body() belong at the top level"));
+});
+head(() => title("also without html()"));
+page({ class: theme.value }, () => h1("still a render read")); // W104
+`,
 };
 
 let dir = "";

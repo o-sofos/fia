@@ -136,9 +136,40 @@ div((el, onMount) => {
 
 For resources tied to a component rather than an element, use [`onCleanup`](reactivity.md#cleanup).
 
+## The page: `html()`, `head()` and `body()`
+
+At the top level of `main.ts`, `html`, `head` and `body` don't create new elements: they render into the page's own. The page's language, title, metadata and content all come from TypeScript:
+
+```ts
+import { $, Mut, html, head, body, title, meta, h1, button } from "fia";
+
+const count = $(Mut(0));
+const label = $(() => `Clicked ${count.value} times`);
+
+html({ lang: "en" }, () => {
+  head(() => {
+    title(label); // the tab title follows the count
+    meta({ name: "description", content: "A counter" });
+    meta({ property: "og:title", content: "A counter" });
+  });
+  body({ class: "app" }, () => {
+    h1("Counter");
+    button({ textContent: label, onclick: () => count.value++ });
+  });
+});
+```
+
+- `html(props, children)` sets attributes on `<html>` (`lang` is how screen readers pick a voice) and runs its children with `<html>` as the parent. It's optional: `head()` and `body()` work at the top level on their own.
+- `body()` replaces the body's content, as `mount()` replaces its target's, and applies its props to `<body>`.
+- `head()` adds its tags to `<head>`. A `<title>` or `<base>`, a `<meta>` with the same `name`, `property`, `http-equiv`, `itemprop` or `charset`, and a `<link>` with the same `rel` and `href` replace the tag already in the page, so an HTML file can keep a fallback title. `<style>` and `<script>` are always added. Keep `<meta charset>` in the HTML file: the browser reads it from the first bytes of the page, before any script runs.
+- Each renders under a root of its own, so effects inside have an owner, and each returns the page's element. Calling one again (when hot reload re-runs the module) disposes what the last call rendered and renders afresh.
+- Inside any other parent they're ordinary element functions: in a [server render](server-rendering.md), `html(() => { head(...); body(...) })` builds a whole document.
+
+`fia/check` and `fia/dev` don't report these three at the top level of a module: [W103](../errors.md#w103) is for the other elements.
+
 ## How nesting works
 
-Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes the new element, runs, and pops it, and only then is the element appended to its parent. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body`. (While the callback runs, its children are in the element but the element isn't in the document yet, so a layout read like `el.offsetHeight` belongs in `onMount`.) `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
+Fia keeps a stack of parents. An element function appends its element to the top of the stack; a children callback pushes the new element, runs, and pops it, and only then is the element appended to its parent. That's why code nesting is DOM nesting, and why an element created outside any callback lands in `document.body` (reported as [W103](../errors.md#w103): at the top level, put it in `body()`). (While the callback runs, its children are in the element but the element isn't in the document yet, so a layout read like `el.offsetHeight` belongs in `onMount`.) `fragment(fn)` gives the same batching to siblings created outside a children callback. When nesting surprises you, `debugContext()` logs the current stack to the console.
 
 ## Element types at a glance
 
@@ -148,5 +179,6 @@ Fia keeps a stack of parents. An element function appends its element to the top
 | Text | `h1`–`h6`, `p`, `div`, `span`, `li`, `td`, `label`, `code` | text first |
 | Interactive | `button`, `summary`, `option`, `optgroup` | text + click handler |
 | Void | `input`, `img`, `br`, `hr`, `meta`, `link` | props only |
+| Document | `html`, `head`, `body` | the page's own at the top level |
 
 The [API reference](../../../../docs/api.md#html-elements) lists every element function.
