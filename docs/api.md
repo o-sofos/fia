@@ -14,6 +14,47 @@ All entry points tree-shake the same way, so pick the one that reads best. See [
 
 ## Mounting {#mounting}
 
+### `hydrate` {#hydrate}
+
+```ts nocheck
+function hydrate(component: () => HTMLElement, target: HTMLElement | string = document.body): () => void;
+```
+
+Mount a Fia application over the HTML the server rendered for it
+(`renderToString`), keeping the server's nodes: each element adopts the
+node already in the page, gets its event handlers and bindings, and text
+that's already right isn't written again. Text the user typed into a
+field before the script ran is kept, and reported with an `input` event
+(`change` for a checkbox), so handlers see it.
+
+Render the same component with the same data as the server. Where the
+client renders something else (a different tag, text or branch), the rest
+of that element or block is rendered fresh, and `fia/dev` warns W108.
+Returns a function that unmounts, as {@link mount} does.
+
+**Parameters**
+
+- `component`: The component the server rendered
+- `target`: CSS selector string or HTMLElement holding the server's HTML
+
+**Returns** A function that unmounts the app
+
+```ts nocheck
+import { hydrate, div, h1, button, $, Mut } from "@fia/core";
+
+// The server sent renderToString(App) inside <main id="app">
+const App = () => div(() => {
+  const count = $(Mut(0));
+  h1("Hello, Fia!");
+  button($(() => `Clicked ${count.value} times`), () => count.value++);
+});
+
+hydrate(App, "#app");
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L111)
+
+
 ### `mount` {#mount}
 
 ```ts nocheck
@@ -25,7 +66,8 @@ Mount a Fia application to a DOM element.
 Clears the target element's contents, renders the component inside its own
 root scope and appends it. Returns a function that unmounts: it disposes
 every effect, computed, control-flow block and cleanup the app created,
-and removes the app's element.
+and removes the app's element. To take over HTML the server rendered
+without building it again, use {@link hydrate}.
 
 **Parameters**
 
@@ -46,7 +88,7 @@ const unmount = mount(App, "#app");
 unmount();
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L31)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L69)
 
 
 ### `renderToString` {#renderToString}
@@ -139,7 +181,7 @@ const result = await build({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(
 if (!result.success) process.exit(1);
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L321)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L331)
 
 
 ### `dev` {#dev}
@@ -165,7 +207,7 @@ const server = await dev({ bun: Bun, cwd: process.cwd() });
 console.log(`Serving at ${server.url}`);
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L262)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L272)
 
 
 ### `run` {#run}
@@ -191,7 +233,7 @@ import { run } from "@fia/core/build";
 process.exitCode = await run({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(), argv: process.argv.slice(2) });
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L356)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L366)
 
 
 ## Reactivity {#reactivity}
@@ -620,7 +662,7 @@ Catch(
 );
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L228)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L264)
 
 
 ### `Each` {#Each}
@@ -667,7 +709,7 @@ Each(() => todos.items, (todo) => {
 }, (todo) => todo.id);
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L406)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L456)
 
 
 ### `Match` {#Match}
@@ -733,7 +775,7 @@ Match(load, "status", {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L764)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L819)
 
 
 ### `Portal` {#Portal}
@@ -754,7 +796,7 @@ Show(() => state.open, () => {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L288)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L338)
 
 
 ### `Show` {#Show}
@@ -791,7 +833,7 @@ Show(() => data.loading, {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L154)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L186)
 
 
 ## Execution context {#execution-context}
@@ -811,7 +853,7 @@ div(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L86)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L151)
 
 
 ### `fragment` {#fragment}
@@ -835,7 +877,7 @@ ul(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L116)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L181)
 
 
 ## Element utilities {#element-utilities}
@@ -1462,6 +1504,8 @@ Turn on dev-mode warnings (`[Fia W1xx]`) for common mistakes:
 - **W105**: a deprecated call shape (children after text on `button` and the other interactive elements).
 - **W106**: an effect that writes a signal it read in the same run (it re-runs itself).
 - **W107**: `Show`, `Each` or `Match` over something that reads no signals (static structure).
+- **W108**: `hydrate` (or a prerendered `body()`) found server HTML the client renders differently;
+  the diagnostic's `subject` is the node where they part.
 - **W201–W232**: accessibility problems in the rendered page, checked against
   WCAG 2.2 AA after every DOM change (see `audit` in `fia/a11y`). Each is
   reported once per element, with the element as the diagnostic's `subject`.
@@ -1484,7 +1528,7 @@ if (import.meta.env?.DEV) {
 }
 ```
 
-Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L95)
+Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L99)
 
 
 ### `InspectedNode` {#InspectedNode}
@@ -1745,7 +1789,7 @@ Branded string type that prevents union simplification.
 This allows `"1rem" | AssignableString` to remain as-is instead of
 being simplified to just `string` or `CSSLength`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L197)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L198)
 
 
 ### `AuditOptions` {#AuditOptions}
@@ -1950,7 +1994,7 @@ type Child =
 Valid child types for element content.
 Can be text, numbers, booleans, reactive signals, elements, or render callbacks.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L177)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L178)
 
 
 ### `ChildrenCallback` {#ChildrenCallback}
@@ -1969,7 +2013,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L171)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L172)
 
 
 ### `Context` {#Context}
@@ -2038,7 +2082,7 @@ Style objects are validated one level deeper: `const P` inference means the
 object is checked by assignability, not as a fresh literal, so without this
 misspelled CSS properties (`colr`, `widht`) would slip through silently.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L79)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L80)
 
 
 ### `DevOptions` {#DevOptions}
@@ -2098,7 +2142,7 @@ Helper to make Omit distributive over unions.
 This ensures that keys unique to specific union members (like 'capture' on file input)
 are preserved, and discriminated unions stay discriminated.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L48)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L49)
 
 
 ### `DocumentElementFactory` {#DocumentElementFactory}
@@ -2125,7 +2169,7 @@ html({ lang: "en" }, () => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L36)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L37)
 
 
 ### `DOMPropertyKey` {#DOMPropertyKey}
@@ -2148,7 +2192,7 @@ type DOMPropertyKey =
 Properties that should be set as DOM properties rather than attributes.
 These properties have special behavior and must be set directly on the element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L282)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L283)
 
 
 ### `ElementFactory` {#ElementFactory}
@@ -2413,7 +2457,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L157)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L158)
 
 
 ### `PrerenderDom` {#PrerenderDom}
@@ -2442,7 +2486,7 @@ type Renderable = string | number | boolean | null | undefined;
 Types that can be rendered as text content in an element.
 Includes primitives that will be converted to strings.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L113)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L114)
 
 
 ### `RenderToStringAsyncOptions` {#RenderToStringAsyncOptions}
@@ -2681,7 +2725,7 @@ type TextContent = string | number | Signal<string | number>;
 Text content that can be passed as a shorthand first argument.
 Supports static strings, numbers, or reactive signals.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L119)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L120)
 
 
 ### `TextElementFactory` {#TextElementFactory}

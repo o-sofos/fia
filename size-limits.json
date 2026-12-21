@@ -2,21 +2,21 @@
   {
     "name": "full",
     "entry": "src/core/mod.ts",
-    "gzip": 13261
+    "gzip": 14701
   },
   {
     "name": "signals-only",
     "entry": "scripts/test-bundles/signals-only.ts",
-    "gzip": 3077
+    "gzip": 3066
   },
   {
     "name": "elements-only",
     "entry": "scripts/test-bundles/elements-only.ts",
-    "gzip": 6242
+    "gzip": 6391
   },
   {
     "name": "hello-world",
     "entry": "scripts/test-bundles/hello-world.ts",
-    "gzip": 6227
+    "gzip": 6370
   }
 ]

@@ -58,6 +58,8 @@ const MESSAGES: Record<string, string> = {
     "An effect wrote a signal or store key it read in the same run, so it re-runs itself. Derive the value with $(() => ...) instead, or read it with untrack()/peek() if the effect shouldn't depend on it.",
   W107:
     "Show, Each or Match got a condition or list that reads no signals, so it can never change. Use a plain if or for loop for static structure; pass a signal or a function that reads one if it should update.",
+  W108:
+    "Hydration found server HTML that doesn't match what the client renders, so the rest of this element or block was rendered fresh. Render the same component with the same data on the server and in the browser; read browser-only values (localStorage, the window size, the time) in onMount, after hydration.",
   W105:
     "A children callback was passed after text to button/summary/option/optgroup. This shape is deprecated (after text, a function is the click handler) and is removed before 1.0. Pass the text in props: button({ textContent: \"Save\" }, (el, onMount) => { ... }).",
 };
@@ -72,6 +74,8 @@ const MESSAGES: Record<string, string> = {
  * - **W105**: a deprecated call shape (children after text on `button` and the other interactive elements).
  * - **W106**: an effect that writes a signal it read in the same run (it re-runs itself).
  * - **W107**: `Show`, `Each` or `Match` over something that reads no signals (static structure).
+ * - **W108**: `hydrate` (or a prerendered `body()`) found server HTML the client renders differently;
+ *   the diagnostic's `subject` is the node where they part.
  * - **W201–W232**: accessibility problems in the rendered page, checked against
  *   WCAG 2.2 AA after every DOM change (see `audit` in `fia/a11y`). Each is
  *   reported once per element, with the element as the diagnostic's `subject`.
@@ -98,6 +102,7 @@ export function enableDiagnostics(options: DiagnosticsOptions = {}): () => void 
     ((d: Diagnostic) => {
       // An element logs as a live node the console can reveal in the page
       if (d.code.startsWith("W2")) console.warn(d.message, d.subject);
+      else if (d.code === "W108") console.warn(d.message, d.subject, `\n${d.stack}`);
       else console.warn(`${d.message}\n${d.stack}`);
     });
   const reads = options.untrackedReads ?? true;

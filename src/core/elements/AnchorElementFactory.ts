@@ -1,5 +1,5 @@
 import { renderChildren } from "./mount-callbacks";
-import { getCurrentExecutionContext } from "../context/context";
+import { getCurrentExecutionContext, hydration, HTML_NS } from "../context/context";
 import {
   applyProps,
   applyTextContent,
@@ -67,7 +67,9 @@ export function createAnchorElement(): AnchorElementFactory {
       | ChildrenCallback<HTMLAnchorElement>,
     arg3?: ElementProps<"a">,
   ): HTMLAnchorElement => {
-    const element = document.createElement("a");
+    // Hydrating: adopt the server's node instead of creating one
+    const claimed = hydration !== undefined ? (hydration.claim("a", HTML_NS) as HTMLAnchorElement | null) : null;
+    const element = claimed ?? document.createElement("a");
 
     let href: string | undefined;
     let text: TextContent | undefined;
@@ -106,6 +108,7 @@ export function createAnchorElement(): AnchorElementFactory {
 
     // Apply href
     if (href !== undefined) {
+      if (claimed !== null) hydration?.attr(element, "href");
       element.href = href;
     }
 
@@ -122,7 +125,8 @@ export function createAnchorElement(): AnchorElementFactory {
     // Children go straight into the element (it isn't attached yet)
     if (children) renderChildren(element, children);
 
-    getCurrentExecutionContext().appendChild(element);
+    if (claimed === null) getCurrentExecutionContext().appendChild(element);
+    else hydration?.close(element);
 
 
     return element;

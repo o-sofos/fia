@@ -46,7 +46,7 @@ html({ lang: "en" }, () => {
     title(label);
     meta({ name: "description", content: "A counter" });
   });
-  body(() => {
+  body({ class: "counter" }, () => {
     h1("Counter");
     button({ textContent: label, onclick: () => count.value++ });
   });
@@ -67,7 +67,8 @@ describe("build()", () => {
     expect(page).toContain('<meta name="viewport"');
     expect(page).toContain('<title data-fia-head="">Clicked 2 times</title>');
     expect(page).toContain('<meta name="description" content="A counter" data-fia-head="">');
-    expect(page).toContain("<body><h1>Counter</h1><button>Clicked 2 times</button></body>");
+    // body() in the browser adopts these nodes: the marker tells it to
+    expect(page).toContain('<body class="counter" data-fia-hydrate=""><h1>Counter</h1><button>Clicked 2 times</button></body>');
     expect(page).toMatch(/<script type="module" crossorigin src="\.\/[\w-]+\.js"><\/script>/);
     expect(page).toMatch(/<link rel="stylesheet" crossorigin href="\.\/[\w-]+\.css">/);
     expect(result.files.map((f) => f.path.slice(dir.length + 1)).sort()).toEqual(

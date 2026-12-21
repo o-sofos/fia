@@ -8,6 +8,7 @@ import { createElement, type ElementFactory } from "./ElementFactory";
 import { renderChildren } from "./mount-callbacks";
 import { getCurrentExecutionContext, hasExecutionContext } from "../context/context";
 import { root } from "../reactivity/reactivity";
+import { hydrateInto } from "../hydration/hydration";
 import { isProps, applyProps, isChildrenCallback, type ChildrenCallback, type E, type ElementProps } from "./elements";
 
 /** The tags whose element functions render into the page itself at the top level. */
@@ -41,6 +42,13 @@ export interface DocumentElementFactory<K extends DocumentTag> extends ElementFa
  * @internal
  */
 export const PRERENDERED = "data-fia-head";
+
+/**
+ * Marks a body `fia build` prerendered: the first top-level `body()`
+ * hydrates it (adopts its nodes) instead of rendering it again.
+ * @internal
+ */
+export const HYDRATE = "data-fia-hydrate";
 
 /** Dispose what the last top-level `html()` / `head()` / `body()` rendered; the head nodes `head()` added. */
 let htmlDispose: (() => void) | undefined;
@@ -107,19 +115,27 @@ function renderHtml(props: ElementProps<"html"> | undefined, children: ChildrenC
 }
 
 /**
- * Render into `document.body`: dispose what the previous top-level `body()`
- * rendered, replace the body's content (a prerendered page, or the last run
- * of the module under hot reload), then render under a root of its own.
+ * Render into `document.body` under a root of its own, after disposing what
+ * the previous top-level `body()` rendered. A body `fia build` prerendered
+ * is hydrated: its nodes are adopted, not built again. Otherwise the body's
+ * content (the last run of the module under hot reload) is replaced.
  */
 function renderBody(props: ElementProps<"body"> | undefined, children: ChildrenCallback<E<"body">> | undefined): E<"body"> {
   bodyDispose?.();
   const el = document.body as E<"body">;
-  el.replaceChildren();
-  bodyDispose = root((dispose) => {
-    if (props) applyProps(el, props);
-    if (children) renderChildren(el, children);
-    return dispose;
-  });
+  const render = (): (() => void) =>
+    root((dispose) => {
+      if (props) applyProps(el, props);
+      if (children) renderChildren(el, children);
+      return dispose;
+    });
+  if (el.hasAttribute(HYDRATE)) {
+    el.removeAttribute(HYDRATE);
+    bodyDispose = hydrateInto(el, render);
+  } else {
+    el.replaceChildren();
+    bodyDispose = render();
+  }
   return el;
 }
 

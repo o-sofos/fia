@@ -24,7 +24,7 @@ import { build, dev, type BuildRuntime } from "./build/build";
 import { Each, Match, Portal, Show } from "./control/control";
 import { enableDiagnostics } from "./dev/dev";
 import { button, div, li, p, span } from "./elements/elements";
-import { mount } from "./mount";
+import { hydrate, mount } from "./mount";
 import { $, createContext, Mut, useContext } from "./reactivity/reactivity";
 import { renderToString } from "./server/server";
 import { render } from "../testing/mod";
@@ -53,6 +53,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   W105: { by: "compiler", note: "Code that bypasses the types still gets the old behaviour, with this warning." },
   W106: { by: "check", note: "In the effect's own body. A read or write in a function it calls is reported by fia/dev." },
   W107: { by: "runtime", note: "Whether a function reads signals shows only when it runs." },
+  W108: { by: "runtime", note: "The server's HTML and the client's state meet only in the browser." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
   P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
 };
@@ -256,4 +257,18 @@ test("W107: Show over a condition that reads no signals", () => {
     stop();
   }
   expect(codes.join("\n")).toContain("[Fia W107]");
+});
+
+test("W108: hydrating server HTML the client renders differently", () => {
+  const codes: string[] = [];
+  const stop = enableDiagnostics({ onWarning: (d) => codes.push(d.message), a11y: false });
+  const host = document.createElement("main");
+  host.innerHTML = renderToString(() => div(() => p("light")));
+  document.body.appendChild(host);
+  try {
+    hydrate(() => div(() => p("dark")), host)();
+  } finally {
+    stop();
+  }
+  expect(codes.join("\n")).toContain("[Fia W108]");
 });

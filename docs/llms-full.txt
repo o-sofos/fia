@@ -2177,7 +2177,7 @@ The build runs `main.ts` once in happy-dom, as [server rendering](server-renderi
 
 While it prerenders, event handlers aren't registered and `onMount` callbacks don't run, and `resource` data is awaited (up to `timeout`, 10 seconds by default). Code that needs a real browser, like layout reads, belongs in `onMount`; if `main.ts` throws while prerendering, the build stops with [E106](../errors.md#e106).
 
-In the browser, `main.ts` runs again and takes over: `head()` replaces the tags the build wrote (it marks them `data-fia-head`) and `body()` replaces the prerendered content with a live render. There's no hydration yet, so text typed into a field before the script loads is lost; with `--no-prerender` the page starts empty instead.
+In the browser, `main.ts` runs again and takes over: `head()` replaces the tags the build wrote (it marks them `data-fia-head`), and `body()` [hydrates](server-rendering.md#on-the-client) the prerendered content (the build marks the body `data-fia-hydrate`). It keeps the page's nodes and attaches handlers and bindings to them, and text typed into a field before the script loaded stays. Where `main.ts` renders something else in the browser, the rest of that element is rendered fresh, with a [W108](../errors.md#w108) warning. With `--no-prerender` the page starts empty, and `body()` renders it.
 
 ## From code
 
@@ -2231,7 +2231,7 @@ export function handle(): Response {
 }
 ```
 
-`renderToString` runs the component once, synchronously: bindings and control flow produce their current values, then everything it created is disposed. Event handlers aren't registered and `onMount` callbacks don't run, since nothing is mounted. Control-flow blocks leave comment markers (`<!--Show-->`) in the HTML.
+`renderToString` runs the component once, synchronously: bindings and control flow produce their current values, then everything it created is disposed. Event handlers aren't registered and `onMount` callbacks don't run, since nothing is mounted. Control-flow blocks leave comment markers (`<!--Show-->`) in the HTML, and a `Catch` that shows its fallback marks it `<!--Catch:failed-->`, which [hydration](#on-the-client) reads.
 
 Elements are created through the global `document` while a render runs, so create one `window` when the server starts and pass it to every render. Where a global `document` already exists (a browser, or tests with a DOM), leave `window` out of the `RenderToStringOptions`.
 
@@ -2265,14 +2265,18 @@ After `timeout` milliseconds (default 10 000, set in `RenderToStringAsyncOptions
 
 ## On the client
 
-Mount the same component over the server's HTML. `mount` replaces the target's content with a fresh render, which takes over the page:
+`hydrate` the same component over the server's HTML. Unlike `mount`, which replaces the target's content, it keeps the server's nodes: each element adopts the node already in the page, its event handlers and bindings attach to it, and text that's already right isn't written again.
 
 ```ts
-mount(() => div({ class: "app" }, () => h1("Hello from the server")), "#app");
+hydrate(() => div({ class: "app" }, () => h1("Hello from the server")), "#app");
 ```
 
+Attributes the server rendered and the client doesn't set are removed, so the page ends up as a client render would leave it. The client must render what the server did. Where it renders something else (another tag, different text, the other branch of a `Show`), the rest of that element or block is rendered fresh, and [`fia/dev`](../errors.md#w108) warns W108 with the node where they part. Values only the browser has, like `localStorage` or the window size, belong in `onMount`, which runs after hydration.
+
+Text typed into a field before the script loaded is kept: the field keeps the user's value instead of the one the component passes, and `hydrate` fires an `input` event on it (`change` for a checkbox) so the handlers see it. To show the value before the script loads, the server writes an input's `value` and `checked` into the HTML.
+
 > [!NOTE]
-> Fia doesn't hydrate yet: the client renders again instead of adopting the server's nodes, and a resource fetches its data again. The server HTML still gives users and crawlers the content before the script runs. Hydration is on the [roadmap](https://github.com/o-sofos/fia/blob/main/ROADMAP.md).
+> A `resource` fetches its data again in the browser, so a block that rendered the data on the server starts in its loading state, with a W108 warning.
 
 ---
 
@@ -3063,6 +3067,47 @@ All entry points tree-shake the same way, so pick the one that reads best. See [
 
 ## Mounting {#mounting}
 
+### `hydrate` {#hydrate}
+
+```ts
+function hydrate(component: () => HTMLElement, target: HTMLElement | string = document.body): () => void;
+```
+
+Mount a Fia application over the HTML the server rendered for it
+(`renderToString`), keeping the server's nodes: each element adopts the
+node already in the page, gets its event handlers and bindings, and text
+that's already right isn't written again. Text the user typed into a
+field before the script ran is kept, and reported with an `input` event
+(`change` for a checkbox), so handlers see it.
+
+Render the same component with the same data as the server. Where the
+client renders something else (a different tag, text or branch), the rest
+of that element or block is rendered fresh, and `fia/dev` warns W108.
+Returns a function that unmounts, as {@link mount} does.
+
+**Parameters**
+
+- `component`: The component the server rendered
+- `target`: CSS selector string or HTMLElement holding the server's HTML
+
+**Returns** A function that unmounts the app
+
+```ts
+import { hydrate, div, h1, button, $, Mut } from "@fia/core";
+
+// The server sent renderToString(App) inside <main id="app">
+const App = () => div(() => {
+  const count = $(Mut(0));
+  h1("Hello, Fia!");
+  button($(() => `Clicked ${count.value} times`), () => count.value++);
+});
+
+hydrate(App, "#app");
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L111)
+
+
 ### `mount` {#mount}
 
 ```ts
@@ -3074,7 +3119,8 @@ Mount a Fia application to a DOM element.
 Clears the target element's contents, renders the component inside its own
 root scope and appends it. Returns a function that unmounts: it disposes
 every effect, computed, control-flow block and cleanup the app created,
-and removes the app's element.
+and removes the app's element. To take over HTML the server rendered
+without building it again, use {@link hydrate}.
 
 **Parameters**
 
@@ -3095,7 +3141,7 @@ const unmount = mount(App, "#app");
 unmount();
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L31)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L69)
 
 
 ### `renderToString` {#renderToString}
@@ -3188,7 +3234,7 @@ const result = await build({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(
 if (!result.success) process.exit(1);
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L321)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L331)
 
 
 ### `dev` {#dev}
@@ -3214,7 +3260,7 @@ const server = await dev({ bun: Bun, cwd: process.cwd() });
 console.log(`Serving at ${server.url}`);
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L262)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L272)
 
 
 ### `run` {#run}
@@ -3240,7 +3286,7 @@ import { run } from "@fia/core/build";
 process.exitCode = await run({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(), argv: process.argv.slice(2) });
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L356)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L366)
 
 
 ## Reactivity {#reactivity}
@@ -3669,7 +3715,7 @@ Catch(
 );
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L228)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L264)
 
 
 ### `Each` {#Each}
@@ -3716,7 +3762,7 @@ Each(() => todos.items, (todo) => {
 }, (todo) => todo.id);
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L406)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L456)
 
 
 ### `Match` {#Match}
@@ -3782,7 +3828,7 @@ Match(load, "status", {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L764)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L819)
 
 
 ### `Portal` {#Portal}
@@ -3803,7 +3849,7 @@ Show(() => state.open, () => {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L288)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L338)
 
 
 ### `Show` {#Show}
@@ -3840,7 +3886,7 @@ Show(() => data.loading, {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L154)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L186)
 
 
 ## Execution context {#execution-context}
@@ -3860,7 +3906,7 @@ div(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L86)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L151)
 
 
 ### `fragment` {#fragment}
@@ -3884,7 +3930,7 @@ ul(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L116)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L181)
 
 
 ## Element utilities {#element-utilities}
@@ -4511,6 +4557,8 @@ Turn on dev-mode warnings (`[Fia W1xx]`) for common mistakes:
 - **W105**: a deprecated call shape (children after text on `button` and the other interactive elements).
 - **W106**: an effect that writes a signal it read in the same run (it re-runs itself).
 - **W107**: `Show`, `Each` or `Match` over something that reads no signals (static structure).
+- **W108**: `hydrate` (or a prerendered `body()`) found server HTML the client renders differently;
+  the diagnostic's `subject` is the node where they part.
 - **W201–W232**: accessibility problems in the rendered page, checked against
   WCAG 2.2 AA after every DOM change (see `audit` in `fia/a11y`). Each is
   reported once per element, with the element as the diagnostic's `subject`.
@@ -4533,7 +4581,7 @@ if (import.meta.env?.DEV) {
 }
 ```
 
-Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L95)
+Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L99)
 
 
 ### `InspectedNode` {#InspectedNode}
@@ -4794,7 +4842,7 @@ Branded string type that prevents union simplification.
 This allows `"1rem" | AssignableString` to remain as-is instead of
 being simplified to just `string` or `CSSLength`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L197)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L198)
 
 
 ### `AuditOptions` {#AuditOptions}
@@ -4999,7 +5047,7 @@ type Child =
 Valid child types for element content.
 Can be text, numbers, booleans, reactive signals, elements, or render callbacks.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L177)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L178)
 
 
 ### `ChildrenCallback` {#ChildrenCallback}
@@ -5018,7 +5066,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L171)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L172)
 
 
 ### `Context` {#Context}
@@ -5087,7 +5135,7 @@ Style objects are validated one level deeper: `const P` inference means the
 object is checked by assignability, not as a fresh literal, so without this
 misspelled CSS properties (`colr`, `widht`) would slip through silently.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L79)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L80)
 
 
 ### `DevOptions` {#DevOptions}
@@ -5147,7 +5195,7 @@ Helper to make Omit distributive over unions.
 This ensures that keys unique to specific union members (like 'capture' on file input)
 are preserved, and discriminated unions stay discriminated.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L48)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L49)
 
 
 ### `DocumentElementFactory` {#DocumentElementFactory}
@@ -5174,7 +5222,7 @@ html({ lang: "en" }, () => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L36)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L37)
 
 
 ### `DOMPropertyKey` {#DOMPropertyKey}
@@ -5197,7 +5245,7 @@ type DOMPropertyKey =
 Properties that should be set as DOM properties rather than attributes.
 These properties have special behavior and must be set directly on the element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L282)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L283)
 
 
 ### `ElementFactory` {#ElementFactory}
@@ -5462,7 +5510,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L157)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L158)
 
 
 ### `PrerenderDom` {#PrerenderDom}
@@ -5491,7 +5539,7 @@ type Renderable = string | number | boolean | null | undefined;
 Types that can be rendered as text content in an element.
 Includes primitives that will be converted to strings.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L113)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L114)
 
 
 ### `RenderToStringAsyncOptions` {#RenderToStringAsyncOptions}
@@ -5730,7 +5778,7 @@ type TextContent = string | number | Signal<string | number>;
 Text content that can be passed as a shorthand first argument.
 Supports static strings, numbers, or reactive signals.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L119)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L120)
 
 
 ### `TextElementFactory` {#TextElementFactory}
@@ -6140,6 +6188,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
 | [W106](#w106) | `fia/check` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
+| [W108](#w108) | Run time | The server's HTML and the client's state meet only in the browser. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -6408,6 +6457,28 @@ if (config.compact) p("Compact view"); // ✅ static structure
 ```
 
 If it should update, make the value reactive (`$(Mut(…))` or a store field) and read it inside the function.
+
+### W108
+
+**Hydration found server HTML that doesn't match what the client renders.** [`hydrate`](guide/server-rendering.md#on-the-client), and `body()` over a page `fia build` prerendered, adopt the server's nodes one by one. Where the client renders a different tag, different text or another branch, the rest of that element or block is rendered fresh. The page still ends up right, but those nodes are built twice, and what the user saw changes as the script loads. The diagnostic's `subject` is the node where the two part.
+
+The usual cause is a value that differs between the server and the browser while rendering: `localStorage`, the window size, the time, a random id. Render the same thing on both sides, and change it in `onMount`, which runs after hydration:
+
+```ts
+const theme = $(Mut("light"));
+
+div((el, onMount) => {
+  // ❌ p(localStorage.getItem("theme") ?? "light")   (the server has no localStorage)
+  p(theme); // ✅ the server renders "light" too
+  onMount(() => {
+    theme.value = localStorage.getItem("theme") ?? "light"; // then the browser's value
+  });
+});
+```
+
+Two other causes:
+- **A `resource`.** It fetches again in the browser, so a block that showed its data on the server shows the loading state first, with this warning.
+- **HTML the browser's parser rewrites.** The parser adds a `<tbody>` to a `table` that has none, and closes a `p` before a `div`. Write the HTML as the parser would leave it, for example `table(() => tbody(() => tr(...)))`.
 
 ## Performance
 

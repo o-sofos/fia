@@ -32,6 +32,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
 | [W106](#w106) | `fia/check` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
+| [W108](#w108) | Run time | The server's HTML and the client's state meet only in the browser. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -302,6 +303,28 @@ if (config.compact) p("Compact view"); // ✅ static structure
 ```
 
 If it should update, make the value reactive (`$(Mut(…))` or a store field) and read it inside the function.
+
+### W108
+
+**Hydration found server HTML that doesn't match what the client renders.** [`hydrate`](guide/server-rendering.md#on-the-client), and `body()` over a page `fia build` prerendered, adopt the server's nodes one by one. Where the client renders a different tag, different text or another branch, the rest of that element or block is rendered fresh. The page still ends up right, but those nodes are built twice, and what the user saw changes as the script loads. The diagnostic's `subject` is the node where the two part.
+
+The usual cause is a value that differs between the server and the browser while rendering: `localStorage`, the window size, the time, a random id. Render the same thing on both sides, and change it in `onMount`, which runs after hydration:
+
+```ts
+const theme = $(Mut("light"));
+
+div((el, onMount) => {
+  // ❌ p(localStorage.getItem("theme") ?? "light")   (the server has no localStorage)
+  p(theme); // ✅ the server renders "light" too
+  onMount(() => {
+    theme.value = localStorage.getItem("theme") ?? "light"; // then the browser's value
+  });
+});
+```
+
+Two other causes:
+- **A `resource`.** It fetches again in the browser, so a block that showed its data on the server shows the loading state first, with this warning.
+- **HTML the browser's parser rewrites.** The parser adds a `<tbody>` to a `table` that has none, and closes a `p` before a `div`. Write the HTML as the parser would leave it, for example `table(() => tbody(() => tr(...)))`.
 
 ## Performance
 

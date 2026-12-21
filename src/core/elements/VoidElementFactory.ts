@@ -1,4 +1,4 @@
-import { getCurrentExecutionContext } from "../context/context";
+import { getCurrentExecutionContext, hydration, HTML_NS } from "../context/context";
 import {
   applyProps,
   type ContextualValidateProps,
@@ -48,9 +48,12 @@ export function createVoidElement<K extends keyof HTMLElementTagNameMap>(
   tag: K,
 ): VoidElementFactory<K> {
   return ((props?: ElementProps<K>): E<K> => {
-    const element = document.createElement(tag);
+    // Hydrating: adopt the server's node instead of creating one
+    const claimed = hydration !== undefined ? (hydration.claim(tag, HTML_NS) as HTMLElementTagNameMap[K] | null) : null;
+    const element = claimed ?? document.createElement(tag);
     if (props) applyProps(element, props);
-    getCurrentExecutionContext().appendChild(element);
+    if (claimed === null) getCurrentExecutionContext().appendChild(element);
+    else hydration?.close(element);
     return element;
   }) as VoidElementFactory<K>;
 }

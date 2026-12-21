@@ -15,7 +15,7 @@
  */
 
 import { setServerRendering } from "../context/context";
-import { PRERENDERED, disposeDocument } from "../elements/DocumentElementFactory";
+import { HYDRATE, PRERENDERED, disposeDocument } from "../elements/DocumentElementFactory";
 import { fiaMessage } from "../errors";
 import { resourcesInFlight } from "../reactivity/resource";
 
@@ -171,6 +171,8 @@ interface Prerendered {
   readonly head: string;
   /** Whether the app set a viewport itself. */
   readonly viewport: boolean;
+  /** Attributes of `<body>`, as ` name="value"`, with {@link HYDRATE} when it has content. */
+  readonly bodyAttrs: string;
   /** The body's content. */
   readonly body: string;
 }
@@ -186,12 +188,19 @@ function page(entry: string, parts: Prerendered): string {
 <meta charset="utf-8">${viewport}${parts.head ? `\n${parts.head}` : ""}
 <script type="module" src="${escapeAttr(src)}"></script>
 </head>
-<body>${parts.body}</body>
+<body${parts.bodyAttrs}>${parts.body}</body>
 </html>
 `;
 }
 
-const EMPTY: Prerendered = { htmlAttrs: "", head: "", viewport: false, body: "" };
+const EMPTY: Prerendered = { htmlAttrs: "", head: "", viewport: false, bodyAttrs: "", body: "" };
+
+/** An element's attributes, as ` name="value"`. */
+function attributes(el: Element): string {
+  let out = "";
+  for (const attr of Array.from(el.attributes)) out += ` ${attr.name}="${escapeAttr(attr.value)}"`;
+  return out;
+}
 
 /** Prerenders so far: a new query each time makes the entry run again, not come from the module cache. */
 let prerenders = 0;
@@ -222,9 +231,7 @@ async function prerender(file: string, dom: PrerenderDom, url: string, timeout: 
       await new Promise((resolve) => setTimeout(resolve, 0));
     } while (resourcesInFlight() > 0 && Date.now() < deadline);
 
-    const root = document.documentElement;
-    let htmlAttrs = "";
-    for (const attr of Array.from(root.attributes)) htmlAttrs += ` ${attr.name}="${escapeAttr(attr.value)}"`;
+    const htmlAttrs = attributes(document.documentElement);
     const head: string[] = [];
     let viewport = false;
     for (const el of Array.from(document.head.children)) {
@@ -234,7 +241,10 @@ async function prerender(file: string, dom: PrerenderDom, url: string, timeout: 
       el.setAttribute(PRERENDERED, "");
       head.push(el.outerHTML);
     }
-    return { htmlAttrs, head: head.join("\n"), viewport, body: document.body.innerHTML };
+    // body() in the browser adopts the prerendered nodes instead of rendering them again
+    const body = document.body.innerHTML;
+    if (body !== "") document.body.setAttribute(HYDRATE, "");
+    return { htmlAttrs, head: head.join("\n"), viewport, bodyAttrs: attributes(document.body), body };
   } finally {
     disposeDocument();
     setServerRendering(false);

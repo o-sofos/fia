@@ -7,7 +7,7 @@
  * SVG elements require a different namespace than HTML elements.
  */
 
-import { getCurrentExecutionContext, pushExecutionContext, popExecutionContext, type ExecutionContext } from "../context/context";
+import { getCurrentExecutionContext, pushExecutionContext, popExecutionContext, hydration, type ExecutionContext } from "../context/context";
 import { effect, type Signal, isSignal, type MaybeSignal } from "../reactivity/reactivity";
 import type { PreciseEventHandlers, TypedEvent } from "../attributes/html-attributes";
 
@@ -1076,7 +1076,9 @@ function createSVGElement<K extends keyof SVGElementPropsMap>(
         arg1?: SVGProps<K> | (() => void),
         arg2?: () => void
     ): SVGElement => {
-        const element = document.createElementNS(SVG_NS, tag);
+        // Hydrating: adopt the server's node instead of creating one
+        const claimed = hydration !== undefined ? (hydration.claim(tag, SVG_NS) as SVGElement | null) : null;
+        const element = claimed ?? document.createElementNS(SVG_NS, tag);
 
         let props: Record<string, unknown> | null = null;
         let childrenFn: (() => void) | null = null;
@@ -1096,6 +1098,8 @@ function createSVGElement<K extends keyof SVGElementPropsMap>(
 
         if (childrenFn) {
             const captureCtx = new SVGCaptureContext();
+            // Hydrating: adopted children stay in place, new ones are captured
+            if (claimed !== null) hydration?.share(captureCtx, element);
             pushExecutionContext(captureCtx);
             try {
                 childrenFn();
@@ -1107,7 +1111,8 @@ function createSVGElement<K extends keyof SVGElementPropsMap>(
             }
         }
 
-        getCurrentExecutionContext().appendChild(element);
+        if (claimed === null) getCurrentExecutionContext().appendChild(element);
+        else hydration?.close(element);
         return element;
     }) as SVGElementFactory<K>;
 }
@@ -1116,13 +1121,22 @@ function createSVGVoidElement<K extends keyof SVGElementPropsMap>(
     tag: string
 ): SVGVoidElementFactory<K> {
     return ((props?: SVGProps<K>): SVGElement => {
-        const element = document.createElementNS(SVG_NS, tag);
+        // Hydrating: adopt the server's node instead of creating one
+        const claimed = hydration !== undefined ? (hydration.claim(tag, SVG_NS) as SVGElement | null) : null;
+        const element = claimed ?? document.createElementNS(SVG_NS, tag);
         if (props) {
             applySVGProps(element, props as Record<string, unknown>);
         }
-        getCurrentExecutionContext().appendChild(element);
+        if (claimed === null) getCurrentExecutionContext().appendChild(element);
+        else hydration?.close(element);
         return element;
     }) as SVGVoidElementFactory<K>;
+}
+
+/** Write an SVG text element's text, unless hydration found it already there. */
+function setSVGText(element: SVGElement, text: string): void {
+    if (hydration !== undefined && hydration.text(element, text)) return;
+    element.textContent = text;
 }
 
 function createSVGTextElement<K extends keyof SVGElementPropsMap>(
@@ -1132,25 +1146,24 @@ function createSVGTextElement<K extends keyof SVGElementPropsMap>(
         arg1?: SVGProps<K> | string | number | Signal<unknown>,
         arg2?: string | number | Signal<unknown> | (() => void)
     ): SVGElement => {
-        const element = document.createElementNS(SVG_NS, tag);
+        // Hydrating: adopt the server's node instead of creating one
+        const claimed = hydration !== undefined ? (hydration.claim(tag, SVG_NS) as SVGElement | null) : null;
+        const element = claimed ?? document.createElementNS(SVG_NS, tag);
 
         if (typeof arg1 === "string" || typeof arg1 === "number") {
-            element.textContent = String(arg1);
+            setSVGText(element, String(arg1));
         } else if (isSignal(arg1)) {
-            effect(() => {
-                element.textContent = String(arg1.value);
-            });
+            effect(() => setSVGText(element, String(arg1.value)));
         } else if (isSVGPropsObject(arg1)) {
             applySVGProps(element, arg1 as Record<string, unknown>);
 
             if (typeof arg2 === "string" || typeof arg2 === "number") {
-                element.textContent = String(arg2);
+                setSVGText(element, String(arg2));
             } else if (isSignal(arg2)) {
-                effect(() => {
-                    element.textContent = String(arg2.value);
-                });
+                effect(() => setSVGText(element, String(arg2.value)));
             } else if (typeof arg2 === "function") {
                 const captureCtx = new SVGCaptureContext();
+                if (claimed !== null) hydration?.share(captureCtx, element);
                 pushExecutionContext(captureCtx);
                 try {
                     arg2();
@@ -1163,7 +1176,8 @@ function createSVGTextElement<K extends keyof SVGElementPropsMap>(
             }
         }
 
-        getCurrentExecutionContext().appendChild(element);
+        if (claimed === null) getCurrentExecutionContext().appendChild(element);
+        else hydration?.close(element);
         return element;
     }) as SVGTextElementFactory<K>;
 }

@@ -25,6 +25,7 @@ import {
   isSignal,
 } from "../reactivity/reactivity";
 import { registerEventHandler } from "../events/events";
+import { hydration, serverRendering } from "../context/context";
 import type { ElementProps, TypedEvent } from "../attributes/html-attributes";
 import type { ReactiveCSSProperties } from "../css/css-types";
 import type { IsValidStyleValue } from "../css/grammar";
@@ -330,18 +331,25 @@ export function setElementProperty(
   switch (key) {
     case "value":
       if ("value" in element) {
+        const text = String(value ?? "");
+        // The server's HTML shows the value; hydrating keeps what the user typed
+        if (serverRendering && "defaultValue" in element) (element as HTMLInputElement | HTMLTextAreaElement).defaultValue = text;
+        if (hydration !== undefined && hydration.keep(element, "value")) break;
         (
           element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-        ).value = String(value ?? "");
+        ).value = text;
       }
       break;
     case "checked":
       if ("checked" in element) {
+        if (serverRendering) (element as HTMLInputElement).defaultChecked = Boolean(value);
+        if (hydration !== undefined && hydration.keep(element, "checked")) break;
         (element as HTMLInputElement).checked = Boolean(value);
       }
       break;
     case "selected":
       if ("selected" in element) {
+        if (serverRendering) (element as HTMLOptionElement).defaultSelected = Boolean(value);
         (element as HTMLOptionElement).selected = Boolean(value);
       }
       break;
@@ -376,12 +384,17 @@ export function setElementProperty(
         (element as HTMLInputElement).defaultChecked = Boolean(value);
       }
       break;
-    case "textContent":
-      element.textContent = String(value ?? "");
+    case "textContent": {
+      const text = String(value ?? "");
+      // Hydrating: the server's text is already there
+      if (hydration === undefined || !hydration.text(element, text)) element.textContent = text;
       break;
-    case "innerText":
-      element.innerText = String(value ?? "");
+    }
+    case "innerText": {
+      const text = String(value ?? "");
+      if (hydration === undefined || !hydration.text(element, text)) element.innerText = text;
       break;
+    }
   }
 }
 
@@ -416,6 +429,9 @@ export function assignProp(
   key: string,
   value: unknown,
 ): void {
+  if (hydration !== undefined) {
+    hydration.attr(element, key === "className" || key === "classList" ? "class" : attributeName(key));
+  }
   if (key === "class" || key === "className" || key === "classList") {
     applyClass(element, value);
   } else if (key === "style") {
@@ -817,10 +833,13 @@ export function applyTextContent(
 ): void {
   if (isSignal(text)) {
     effect(() => {
-      element.textContent = String(text.value);
+      const value = String(text.value);
+      // Hydrating: the first run finds the server's text already there
+      if (hydration === undefined || !hydration.text(element, value)) element.textContent = value;
     });
   } else {
-    element.textContent = String(text);
+    const value = String(text);
+    if (hydration === undefined || !hydration.text(element, value)) element.textContent = value;
   }
 }
 

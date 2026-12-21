@@ -24,7 +24,7 @@ export function handle(): Response {
 }
 ```
 
-`renderToString` runs the component once, synchronously: bindings and control flow produce their current values, then everything it created is disposed. Event handlers aren't registered and `onMount` callbacks don't run, since nothing is mounted. Control-flow blocks leave comment markers (`<!--Show-->`) in the HTML.
+`renderToString` runs the component once, synchronously: bindings and control flow produce their current values, then everything it created is disposed. Event handlers aren't registered and `onMount` callbacks don't run, since nothing is mounted. Control-flow blocks leave comment markers (`<!--Show-->`) in the HTML, and a `Catch` that shows its fallback marks it `<!--Catch:failed-->`, which [hydration](#on-the-client) reads.
 
 Elements are created through the global `document` while a render runs, so create one `window` when the server starts and pass it to every render. Where a global `document` already exists (a browser, or tests with a DOM), leave `window` out of the `RenderToStringOptions`.
 
@@ -58,11 +58,15 @@ After `timeout` milliseconds (default 10 000, set in `RenderToStringAsyncOptions
 
 ## On the client
 
-Mount the same component over the server's HTML. `mount` replaces the target's content with a fresh render, which takes over the page:
+`hydrate` the same component over the server's HTML. Unlike `mount`, which replaces the target's content, it keeps the server's nodes: each element adopts the node already in the page, its event handlers and bindings attach to it, and text that's already right isn't written again.
 
 ```ts
-mount(() => div({ class: "app" }, () => h1("Hello from the server")), "#app");
+hydrate(() => div({ class: "app" }, () => h1("Hello from the server")), "#app");
 ```
 
+Attributes the server rendered and the client doesn't set are removed, so the page ends up as a client render would leave it. The client must render what the server did. Where it renders something else (another tag, different text, the other branch of a `Show`), the rest of that element or block is rendered fresh, and [`fia/dev`](../errors.md#w108) warns W108 with the node where they part. Values only the browser has, like `localStorage` or the window size, belong in `onMount`, which runs after hydration.
+
+Text typed into a field before the script loaded is kept: the field keeps the user's value instead of the one the component passes, and `hydrate` fires an `input` event on it (`change` for a checkbox) so the handlers see it. To show the value before the script loads, the server writes an input's `value` and `checked` into the HTML.
+
 > [!NOTE]
-> Fia doesn't hydrate yet: the client renders again instead of adopting the server's nodes, and a resource fetches its data again. The server HTML still gives users and crawlers the content before the script runs. Hydration is on the [roadmap](https://github.com/o-sofos/fia/blob/main/ROADMAP.md).
+> A `resource` fetches its data again in the browser, so a block that rendered the data on the server starts in its loading state, with a W108 warning.

@@ -71,7 +71,7 @@ The build runs `main.ts` once in happy-dom, as [server rendering](server-renderi
 
 While it prerenders, event handlers aren't registered and `onMount` callbacks don't run, and `resource` data is awaited (up to `timeout`, 10 seconds by default). Code that needs a real browser, like layout reads, belongs in `onMount`; if `main.ts` throws while prerendering, the build stops with [E106](../errors.md#e106).
 
-In the browser, `main.ts` runs again and takes over: `head()` replaces the tags the build wrote (it marks them `data-fia-head`) and `body()` replaces the prerendered content with a live render. There's no hydration yet, so text typed into a field before the script loads is lost; with `--no-prerender` the page starts empty instead.
+In the browser, `main.ts` runs again and takes over: `head()` replaces the tags the build wrote (it marks them `data-fia-head`), and `body()` [hydrates](server-rendering.md#on-the-client) the prerendered content (the build marks the body `data-fia-hydrate`). It keeps the page's nodes and attaches handlers and bindings to them, and text typed into a field before the script loaded stays. Where `main.ts` renders something else in the browser, the rest of that element is rendered fresh, with a [W108](../errors.md#w108) warning. With `--no-prerender` the page starts empty, and `body()` renders it.
 
 ## From code
 

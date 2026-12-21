@@ -33,6 +33,71 @@ export function setServerRendering(on: boolean): void {
   serverRendering += on ? 1 : -1;
 }
 
+/**
+ * Where hydration has got to in one scope: an element's children, or the
+ * nodes between a control-flow block's markers.
+ * @internal
+ */
+export interface HydrationCursor {
+  /** The next server node to adopt; null when the scope is used up or abandoned. */
+  next: Node | null;
+  /** The scope's last server node (inclusive): nodes added after it are the client's own. */
+  last: Node | null;
+  /** The first node adopted since the scope was entered (an `Each` item's first node). */
+  first: Node | null;
+  /** True after a mismatch: everything else in the scope is rendered fresh. */
+  dead: boolean;
+}
+
+/**
+ * What the element factories and control flow ask while `hydrate` runs.
+ * Set only during hydration, so an app that never hydrates pays one
+ * `undefined` check per element and none of the code.
+ * @internal
+ */
+export interface Hydration {
+  /** Adopt the next server node if it's a `tag` element in namespace `ns`; null means create one. */
+  claim(tag: string, ns: string): Element | null;
+  /** An adopted element's children are done: remove the server nodes the client didn't render. */
+  close(element: Element): void;
+  /** The client is setting attribute `name` of an adopted element, so the server's value isn't left over. */
+  attr(element: Element, name: string): void;
+  /** True if the adopted element's server text is already `text` (the caller skips the write). */
+  text(element: Element, text: string): boolean;
+  /** True if the user changed this adopted field before hydration (the caller keeps their input). */
+  keep(element: Element, key: "value" | "checked"): boolean;
+  /** Adopt a control-flow block's markers, with a cursor over the nodes between them. */
+  region(name: string): { start: Comment; end: Comment; cursor: HydrationCursor } | null;
+  /** Render into `context` from `cursor` (an `Each` item, a block's content). */
+  enter(context: ExecutionContext, cursor: HydrationCursor): void;
+  /** `context` continues `from`'s scope, by default the current one (a `fragment()`, an SVG element's children). */
+  share(context: ExecutionContext, from?: Node): void;
+  /** A block's content is done: remove the server nodes left in `cursor`. */
+  leave(cursor: HydrationCursor, at: Node): void;
+}
+
+/**
+ * The HTML namespace, which adopted HTML elements must be in.
+ * @internal
+ */
+export const HTML_NS = "http://www.w3.org/1999/xhtml";
+
+/**
+ * The hydration in progress, if any.
+ * @internal
+ */
+export let hydration: Hydration | undefined;
+
+/**
+ * Start (`h`) or end (`undefined`) hydration; returns the previous one.
+ * @internal
+ */
+export function setHydration(h: Hydration | undefined): Hydration | undefined {
+  const prev = hydration;
+  hydration = h;
+  return prev;
+}
+
 /** Stack of parent elements/contexts */
 const executionContextStack: ExecutionContext[] = [];
 
@@ -115,6 +180,8 @@ export function debugContext(): void {
  */
 export function fragment(children: () => void): DocumentFragment {
   const frag = document.createDocumentFragment();
+  // Hydrating: nodes the server rendered stay where they are
+  if (hydration !== undefined) hydration.share(frag);
 
   // Push fragment as execution context
   pushExecutionContext(frag);

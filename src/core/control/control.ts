@@ -25,6 +25,9 @@ import {
   pushExecutionContext,
   popExecutionContext,
   getCurrentExecutionContext,
+  hydration,
+  serverRendering,
+  type HydrationCursor,
 } from "../context/context";
 
 // =============================================================================
@@ -41,19 +44,42 @@ import {
 interface Region {
   start: Comment;
   end: Comment;
+  /** Hydrating: the server's content between the markers, until the first render adopts it */
+  cursor: HydrationCursor | undefined;
 }
 
 function createRegion(name: string): Region {
+  // Hydrating: adopt the server's markers and, on the first render, what's between them
+  const adopted = hydration !== undefined ? hydration.region(name) : null;
+  if (adopted !== null) return adopted;
   const context = getCurrentExecutionContext();
   const start = document.createComment(name);
   const end = document.createComment(`/${name}`);
   context.appendChild(start);
   context.appendChild(end);
-  return { start, end };
+  return { start, end, cursor: undefined };
+}
+
+/**
+ * Hydrating: the first render is over, so remove the server nodes it didn't
+ * adopt. A cursor left from a hydration that's over (its first render threw)
+ * adopts nothing: the server's nodes all go.
+ */
+function settle(region: Region): void {
+  const cursor = region.cursor;
+  if (cursor === undefined) return;
+  region.cursor = undefined;
+  if (hydration !== undefined) hydration.leave(cursor, region.start);
+  else clearRegion(region);
 }
 
 /** Remove every node strictly between the region's markers. */
 function clearRegion(region: Region): void {
+  if (region.cursor !== undefined) {
+    // The server's content is about to be adopted, not replaced
+    if (hydration !== undefined) return;
+    region.cursor = undefined; // left from a hydration whose first render threw
+  }
   const parent = region.end.parentNode;
   if (!parent) return;
   // Whole-parent fast path: one native clear instead of N removals
@@ -72,15 +98,21 @@ function clearRegion(region: Region): void {
   }
 }
 
-/** Render `fn` untracked into a fragment. */
-function renderFragment<R>(fn: () => R): { frag: DocumentFragment; result: R } {
+/**
+ * Render `fn` untracked into a fragment. Hydrating, the content adopts the
+ * server's nodes between `region`'s markers, and only what's new goes in
+ * the fragment (inserted after them).
+ */
+function renderFragment<R>(fn: () => R, region?: Region): { frag: DocumentFragment; result: R } {
   const frag = document.createDocumentFragment();
+  if (region !== undefined && region.cursor !== undefined) hydration?.enter(frag, region.cursor);
   pushExecutionContext(frag);
   try {
     // Reads inside belong to the content's own bindings, not to the block
     return { frag, result: untracked(fn) };
   } finally {
     popExecutionContext();
+    if (region !== undefined) settle(region);
   }
 }
 
@@ -184,7 +216,8 @@ export function Show(
     const shown = condition.value;
     clearRegion(region);
     if (!shown) {
-      if (elseFn) region.end.parentNode?.insertBefore(renderFragment(elseFn).frag, region.end);
+      if (elseFn) region.end.parentNode?.insertBefore(renderFragment(elseFn, region).frag, region.end);
+      else settle(region);
       return;
     }
 
@@ -202,9 +235,12 @@ export function Show(
       return arm.last;
     });
 
-    region.end.parentNode?.insertBefore(renderFragment(() => thenFn(value)).frag, region.end);
+    region.end.parentNode?.insertBefore(renderFragment(() => thenFn(value), region).frag, region.end);
   });
 }
+
+/** Precedes a `Catch` fallback in server HTML. */
+const CATCH_FAILED = "Catch:failed";
 
 /**
  * Error boundary: renders `render`, and if it throws, or an effect, binding
@@ -250,26 +286,40 @@ export function Catch(render: () => void, fallback: (error: unknown, reset: () =
     attempt.value;
     clearRegion(region);
     if (!failed) {
+      // Hydrating over a server render that failed: the content renders
+      // fresh, and only a fallback adopts the server's
+      const adopting = region.cursor;
+      const marker = adopting !== undefined && adopting.next !== null && adopting.next.nodeType === 8 &&
+        (adopting.next as Comment).data === CATCH_FAILED ? adopting.next : null;
       const owner = createOwner();
       owner.context = { [ERROR_HANDLER]: fail };
       onCleanup(() => disposeOwner(owner));
       rendering = true;
       let frag: DocumentFragment | undefined;
       try {
-        frag = runWithOwner(owner, () => renderFragment(render).frag);
+        frag = runWithOwner(owner, () => renderFragment(render, marker === null ? region : undefined).frag);
       } catch (e) {
         fail(e);
       } finally {
         rendering = false;
       }
       if (!failed) {
+        settle(region);
         region.end.parentNode?.insertBefore(frag!, region.end);
         return;
       }
       disposeOwner(owner); // drop whatever the failed render created
+      if (marker !== null) {
+        adopting!.next = marker === adopting!.last ? null : marker.nextSibling;
+        marker.parentNode?.removeChild(marker);
+      } else {
+        clearRegion(region); // hydrating, the failed render adopted server nodes
+      }
     }
+    // The server marks a fallback, so hydration knows the content failed there
+    if (serverRendering) region.end.parentNode?.insertBefore(document.createComment(CATCH_FAILED), region.end);
     const caught = error;
-    region.end.parentNode?.insertBefore(renderFragment(() => fallback(caught, reset)).frag, region.end);
+    region.end.parentNode?.insertBefore(renderFragment(() => fallback(caught, reset), region).frag, region.end);
   });
 }
 
@@ -432,6 +482,9 @@ export function Each<T>(
   const renderItem = (item: T, index: number, key: string | number | symbol): ItemNode => {
     const itemNode: ItemNode = { owned: undefined, parent: getOwner(), context: undefined, key, item, first: null, pending: null };
     const frag = document.createDocumentFragment();
+    // Hydrating: every item adopts from the same run of server nodes
+    const cursor = hydration !== undefined ? region.cursor : undefined;
+    if (cursor !== undefined) hydration?.enter(frag, cursor);
     pushExecutionContext(frag);
     try {
       runWithOwner(itemNode, () => untracked(() => render(item, index)));
@@ -439,7 +492,7 @@ export function Each<T>(
       popExecutionContext();
     }
     const first = frag.firstChild;
-    itemNode.first = first;
+    itemNode.first = (cursor !== undefined ? cursor.first : null) ?? first;
     // A single node is inserted directly: moving it out of a fragment again costs a second DOM move
     itemNode.pending = first !== null && first === frag.lastChild ? first : frag;
     return itemNode;
@@ -494,6 +547,8 @@ export function Each<T>(
       }
     }
 
+    // Hydrating: the server's items not adopted go before new nodes are inserted
+    settle(region);
     const parent = region.end.parentNode;
 
     // Live extent of each previous item, measured before anything moves:
@@ -834,7 +889,7 @@ export function Match(
       return selected.value === handler ? now : arm.last;
     });
 
-    const rendered = renderFragment(() => handler(value));
+    const rendered = renderFragment(() => handler(value), region);
     result = rendered.result;
     version.value = version.peek() + 1;
     region.end.parentNode?.insertBefore(rendered.frag, region.end);

@@ -1,4 +1,4 @@
-import { getCurrentExecutionContext } from "../context/context";
+import { getCurrentExecutionContext, hydration, HTML_NS } from "../context/context";
 import {
   isProps,
   applyProps,
@@ -51,7 +51,9 @@ export function createImgElement(): ImgElementFactory {
     arg2?: string | ElementProps<"img">,
     arg3?: ElementProps<"img">,
   ): HTMLImageElement => {
-    const element = document.createElement("img");
+    // Hydrating: adopt the server's node instead of creating one
+    const claimed = hydration !== undefined ? (hydration.claim("img", HTML_NS) as HTMLImageElement | null) : null;
+    const element = claimed ?? document.createElement("img");
 
     let src: string | undefined;
     let alt: string | undefined;
@@ -82,11 +84,13 @@ export function createImgElement(): ImgElementFactory {
 
     // Apply src
     if (src !== undefined) {
+      if (claimed !== null) hydration?.attr(element, "src");
       element.src = src;
     }
 
     // Apply alt
     if (alt !== undefined) {
+      if (claimed !== null) hydration?.attr(element, "alt");
       element.alt = alt;
     }
 
@@ -95,7 +99,8 @@ export function createImgElement(): ImgElementFactory {
       applyProps(element, props);
     }
 
-    getCurrentExecutionContext().appendChild(element);
+    if (claimed === null) getCurrentExecutionContext().appendChild(element);
+    else hydration?.close(element);
     return element;
   }) as ImgElementFactory;
 }

@@ -1,5 +1,5 @@
 import { renderChildren } from "./mount-callbacks";
-import { getCurrentExecutionContext } from "../context/context";
+import { getCurrentExecutionContext, hydration, HTML_NS } from "../context/context";
 import { registerEventHandler } from "../events/events";
 import { diagnoseHook } from "../errors";
 import {
@@ -83,7 +83,9 @@ export function createInteractiveElement<K extends keyof HTMLElementTagNameMap>(
     arg2?: ((e: MouseEvent) => void) | ElementProps<K> | ChildrenCallback<E<K>>,
     arg3?: ((e: MouseEvent) => void) | ChildrenCallback<E<K>>,
   ): E<K> => {
-    const element = document.createElement(tag);
+    // Hydrating: adopt the server's node instead of creating one
+    const claimed = hydration !== undefined ? (hydration.claim(tag, HTML_NS) as HTMLElementTagNameMap[K] | null) : null;
+    const element = claimed ?? document.createElement(tag);
 
     let text: TextContent | undefined;
     let onclick: ((e: MouseEvent) => void) | undefined;
@@ -139,7 +141,8 @@ export function createInteractiveElement<K extends keyof HTMLElementTagNameMap>(
     if (children) renderChildren(element, children);
 
     // Mount to current context
-    getCurrentExecutionContext().appendChild(element);
+    if (claimed === null) getCurrentExecutionContext().appendChild(element);
+    else hydration?.close(element);
 
 
     return element;
