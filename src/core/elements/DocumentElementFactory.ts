@@ -35,6 +35,13 @@ type DocumentTag = "html" | "head" | "body";
  */
 export interface DocumentElementFactory<K extends DocumentTag> extends ElementFactory<K> {}
 
+/**
+ * Marks the head tags `fia build` prerendered. `head()` removes them before
+ * rendering, since it renders the same tags again, live.
+ * @internal
+ */
+export const PRERENDERED = "data-fia-head";
+
 /** Dispose what the last top-level `html()` / `head()` / `body()` rendered; the head nodes `head()` added. */
 let htmlDispose: (() => void) | undefined;
 let headDispose: (() => void) | undefined;
@@ -118,13 +125,14 @@ function renderBody(props: ElementProps<"body"> | undefined, children: ChildrenC
 
 /**
  * Render into `document.head`: remove what the previous top-level `head()`
- * rendered, render under a root of its own, then let each new keyed tag
+ * rendered and what a build prerendered, render under a root of its own, then let each new keyed tag
  * replace the one already in the page (from an HTML file or a prerender).
  */
 function renderHead(props: ElementProps<"head"> | undefined, children: ChildrenCallback<E<"head">> | undefined): E<"head"> {
   headDispose?.();
   for (const node of headNodes) node.parentNode?.removeChild(node);
   const el = document.head as E<"head">;
+  for (const node of Array.from(el.querySelectorAll(`[${PRERENDERED}]`))) node.remove();
   const before = new Set(Array.from(el.childNodes));
   headDispose = root((dispose) => {
     if (props) applyProps(el, props);

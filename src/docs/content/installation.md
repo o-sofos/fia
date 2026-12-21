@@ -9,7 +9,7 @@ Fia is published on [JSR](https://jsr.io/@fia/core) as `@fia/core`. It ships as 
 
 ## Start a new app
 
-The starter template sets up a Bun app with strict TypeScript, a component and its tests (using the [test harness](guide/testing.md)), dev diagnostics, and an `AGENTS.md` with the rules for coding agents:
+The starter template sets up a Bun app with strict TypeScript, a component and its tests (using the [test harness](guide/testing.md)), dev diagnostics, and an `AGENTS.md` with the rules for coding agents. It has no HTML file: `src/main.ts` describes the whole page.
 
 ```bash
 bun create fia my-app
@@ -17,6 +17,7 @@ cd my-app
 bun install
 bun run dev     # dev server with hot reload
 bun run check   # type-check and test
+bun run build   # prerender and bundle into dist/
 ```
 
 To add Fia to an existing project instead, install the package.
@@ -61,28 +62,30 @@ With Deno, map the name in `deno.json`:
 
 ## Your first page
 
-Bun can serve an HTML file and bundle the TypeScript it references, so a project needs only two files.
+A Fia app can be one file. At the top level of `main.ts`, `html()`, `head()` and `body()` render the page itself, so there's no HTML to write:
+
+```ts title="main.ts"
+import { $, Mut, body, button, h1, head, html, title } from "fia";
+
+const count = $(Mut(0));
+
+html({ lang: "en" }, () => {
+  head(() => title("Hello, Fia!"));
+  body(() => {
+    h1("Hello, Fia!");
+    button({ textContent: $(() => `Clicked ${count.value} times`), onclick: () => count.value++ });
+  });
+});
+```
+
+In a starter app, `bun run dev` serves it and `bun run build` prerenders it into `dist/index.html`. [Dev server and build](guide/dev-and-build.md) shows how they work and how to add them to an existing project.
+
+Without them, Bun can serve a small HTML file that loads `main.ts`:
 
 ```html title="index.html"
 <!doctype html>
-<html lang="en">
-  <body>
-    <div id="app"></div>
-    <script type="module" src="./main.ts"></script>
-  </body>
-</html>
-```
-
-```ts title="main.ts"
-import { div, h1, mount, p } from "fia";
-
-const App = () =>
-  div(() => {
-    h1("Hello, Fia!");
-    p("Edit main.ts and save: the page reloads.");
-  });
-
-mount(App, "#app");
+<meta charset="utf-8">
+<script type="module" src="./main.ts"></script>
 ```
 
 ```bash
@@ -103,7 +106,7 @@ const unmount = mount(App, "#app");
 unmount();
 ```
 
-Without `mount`, elements created at the top level append to `document.body`. That's handy for experiments; real apps should mount into a container.
+`mount` renders into a container that's already in the page. When `main.ts` owns the whole page, use [`body()`](guide/elements.md#the-page-html-head-and-body) instead, which renders into `<body>` the same way.
 
 ## Entry points
 
@@ -121,6 +124,7 @@ Without `mount`, elements created at the top level append to `document.body`. Th
 | `fia/a11y` | `audit`, `accessibleName`, `contrastRatio`, `A11Y_RULES` ([accessibility](guide/accessibility.md)) | Tests, CI scripts, development tools |
 | `fia/server` | `renderToString`, `renderToStringAsync` ([server rendering](guide/server-rendering.md)) | Rendering HTML on the server |
 | `fia/check` | `check`, `formatProblem` ([what types can't see](guide/type-safety.md#fia-check)) | A build step after `tsc`: fails on mistakes that type-check but misbehave |
+| `fia/build` | `dev`, `build`, `run` ([dev server and build](guide/dev-and-build.md)) | Serving and building an app with no HTML file, in Bun |
 | `fia/devtools` | `startInspector` (the reactive graph and owner tree as JSON, see [Debugging](guide/debugging.md)) | Development builds only |
 
 ```ts nocheck

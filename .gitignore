@@ -34,3 +34,6 @@ bench/.results
 
 # Personal Claude Code settings
 .claude/settings.local.json
+
+# Generated page of `fia dev` / `fia build`
+.fia

@@ -21,6 +21,8 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E102](#e102) | Compiler | For an element target. An element found by a selector is checked at run time. |
 | [E103](#e103) | Run time | Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null. |
 | [E104](#e104) | Run time | Whether a DOM exists depends on where the code runs. |
+| [E105](#e105) | Run time | Whether the entry file exists depends on the project's files. |
+| [E106](#e106) | Run time | What the entry does outside the browser shows only when it runs. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W101](#w101) | `fia/check` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
 | [W102](#w102) | `fia/check` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
@@ -129,6 +131,28 @@ import { renderToString } from "fia/server";
 const window = new Window();
 const html = renderToString(() => p("Hello"), { window });
 ```
+
+### E105
+
+**`fia dev` or `fia build` found no entry.** Without a name, they look for `src/main.ts`, then `main.ts`, in the folder they run in. Create one of them, or name the entry:
+
+```bash
+bun scripts/fia.ts dev app/page.ts
+```
+
+### E106
+
+**`main.ts` threw while `fia build` prerendered it.** The build runs `main.ts` once outside the browser, in happy-dom, to put the page's HTML in `index.html` before any script loads. Code that needs a real browser fails there: layout (`offsetHeight`, `getBoundingClientRect`), or a browser API happy-dom lacks. Move it into `onMount`, which the prerender doesn't run:
+
+```ts
+div((el, onMount) => {
+  onMount(() => {
+    console.log(el.getBoundingClientRect().width); // ✅ runs in the browser only
+  });
+});
+```
+
+Or build without prerendering: `bun run build --no-prerender`. The page then starts empty and fills in when the script runs.
 
 ## Warnings
 
@@ -380,11 +404,15 @@ iframe({ src: "https://maps.example.com/office", title: "Map of our office" });
 
 ### W207
 
-**The page has no language**, or `<html lang>` isn't a valid language tag (WCAG 3.1.1). Screen readers pick their voice and pronunciation from it. Set it in `index.html`:
+**The page has no language**, or `<html lang>` isn't a valid language tag (WCAG 3.1.1). Screen readers pick their voice and pronunciation from it. Set it with `html()` in `main.ts`:
 
-```html
-<html lang="en">
+```ts
+html({ lang: "en" }, () => {
+  body(() => h1("Hello"));
+});
 ```
+
+or in `index.html`, if the app has one: `<html lang="en">`.
 
 ### W208
 
@@ -396,7 +424,7 @@ p("Bonjour tout le monde", { lang: "fr" });
 
 ### W209
 
-**The page has no `<title>`** (WCAG 2.4.2). The title is the first thing a screen reader says and what tabs and history show. Add one to `index.html`, and update `document.title` when the view changes in a single-page app.
+**The page has no `<title>`** (WCAG 2.4.2). The title is the first thing a screen reader says and what tabs and history show. Add one with `head(() => title("My app"))` in `main.ts`, or in `index.html`. In a single-page app, keep it current as the view changes: `title()` takes a signal.
 
 ### W210
 
@@ -551,7 +579,7 @@ video({ src: "/talk.mp4", controls: true }, () => {
 
 ### W231
 
-**The page has no `main` landmark** (best practice, WCAG 2.4.1), so keyboard and screen-reader users can't jump past the navigation to the content. Mount the app into `<main id="app"></main>` in `index.html`, or render `main()`.
+**The page has no `main` landmark** (best practice, WCAG 2.4.1), so keyboard and screen-reader users can't jump past the navigation to the content. Render `main()` around the app (`body(() => main(App))`), or mount it into `<main id="app"></main>` in `index.html`.
 
 ### W232
 

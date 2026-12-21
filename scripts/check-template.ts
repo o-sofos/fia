@@ -1,7 +1,8 @@
 /**
  * Gate for the starter template (create-fia/): scaffold an app into a temp
  * directory, point its @fia/core at this checkout, and run the app's own
- * gates (type-check, tests, production build). Also checks that the template
+ * gates (type-check, tests, production build, which prerenders the page
+ * from src/main.ts: there's no index.html). Also checks that the template
  * stays in step with the repo:
  *
  * - create-fia's version is jsr.json's, so a new app depends on the current release;
@@ -43,9 +44,11 @@ function run(cmd: string[], what: string): void {
 try {
   linkedApp(app);
 
-  for (const f of [".gitignore", ".npmrc", "AGENTS.md", "src/App.ts", "src/App.test.ts", "scripts/fia-check.ts"]) {
+  for (const f of [".gitignore", ".npmrc", "AGENTS.md", "src/App.ts", "src/App.test.ts", "src/css.d.ts", "scripts/fia-check.ts", "scripts/fia.ts"]) {
     if (!existsSync(join(app, f))) problems.push(`the scaffolded app has no ${f}`);
   }
+  // The page is generated from src/main.ts (fia/build), not written by hand
+  if (existsSync(join(app, "index.html"))) problems.push("the scaffolded app has an index.html: src/main.ts describes the page");
   const leftovers = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).filter((e) => e.name !== "node_modules").flatMap((e) =>
       e.isDirectory() ? leftovers(join(dir, e.name)) : readFileSync(join(dir, e.name), "utf8").includes("{{") ? [join(dir, e.name)] : [],
@@ -61,6 +64,11 @@ try {
     run(["bun", "scripts/fia-check.ts"], "fia/check");
     run(["bun", "test"], "tests");
     run(["bun", "run", "build"], "production build");
+    // The build prerendered the page from src/main.ts: its language, title and content are in the HTML
+    const built = existsSync(join(app, "dist/index.html")) ? readFileSync(join(app, "dist/index.html"), "utf8") : "";
+    for (const expected of ['<html lang="en">', '<title data-fia-head="">my-app</title>', "<h1>Todos</h1>"]) {
+      if (!built.includes(expected)) problems.push(`the production build's dist/index.html has no ${expected}: did the prerender run?`);
+    }
   }
 
   // `bun create fia` and `npm create fia` start the scaffolder through a

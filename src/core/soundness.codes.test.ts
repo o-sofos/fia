@@ -17,8 +17,10 @@
  * GATES, so the docs can't promise more than the compiler does.
  */
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { build } from "./build/build";
 import { Each, Match, Portal, Show } from "./control/control";
 import { enableDiagnostics } from "./dev/dev";
 import { button, div, li, p, span } from "./elements/elements";
@@ -40,6 +42,8 @@ const GATES: Readonly<Record<string, Gate>> = {
   E102: { by: "compiler", note: "For an element target. An element found by a selector is checked at run time." },
   E103: { by: "runtime", note: "Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null." },
   E104: { by: "runtime", note: "Whether a DOM exists depends on where the code runs." },
+  E105: { by: "runtime", note: "Whether the entry file exists depends on the project's files." },
+  E106: { by: "runtime", note: "What the entry does outside the browser shows only when it runs." },
   W001: { by: "runtime", note: "Keys come from the list's data." },
   W101: { by: "check", note: "At the top level of a module. An effect created outside an owner some other way is reported by fia/dev." },
   W102: { by: "check", note: "In the computed's own body. A write in a function it calls is reported by fia/dev." },
@@ -163,6 +167,26 @@ test("E104: renderToString with no DOM", () => {
     expect(() => renderToString(() => p("x"))).toThrow("[Fia E104]");
   } finally {
     Object.defineProperty(globalThis, "document", had);
+  }
+});
+
+test("E105: fia build with no entry file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fia-e105-"));
+  try {
+    await expect(build({ bun: Bun, cwd: dir })).rejects.toThrow("[Fia E105]");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("E106: fia build when main.ts throws while prerendering", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fia-e106-"));
+  try {
+    writeFileSync(join(dir, "main.ts"), `throw new Error("window.matchMedia is not a function");`);
+    const dom = { register: () => {}, unregister: async () => {} };
+    await expect(build({ bun: Bun, dom, cwd: dir })).rejects.toThrow("[Fia E106]");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

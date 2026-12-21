@@ -116,6 +116,19 @@ describe("head() at the top level", () => {
     expect(document.head.querySelector('link[rel="stylesheet"]')).not.toBeNull();
   });
 
+  test("tags a build prerendered (marked data-fia-head) are replaced, keyed or not", () => {
+    staticHead('<meta charset="utf-8"><title data-fia-head="">Prerendered</title><style data-fia-head="">p{}</style>');
+    head(() => {
+      title("Live");
+      style({ textContent: "p{}" });
+    });
+    expect(document.head.querySelectorAll("title").length).toBe(1);
+    expect(document.title).toBe("Live");
+    expect(document.head.querySelectorAll("style").length).toBe(1);
+    expect(document.head.querySelector("[data-fia-head]")).toBeNull();
+    expect(document.head.querySelector("meta[charset]")).not.toBeNull();
+  });
+
   test("a stylesheet replaces only the same stylesheet; unkeyed tags are never replaced", () => {
     staticHead('<link rel="stylesheet" href="/a.css"><style>p{}</style>');
     head(() => {

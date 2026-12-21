@@ -9,6 +9,7 @@ import type { ApiEntry } from "../site-data";
 
 const ORDER = [
   "Mounting",
+  "Dev server and build",
   "Reactivity",
   "Control flow",
   "Execution context",

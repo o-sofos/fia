@@ -27,6 +27,7 @@ export const ENTRY_POINTS: readonly [specifier: string, file: string][] = [
   ["fia/devtools", "src/core/devtools/devtools.ts"],
   ["fia/server", "src/core/server/server.ts"],
   ["fia/check", "src/core/check/check.ts"],
+  ["fia/build", "src/core/build/build.ts"],
   ["fia/testing", "src/testing/mod.ts"],
 ];
 
@@ -186,13 +187,13 @@ function jsDocBefore(src: string, index: number): string | null {
       continue;
     }
     if (!trimmed.endsWith("*/")) return null;
-    // The comment that ends here opens at the first "/*" after the previous
-    // "*/"; it's JSDoc only if that opener is "/**". (Searching back for
-    // "/**" alone would reach an earlier declaration's JSDoc past a plain
-    // block comment.)
-    const prevClose = trimmed.lastIndexOf("*/", trimmed.length - 3);
-    const start = trimmed.indexOf("/*", prevClose < 0 ? 0 : prevClose + 2);
-    if (start < 0 || start >= trimmed.length - 2 || !trimmed.startsWith("/**", start)) return null;
+    // The comment that ends here is JSDoc if it opens at the last "/**" and
+    // no other "*/" comes after that: a plain block comment's "*/" would, so
+    // an earlier declaration's JSDoc past one isn't taken for this one's.
+    // (Code between comments may hold "/*" in a string, like a route "/*",
+    // so the opener isn't searched for forwards.)
+    const start = trimmed.lastIndexOf("/**");
+    if (start < 0 || trimmed.indexOf("*/", start + 3) !== trimmed.length - 2) return null;
     return trimmed.slice(start);
   }
 }
@@ -315,6 +316,7 @@ function categoryOf(ref: ExportRef, kind: ApiKind): string {
   if (ref.file.includes("/reactivity/")) return "Reactivity";
   if (ref.file.includes("/control/")) return "Control flow";
   if (ref.file.endsWith("/mount.ts") || ref.file.includes("/server/")) return "Mounting";
+  if (ref.file.includes("/build/")) return "Dev server and build";
   if (ref.file.includes("/context/")) return "Execution context";
   return "Element utilities";
 }

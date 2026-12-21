@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun ./index.html",
-    "build": "bun build ./index.html --outdir=dist --minify --splitting",
+    "dev": "bun scripts/fia.ts dev",
+    "build": "bun scripts/fia.ts build",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "check:fia": "bun scripts/fia-check.ts",

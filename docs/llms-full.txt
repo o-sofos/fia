@@ -69,7 +69,7 @@ Fia is published on [JSR](https://jsr.io/@fia/core) as `@fia/core`. It ships as 
 
 ## Start a new app
 
-The starter template sets up a Bun app with strict TypeScript, a component and its tests (using the [test harness](guide/testing.md)), dev diagnostics, and an `AGENTS.md` with the rules for coding agents:
+The starter template sets up a Bun app with strict TypeScript, a component and its tests (using the [test harness](guide/testing.md)), dev diagnostics, and an `AGENTS.md` with the rules for coding agents. It has no HTML file: `src/main.ts` describes the whole page.
 
 ```bash
 bun create fia my-app
@@ -77,6 +77,7 @@ cd my-app
 bun install
 bun run dev     # dev server with hot reload
 bun run check   # type-check and test
+bun run build   # prerender and bundle into dist/
 ```
 
 To add Fia to an existing project instead, install the package.
@@ -121,28 +122,30 @@ With Deno, map the name in `deno.json`:
 
 ## Your first page
 
-Bun can serve an HTML file and bundle the TypeScript it references, so a project needs only two files.
+A Fia app can be one file. At the top level of `main.ts`, `html()`, `head()` and `body()` render the page itself, so there's no HTML to write:
+
+```ts
+import { $, Mut, body, button, h1, head, html, title } from "fia";
+
+const count = $(Mut(0));
+
+html({ lang: "en" }, () => {
+  head(() => title("Hello, Fia!"));
+  body(() => {
+    h1("Hello, Fia!");
+    button({ textContent: $(() => `Clicked ${count.value} times`), onclick: () => count.value++ });
+  });
+});
+```
+
+In a starter app, `bun run dev` serves it and `bun run build` prerenders it into `dist/index.html`. [Dev server and build](guide/dev-and-build.md) shows how they work and how to add them to an existing project.
+
+Without them, Bun can serve a small HTML file that loads `main.ts`:
 
 ```html
 <!doctype html>
-<html lang="en">
-  <body>
-    <div id="app"></div>
-    <script type="module" src="./main.ts"></script>
-  </body>
-</html>
-```
-
-```ts
-import { div, h1, mount, p } from "fia";
-
-const App = () =>
-  div(() => {
-    h1("Hello, Fia!");
-    p("Edit main.ts and save: the page reloads.");
-  });
-
-mount(App, "#app");
+<meta charset="utf-8">
+<script type="module" src="./main.ts"></script>
 ```
 
 ```bash
@@ -162,7 +165,7 @@ const unmount = mount(App, "#app");
 unmount();
 ```
 
-Without `mount`, elements created at the top level append to `document.body`. That's handy for experiments; real apps should mount into a container.
+`mount` renders into a container that's already in the page. When `main.ts` owns the whole page, use [`body()`](guide/elements.md#the-page-html-head-and-body) instead, which renders into `<body>` the same way.
 
 ## Entry points
 
@@ -180,6 +183,7 @@ Without `mount`, elements created at the top level append to `document.body`. Th
 | `fia/a11y` | `audit`, `accessibleName`, `contrastRatio`, `A11Y_RULES` ([accessibility](guide/accessibility.md)) | Tests, CI scripts, development tools |
 | `fia/server` | `renderToString`, `renderToStringAsync` ([server rendering](guide/server-rendering.md)) | Rendering HTML on the server |
 | `fia/check` | `check`, `formatProblem` ([what types can't see](guide/type-safety.md#fia-check)) | A build step after `tsc`: fails on mistakes that type-check but misbehave |
+| `fia/build` | `dev`, `build`, `run` ([dev server and build](guide/dev-and-build.md)) | Serving and building an app with no HTML file, in Bun |
 | `fia/devtools` | `startInspector` (the reactive graph and owner tree as JSON, see [Debugging](guide/debugging.md)) | Development builds only |
 
 ```ts
@@ -877,6 +881,7 @@ html({ lang: "en" }, () => {
 - `body()` replaces the body's content, as `mount()` replaces its target's, and applies its props to `<body>`.
 - `head()` adds its tags to `<head>`. A `<title>` or `<base>`, a `<meta>` with the same `name`, `property`, `http-equiv`, `itemprop` or `charset`, and a `<link>` with the same `rel` and `href` replace the tag already in the page, so an HTML file can keep a fallback title. `<style>` and `<script>` are always added. Keep `<meta charset>` in the HTML file: the browser reads it from the first bytes of the page, before any script runs.
 - Each renders under a root of its own, so effects inside have an owner, and each returns the page's element. Calling one again (when hot reload re-runs the module) disposes what the last call rendered and renders afresh.
+- `bun run build` runs `main.ts` once to write the page's HTML ahead of time, and the browser's run of `main.ts` takes it over: see [Dev server and build](dev-and-build.md).
 - Inside any other parent they're ordinary element functions: in a [server render](server-rendering.md), `html(() => { head(...); body(...) })` builds a whole document.
 
 `fia/check` and `fia/dev` don't report these three at the top level of a module: [W103](../errors.md#w103) is for the other elements.
@@ -2080,6 +2085,100 @@ Fia doesn't depend on TypeScript: you pass in the compiler's API (TypeScript 7),
 
 ---
 
+<!-- src/docs/content/guide/dev-and-build.md -->
+
+# Dev server and build
+
+A Fia app needs no HTML file. `html()`, `head()` and `body()` at the top level of `main.ts` say what goes in the page (see [Elements](elements.md#the-page-html-head-and-body)), and `fia/build` generates the rest: it serves the app while you work and builds it for production. Import CSS from `main.ts` (`import "./style.css"`) and the bundler adds it to the page.
+
+```ts
+import { body, h1, head, html, title } from "fia";
+
+html({ lang: "en" }, () => {
+  head(() => title("My app"));
+  body(() => h1("Hello, Fia!"));
+});
+```
+
+In an app made with `bun create fia`, `bun run dev` serves it and `bun run build` builds it. Both run `scripts/fia.ts`, which hands `Bun` and happy-dom to `run`:
+
+```ts
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { run } from "fia/build";
+
+process.exitCode = await run({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(), argv: process.argv.slice(2) });
+```
+
+To add the same to an existing Bun project, copy that file, install `@happy-dom/global-registrator` as a dev dependency, and add the scripts:
+
+```json
+{
+  "scripts": {
+    "dev": "bun scripts/fia.ts dev",
+    "build": "bun scripts/fia.ts build"
+  }
+}
+```
+
+Fia itself stays dependency-free: it takes `Bun` and the DOM as arguments, typed structurally (`BuildRuntime`, `PrerenderDom`), so nothing in the library depends on Bun's types or on happy-dom.
+
+## `fia dev`
+
+```bash
+bun run dev                  # src/main.ts, else main.ts
+bun run dev app/page.ts      # another entry
+bun run dev --port 8080      # default 3000
+bun run dev --no-hmr         # reload by hand
+```
+
+It writes the page for the entry to `.fia/index.html` (add `.fia` to `.gitignore`) and serves it with Bun's bundler, which follows `main.ts`'s imports: TypeScript, CSS and assets. Every path serves the app, so a client-side router can take over. With hot reload on, `import.meta.hot` is defined, which is how the template loads [`fia/dev`](debugging.md) only while developing:
+
+```ts
+if (import.meta.hot) {
+  void import("fia/dev").then(({ enableDiagnostics }) => enableDiagnostics());
+}
+```
+
+A production build has no `import.meta.hot`, so Bun leaves that code, and the diagnostics chunk, out of `dist/`.
+
+## `fia build`
+
+```bash
+bun run build                  # into dist/
+bun run build --outdir public
+bun run build --no-prerender
+```
+
+The build runs `main.ts` once in happy-dom, as [server rendering](server-rendering.md) does, and writes what `html()`, `head()` and `body()` rendered into `dist/index.html`: the language, the title and metadata that search engines and link previews read, and the content, there before any script loads. Then Bun bundles and minifies the script, CSS and assets next to it.
+
+While it prerenders, event handlers aren't registered and `onMount` callbacks don't run, and `resource` data is awaited (up to `timeout`, 10 seconds by default). Code that needs a real browser, like layout reads, belongs in `onMount`; if `main.ts` throws while prerendering, the build stops with [E106](../errors.md#e106).
+
+In the browser, `main.ts` runs again and takes over: `head()` replaces the tags the build wrote (it marks them `data-fia-head`) and `body()` replaces the prerendered content with a live render. There's no hydration yet, so text typed into a field before the script loads is lost; with `--no-prerender` the page starts empty instead.
+
+## From code
+
+`run` is the command line. `dev` and `build` do the same from code:
+
+```ts
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { build, dev } from "fia/build";
+
+const server = await dev({ bun: Bun, cwd: "/path/to/app", port: 8080 });
+console.log(`Serving at ${server.url}`);
+server.stop();
+
+const result = await build({ bun: Bun, dom: GlobalRegistrator, cwd: "/path/to/app", outdir: "public" });
+for (const file of result.files) console.log(file.path, file.size);
+```
+
+- `DevOptions`: `bun`, `cwd`, and optionally `entry`, `port` and `hmr`. `dev` returns a `DevServer` with its `url` and `stop()`.
+- `BuildOptions`: `bun`, `cwd`, `dom`, and optionally `entry`, `outdir`, `prerender`, `url` (what `location` says while prerendering) and `timeout`. `build` returns a `BuildResult`: `success`, the `files` written, and the bundler's `logs`. A failed bundle doesn't throw; check `success`.
+- `RunOptions`: those of `build`, plus `argv`, and `log` and `error` to print somewhere other than the console.
+
+With no entry file, all three stop with [E105](../errors.md#e105).
+
+---
+
 <!-- src/docs/content/guide/server-rendering.md -->
 
 # Server rendering
@@ -3037,6 +3136,87 @@ const html = await renderToStringAsync(() => UserPage(), { window: new Window(),
 ```
 
 Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L142)
+
+
+## Dev server and build {#dev-server-and-build}
+
+### `build` {#build}
+
+```ts
+async function build(options: BuildOptions): Promise<BuildResult>;
+```
+
+Build the app for production into `dist/`: prerender the page by running
+the entry once in `dom` (so the HTML has its title, metadata and content
+before any script runs), then bundle and minify it with Bun.
+
+**Parameters**
+
+- `options`: `Bun`, the project folder, the DOM to prerender in, and optionally the entry and output folder
+
+**Returns** Whether it succeeded, and the files written
+
+```ts
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { build } from "@fia/core/build";
+
+const result = await build({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd() });
+if (!result.success) process.exit(1);
+```
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L289)
+
+
+### `dev` {#dev}
+
+```ts
+async function dev(options: DevOptions): Promise<DevServer>;
+```
+
+Serve the app with hot reload: generates the page for the entry in
+`.fia/index.html` and serves it with Bun's bundler, which follows the
+entry's imports (TypeScript, CSS, assets).
+
+**Parameters**
+
+- `options`: `Bun`, the project folder, and optionally the entry, port and hot reload
+
+**Returns** The running server
+
+```ts
+import { dev } from "@fia/core/build";
+
+const server = await dev({ bun: Bun, cwd: process.cwd() });
+console.log(`Serving at ${server.url}`);
+```
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L255)
+
+
+### `run` {#run}
+
+```ts
+async function run(options: RunOptions): Promise<number>;
+```
+
+The `fia` command line: `dev` serves the app, `build` builds it. Prints
+what it did and returns the exit code (the dev server keeps running).
+
+**Parameters**
+
+- `options`: Those of {@link build}, plus the arguments
+
+**Returns** 0 on success, 1 on failure
+
+```ts
+// scripts/fia.ts — `bun scripts/fia.ts dev`, `bun scripts/fia.ts build`
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { run } from "@fia/core/build";
+
+process.exitCode = await run({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(), argv: process.argv.slice(2) });
+```
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L324)
 
 
 ## Reactivity {#reactivity}
@@ -4590,6 +4770,81 @@ An attribute/property value: a static value, or a signal that may also be
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1763)
 
 
+### `BuildOptions` {#BuildOptions}
+
+```ts
+interface BuildOptions {
+  /** The `Bun` global. */
+  readonly bun: BuildRuntime;
+  /** The project folder (`process.cwd()`); the entry, `.fia/` and `dist/` are in it. */
+  readonly cwd: string;
+  /** The DOM to prerender in: `GlobalRegistrator` from `@happy-dom/global-registrator`. Omit it, or set `prerender: false`, to build without prerendering. */
+  readonly dom?: PrerenderDom;
+  /** The app's entry, relative to `cwd`. Default: `src/main.ts` if it exists, else `main.ts`. */
+  readonly entry?: string;
+  /** Output folder, relative to `cwd`. Default `dist`. */
+  readonly outdir?: string;
+  /** Run `main.ts` once at build time and put its head and body in the HTML. Default true when `dom` is given. */
+  readonly prerender?: boolean;
+  /** The page's URL while prerendering (what `location` says). Default `http://localhost/`. */
+  readonly url?: string;
+  /** Give up waiting for `resource` data while prerendering after this many milliseconds. Default 10000. */
+  readonly timeout?: number;
+}
+```
+
+Options for {@link build}.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L77)
+
+
+### `BuildResult` {#BuildResult}
+
+```ts
+interface BuildResult {
+  /** Whether bundling succeeded. When it didn't, `logs` says why. */
+  readonly success: boolean;
+  /** The files written, with their sizes in bytes. */
+  readonly files: readonly { readonly path: string; readonly size: number }[];
+  /** The bundler's messages. */
+  readonly logs: readonly unknown[];
+}
+```
+
+What {@link build} produced.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L97)
+
+
+### `BuildRuntime` {#BuildRuntime}
+
+```ts
+interface BuildRuntime {
+  /** `Bun.serve`: serves the generated page (an HTML import) with hot reload. */
+  serve(options: {
+    port?: number;
+    routes: Record<string, HtmlBundle>;
+    development: boolean | { hmr: boolean; console: boolean };
+  }): { readonly url: URL; stop(): unknown };
+  /** `Bun.build`: bundles the generated page, its script, CSS and assets. */
+  build(options: { entrypoints: string[]; outdir: string; minify: boolean; throw: boolean }): Promise<{
+    readonly success: boolean;
+    readonly logs: readonly unknown[];
+    readonly outputs: readonly { readonly path: string; readonly size: number }[];
+  }>;
+  /** `Bun.write`: writes the generated page (creating its folder). */
+  write(path: string, data: string): Promise<number>;
+  /** `Bun.file`: finds the entry. */
+  file(path: string): { exists(): Promise<boolean> };
+}
+```
+
+The part of the `Bun` global the dev server and build use. Typed
+structurally so Fia needs no Bun types: pass `Bun` itself.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L26)
+
+
 ### `CheckOptions` {#CheckOptions}
 
 ```ts
@@ -4746,6 +5001,44 @@ object is checked by assignability, not as a fresh literal, so without this
 misspelled CSS properties (`colr`, `widht`) would slip through silently.
 
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L79)
+
+
+### `DevOptions` {#DevOptions}
+
+```ts
+interface DevOptions {
+  /** The `Bun` global. */
+  readonly bun: BuildRuntime;
+  /** The project folder (`process.cwd()`); the entry and `.fia/` are in it. */
+  readonly cwd: string;
+  /** The app's entry, relative to `cwd`. Default: `src/main.ts` if it exists, else `main.ts`. */
+  readonly entry?: string;
+  /** Port to listen on. Default 3000. */
+  readonly port?: number;
+  /** Hot reload. Default true. */
+  readonly hmr?: boolean;
+}
+```
+
+Options for {@link dev}.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L63)
+
+
+### `DevServer` {#DevServer}
+
+```ts
+interface DevServer {
+  /** Where it serves the app. */
+  readonly url: URL;
+  /** Stop serving. */
+  stop(): void;
+}
+```
+
+A running dev server.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L107)
 
 
 ### `DistributiveOmit` {#DistributiveOmit}
@@ -4934,6 +5227,20 @@ Union of all attributes and event handlers for a given element.
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L530)
 
 
+### `HtmlBundle` {#HtmlBundle}
+
+```ts
+interface HtmlBundle {
+  /** The HTML file's path. */
+  readonly index: string;
+}
+```
+
+What importing an HTML file gives in Bun (`HTMLBundle`): a page `serve` can route to.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L46)
+
+
 ### `ImgElementFactory` {#ImgElementFactory}
 
 ```ts
@@ -5064,6 +5371,23 @@ div((el, onMount) => {
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L157)
 
 
+### `PrerenderDom` {#PrerenderDom}
+
+```ts
+interface PrerenderDom {
+  /** Install `window`, `document` and the other DOM globals. */
+  register(options?: { url?: string }): void;
+  /** Remove them again. */
+  unregister(): Promise<unknown>;
+}
+```
+
+A DOM to prerender in, installed as globals while `main.ts` runs once:
+`GlobalRegistrator` from `@happy-dom/global-registrator`.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L55)
+
+
 ### `Renderable` {#Renderable}
 
 ```ts
@@ -5136,6 +5460,24 @@ The state of a `resource`: loading (with the last data, if any), ready
 with its data, or failed with the error. Match it by `status`.
 
 Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L11)
+
+
+### `RunOptions` {#RunOptions}
+
+```ts
+interface RunOptions extends BuildOptions {
+  /** The arguments after the script: `["dev"]`, `["build", "src/main.ts", "--outdir", "out"]`. */
+  readonly argv: readonly string[];
+  /** Where to print. Default `console.log` / `console.error`. */
+  readonly log?: (line: string) => void;
+  /** Where to print errors. Default `console.error`. */
+  readonly error?: (line: string) => void;
+}
+```
+
+Options for {@link run}: those of {@link build} plus the command line.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L115)
 
 
 ### `ServerWindow` {#ServerWindow}
@@ -5650,6 +5992,8 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E102](#e102) | Compiler | For an element target. An element found by a selector is checked at run time. |
 | [E103](#e103) | Run time | Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null. |
 | [E104](#e104) | Run time | Whether a DOM exists depends on where the code runs. |
+| [E105](#e105) | Run time | Whether the entry file exists depends on the project's files. |
+| [E106](#e106) | Run time | What the entry does outside the browser shows only when it runs. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W101](#w101) | `fia/check` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
 | [W102](#w102) | `fia/check` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
@@ -5756,6 +6100,28 @@ import { renderToString } from "fia/server";
 const window = new Window();
 const html = renderToString(() => p("Hello"), { window });
 ```
+
+### E105
+
+**`fia dev` or `fia build` found no entry.** Without a name, they look for `src/main.ts`, then `main.ts`, in the folder they run in. Create one of them, or name the entry:
+
+```bash
+bun scripts/fia.ts dev app/page.ts
+```
+
+### E106
+
+**`main.ts` threw while `fia build` prerendered it.** The build runs `main.ts` once outside the browser, in happy-dom, to put the page's HTML in `index.html` before any script loads. Code that needs a real browser fails there: layout (`offsetHeight`, `getBoundingClientRect`), or a browser API happy-dom lacks. Move it into `onMount`, which the prerender doesn't run:
+
+```ts
+div((el, onMount) => {
+  onMount(() => {
+    console.log(el.getBoundingClientRect().width); // ✅ runs in the browser only
+  });
+});
+```
+
+Or build without prerendering: `bun run build --no-prerender`. The page then starts empty and fills in when the script runs.
 
 ## Warnings
 
@@ -6007,11 +6373,15 @@ iframe({ src: "https://maps.example.com/office", title: "Map of our office" });
 
 ### W207
 
-**The page has no language**, or `<html lang>` isn't a valid language tag (WCAG 3.1.1). Screen readers pick their voice and pronunciation from it. Set it in `index.html`:
+**The page has no language**, or `<html lang>` isn't a valid language tag (WCAG 3.1.1). Screen readers pick their voice and pronunciation from it. Set it with `html()` in `main.ts`:
 
-```html
-<html lang="en">
+```ts
+html({ lang: "en" }, () => {
+  body(() => h1("Hello"));
+});
 ```
+
+or in `index.html`, if the app has one: `<html lang="en">`.
 
 ### W208
 
@@ -6023,7 +6393,7 @@ p("Bonjour tout le monde", { lang: "fr" });
 
 ### W209
 
-**The page has no `<title>`** (WCAG 2.4.2). The title is the first thing a screen reader says and what tabs and history show. Add one to `index.html`, and update `document.title` when the view changes in a single-page app.
+**The page has no `<title>`** (WCAG 2.4.2). The title is the first thing a screen reader says and what tabs and history show. Add one with `head(() => title("My app"))` in `main.ts`, or in `index.html`. In a single-page app, keep it current as the view changes: `title()` takes a signal.
 
 ### W210
 
@@ -6178,7 +6548,7 @@ video({ src: "/talk.mp4", controls: true }, () => {
 
 ### W231
 
-**The page has no `main` landmark** (best practice, WCAG 2.4.1), so keyboard and screen-reader users can't jump past the navigation to the content. Mount the app into `<main id="app"></main>` in `index.html`, or render `main()`.
+**The page has no `main` landmark** (best practice, WCAG 2.4.1), so keyboard and screen-reader users can't jump past the navigation to the content. Render `main()` around the app (`body(() => main(App))`), or mount it into `<main id="app"></main>` in `index.html`.
 
 ### W232
 

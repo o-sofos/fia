@@ -1,0 +1,379 @@
+/**
+ * Dev server and production build for an app written as one `main.ts`, with
+ * no HTML file: the page is generated. `html()`, `head()` and `body()` in
+ * `main.ts` say what goes in it.
+ *
+ * - `dev()` serves the app with Bun's bundler and hot reload.
+ * - `build()` runs `main.ts` once in a DOM implementation you provide
+ *   (happy-dom) to prerender the page, then bundles it into `dist/`.
+ * - `run()` is the command line: `fia dev`, `fia build`.
+ *
+ * Fia stays dependency-free and runtime-agnostic: you pass in `Bun` and
+ * the DOM, as the starter template's `scripts/fia.ts` does.
+ *
+ * @module
+ */
+
+import { setServerRendering } from "../context/context";
+import { PRERENDERED, disposeDocument } from "../elements/DocumentElementFactory";
+import { fiaMessage } from "../errors";
+import { resourcesInFlight } from "../reactivity/resource";
+
+/**
+ * The part of the `Bun` global the dev server and build use. Typed
+ * structurally so Fia needs no Bun types: pass `Bun` itself.
+ */
+export interface BuildRuntime {
+  /** `Bun.serve`: serves the generated page (an HTML import) with hot reload. */
+  serve(options: {
+    port?: number;
+    routes: Record<string, HtmlBundle>;
+    development: boolean | { hmr: boolean; console: boolean };
+  }): { readonly url: URL; stop(): unknown };
+  /** `Bun.build`: bundles the generated page, its script, CSS and assets. */
+  build(options: { entrypoints: string[]; outdir: string; minify: boolean; throw: boolean }): Promise<{
+    readonly success: boolean;
+    readonly logs: readonly unknown[];
+    readonly outputs: readonly { readonly path: string; readonly size: number }[];
+  }>;
+  /** `Bun.write`: writes the generated page (creating its folder). */
+  write(path: string, data: string): Promise<number>;
+  /** `Bun.file`: finds the entry. */
+  file(path: string): { exists(): Promise<boolean> };
+}
+
+/** What importing an HTML file gives in Bun (`HTMLBundle`): a page `serve` can route to. */
+export interface HtmlBundle {
+  /** The HTML file's path. */
+  readonly index: string;
+}
+
+/**
+ * A DOM to prerender in, installed as globals while `main.ts` runs once:
+ * `GlobalRegistrator` from `@happy-dom/global-registrator`.
+ */
+export interface PrerenderDom {
+  /** Install `window`, `document` and the other DOM globals. */
+  register(options?: { url?: string }): void;
+  /** Remove them again. */
+  unregister(): Promise<unknown>;
+}
+
+/** Options for {@link dev}. */
+export interface DevOptions {
+  /** The `Bun` global. */
+  readonly bun: BuildRuntime;
+  /** The project folder (`process.cwd()`); the entry and `.fia/` are in it. */
+  readonly cwd: string;
+  /** The app's entry, relative to `cwd`. Default: `src/main.ts` if it exists, else `main.ts`. */
+  readonly entry?: string;
+  /** Port to listen on. Default 3000. */
+  readonly port?: number;
+  /** Hot reload. Default true. */
+  readonly hmr?: boolean;
+}
+
+/** Options for {@link build}. */
+export interface BuildOptions {
+  /** The `Bun` global. */
+  readonly bun: BuildRuntime;
+  /** The project folder (`process.cwd()`); the entry, `.fia/` and `dist/` are in it. */
+  readonly cwd: string;
+  /** The DOM to prerender in: `GlobalRegistrator` from `@happy-dom/global-registrator`. Omit it, or set `prerender: false`, to build without prerendering. */
+  readonly dom?: PrerenderDom;
+  /** The app's entry, relative to `cwd`. Default: `src/main.ts` if it exists, else `main.ts`. */
+  readonly entry?: string;
+  /** Output folder, relative to `cwd`. Default `dist`. */
+  readonly outdir?: string;
+  /** Run `main.ts` once at build time and put its head and body in the HTML. Default true when `dom` is given. */
+  readonly prerender?: boolean;
+  /** The page's URL while prerendering (what `location` says). Default `http://localhost/`. */
+  readonly url?: string;
+  /** Give up waiting for `resource` data while prerendering after this many milliseconds. Default 10000. */
+  readonly timeout?: number;
+}
+
+/** What {@link build} produced. */
+export interface BuildResult {
+  /** Whether bundling succeeded. When it didn't, `logs` says why. */
+  readonly success: boolean;
+  /** The files written, with their sizes in bytes. */
+  readonly files: readonly { readonly path: string; readonly size: number }[];
+  /** The bundler's messages. */
+  readonly logs: readonly unknown[];
+}
+
+/** A running dev server. */
+export interface DevServer {
+  /** Where it serves the app. */
+  readonly url: URL;
+  /** Stop serving. */
+  stop(): void;
+}
+
+/** Options for {@link run}: those of {@link build} plus the command line. */
+export interface RunOptions extends BuildOptions {
+  /** The arguments after the script: `["dev"]`, `["build", "src/main.ts", "--outdir", "out"]`. */
+  readonly argv: readonly string[];
+  /** Where to print. Default `console.log` / `console.error`. */
+  readonly log?: (line: string) => void;
+  /** Where to print errors. Default `console.error`. */
+  readonly error?: (line: string) => void;
+}
+
+/** Folder (in the project) for the generated page. */
+const WORK = ".fia";
+
+/** Join path segments with `/` (Bun accepts it on every platform). */
+function join(...parts: string[]): string {
+  return parts
+    .map((p, i) => (i === 0 ? p.replace(/[\\/]+$/, "") : p.replace(/^[\\/]+|[\\/]+$/g, "")))
+    .filter((p) => p !== "")
+    .join("/");
+}
+
+/** `entry` without a leading `./`, with `/` separators. */
+function normalize(entry: string): string {
+  return entry.replace(/\\/g, "/").replace(/^\.\//, "");
+}
+
+/** The entry to use: the one given, else `src/main.ts`, else `main.ts`. Throws E105 when there's none. */
+async function findEntry(bun: BuildRuntime, cwd: string, entry: string | undefined): Promise<string> {
+  const candidates = entry !== undefined ? [normalize(entry)] : ["src/main.ts", "main.ts"];
+  for (const candidate of candidates) {
+    if (await bun.file(join(cwd, candidate)).exists()) return candidate;
+  }
+  throw new Error(
+    fiaMessage(
+      "E105",
+      `found no entry: ${candidates.map((c) => join(cwd, c)).join(" or ")} doesn't exist. Create it, or name the entry: fia dev path/to/main.ts.`,
+    ),
+  );
+}
+
+/** Escape a value for an HTML attribute in double quotes. */
+function escapeAttr(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+}
+
+/** What a prerender put in the page. */
+interface Prerendered {
+  /** Attributes of `<html>`, as ` name="value"`. */
+  readonly htmlAttrs: string;
+  /** The head tags, each marked with {@link PRERENDERED}. */
+  readonly head: string;
+  /** Whether the app set a viewport itself. */
+  readonly viewport: boolean;
+  /** The body's content. */
+  readonly body: string;
+}
+
+/** The page shell: the prerendered parts, and the entry as a module script. */
+function page(entry: string, parts: Prerendered): string {
+  // The page is written to .fia/, one folder down from the entry's root
+  const src = `../${entry}`;
+  const viewport = parts.viewport ? "" : `\n<meta name="viewport" content="width=device-width, initial-scale=1">`;
+  return `<!doctype html>
+<html${parts.htmlAttrs}>
+<head>
+<meta charset="utf-8">${viewport}${parts.head ? `\n${parts.head}` : ""}
+<script type="module" src="${escapeAttr(src)}"></script>
+</head>
+<body>${parts.body}</body>
+</html>
+`;
+}
+
+const EMPTY: Prerendered = { htmlAttrs: "", head: "", viewport: false, body: "" };
+
+/** Prerenders so far: a new query each time makes the entry run again, not come from the module cache. */
+let prerenders = 0;
+
+/**
+ * Run the entry once in `dom` and read back what `html()`, `head()` and
+ * `body()` rendered. Event handlers and `onMount` stay off, as in
+ * `renderToString`; `resource` data is awaited up to `timeout`.
+ */
+async function prerender(file: string, dom: PrerenderDom, url: string, timeout: number): Promise<Prerendered> {
+  dom.register({ url });
+  setServerRendering(true);
+  try {
+    try {
+      await import(`${file}?prerender=${++prerenders}`);
+    } catch (cause) {
+      throw new Error(
+        fiaMessage(
+          "E106",
+          `prerendering ${file} threw: ${cause instanceof Error ? cause.message : String(cause)}. The build runs main.ts once outside the browser; move code that needs a real browser (layout, browser-only APIs) into onMount, or build with --no-prerender.`,
+        ),
+        { cause },
+      );
+    }
+    // Let bindings settle, and data load
+    const deadline = Date.now() + timeout;
+    do {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    } while (resourcesInFlight() > 0 && Date.now() < deadline);
+
+    const root = document.documentElement;
+    let htmlAttrs = "";
+    for (const attr of Array.from(root.attributes)) htmlAttrs += ` ${attr.name}="${escapeAttr(attr.value)}"`;
+    const head: string[] = [];
+    let viewport = false;
+    for (const el of Array.from(document.head.children)) {
+      if (el.localName === "meta" && el.getAttribute("name") === "viewport") viewport = true;
+      // The page declares its own charset, first, where the browser reads it
+      if (el.localName === "meta" && el.hasAttribute("charset")) continue;
+      el.setAttribute(PRERENDERED, "");
+      head.push(el.outerHTML);
+    }
+    return { htmlAttrs, head: head.join("\n"), viewport, body: document.body.innerHTML };
+  } finally {
+    disposeDocument();
+    setServerRendering(false);
+    await dom.unregister();
+  }
+}
+
+/**
+ * Serve the app with hot reload: generates the page for the entry in
+ * `.fia/index.html` and serves it with Bun's bundler, which follows the
+ * entry's imports (TypeScript, CSS, assets).
+ *
+ * @example
+ * ```ts
+ * import { dev } from "@fia/core/build";
+ *
+ * const server = await dev({ bun: Bun, cwd: process.cwd() });
+ * console.log(`Serving at ${server.url}`);
+ * ```
+ *
+ * @param options - `Bun`, the project folder, and optionally the entry, port and hot reload
+ * @returns The running server
+ * @throws E105 when there's no entry
+ */
+export async function dev(options: DevOptions): Promise<DevServer> {
+  const { bun, cwd } = options;
+  const entry = await findEntry(bun, cwd, options.entry);
+  const html = join(cwd, WORK, "index.html");
+  await bun.write(html, page(entry, EMPTY));
+  // Bun (1.2+; Fia needs 1.5) gives an HTMLBundle as an HTML file's default export
+  const { default: bundle } = (await import(html)) as { readonly default: HtmlBundle };
+  const hmr = options.hmr ?? true;
+  const server = bun.serve({
+    port: options.port ?? 3000,
+    routes: { "/*": bundle },
+    development: hmr ? { hmr: true, console: true } : true,
+  });
+  return { url: server.url, stop: () => void server.stop() };
+}
+
+/**
+ * Build the app for production into `dist/`: prerender the page by running
+ * the entry once in `dom` (so the HTML has its title, metadata and content
+ * before any script runs), then bundle and minify it with Bun.
+ *
+ * @example
+ * ```ts
+ * import { GlobalRegistrator } from "@happy-dom/global-registrator";
+ * import { build } from "@fia/core/build";
+ *
+ * const result = await build({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd() });
+ * if (!result.success) process.exit(1);
+ * ```
+ *
+ * @param options - `Bun`, the project folder, the DOM to prerender in, and optionally the entry and output folder
+ * @returns Whether it succeeded, and the files written
+ * @throws E105 when there's no entry; E106 when the entry throws while prerendering
+ */
+export async function build(options: BuildOptions): Promise<BuildResult> {
+  const { bun, cwd, dom } = options;
+  const entry = await findEntry(bun, cwd, options.entry);
+  const parts =
+    dom !== undefined && options.prerender !== false
+      ? await prerender(join(cwd, entry), dom, options.url ?? "http://localhost/", options.timeout ?? 10_000)
+      : EMPTY;
+  const html = join(cwd, WORK, "index.html");
+  await bun.write(html, page(entry, parts));
+  const out = await bun.build({ entrypoints: [html], outdir: join(cwd, options.outdir ?? "dist"), minify: true, throw: false });
+  return { success: out.success, logs: out.logs, files: out.outputs.map((o) => ({ path: o.path, size: o.size })) };
+}
+
+const USAGE = `Usage:
+  fia dev [entry] [--port 3000] [--no-hmr]       serve the app with hot reload
+  fia build [entry] [--outdir dist] [--no-prerender]  build for production
+
+The entry defaults to src/main.ts, or main.ts.`;
+
+/**
+ * The `fia` command line: `dev` serves the app, `build` builds it. Prints
+ * what it did and returns the exit code (the dev server keeps running).
+ *
+ * @example
+ * ```ts
+ * // scripts/fia.ts — `bun scripts/fia.ts dev`, `bun scripts/fia.ts build`
+ * import { GlobalRegistrator } from "@happy-dom/global-registrator";
+ * import { run } from "@fia/core/build";
+ *
+ * process.exitCode = await run({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(), argv: process.argv.slice(2) });
+ * ```
+ *
+ * @param options - Those of {@link build}, plus the arguments
+ * @returns 0 on success, 1 on failure
+ */
+export async function run(options: RunOptions): Promise<number> {
+  const log = options.log ?? ((line: string) => console.log(line));
+  const error = options.error ?? ((line: string) => console.error(line));
+  const [command, ...rest] = options.argv;
+  let entry: string | undefined;
+  let port: number | undefined;
+  let outdir: string | undefined;
+  let hmr = true;
+  let prerenderOn = options.prerender ?? true;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]!;
+    if (arg === "--port") port = Number(rest[++i]);
+    else if (arg === "--outdir") outdir = rest[++i];
+    else if (arg === "--no-hmr") hmr = false;
+    else if (arg === "--no-prerender") prerenderOn = false;
+    else if (!arg.startsWith("-") && entry === undefined) entry = arg;
+    else {
+      error(`Unknown option ${arg}.\n\n${USAGE}`);
+      return 1;
+    }
+  }
+  if (port !== undefined && !(Number.isInteger(port) && port > 0)) {
+    error(`--port needs a port number.\n\n${USAGE}`);
+    return 1;
+  }
+  try {
+    if (command === "dev") {
+      const server = await dev({ bun: options.bun, cwd: options.cwd, hmr, ...(entry !== undefined && { entry }), ...(port !== undefined && { port }) });
+      log(`fia dev: serving at ${server.url}`);
+      return 0;
+    }
+    if (command === "build") {
+      const result = await build({
+        ...options,
+        prerender: prerenderOn,
+        ...(entry !== undefined && { entry }),
+        ...(outdir !== undefined && { outdir }),
+      });
+      for (const message of result.logs) error(String(message));
+      if (!result.success) {
+        error("fia build: bundling failed.");
+        return 1;
+      }
+      for (const file of result.files) {
+        const name = file.path.startsWith(options.cwd) ? file.path.slice(options.cwd.length + 1) : file.path;
+        log(`  ${name}  ${(file.size / 1024).toFixed(1)} kB`);
+      }
+      return 0;
+    }
+  } catch (e) {
+    error(e instanceof Error ? e.message : String(e));
+    return 1;
+  }
+  error(USAGE);
+  return command === undefined || command === "help" || command === "--help" ? 0 : 1;
+}

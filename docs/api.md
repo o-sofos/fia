@@ -113,6 +113,87 @@ const html = await renderToStringAsync(() => UserPage(), { window: new Window(),
 Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L142)
 
 
+## Dev server and build {#dev-server-and-build}
+
+### `build` {#build}
+
+```ts nocheck
+async function build(options: BuildOptions): Promise<BuildResult>;
+```
+
+Build the app for production into `dist/`: prerender the page by running
+the entry once in `dom` (so the HTML has its title, metadata and content
+before any script runs), then bundle and minify it with Bun.
+
+**Parameters**
+
+- `options`: `Bun`, the project folder, the DOM to prerender in, and optionally the entry and output folder
+
+**Returns** Whether it succeeded, and the files written
+
+```ts nocheck
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { build } from "@fia/core/build";
+
+const result = await build({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd() });
+if (!result.success) process.exit(1);
+```
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L289)
+
+
+### `dev` {#dev}
+
+```ts nocheck
+async function dev(options: DevOptions): Promise<DevServer>;
+```
+
+Serve the app with hot reload: generates the page for the entry in
+`.fia/index.html` and serves it with Bun's bundler, which follows the
+entry's imports (TypeScript, CSS, assets).
+
+**Parameters**
+
+- `options`: `Bun`, the project folder, and optionally the entry, port and hot reload
+
+**Returns** The running server
+
+```ts nocheck
+import { dev } from "@fia/core/build";
+
+const server = await dev({ bun: Bun, cwd: process.cwd() });
+console.log(`Serving at ${server.url}`);
+```
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L255)
+
+
+### `run` {#run}
+
+```ts nocheck
+async function run(options: RunOptions): Promise<number>;
+```
+
+The `fia` command line: `dev` serves the app, `build` builds it. Prints
+what it did and returns the exit code (the dev server keeps running).
+
+**Parameters**
+
+- `options`: Those of {@link build}, plus the arguments
+
+**Returns** 0 on success, 1 on failure
+
+```ts nocheck
+// scripts/fia.ts — `bun scripts/fia.ts dev`, `bun scripts/fia.ts build`
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { run } from "@fia/core/build";
+
+process.exitCode = await run({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(), argv: process.argv.slice(2) });
+```
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L324)
+
+
 ## Reactivity {#reactivity}
 
 ### `$` {#$}
@@ -1664,6 +1745,81 @@ An attribute/property value: a static value, or a signal that may also be
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1763)
 
 
+### `BuildOptions` {#BuildOptions}
+
+```ts nocheck
+interface BuildOptions {
+  /** The `Bun` global. */
+  readonly bun: BuildRuntime;
+  /** The project folder (`process.cwd()`); the entry, `.fia/` and `dist/` are in it. */
+  readonly cwd: string;
+  /** The DOM to prerender in: `GlobalRegistrator` from `@happy-dom/global-registrator`. Omit it, or set `prerender: false`, to build without prerendering. */
+  readonly dom?: PrerenderDom;
+  /** The app's entry, relative to `cwd`. Default: `src/main.ts` if it exists, else `main.ts`. */
+  readonly entry?: string;
+  /** Output folder, relative to `cwd`. Default `dist`. */
+  readonly outdir?: string;
+  /** Run `main.ts` once at build time and put its head and body in the HTML. Default true when `dom` is given. */
+  readonly prerender?: boolean;
+  /** The page's URL while prerendering (what `location` says). Default `http://localhost/`. */
+  readonly url?: string;
+  /** Give up waiting for `resource` data while prerendering after this many milliseconds. Default 10000. */
+  readonly timeout?: number;
+}
+```
+
+Options for {@link build}.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L77)
+
+
+### `BuildResult` {#BuildResult}
+
+```ts nocheck
+interface BuildResult {
+  /** Whether bundling succeeded. When it didn't, `logs` says why. */
+  readonly success: boolean;
+  /** The files written, with their sizes in bytes. */
+  readonly files: readonly { readonly path: string; readonly size: number }[];
+  /** The bundler's messages. */
+  readonly logs: readonly unknown[];
+}
+```
+
+What {@link build} produced.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L97)
+
+
+### `BuildRuntime` {#BuildRuntime}
+
+```ts nocheck
+interface BuildRuntime {
+  /** `Bun.serve`: serves the generated page (an HTML import) with hot reload. */
+  serve(options: {
+    port?: number;
+    routes: Record<string, HtmlBundle>;
+    development: boolean | { hmr: boolean; console: boolean };
+  }): { readonly url: URL; stop(): unknown };
+  /** `Bun.build`: bundles the generated page, its script, CSS and assets. */
+  build(options: { entrypoints: string[]; outdir: string; minify: boolean; throw: boolean }): Promise<{
+    readonly success: boolean;
+    readonly logs: readonly unknown[];
+    readonly outputs: readonly { readonly path: string; readonly size: number }[];
+  }>;
+  /** `Bun.write`: writes the generated page (creating its folder). */
+  write(path: string, data: string): Promise<number>;
+  /** `Bun.file`: finds the entry. */
+  file(path: string): { exists(): Promise<boolean> };
+}
+```
+
+The part of the `Bun` global the dev server and build use. Typed
+structurally so Fia needs no Bun types: pass `Bun` itself.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L26)
+
+
 ### `CheckOptions` {#CheckOptions}
 
 ```ts nocheck
@@ -1820,6 +1976,44 @@ object is checked by assignability, not as a fresh literal, so without this
 misspelled CSS properties (`colr`, `widht`) would slip through silently.
 
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L79)
+
+
+### `DevOptions` {#DevOptions}
+
+```ts nocheck
+interface DevOptions {
+  /** The `Bun` global. */
+  readonly bun: BuildRuntime;
+  /** The project folder (`process.cwd()`); the entry and `.fia/` are in it. */
+  readonly cwd: string;
+  /** The app's entry, relative to `cwd`. Default: `src/main.ts` if it exists, else `main.ts`. */
+  readonly entry?: string;
+  /** Port to listen on. Default 3000. */
+  readonly port?: number;
+  /** Hot reload. Default true. */
+  readonly hmr?: boolean;
+}
+```
+
+Options for {@link dev}.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L63)
+
+
+### `DevServer` {#DevServer}
+
+```ts nocheck
+interface DevServer {
+  /** Where it serves the app. */
+  readonly url: URL;
+  /** Stop serving. */
+  stop(): void;
+}
+```
+
+A running dev server.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L107)
 
 
 ### `DistributiveOmit` {#DistributiveOmit}
@@ -2008,6 +2202,20 @@ Union of all attributes and event handlers for a given element.
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L530)
 
 
+### `HtmlBundle` {#HtmlBundle}
+
+```ts nocheck
+interface HtmlBundle {
+  /** The HTML file's path. */
+  readonly index: string;
+}
+```
+
+What importing an HTML file gives in Bun (`HTMLBundle`): a page `serve` can route to.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L46)
+
+
 ### `ImgElementFactory` {#ImgElementFactory}
 
 ```ts nocheck
@@ -2138,6 +2346,23 @@ div((el, onMount) => {
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L157)
 
 
+### `PrerenderDom` {#PrerenderDom}
+
+```ts nocheck
+interface PrerenderDom {
+  /** Install `window`, `document` and the other DOM globals. */
+  register(options?: { url?: string }): void;
+  /** Remove them again. */
+  unregister(): Promise<unknown>;
+}
+```
+
+A DOM to prerender in, installed as globals while `main.ts` runs once:
+`GlobalRegistrator` from `@happy-dom/global-registrator`.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L55)
+
+
 ### `Renderable` {#Renderable}
 
 ```ts nocheck
@@ -2210,6 +2435,24 @@ The state of a `resource`: loading (with the last data, if any), ready
 with its data, or failed with the error. Match it by `status`.
 
 Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L11)
+
+
+### `RunOptions` {#RunOptions}
+
+```ts nocheck
+interface RunOptions extends BuildOptions {
+  /** The arguments after the script: `["dev"]`, `["build", "src/main.ts", "--outdir", "out"]`. */
+  readonly argv: readonly string[];
+  /** Where to print. Default `console.log` / `console.error`. */
+  readonly log?: (line: string) => void;
+  /** Where to print errors. Default `console.error`. */
+  readonly error?: (line: string) => void;
+}
+```
+
+Options for {@link run}: those of {@link build} plus the command line.
+
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L115)
 
 
 ### `ServerWindow` {#ServerWindow}

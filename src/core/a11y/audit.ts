@@ -673,7 +673,7 @@ const RULES: readonly RuleDef[] = [
       const html = ctx.doc.documentElement;
       const lang = (attr(html, "lang") ?? "").trim();
       if (!lang || !LANG.test(lang)) {
-        ctx.report(html, `${lang ? `has lang="${q(lang)}", which isn't a language tag,` : "has no lang attribute,"} so screen readers can't pick the right voice and pronunciation. Set it in index.html: <html lang="en">.`);
+        ctx.report(html, `${lang ? `has lang="${q(lang)}", which isn't a language tag,` : "has no lang attribute,"} so screen readers can't pick the right voice and pronunciation. Set it in main.ts with html({ lang: "en" }, ...), or in index.html: <html lang="en">.`);
       }
     },
   },
@@ -694,7 +694,7 @@ const RULES: readonly RuleDef[] = [
     title: "The page has a title",
     check(ctx) {
       if (ctx.whole && !ctx.doc.title.trim()) {
-        ctx.report(ctx.doc.documentElement, "is a page with no <title>. Add one to index.html, and update document.title when the view changes, so people know where they are.");
+        ctx.report(ctx.doc.documentElement, "is a page with no <title>. Add one with head(() => title(...)) in main.ts, or in index.html, and update it when the view changes, so people know where they are.");
       }
     },
   },
@@ -1054,7 +1054,7 @@ const RULES: readonly RuleDef[] = [
     check(ctx) {
       if (!ctx.whole || !ctx.doc.body) return;
       if (!ctx.doc.querySelector('main, [role="main"]')) {
-        ctx.report(ctx.doc.body, 'has no main landmark, so keyboard and screen-reader users can\'t jump straight to the content. Mount the app into a main element (index.html: <main id="app"></main>) or render main().');
+        ctx.report(ctx.doc.body, 'has no main landmark, so keyboard and screen-reader users can\'t jump straight to the content. Render main() around the app (body(() => main(App))), or mount it into <main id="app"></main> in index.html.');
       }
     },
   },

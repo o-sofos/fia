@@ -163,6 +163,7 @@ html({ lang: "en" }, () => {
 - `body()` replaces the body's content, as `mount()` replaces its target's, and applies its props to `<body>`.
 - `head()` adds its tags to `<head>`. A `<title>` or `<base>`, a `<meta>` with the same `name`, `property`, `http-equiv`, `itemprop` or `charset`, and a `<link>` with the same `rel` and `href` replace the tag already in the page, so an HTML file can keep a fallback title. `<style>` and `<script>` are always added. Keep `<meta charset>` in the HTML file: the browser reads it from the first bytes of the page, before any script runs.
 - Each renders under a root of its own, so effects inside have an owner, and each returns the page's element. Calling one again (when hot reload re-runs the module) disposes what the last call rendered and renders afresh.
+- `bun run build` runs `main.ts` once to write the page's HTML ahead of time, and the browser's run of `main.ts` takes it over: see [Dev server and build](dev-and-build.md).
 - Inside any other parent they're ordinary element functions: in a [server render](server-rendering.md), `html(() => { head(...); body(...) })` builds a whole document.
 
 `fia/check` and `fia/dev` don't report these three at the top level of a module: [W103](../errors.md#w103) is for the other elements.

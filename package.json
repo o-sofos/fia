@@ -15,6 +15,7 @@
     "./devtools": "./src/core/devtools/devtools.ts",
     "./server": "./src/core/server/server.ts",
     "./check": "./src/core/check/check.ts",
+    "./build": "./src/core/build/build.ts",
     "./testing": "./src/testing/mod.ts"
   },
   "sideEffects": false,
