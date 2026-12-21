@@ -1074,7 +1074,65 @@ const RULES: readonly RuleDef[] = [
       });
     },
   },
+  {
+    code: "W233", id: "label-in-name", wcag: "2.5.3", level: "A",
+    title: "A control's accessible name contains its visible label",
+    check(ctx) {
+      each(ctx, (el) => LABELLED_ROLES.has(roleOf(el)) && (has(el, "aria-label") || has(el, "aria-labelledby")), (el) => {
+        const visible = clean(visibleLabel(el, ctx));
+        const seen = alphanumeric(visible);
+        // Symbols and single characters (×, ›, an icon glyph) aren't text labels
+        if (seen.length < 2) return;
+        const name = accessibleName(el);
+        if (!alphanumeric(name).includes(seen)) {
+          ctx.report(el, `shows "${q(visible)}" but its accessible name is "${q(name)}". Speech-input users say what they see ("click ${q(visible)}"), and that only works if the name contains the visible text. Remove the aria-label so the text names it, or start the label with the visible text: ariaLabel: "${q(visible)}, ${q(name)}".`);
+        }
+      });
+    },
+  },
 ];
+
+/** Roles of controls whose visible label people read aloud to activate them. */
+const LABELLED_ROLES = words(
+  "button link checkbox radio switch tab menuitem menuitemcheckbox menuitemradio option treeitem",
+);
+
+/**
+ * Lowercase letters and digits only. Spaces go too: inline tags can split a
+ * word (`<b>S</b>ave`), and punctuation differs between label and name.
+ */
+function alphanumeric(s: string): string {
+  return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+/**
+ * The text a sighted user sees as the control's label: its rendered text
+ * content, or a submit/button input's value. Keyboard-shortcut hints
+ * (`kbd`) describe a key, not the control, and are left out.
+ */
+function visibleLabel(el: Element, ctx: Ctx): string {
+  if (tag(el) === "input") {
+    const type = (attr(el, "type") ?? "").toLowerCase();
+    return type === "submit" || type === "button" || type === "reset" ? (attr(el, "value") ?? "") : "";
+  }
+  let out = "";
+  const walk = (n: Element): void => {
+    for (const node of n.childNodes) {
+      if (node.nodeType === 3) out += node.textContent ?? "";
+      else if (node.nodeType === 1) {
+        const child = node as Element;
+        const name = tag(child);
+        if (name === "kbd" || name === "script" || name === "style" || name === "template" || name === "title" || name === "desc") continue;
+        if (!ctx.rendered(child)) continue;
+        out += " ";
+        walk(child);
+        out += " ";
+      }
+    }
+  };
+  walk(el);
+  return out;
+}
 
 function backgroundOf(el: Element, ctx: Ctx): RGBA | undefined {
   const layers: RGBA[] = [];

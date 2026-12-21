@@ -27,7 +27,7 @@ export function Topbar() {
         },
       );
 
-      a({ class: "brand", href: "#/", ariaLabel: "Fia home" }, () => {
+      a({ class: "brand", href: "#/" }, () => {
         img({ src: "assets/logo.svg", alt: "", width: 26, height: 26 });
         span({ class: "brand-name", textContent: "fia" });
         span({ class: "version", textContent: `v${VERSION}` });

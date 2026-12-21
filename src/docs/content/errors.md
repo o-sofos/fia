@@ -626,3 +626,18 @@ dialog({ ariaLabelledBy: "confirm-title" }, () => {
   button("Delete", () => {});
 });
 ```
+
+### W233
+
+**A control's accessible name doesn't contain its visible label** (WCAG 2.5.3). People who use speech input say what they see ("click Buy now"), and that works only if the name the control exposes includes those words. An `ariaLabel` replaces the visible text as the name, so it has to repeat it. Usually the fix is to drop the `ariaLabel`; when the name needs more context, start it with the visible text:
+
+```ts
+a({ href: "#/" }, () => {
+  span("fia");
+  span("v0.8.1");
+}); // named "fia v0.8.1" by its text
+
+a({ href: "/pricing", ariaLabel: "Read more about pricing" }, () => span("Read more"));
+```
+
+Case and punctuation don't matter, and symbols such as `×` or `›` aren't text labels, so an icon button may still say `ariaLabel: "Close dialog"`. A `kbd` shortcut hint inside the control isn't part of its label.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { audit, accessibleName, contrastRatio, A11Y_RULES, type AuditOptions } from "./audit";
 import {
-  a, button, dd, dialog, div, dl, dt, form, h1, h2, h4, iframe, img, input, label, li, main, nav, option, p,
+  a, b, button, dd, dialog, div, dl, dt, form, h1, h2, h4, iframe, img, input, kbd, label, li, main, nav, option, p,
   section, select, span, table, tbody, td, textarea, th, thead, tr, track, ul, video,
 } from "../elements/elements";
 import { render } from "../../testing/mod";
@@ -159,6 +159,43 @@ describe("audit: names and labels", () => {
         div({ role: "alertdialog", "aria-labelledby": "dt" });
       }),
     ).toEqual([]);
+  });
+
+  test("W233: the accessible name contains the visible label", () => {
+    // The docs site's brand link, before the fix
+    expect(
+      codes(() =>
+        a({ href: "#/", "aria-label": "Fia home" }, () => {
+          span("fia");
+          span("v0.8.1");
+        }),
+      ),
+    ).toEqual(["W233"]);
+    expect(codes(() => button({ "aria-label": "Submit order" }, () => span("Buy now")))).toEqual(["W233"]);
+    expect(codes(() => input({ type: "submit", value: "Send", "aria-label": "Post" }))).toEqual(["W233"]);
+    expect(
+      codes(() => {
+        span("Remove", { id: "rm" });
+        button({ "aria-labelledby": "rm" }, () => span("Delete"));
+      }),
+    ).toEqual(["W233"]);
+  });
+
+  test("W233: names that contain the visible label pass", () => {
+    // Visible text at the start, extended with context
+    expect(codes(() => a({ href: "/r", "aria-label": "Read more about pricing" }, () => span("Read more")))).toEqual([]);
+    // Case, punctuation and inline tags don't matter
+    expect(codes(() => button({ "aria-label": "Save draft" }, () => { b("S"); span("ave"); }))).toEqual([]);
+    expect(codes(() => button({ "aria-label": "Next: page 2" }, () => span("Next page 2")))).toEqual([]);
+    // Symbols and single characters aren't text labels
+    expect(codes(() => button({ "aria-label": "Close dialog" }, () => span("×")))).toEqual([]);
+    expect(codes(() => button({ "aria-label": "Next" }, () => span("›")))).toEqual([]);
+    // A keyboard-shortcut hint isn't part of the label
+    expect(codes(() => button({ "aria-label": "Search the docs" }, () => { span("Search"); kbd("Ctrl K"); }))).toEqual([]);
+    // Hidden text isn't visible; a checkbox's value isn't a label; no aria-label, nothing to compare
+    expect(codes(() => button({ "aria-label": "Menu" }, () => { span("Menu"); span("open", { hidden: true }); }))).toEqual([]);
+    expect(codes(() => input({ type: "checkbox", "aria-label": "Subscribe" }))).toEqual([]);
+    expect(codes(() => button("Save"))).toEqual([]);
   });
 
   test("accessibleName follows accname order", () => {

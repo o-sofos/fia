@@ -141,6 +141,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W230](../errors.md#w230) | `autocomplete-valid` | 1.3.5 AA | `autocomplete` uses valid autofill tokens |
 | [W231](../errors.md#w231) | `landmark-main` | 2.4.1, best practice | The page has a main landmark |
 | [W232](../errors.md#w232) | `aria-name` | 4.1.2 A | Dialogs and custom widgets have an accessible name |
+| [W233](../errors.md#w233) | `label-in-name` | 2.5.3 A | A control's accessible name contains its visible label |
 
 Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks.
 

@@ -938,7 +938,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1148)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1206)
 
 
 ### `check` {#check}
@@ -1470,7 +1470,7 @@ interface DiagnosticsOptions {
    */
   untrackedReads?: boolean;
   /**
-   * Audit the page for accessibility problems (W201–W232) after each render
+   * Audit the page for accessibility problems (W201–W233) after each render
    * and DOM change, against WCAG 2.2 AA. Default `true`. Pass audit options
    * to change the level or skip rules: `{ a11y: { level: "AAA" } }`, or
    * `false` to turn it off.
@@ -1506,7 +1506,7 @@ Turn on dev-mode warnings (`[Fia W1xx]`) for common mistakes:
 - **W107**: `Show`, `Each` or `Match` over something that reads no signals (static structure).
 - **W108**: `hydrate` (or a prerendered `body()`) found server HTML the client renders differently;
   the diagnostic's `subject` is the node where they part.
-- **W201–W232**: accessibility problems in the rendered page, checked against
+- **W201–W233**: accessibility problems in the rendered page, checked against
   WCAG 2.2 AA after every DOM change (see `audit` in `fia/a11y`). Each is
   reported once per element, with the element as the diagnostic's `subject`.
 

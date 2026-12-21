@@ -11,7 +11,7 @@ Two development-only entry points help you see what the reactive runtime is doin
 
 `enableDiagnostics()` warns, once per call site and with a stack, when an effect has no owner (W101), a computed writes state (W102), an element has no parent (W103), a writable signal is read once while rendering (W104), a deprecated call shape is used (W105), an effect writes a signal it read (W106), or `Show`/`Each`/`Match` is given something that never changes (W107). The [errors page](../errors.md#dev-diagnostics) explains each warning and its fix.
 
-It also audits the page for accessibility after every DOM change and warns about each problem once per element (W201–W232), against WCAG 2.2 AA. Pass `a11y: false` to turn that off, or audit options such as `{ a11y: { level: "AAA" } }`. See [Accessibility](accessibility.md#while-you-develop).
+It also audits the page for accessibility after every DOM change and warns about each problem once per element (W201–W233), against WCAG 2.2 AA. Pass `a11y: false` to turn that off, or audit options such as `{ a11y: { level: "AAA" } }`. See [Accessibility](accessibility.md#while-you-develop).
 
 ```ts
 import { enableDiagnostics } from "fia/dev";

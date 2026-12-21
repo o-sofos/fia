@@ -32,7 +32,7 @@ export interface DiagnosticsOptions {
    */
   untrackedReads?: boolean;
   /**
-   * Audit the page for accessibility problems (W201–W232) after each render
+   * Audit the page for accessibility problems (W201–W233) after each render
    * and DOM change, against WCAG 2.2 AA. Default `true`. Pass audit options
    * to change the level or skip rules: `{ a11y: { level: "AAA" } }`, or
    * `false` to turn it off.
@@ -76,7 +76,7 @@ const MESSAGES: Record<string, string> = {
  * - **W107**: `Show`, `Each` or `Match` over something that reads no signals (static structure).
  * - **W108**: `hydrate` (or a prerendered `body()`) found server HTML the client renders differently;
  *   the diagnostic's `subject` is the node where they part.
- * - **W201–W232**: accessibility problems in the rendered page, checked against
+ * - **W201–W233**: accessibility problems in the rendered page, checked against
  *   WCAG 2.2 AA after every DOM change (see `audit` in `fia/a11y`). Each is
  *   reported once per element, with the element as the diagnostic's `subject`.
  *
