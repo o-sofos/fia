@@ -2,24 +2,38 @@
  * Async data as a discriminated union (ROADMAP item 10).
  */
 
-import { $, $e, Mut, onCleanup, untrack, type Signal } from "./reactivity";
+import { $, $e, getOwner, Mut, onCleanup, reportError, untrack, type Signal } from "./reactivity";
+import { isResult, type Result } from "../result/result";
 
 /**
  * The state of a `resource`: loading (with the last data, if any), ready
  * with its data, or failed with the error. Match it by `status`.
  */
-export type ResourceState<T> =
+export type ResourceState<T, E = unknown> =
   | { readonly status: "loading"; readonly previous: T | undefined }
   | { readonly status: "ready"; readonly data: T }
-  | { readonly status: "error"; readonly error: unknown };
+  | { readonly status: "error"; readonly error: E };
 
 /**
  * A signal of a request's state, plus `refetch()` to run the fetcher again.
  * Read it like any signal; `Match(users, "status", { ... })` renders each state.
  */
-export interface Resource<T> extends Signal<ResourceState<T>> {
+export interface Resource<T, E = unknown> extends Signal<ResourceState<T, E>> {
   /** Run the fetcher again with the current source; the request in flight is aborted. */
   refetch(): void;
+}
+
+/** Options for {@link resource}. */
+export interface ResourceOptions {
+  /**
+   * How to handle an unexpected throw or rejected promise from the fetcher.
+   *
+   * - `"error"` (default for plain fetchers): capture into `{ status: "error", error }`.
+   * - `"panic"`: route unexpected throws/rejections to the nearest enclosing `Catch`
+   *   boundary (so `Result<T, E>` fetchers keep `error` strictly typed as `E`).
+   *   A resource that has already returned a `Result` switches to `"panic"` automatically.
+   */
+  readonly onThrow?: "error" | "panic";
 }
 
 /** Requests started by resources that haven't settled or been aborted yet. */
@@ -44,6 +58,10 @@ export function resourcesInFlight(): number {
  *   disposed), the request in flight is aborted and its result ignored.
  * - While a new request loads, `previous` holds the last data, for showing
  *   stale content during a refresh.
+ * - When the fetcher returns a `Result<T, E>` (for example via `tryAsync`),
+ *   `ok(data)` transitions to `ready` and `err(error)` transitions to `error`
+ *   with a strictly typed `error: E`. Unexpected throws on a `Result` resource
+ *   (or when `{ onThrow: "panic" }` is set) propagate to the nearest `Catch`.
  *
  * The fetcher's own reads aren't tracked: only the source is.
  *
@@ -51,38 +69,73 @@ export function resourcesInFlight(): number {
  * ```ts
  * const userId = $(Mut(1));
  * const user = resource(userId, (id, signal) =>
- *   fetch(`/api/users/${id}`, { signal }).then((r) => r.json() as Promise<User>),
+ *   tryAsync(
+ *     () => fetch(`/api/users/${id}`, { signal }).then((r) => r.json() as Promise<User>),
+ *     () => "network" as const,
+ *   ),
  * );
  *
  * Match(user, "status", {
  *   loading: () => p("Loading…"),
  *   ready: (u) => p($(() => u.value.data.name)),
- *   error: (u) => p($(() => `Failed: ${String(u.value.error)}`)),
+ *   error: (u) => p($(() => `Failed: ${u.value.error}`)),
  * });
  *
  * userId.value = 2; // aborts request 1, loads user 2
  * ```
  */
-export function resource<T>(fetcher: (signal: AbortSignal) => Promise<T> | T): Resource<T>;
+export function resource<T, E>(
+  fetcher: (signal: AbortSignal) => Promise<Result<T, E>> | Result<T, E>,
+  options?: ResourceOptions,
+): Resource<T, E>;
+export function resource<S, T, E>(
+  source: Signal<S> | (() => S),
+  fetcher: (source: S, signal: AbortSignal) => Promise<Result<T, E>> | Result<T, E>,
+  options?: ResourceOptions,
+): Resource<T, E>;
+export function resource<T>(
+  fetcher: (signal: AbortSignal) => Promise<T> | T,
+  options?: ResourceOptions,
+): Resource<T, unknown>;
 export function resource<S, T>(
   source: Signal<S> | (() => S),
   fetcher: (source: S, signal: AbortSignal) => Promise<T> | T,
-): Resource<T>;
+  options?: ResourceOptions,
+): Resource<T, unknown>;
 export function resource(
   sourceOrFetcher: (() => unknown) | ((signal: AbortSignal) => unknown),
-  maybeFetcher?: (source: unknown, signal: AbortSignal) => unknown,
-): Resource<unknown> {
-  const source = maybeFetcher ? (sourceOrFetcher as () => unknown) : undefined;
-  const fetcher = maybeFetcher ?? ((_: unknown, signal: AbortSignal) => (sourceOrFetcher as (s: AbortSignal) => unknown)(signal));
+  maybeFetcherOrOptions?: ((source: unknown, signal: AbortSignal) => unknown) | ResourceOptions,
+  maybeOptions?: ResourceOptions,
+): Resource<unknown, unknown> {
+  const hasSource = typeof maybeFetcherOrOptions === "function";
+  const source = hasSource ? (sourceOrFetcher as () => unknown) : undefined;
+  const fetcher = hasSource
+    ? maybeFetcherOrOptions
+    : (_: unknown, signal: AbortSignal) => (sourceOrFetcher as (s: AbortSignal) => unknown)(signal);
+  const options = hasSource ? maybeOptions : maybeFetcherOrOptions;
+  const owner = getOwner();
 
   // The state is a plain object behind a version counter: a store would
   // wrap `data` in proxies, and the union's objects are replaced, not edited
-  let current: ResourceState<unknown> = { status: "loading", previous: undefined };
+  let current: ResourceState<unknown, unknown> = { status: "loading", previous: undefined };
   let lastData: unknown = undefined;
+  let sawResult = false;
   const version = $(Mut(0));
-  const set = (next: ResourceState<unknown>) => {
+  const set = (next: ResourceState<unknown, unknown>) => {
     current = next;
     version.value = version.peek() + 1;
+  };
+
+  const onFailure = (error: unknown, sync: boolean): void => {
+    if (options?.onThrow === "panic" || sawResult) {
+      if (reportError(owner, error)) return;
+      if (sync) throw error;
+      queueMicrotask(() => {
+        throw error;
+      });
+      return;
+    }
+    set({ status: "error", error });
   };
 
   const runs = $(Mut(0));
@@ -104,7 +157,7 @@ export function resource(
     try {
       pending = untrack(() => fetcher(input, mine.signal));
     } catch (error) {
-      set({ status: "error", error });
+      onFailure(error, true);
       return;
     }
     inFlight++;
@@ -120,13 +173,23 @@ export function resource(
       (data) => {
         done();
         if (controller !== mine) return; // superseded or disposed
+        if (isResult(data)) {
+          sawResult = true;
+          if (data.ok) {
+            lastData = data.value;
+            set({ status: "ready", data: data.value });
+          } else {
+            set({ status: "error", error: data.error });
+          }
+          return;
+        }
         lastData = data;
         set({ status: "ready", data });
       },
       (error: unknown) => {
         done();
         if (controller !== mine) return;
-        set({ status: "error", error });
+        onFailure(error, false);
       },
     );
   });
@@ -137,7 +200,7 @@ export function resource(
     finish?.();
   });
 
-  const state = $(() => (version.value, current)) as Resource<unknown>;
+  const state = $(() => (version.value, current)) as Resource<unknown, unknown>;
   state.refetch = () => {
     runs.value = runs.peek() + 1;
   };

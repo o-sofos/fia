@@ -191,6 +191,35 @@ describe("the extension in a (fake) editor on TypeScript 7.1's language server",
     expect(state.messages[0]).toContain("need version 1.1 or later of the TypeScript 7 extension");
   }, 30_000);
 
+  test("fia.check.strictErrors reports W109, W110 and W111 by default and suppresses W110/W111 when turned off", async () => {
+    const strictSource = `import { ok, err, type Result } from "fia";
+export function run(raw: string): Result<unknown, string> {
+  ok(1);
+  try {
+    if (!raw) throw new Error("empty");
+    return ok(JSON.parse(raw));
+  } catch (e) {
+    return err(String(e));
+  }
+}
+`;
+    state = freshState();
+    const restart = installTs7();
+    const doc = new TextDocument(app, strictSource);
+    state.documents.push(doc);
+    server!.change(app, strictSource);
+    await start();
+    restart(sdk());
+
+    const initial = await until(() => (diagnosticsOf(doc)?.length ?? 0) === 3 ? diagnosticsOf(doc) : undefined, "W109 + W110 + W111 by default");
+    expect(initial.map((d) => d.code?.value).sort()).toEqual(["W109", "W110", "W111"]);
+
+    state.settings.set("fia.check.strictErrors", false);
+    state.configuration.fire({ affectsConfiguration: (section) => section === "fia.check" });
+    const relaxed = await until(() => (diagnosticsOf(doc)?.length ?? 0) === 1 ? diagnosticsOf(doc) : undefined, "W109 only when strictErrors is false");
+    expect(relaxed.map((d) => d.code?.value)).toEqual(["W109"]);
+  }, 30_000);
+
   test("without the TypeScript 7 extension, it offers to install it and does nothing else", async () => {
     state = freshState();
     state.answers.push("Install");

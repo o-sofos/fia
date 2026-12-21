@@ -3,6 +3,7 @@
  * neighbours. Pure; shared by the site, the build (llms.txt) and the checks.
  */
 
+import { err, ok, type Result } from "../../core/result/result";
 import { parse, plainText, type Block } from "./markdown";
 import type { SectionDef } from "../content/pages";
 
@@ -36,12 +37,12 @@ export function parsePage(source: string): { blocks: Block[]; title: string | nu
   return { blocks, title: h1 && h1.type === "heading" ? plainText(h1.text) : null, headings };
 }
 
-export function buildPages(sections: readonly SectionDef[], generated: Record<string, string>): Page[] {
+export function buildPages(sections: readonly SectionDef[], generated: Record<string, string>): Result<Page[], string> {
   const pages: Page[] = [];
   for (const section of sections) {
     for (const def of section.pages) {
       const source = def.source ?? generated[def.slug];
-      if (source === undefined) throw new Error(`[docs] no source for page "${def.slug}"`);
+      if (source === undefined) return err(`[docs] no source for page "${def.slug}"`);
       const { blocks, title, headings } = parsePage(source);
       pages.push({
         slug: def.slug,
@@ -60,5 +61,5 @@ export function buildPages(sections: readonly SectionDef[], generated: Record<st
     p.prev = pages[i - 1] ?? null;
     p.next = pages[i + 1] ?? null;
   });
-  return pages;
+  return ok(pages);
 }

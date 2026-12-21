@@ -218,7 +218,9 @@ function canonical(root: Node): string {
 
 function check(c: Case): void {
   const app = (l: Live) => (): HTMLElement => div(() => build(c.tree, l, ""));
-  const html = renderToString(app(live(c.server)));
+  const rendered = renderToString(app(live(c.server)));
+  if (!rendered.ok) throw new Error(rendered.error.message);
+  const html = rendered.value;
 
   const host = document.createElement("main");
   host.innerHTML = html;

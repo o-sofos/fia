@@ -41,7 +41,9 @@ describe("every error has a code, a fix and a link", () => {
   });
 
   test("E101 and E102 mount targets", () => {
-    expect(thrown(() => mount(() => ul(), "#missing"))).toMatch(coded("E101"));
+    const missing = mount(() => ul(), "#missing");
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error.message).toMatch(coded("E101"));
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg") as unknown as HTMLElement;
     expect(thrown(() => mount(() => ul(), svg))).toMatch(coded("E102"));
   });

@@ -60,7 +60,9 @@ export function apiPage(): string {
  * site shows as #/api and pages link to on GitHub)
  */
 function llmsFiles(site: SiteData, api: string): { index: string; full: string } {
-  const pages = buildPages(SECTIONS, { api });
+  const builtPages = buildPages(SECTIONS, { api });
+  if (!builtPages.ok) throw new Error(builtPages.error);
+  const pages = builtPages.value;
   const index = [
     "# Fia",
     "",

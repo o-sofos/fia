@@ -1,16 +1,10 @@
-import { $, $e, Mut } from "fia";
+import { $, $e, Mut, tryCatch, unwrapOr } from "fia";
 
 type Theme = "light" | "dark";
 const KEY = "fia-theme";
 
 /** localStorage throws when the browser blocks storage; the theme then just isn't remembered */
-const stored = (): string | null => {
-  try {
-    return localStorage.getItem(KEY);
-  } catch {
-    return null;
-  }
-};
+const stored = (): string | null => unwrapOr(tryCatch(() => localStorage.getItem(KEY)), null);
 
 const initial = (): Theme => {
   const saved = stored();
@@ -28,9 +22,8 @@ export function startTheme() {
 
 export function toggleTheme() {
   theme.value = theme.value === "dark" ? "light" : "dark";
-  try {
-    localStorage.setItem(KEY, theme.value);
-  } catch {
+  const saved = tryCatch(() => localStorage.setItem(KEY, theme.value));
+  if (!saved.ok) {
     // Storage blocked: the choice lasts for this page only
   }
 }

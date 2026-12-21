@@ -16,13 +16,12 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E002](#e002) | Compiler |  |
 | [E003](#e003) | Compiler |  |
 | [E004](#e004) | Compiler | Values from outside the program (JSON, a cast) are checked at run time. |
-| [E005](#e005) | Run time | Which provider encloses a component is decided by the tree as it renders. |
-| [E101](#e101) | Run time | Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null. |
-| [E102](#e102) | Compiler | For an element target. An element found by a selector is checked at run time. |
-| [E103](#e103) | Run time | Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null. |
-| [E104](#e104) | Run time | Whether a DOM exists depends on where the code runs. |
-| [E105](#e105) | Run time | Whether the entry file exists depends on the project's files. |
-| [E106](#e106) | Run time | What the entry does outside the browser shows only when it runs. |
+| [E101](#e101) | Run time | Returned as a `Result` error for a CSS selector. Pass an element and the types reject a lookup that may be null. |
+| [E102](#e102) | Compiler | For an element target. A selector matching a non-HTML node returns a `Result` error at run time. |
+| [E103](#e103) | Run time | Returned as a `Result` error for a CSS selector. Pass an element and the types reject a lookup that may be null. |
+| [E104](#e104) | Run time | Returned as a `Result` error when `{ window }` is omitted. Pass `{ window }` and the call is infallible. |
+| [E105](#e105) | Run time | Returned as a `Result` error because whether the entry file exists depends on the project's files. |
+| [E106](#e106) | Run time | Returned as a `Result` error because what the entry does outside the browser shows only when it runs. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
 | [W101](#w101) | `fia/check` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
@@ -33,6 +32,9 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W106](#w106) | `fia/check` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
 | [W108](#w108) | Run time | The server's HTML and the client's state meet only in the browser. |
+| [W109](#w109) | `fia/check` | Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`). |
+| [W110](#w110) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`. |
+| [W111](#w111) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -94,36 +96,21 @@ Match(status, {
 
 Validate outside data at the boundary, so a bad value is rejected where it enters.
 
-### E005
-
-**`useContext` found no provider.** The context has no default and no enclosing `provide` sets it. Either wrap the subtree:
-
-```ts
-type User = { name: string };
-const UserContext = createContext<User>("User");
-
-provide(UserContext, { name: "Ada" }, () => {
-  p(useContext(UserContext).name);
-});
-```
-
-or give the context a default, `createContext<User>("User", guest)`. If a provider does enclose the component, the read is happening outside rendering: in an event handler, a timer, a promise callback or a computed. Read the context in the component's body and use the value later.
-
 ### E101
 
-**`mount()` found no element for the selector.** The selector matches nothing, usually because the script runs before the element exists. Load the script at the end of `<body>`, with `type="module"` (deferred), or mount on `DOMContentLoaded`.
+**`mount()` or `hydrate()` found no element for the selector.** Returned inside an `Err<FiaError<"E101">>` when you pass a CSS selector string that matches nothing, usually because the script runs before the element exists. Load the script at the end of `<body>`, with `type="module"` (deferred), mount on `DOMContentLoaded`, or narrow an `HTMLElement` lookup first and pass the element directly.
 
 ### E102
 
-**`mount()` needs an HTMLElement.** The target is an SVG element, a text node or another non-HTML node. Mount into an HTML element such as a `div`.
+**`mount()` or `hydrate()` needs an HTMLElement.** The target is an SVG element, a text node or another non-HTML node. Returned inside an `Err<FiaError<"E102">>` for a CSS selector; rejected at compile time when passing an element directly. Mount into an HTML element such as a `div`.
 
 ### E103
 
-**`Portal` found no element for the selector.** As with [E101](#e101), the selector matches nothing, usually because the element doesn't exist yet. Pass the element itself (`Portal(document.body, …)`), or render the portal after its target exists.
+**`Portal` found no element for the selector.** Returned inside an `Err<FiaError<"E103">>` when you pass a CSS selector string that matches nothing. Pass the element itself (`Portal(document.body, …)`) for an infallible call, or render the portal after its target exists.
 
 ### E104
 
-**`renderToString()` has no DOM to build elements in.** Fia creates real DOM nodes, and server runtimes (Bun, Node, Deno) have no `document`. Pass a window from a DOM implementation, created once when the server starts:
+**`renderToString()` has no DOM to build elements in.** Returned inside an `Err<FiaError<"E104">>` when `{ window }` is omitted and no global `document` exists (as in Bun, Node, or Deno). Pass a window from a DOM implementation, created once when the server starts, for an infallible `string` return:
 
 ```ts
 import { Window } from "happy-dom";
@@ -136,7 +123,7 @@ const html = renderToString(() => p("Hello"), { window });
 
 ### E105
 
-**`fia dev` or `fia build` found no entry.** Without a name, they look for `src/main.ts`, then `main.ts`, in the folder they run in. Create one of them, or name the entry:
+**`fia dev` or `fia build` found no entry.** Returned inside an `Err<FiaError<"E105">>` from `dev()` and `build()` (and printed by `run()`). Without a name, they look for `src/main.ts`, then `main.ts`, in the folder they run in. Create one of them, or name the entry:
 
 ```bash
 bun scripts/fia.ts dev app/page.ts
@@ -144,7 +131,7 @@ bun scripts/fia.ts dev app/page.ts
 
 ### E106
 
-**`main.ts` threw while `fia build` prerendered it.** The build runs `main.ts` once outside the browser, in happy-dom, to put the page's HTML in `index.html` before any script loads. Code that needs a real browser fails there: layout (`offsetHeight`, `getBoundingClientRect`), or a browser API happy-dom lacks. Move it into `onMount`, which the prerender doesn't run:
+**`main.ts` threw while `fia build` prerendered it.** Returned inside an `Err<FiaError<"E106">>` from `build()` (with `cause` holding the thrown value). The build runs `main.ts` once outside the browser, in happy-dom, to put the page's HTML in `index.html` before any script loads. Code that needs a real browser fails there: layout (`offsetHeight`, `getBoundingClientRect`), or a browser API happy-dom lacks. Move it into `onMount`, which the prerender doesn't run:
 
 ```ts
 div((el, onMount) => {
@@ -191,7 +178,8 @@ import { enableDiagnostics } from "fia/dev";
 const isDev = location.hostname === "localhost"; // or your bundler's dev flag
 if (isDev) enableDiagnostics();
 
-mount(() => div("App"), "#app");
+const mounted = mount(() => div("App"), "#app");
+if (!mounted.ok) console.error(mounted.error.message);
 ```
 
 Each code is reported once per call site, with the stack where it happened. Pass `onWarning` to collect the `Diagnostic` objects yourself (for example, to fail a test on any warning), and `untrackedReads: false` in the `DiagnosticsOptions` to turn W104 off. W106 and W107 catch two mistakes a linter would otherwise look for: an effect that writes what it reads, and control flow over static values. The function returns one that turns diagnostics off again. Without `fia/dev`, the library holds one unset hook and none of the warning text.
@@ -203,7 +191,7 @@ const warnings: Diagnostic[] = [];
 const stop = enableDiagnostics({ onWarning: (d) => warnings.push(d) });
 // ... render and exercise the app ...
 stop();
-if (warnings.length > 0) throw new Error(warnings.map((d) => d.message).join("\n"));
+if (warnings.length > 0) console.error(warnings.map((d) => d.message).join("\n"));
 ```
 
 ### W101
@@ -245,9 +233,10 @@ body(() => {
 Or inside the component you pass to `mount()`, which uses the mount target as the parent:
 
 ```ts
-mount(() => div(() => {
+const mounted = mount(() => div(() => {
   p("inside the app"); // ✅ appended to the div
 }), "#app");
+if (!mounted.ok) console.error(mounted.error.message);
 ```
 
 ### W104
@@ -307,6 +296,41 @@ If it should update, make the value reactive (`$(Mut(…))` or a store field) an
 ### W108
 
 **Hydration found server HTML that doesn't match what the client renders.** [`hydrate`](guide/server-rendering.md#on-the-client), and `body()` over a page `fia build` prerendered, adopt the server's nodes one by one. Where the client renders a different tag, different text or another branch, the rest of that element or block is rendered fresh. The page still ends up right, but those nodes are built twice, and what the user saw changes as the script loads. The diagnostic's `subject` is the node where the two part.
+
+### W109
+
+**A `Result` (or `Promise<Result>`) was discarded without handling it.** Because a `Result` represents an operation that can fail, ignoring its return value (even with `void`) silently drops the error. Assign it and check `result.ok`, or return it to the caller:
+
+```ts
+declare function App(): HTMLElement; // @hide
+mount(App, "#app"); // ❌ W109: Result is discarded
+void mount(App, "#app"); // ❌ W109: void still discards the Result
+
+const mounted = mount(App, "#app");
+if (!mounted.ok) console.error(mounted.error.message); // ✅
+```
+
+### W110
+
+**`throw` is disallowed in error-first mode (`strictErrors`, on by default).** Return `err(...)` as a `Result<T, E>` so the caller's types make the failure visible and `W109` ensures it is handled (pass `strictErrors: false` to opt out):
+
+```ts
+import { err, ok, type Result } from "fia";
+function parsePort(raw: string): Result<number, "invalid-port"> {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? ok(n) : err("invalid-port");
+}
+```
+
+### W111
+
+**`try`/`catch` is disallowed in error-first mode (`strictErrors`, on by default).** Wrap throwing JavaScript, DOM or third-party calls at the boundary with `tryCatch` or `tryAsync` (pass `strictErrors: false` to opt out):
+
+```ts
+declare const raw: string; // @hide
+const parsed = tryCatch(() => JSON.parse(raw) as unknown, () => "invalid-json" as const);
+if (!parsed.ok) console.error(parsed.error);
+```
 
 The usual cause is a value that differs between the server and the browser while rendering: `localStorage`, the window size, the time, a random id. Render the same thing on both sides, and change it in `onMount`, which runs after hydration:
 

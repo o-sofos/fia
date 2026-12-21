@@ -25,7 +25,7 @@ import { Each, Match, Portal, Show } from "./control/control";
 import { enableDiagnostics } from "./dev/dev";
 import { button, div, li, p, span } from "./elements/elements";
 import { hydrate, mount } from "./mount";
-import { $, createContext, Mut, useContext } from "./reactivity/reactivity";
+import { $, Mut } from "./reactivity/reactivity";
 import { renderToString } from "./server/server";
 import { render } from "../testing/mod";
 
@@ -37,13 +37,12 @@ const GATES: Readonly<Record<string, Gate>> = {
   E002: { by: "compiler", note: "" },
   E003: { by: "compiler", note: "" },
   E004: { by: "compiler", note: "Values from outside the program (JSON, a cast) are checked at run time." },
-  E005: { by: "runtime", note: "Which provider encloses a component is decided by the tree as it renders." },
-  E101: { by: "runtime", note: "Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null." },
-  E102: { by: "compiler", note: "For an element target. An element found by a selector is checked at run time." },
-  E103: { by: "runtime", note: "Whether a selector matches depends on the page. Pass an element and the types reject a lookup that may be null." },
-  E104: { by: "runtime", note: "Whether a DOM exists depends on where the code runs." },
-  E105: { by: "runtime", note: "Whether the entry file exists depends on the project's files." },
-  E106: { by: "runtime", note: "What the entry does outside the browser shows only when it runs." },
+  E101: { by: "runtime", note: "Returned as a `Result` error for a CSS selector. Pass an element and the types reject a lookup that may be null." },
+  E102: { by: "compiler", note: "For an element target. A selector matching a non-HTML node returns a `Result` error at run time." },
+  E103: { by: "runtime", note: "Returned as a `Result` error for a CSS selector. Pass an element and the types reject a lookup that may be null." },
+  E104: { by: "runtime", note: "Returned as a `Result` error when `{ window }` is omitted. Pass `{ window }` and the call is infallible." },
+  E105: { by: "runtime", note: "Returned as a `Result` error because whether the entry file exists depends on the project's files." },
+  E106: { by: "runtime", note: "Returned as a `Result` error because what the entry does outside the browser shows only when it runs." },
   W001: { by: "runtime", note: "Keys come from the list's data." },
   W002: { by: "runtime", note: "Whether the system has a file watcher left shows only when the dev server starts." },
   W101: { by: "check", note: "At the top level of a module. An effect created outside an owner some other way is reported by fia/dev." },
@@ -54,6 +53,9 @@ const GATES: Readonly<Record<string, Gate>> = {
   W106: { by: "check", note: "In the effect's own body. A read or write in a function it calls is reported by fia/dev." },
   W107: { by: "runtime", note: "Whether a function reads signals shows only when it runs." },
   W108: { by: "runtime", note: "The server's HTML and the client's state meet only in the browser." },
+  W109: { by: "check", note: "Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`)." },
+  W110: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`." },
+  W111: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
   P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
 };
@@ -134,13 +136,10 @@ test("E004: Match with a value it has no case for", () => {
   ).toThrow("[Fia E004]");
 });
 
-test("E005: useContext with no provider and no default", () => {
-  const UserContext = createContext<{ name: string }>("User");
-  expect(() => useContext(UserContext)).toThrow("[Fia E005]");
-});
-
 test("E101: mount on a selector that matches nothing", () => {
-  expect(() => mount(() => div(), "#missing")).toThrow("[Fia E101]");
+  const res = mount(() => div(), "#missing");
+  expect(res.ok).toBe(false);
+  if (!res.ok) expect(res.error.message).toContain("[Fia E101]");
 });
 
 test("mount and Portal reject an element lookup that may be null (the note on E101 and E103)", () => {
@@ -159,14 +158,20 @@ test("E102: mount on something that isn't an HTMLElement", () => {
 });
 
 test("E103: Portal on a selector that matches nothing", () => {
-  expect(() => render(() => Portal("#missing", () => p("x")))).toThrow("[Fia E103]");
+  render(() => {
+    const res = Portal("#missing", () => p("x"));
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.message).toContain("[Fia E103]");
+  }).dispose();
 });
 
 test("E104: renderToString with no DOM", () => {
   const had = Object.getOwnPropertyDescriptor(globalThis, "document")!;
   Object.defineProperty(globalThis, "document", { value: undefined, configurable: true, writable: true });
   try {
-    expect(() => renderToString(() => p("x"))).toThrow("[Fia E104]");
+    const res = renderToString(() => p("x"));
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.message).toContain("[Fia E104]");
   } finally {
     Object.defineProperty(globalThis, "document", had);
   }
@@ -175,7 +180,9 @@ test("E104: renderToString with no DOM", () => {
 test("E105: fia build with no entry file", async () => {
   const dir = mkdtempSync(join(tmpdir(), "fia-e105-"));
   try {
-    await expect(build({ bun: Bun, cwd: dir })).rejects.toThrow("[Fia E105]");
+    const res = await build({ bun: Bun, cwd: dir });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.message).toContain("[Fia E105]");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -186,7 +193,9 @@ test("E106: fia build when main.ts throws while prerendering", async () => {
   try {
     writeFileSync(join(dir, "main.ts"), `throw new Error("window.matchMedia is not a function");`);
     const dom = { register: () => {}, unregister: async () => {} };
-    await expect(build({ bun: Bun, dom, cwd: dir })).rejects.toThrow("[Fia E106]");
+    const res = await build({ bun: Bun, dom, cwd: dir });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.message).toContain("[Fia E106]");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -209,8 +218,9 @@ test("W002: fia dev when the system has no file watcher left", async () => {
         return Bun.serve({ ...options, port: 0 });
       },
     };
-    const server = await dev({ bun, cwd: dir, warn: (m) => void warnings.push(m) });
-    server.stop();
+    const started = await dev({ bun, cwd: dir, warn: (m) => void warnings.push(m) });
+    expect(started.ok).toBe(true);
+    if (started.ok) started.value.stop();
     expect(warnings[0]).toStartWith("[Fia W002]");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -263,7 +273,9 @@ test("W108: hydrating server HTML the client renders differently", () => {
   const codes: string[] = [];
   const stop = enableDiagnostics({ onWarning: (d) => codes.push(d.message), a11y: false });
   const host = document.createElement("main");
-  host.innerHTML = renderToString(() => div(() => p("light")));
+  const rendered = renderToString(() => div(() => p("light")));
+  if (!rendered.ok) throw new Error(rendered.error.message);
+  host.innerHTML = rendered.value;
   document.body.appendChild(host);
   try {
     hydrate(() => div(() => p("dark")), host)();

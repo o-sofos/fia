@@ -57,10 +57,11 @@ const App = () =>
     h1("My tasks");
   });
 
-mount(App, "#app");
+const mounted = mount(App, "#app");
+if (!mounted.ok) console.error(mounted.error.message);
 ```
 
-`mount` clears the target, renders `App` and returns a function that removes it again, disposing everything it set up.
+`mount` clears the target, renders `App` and returns a `Result` of the unmount function when given a CSS selector (or the unmount function directly when given an `HTMLElement`). Unmounting removes the app and disposes everything it set up.
 
 ## The result
 

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { $, Mut, root, type Signal } from "../reactivity";
 import { resource, type ResourceState } from "../resource";
-import { Match } from "../../control/control";
+import { Catch, Match } from "../../control/control";
+import { err, ok, type Result } from "../../result/result";
 import { p } from "../../elements/elements";
 import { expectNoLeaks, render } from "../../../testing/mod";
 
@@ -153,5 +154,95 @@ describe("resource", () => {
       expect(view.text()).toBe("user 2");
       view.dispose();
     });
+  });
+
+  test("Result-returning fetcher yields strictly typed ResourceState<T, E>", async () => {
+    type ApiError = "not-found" | "offline";
+    const id = $(Mut(1));
+    await root(async (dispose) => {
+      const user = resource(id, async (n): Promise<Result<{ name: string }, ApiError>> =>
+        n === 1 ? ok({ name: "Ada" }) : err("not-found"),
+      );
+      type State = typeof user.value;
+      assertType<Equal<Extract<State, { status: "ready" }>["data"], { name: string }>>(true);
+      assertType<Equal<Extract<State, { status: "error" }>["error"], ApiError>>(true);
+
+      await tick();
+      expect(user.value).toEqual({ status: "ready", data: { name: "Ada" } });
+
+      id.value = 2;
+      await tick();
+      expect(user.value).toEqual({ status: "error", error: "not-found" });
+      dispose();
+    });
+  });
+
+  test("plain objects shaped like Result are not falsely unwrapped", async () => {
+    await root(async (dispose) => {
+      const payload = { ok: true, status: "ok", value: 99 };
+      const res = resource(() => Promise.resolve(payload));
+      await tick();
+      expect(res.value).toEqual({ status: "ready", data: payload });
+      dispose();
+    });
+  });
+
+  test("unexpected throw on a Result resource or onThrow: 'panic' routes to Catch (and ignores aborted requests)", async () => {
+    const first = deferred<Result<string, "bad">>();
+    let attempt = 0;
+    const id = $(Mut(1));
+    const view = render(() =>
+      Catch(
+        () => {
+          const data = resource(
+            id,
+            async (n): Promise<Result<string, "bad">> => {
+              attempt++;
+              if (n === 1) return first.promise;
+              if (n === 2) return ok("good");
+              throw new Error("boom");
+            },
+            { onThrow: "panic" },
+          );
+          Match(data, "status", {
+            loading: () => p("loading"),
+            ready: (d) => p($(() => d.value.data)),
+            error: (e) => p($(() => e.value.error)),
+          });
+        },
+        (e) => p(`caught:${e instanceof Error ? e.message : String(e)}`),
+      ),
+    );
+    expect(view.text()).toBe("loading");
+    // Supersede request 1, then reject request 1: must NOT trigger Catch!
+    id.value = 2;
+    first.reject(new Error("stale"));
+    await tick();
+    expect(view.text()).toBe("good");
+    expect(attempt).toBe(2);
+
+    // Active request throws unexpectedly: routed to Catch
+    id.value = 3;
+    await tick();
+    expect(view.text()).toBe("caught:boom");
+    view.dispose();
+  });
+
+  test("synchronous throw with onThrow: 'panic' routes to Catch", () => {
+    const view = render(() =>
+      Catch(
+        () => {
+          resource(
+            (): Result<number, "bad"> => {
+              throw new Error("sync-boom");
+            },
+            { onThrow: "panic" },
+          );
+        },
+        (e) => p(`caught:${e instanceof Error ? e.message : String(e)}`),
+      ),
+    );
+    expect(view.text()).toBe("caught:sync-boom");
+    view.dispose();
   });
 });

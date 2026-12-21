@@ -26,6 +26,7 @@ const App = () =>
     SearchDialog();
   });
 
-mount(App, "#app");
+const mounted = mount(App, "#app");
+if (!mounted.ok) console.error(mounted.error.message);
 startPageEffects();
 startSearchShortcuts();

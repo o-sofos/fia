@@ -173,7 +173,7 @@ describe("Portal", () => {
     const view = render(() =>
       provide(Theme, "dark", () =>
         Portal(host, () => {
-          p(useContext(Theme));
+          p(useContext(Theme) ?? "none");
           Each(() => items.list, (x) => span(x));
         }),
       ),
@@ -184,13 +184,21 @@ describe("Portal", () => {
     expect(host.childNodes.length).toBe(0);
   });
 
-  test("accepts a selector; a missing target throws E103", () => {
+  test("accepts a selector; a missing target returns an E103 Result", () => {
     const host = document.createElement("section");
     host.id = "portal-host";
     document.body.appendChild(host);
-    const view = render(() => Portal("#portal-host", () => p("x")));
+    const view = render(() => {
+      const mounted = Portal("#portal-host", () => p("x"));
+      expect(mounted.ok).toBe(true);
+    });
     expect(host.textContent).toBe("x");
     view.dispose();
-    expect(() => Portal("#nowhere", () => {})).toThrow(/^\[Fia E103\] Portal found no element for "#nowhere"/);
+    const missing = Portal("#nowhere", () => {});
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) {
+      expect(missing.error.code).toBe("E103");
+      expect(missing.error.message).toMatch(/^\[Fia E103\] Portal found no element for "#nowhere"/);
+    }
   });
 });

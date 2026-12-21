@@ -7,9 +7,10 @@
  */
 
 import { popExecutionContext, pushExecutionContext, setServerRendering } from "../context/context";
-import { fiaMessage } from "../errors";
+import { fiaError, type FiaError } from "../errors";
 import { root } from "../reactivity/reactivity";
 import { resourcesInFlight } from "../reactivity/resource";
+import { err, ok, type Result } from "../result/result";
 
 /**
  * The part of a DOM `window` server rendering uses: its `document`, which
@@ -39,11 +40,13 @@ export interface RenderToStringAsyncOptions extends RenderToStringOptions {
 /** `globalThis` seen as a holder of the `document` that element functions use. */
 type DocumentHolder = { document?: Document };
 
+const NO_DOM = "renderToString() has no DOM to build elements in. Pass { window } from a DOM implementation such as happy-dom or linkedom.";
+
 /**
  * Run `fn` with `window.document` as the global `document` (Fia's element
  * functions create nodes through it), then put the previous one back.
  */
-function withDocument<T>(window: ServerWindow | undefined, fn: (doc: Document) => T): T {
+function withDocument<T>(window: ServerWindow | undefined, fn: (doc: Document) => T): Result<T, FiaError<"E104">> {
   const g = globalThis as DocumentHolder;
   const had = Object.getOwnPropertyDescriptor(globalThis, "document");
   if (window !== undefined) {
@@ -51,10 +54,8 @@ function withDocument<T>(window: ServerWindow | undefined, fn: (doc: Document) =
   }
   try {
     const doc = g.document;
-    if (doc === undefined) {
-      throw new Error(fiaMessage("E104", "renderToString() has no DOM to build elements in. Pass { window } from a DOM implementation such as happy-dom or linkedom."));
-    }
-    return fn(doc);
+    if (doc === undefined) return err(fiaError("E104", NO_DOM));
+    return ok(fn(doc));
   } finally {
     if (window !== undefined) {
       if (had) Object.defineProperty(globalThis, "document", had);
@@ -93,6 +94,9 @@ function begin(doc: Document, component: () => unknown): { container: HTMLElemen
  * Elements are created through the global `document` while it runs, so
  * create one `window` at startup and use it for every render.
  *
+ * Passing `{ window }` returns the HTML `string` directly. Omitting it
+ * returns a {@link Result} (`E104` when there is no global `document`).
+ *
  * @example
  * ```ts
  * import { Window } from "happy-dom";
@@ -106,11 +110,21 @@ function begin(doc: Document, component: () => unknown): { container: HTMLElemen
  *
  * @param component - Renders the UI, as you'd pass it to `mount`
  * @param options - The DOM window to render with, if there's no global `document`
- * @returns The rendered HTML
- * @throws E104 when there's no DOM to render with
+ * @returns The rendered HTML (when `{ window }` is passed) or a Result of it
  */
-export function renderToString(component: () => unknown, options: RenderToStringOptions = {}): string {
-  return withDocument(options.window, (doc) => {
+export function renderToString(
+  component: () => unknown,
+  options: RenderToStringOptions & { readonly window: ServerWindow },
+): string;
+export function renderToString(
+  component: () => unknown,
+  options?: RenderToStringOptions,
+): Result<string, FiaError<"E104">>;
+export function renderToString(
+  component: () => unknown,
+  options: RenderToStringOptions = {},
+): string | Result<string, FiaError<"E104">> {
+  const rendered = withDocument(options.window, (doc) => {
     const { container, dispose } = begin(doc, component);
     try {
       return container.innerHTML;
@@ -118,6 +132,8 @@ export function renderToString(component: () => unknown, options: RenderToString
       dispose();
     }
   });
+  if (options.window !== undefined && rendered.ok) return rendered.value;
+  return rendered;
 }
 
 /**
@@ -125,6 +141,9 @@ export function renderToString(component: () => unknown, options: RenderToString
  * {@link renderToString}, but waits until every `resource` request started
  * while rendering (including ones started as the data arrives) has settled,
  * so async data renders in its `ready` or `error` state.
+ *
+ * Passing `{ window }` returns `Promise<string>`. Omitting it returns
+ * `Promise<Result<string, FiaError<"E104">>>`.
  *
  * @example
  * ```ts
@@ -136,10 +155,20 @@ export function renderToString(component: () => unknown, options: RenderToString
  *
  * @param component - Renders the UI, as you'd pass it to `mount`
  * @param options - The DOM window, and how long to wait for data
- * @returns The rendered HTML
- * @throws E104 when there's no DOM to render with
+ * @returns The rendered HTML (when `{ window }` is passed) or a Result of it
  */
-export async function renderToStringAsync(component: () => unknown, options: RenderToStringAsyncOptions = {}): Promise<string> {
+export function renderToStringAsync(
+  component: () => unknown,
+  options: RenderToStringAsyncOptions & { readonly window: ServerWindow },
+): Promise<string>;
+export function renderToStringAsync(
+  component: () => unknown,
+  options?: RenderToStringAsyncOptions,
+): Promise<Result<string, FiaError<"E104">>>;
+export async function renderToStringAsync(
+  component: () => unknown,
+  options: RenderToStringAsyncOptions = {},
+): Promise<string | Result<string, FiaError<"E104">>> {
   const timeout = options.timeout ?? 10_000;
   // The document stays installed, and handlers off, while data loads:
   // branches rendered as results arrive are built the same way
@@ -152,12 +181,15 @@ export async function renderToStringAsync(component: () => unknown, options: Ren
   setServerRendering(true);
   let rendered: { container: HTMLElement; dispose: () => void } | undefined;
   try {
-    rendered = withDocument(undefined, (doc) => begin(doc, component));
+    const started = withDocument(undefined, (doc) => begin(doc, component));
+    if (!started.ok) return started;
+    rendered = started.value;
     const deadline = Date.now() + timeout;
     while (resourcesInFlight() > 0 && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    return rendered.container.innerHTML;
+    const html = rendered.container.innerHTML;
+    return window !== undefined ? html : ok(html);
   } finally {
     rendered?.dispose();
     setServerRendering(false);

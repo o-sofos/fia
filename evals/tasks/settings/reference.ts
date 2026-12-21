@@ -1,4 +1,4 @@
-import { $, $e, batch, button, div, h1, input, label, p, span } from "@fia/core";
+import { $, $e, batch, button, div, h1, input, label, p, span, tryCatch } from "@fia/core";
 
 interface Settings {
   fontSize: number;
@@ -18,12 +18,9 @@ const isSize = (v: unknown): v is number => typeof v === "number" && v >= MIN &&
 function load(): Settings {
   const raw = localStorage.getItem(KEY);
   if (raw === null) return DEFAULTS;
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return DEFAULTS;
-  }
+  const parsed = tryCatch(() => JSON.parse(raw) as unknown);
+  if (!parsed.ok) return DEFAULTS;
+  const data = parsed.value;
   if (typeof data !== "object" || data === null || !("fontSize" in data) || !("dark" in data)) return DEFAULTS;
   const { fontSize, dark } = data;
   return isSize(fontSize) && typeof dark === "boolean" ? { fontSize, dark } : DEFAULTS;

@@ -79,8 +79,18 @@ export interface TsType {
   readonly id: number;
   /** The symbol of the class, interface or alias the type comes from. */
   getSymbol(): Promise<TsSymbol | undefined>;
-  /** The symbol of the type alias the type was written with, e.g. `ReactiveStore`. */
+  /** The symbol of the type alias the type was written with, e.g. `ReactiveStore` or `Result`. */
   getAliasSymbol(): Promise<TsSymbol | undefined>;
+  /** Whether this type is a union type (`A | B`). */
+  isUnionType(): this is TsUnionType;
+  /** Whether this type is a generic type reference (e.g. `Promise<T>`). */
+  isTypeReference(): boolean;
+}
+
+/** A union type from the TypeScript compiler API. */
+export interface TsUnionType extends TsType {
+  /** The constituent members of the union. */
+  getTypes(): Promise<readonly TsType[]>;
 }
 
 /** The type checker of a TypeScript project. */
@@ -89,6 +99,8 @@ export interface TsChecker {
   getTypeAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsType | undefined)[]>;
   /** The symbols the nodes refer to. */
   getSymbolAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsSymbol | undefined)[]>;
+  /** The type arguments of a generic type reference, e.g. `T` in `Promise<T>`. */
+  getTypeArguments(type: TsType): Promise<readonly TsType[]>;
 }
 
 /** A TypeScript project opened from a tsconfig. */
@@ -138,9 +150,10 @@ export type TsSyntaxKind = Readonly<
     | "ForStatement" | "ForInStatement" | "ForOfStatement" | "WhileStatement" | "DoStatement"
     | "VariableDeclaration" | "Parameter" | "BindingElement" | "Block" | "IfStatement"
     | "SwitchStatement" | "TryStatement" | "ConditionalExpression" | "BreakStatement"
-    | "ContinueStatement" | "ReturnStatement" | "ThrowStatement" | "AmpersandAmpersandToken"
-    | "BarBarToken" | "QuestionQuestionToken" | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken"
-    | "QuestionQuestionEqualsToken",
+    | "ContinueStatement" | "ReturnStatement" | "ThrowStatement" | "ExpressionStatement"
+    | "VoidExpression" | "ParenthesizedExpression" | "AwaitExpression" | "CommaToken"
+    | "AmpersandAmpersandToken" | "BarBarToken" | "QuestionQuestionToken"
+    | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken" | "QuestionQuestionEqualsToken",
     number
   >
 >;
@@ -158,16 +171,23 @@ export interface CheckOptions {
    * declaration files, `node_modules` and Fia's own source.
    */
   readonly include?: (fileName: string) => boolean;
+  /**
+   * Enforce strict error-first style by reporting `throw` statements (W110)
+   * and `try`/`catch` statements (W111) in app code. Default `true`; set to
+   * `false` to opt out. `W109` (discarded `Result`) is always on.
+   */
+  readonly strictErrors?: boolean;
 }
 
 /** One mistake found by {@link check}. */
 export interface CheckProblem {
   /**
-   * The mistake's code; see the errors page. A `W1xx` code is also what
-   * `fia/dev` warns with at run time; a `P3xx` code is a performance mistake,
-   * reported only here.
+   * The mistake's code; see the errors page. A `W1xx` code is a correctness
+   * mistake (W101–W106 are also reported by `fia/dev` at run time; W109–W111
+   * enforce error-first `Result` handling); a `P3xx` code is a performance
+   * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -197,8 +217,12 @@ type FiaCall = "element" | "document" | "control" | "effect" | "signal";
  * is installed: the TypeScript source (a checkout, or JSR for Deno), or the
  * declaration files JSR's npm layer ships (`_dist/src/core/...d.ts`).
  */
-const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|svg\/svg|elements\/\w+)(?:\.d)?\.ts$/i;
+const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|result\/result|svg\/svg|elements\/\w+)(?:\.d)?\.ts$/i;
+const RESULT_FILE = /(?:^|\/)core\/result\/result(?:\.d)?\.ts$/i;
 const CONTROL = new Set(["Show", "Each", "Match", "Portal"]);
+const RESULT_ALIAS = new Set(["Result"]);
+const RESULT_VARIANTS = new Set(["Ok", "Err"]);
+const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
 
 /**
  * Which Fia function a callee is, from the symbol of its type: a function's
@@ -271,15 +295,18 @@ export async function check(options: CheckOptions): Promise<CheckProblem[]> {
     const project = snapshot.getProjects().find((p) => p.configFileName === config || p.configFileName?.endsWith(wanted) === true);
     if (project === undefined) throw new Error(`fia/check: TypeScript opened no project for ${config}`);
     const fileNames = await project.program.getSourceFileNames();
-    // Fia's own source is wherever its reactivity module is (a checkout mapped with `paths` included)
-    const fiaRoots = fileNames.flatMap((f) => /^(.*\/core\/)reactivity\/reactivity(?:\.d)?\.ts$/.exec(f)?.[1] ?? []);
+    // Fia's own source (core/ and testing/) is wherever its reactivity module is (a checkout mapped with `paths` included)
+    const fiaRoots = fileNames.flatMap((f) => {
+      const base = /^(.*\/)core\/reactivity\/reactivity(?:\.d)?\.ts$/.exec(f)?.[1];
+      return base !== undefined ? [`${base}core/`, `${base}testing/`] : [];
+    });
     const include = options.include ?? ((f: string) => defaultInclude(f) && !fiaRoots.some((root) => f.startsWith(root)));
     const problems: CheckProblem[] = [];
     for (const fileName of fileNames) {
       if (!include(fileName)) continue;
       const file = await project.program.getSourceFile(fileName);
       if (file === undefined || file.isDeclarationFile) continue;
-      problems.push(...(await checkSource(file, project.checker, options.SyntaxKind)));
+      problems.push(...(await checkSource(file, project.checker, options.SyntaxKind, options.strictErrors !== false)));
     }
     return problems;
   } finally {
@@ -299,6 +326,11 @@ export interface CheckFileOptions {
   readonly SyntaxKind: TsSyntaxKind;
   /** The file's absolute path. */
   readonly file: string;
+  /**
+   * Enforce strict error-first style by reporting `throw` statements (W110)
+   * and `try`/`catch` statements (W111). Default `true`; set to `false` to opt out.
+   */
+  readonly strictErrors?: boolean;
 }
 
 /**
@@ -330,7 +362,7 @@ export async function checkFile(options: CheckFileOptions): Promise<CheckProblem
   if (!defaultInclude(options.file)) return [];
   const file = await options.project.program.getSourceFile(options.file);
   if (file === undefined || file.isDeclarationFile) return [];
-  return checkSource(file, options.project.checker, options.SyntaxKind);
+  return checkSource(file, options.project.checker, options.SyntaxKind, options.strictErrors !== false);
 }
 
 function defaultInclude(fileName: string): boolean {
@@ -362,11 +394,13 @@ interface AccessNode extends TsNode { readonly expression: TsNode; readonly name
 /** An element access: `expression[argumentExpression]`, or `expression?.[...]`. */
 interface ElementNode extends TsNode { readonly expression: TsNode; readonly argumentExpression: TsNode; readonly questionDotToken?: TsNode }
 /** A binary expression, assignments included: `left op right`. */
-interface BinaryNode extends TsNode { readonly left: TsNode; readonly operatorToken: TsNode }
+interface BinaryNode extends TsNode { readonly left: TsNode; readonly operatorToken: TsNode; readonly right: TsNode }
 /** A prefix or postfix unary expression: `++operand`, `operand--`. */
 interface UnaryNode extends TsNode { readonly operand: TsNode; readonly operator: number }
 /** A `delete expression`. */
 interface DeleteNode extends TsNode { readonly expression: TsNode }
+/** An `ExpressionStatement`, `ParenthesizedExpression`, or `AwaitExpression`. */
+interface ExpressionWrapperNode extends TsNode { readonly expression: TsNode }
 /**
  * A loop. `for` runs `condition`, `incrementor` and `statement` on every
  * iteration; `while` and `do` run `expression` (their condition) and
@@ -398,7 +432,12 @@ interface Access {
   readonly write: boolean;
 }
 
-async function checkSource(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKind): Promise<CheckProblem[]> {
+async function checkSource(
+  file: TsSourceFile,
+  checker: TsChecker,
+  K: TsSyntaxKind,
+  strictErrors: boolean,
+): Promise<CheckProblem[]> {
   const isCall = (n: TsNode): n is CallNode => n.kind === K.CallExpression;
   const isAccess = (n: TsNode): n is AccessNode => n.kind === K.PropertyAccessExpression;
   const isBinary = (n: TsNode): n is BinaryNode => n.kind === K.BinaryExpression;
@@ -410,6 +449,7 @@ async function checkSource(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKi
 
   const isElement = (n: TsNode): n is ElementNode => n.kind === K.ElementAccessExpression;
   const isDelete = (n: TsNode): n is DeleteNode => n.kind === K.DeleteExpression;
+  const isExprStmt = (n: TsNode): n is ExpressionWrapperNode => n.kind === K.ExpressionStatement;
 
   const problems: CheckProblem[] = [];
   const report = (code: CheckProblem["code"], node: TsNode, message: string): void => {
@@ -423,12 +463,44 @@ async function checkSource(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKi
   const sorted = (): CheckProblem[] => problems.sort((a, b) => a.line - b.line || a.column - b.column);
   const text = (node: TsNode): string => node.getText(file);
 
-  // 1. Every call, every signal-shaped access and every delete in the file
+  // 1. Every call, signal-shaped access, delete, discarded expression, and (in strict mode) throw/try
   const calls: CallNode[] = [];
   const accesses: Access[] = [];
   const deletes: DeleteNode[] = [];
+  const discarded: TsNode[] = [];
+  const throws: TsNode[] = [];
+  const tries: TsNode[] = [];
+
+  const collectDiscarded = (expr: TsNode): void => {
+    let cur = expr;
+    while (
+      cur.kind === K.ParenthesizedExpression ||
+      cur.kind === K.AwaitExpression ||
+      cur.kind === K.VoidExpression
+    ) {
+      cur = (cur as ExpressionWrapperNode).expression;
+    }
+    if (isBinary(cur)) {
+      const op = cur.operatorToken.kind;
+      if (op === K.CommaToken) {
+        collectDiscarded(cur.left);
+        collectDiscarded(cur.right);
+        return;
+      }
+      if (op === K.EqualsToken || (op >= K.FirstCompoundAssignment && op <= K.LastCompoundAssignment)) {
+        return;
+      }
+    }
+    discarded.push(cur);
+  };
+
   const visit = (node: TsNode): void => {
     if (isDelete(node)) deletes.push(node);
+    if (isExprStmt(node)) collectDiscarded(node.expression);
+    if (strictErrors) {
+      if (node.kind === K.ThrowStatement) throws.push(node);
+      else if (node.kind === K.TryStatement) tries.push(node);
+    }
     if (isCall(node)) {
       calls.push(node);
       if (node.arguments.length <= 1) {
@@ -451,6 +523,77 @@ async function checkSource(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKi
   };
   file.forEachChild(visit);
 
+  // W110 / W111 (strictErrors): disallow throw and try/catch in app code
+  for (const node of throws) {
+    report("W110", node, "`throw` is disallowed in error-first mode. Return `err(...)` as a `Result<T, E>` so callers handle the failure explicitly.");
+  }
+  for (const node of tries) {
+    report("W111", node, "`try`/`catch` is disallowed in error-first mode. Wrap throwing JS or Web APIs with `tryCatch(...)` or `tryAsync(...)` at the boundary.");
+  }
+
+  // The symbol of each type, fetched once per type
+  const typeSymbols = new Map<number, TsSymbol | undefined>();
+  const symbolOf = async (type: TsType | undefined): Promise<TsSymbol | undefined> => {
+    if (type === undefined) return undefined;
+    if (!typeSymbols.has(type.id)) typeSymbols.set(type.id, await type.getSymbol());
+    return typeSymbols.get(type.id);
+  };
+
+  // W109: discarded Result (must-use), checked even in non-UI modules
+  if (discarded.length > 0) {
+    const isResultSymbol = (symbol: TsSymbol | undefined, names: ReadonlySet<string>): boolean =>
+      symbol !== undefined && names.has(symbol.name) && symbol.declarations.some((d) => RESULT_FILE.test(d.path));
+    const resultCache = new Map<number, boolean>();
+    const containsResult = async (
+      type: TsType | undefined,
+      seen: Set<number>,
+      cycle: { hit: boolean },
+    ): Promise<boolean> => {
+      if (type === undefined) return false;
+      const cached = resultCache.get(type.id);
+      if (cached !== undefined) return cached;
+      if (seen.has(type.id)) {
+        cycle.hit = true;
+        return false;
+      }
+      seen.add(type.id);
+      let found = false;
+      const alias = await type.getAliasSymbol();
+      if (isResultSymbol(alias, RESULT_ALIAS)) {
+        found = true;
+      } else {
+        const symbol = await symbolOf(type);
+        if (isResultSymbol(symbol, RESULT_VARIANTS)) {
+          found = true;
+        } else if (type.isUnionType()) {
+          for (const member of await type.getTypes()) {
+            if (await containsResult(member, seen, cycle)) {
+              found = true;
+              break;
+            }
+          }
+        } else if (type.isTypeReference() && symbol !== undefined && PROMISE_NAMES.has(symbol.name)) {
+          for (const arg of await checker.getTypeArguments(type)) {
+            if (await containsResult(arg, seen, cycle)) {
+              found = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!cycle.hit) resultCache.set(type.id, found);
+      return found;
+    };
+
+    const discardedTypes = await checker.getTypeAtLocation(discarded);
+    for (let i = 0; i < discarded.length; i++) {
+      if (await containsResult(discardedTypes[i], new Set<number>(), { hit: false })) {
+        const node = discarded[i]!;
+        report("W109", node, `The Result returned by ${text(node)} is discarded without checking \`ok\`. Assign it and handle \`!result.ok\`, or return it to the caller.`);
+      }
+    }
+  }
+
   // P301: `delete` of a property the type declares (one batched request). An
   // index signature's key resolves to `__index`, a tuple's to a number, and an
   // array's to nothing: deleting those makes a hole, which costs nothing
@@ -472,14 +615,6 @@ async function checkSource(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKi
     }
   }
   if (calls.length === 0) return sorted();
-
-  // The symbol of each type, fetched once per type
-  const typeSymbols = new Map<number, TsSymbol | undefined>();
-  const symbolOf = async (type: TsType | undefined): Promise<TsSymbol | undefined> => {
-    if (type === undefined) return undefined;
-    if (!typeSymbols.has(type.id)) typeSymbols.set(type.id, await type.getSymbol());
-    return typeSymbols.get(type.id);
-  };
 
   // 2. Which calls are Fia's (one batched request)
   const calleeTypes = await checker.getTypeAtLocation(calls.map((c) => c.expression));

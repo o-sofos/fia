@@ -95,12 +95,12 @@ Shared state can live in a module, a store passed down as a prop, or a signal cr
 
 ```ts
 type User = { name: string };
-const UserContext = createContext<User>("User");             // must be provided
+const UserContext = createContext<User>("User");                        // returns User | undefined
 const ThemeContext = createContext<"light" | "dark">("Theme", "light"); // has a default
 
 function Greeting() {
-  const user = useContext(UserContext); // User, never undefined
-  return p(`Hello, ${user.name}`);
+  const user = useContext(UserContext); // User | undefined
+  return p(user ? `Hello, ${user.name}` : "Hello, guest");
 }
 
 provide(UserContext, { name: "Ada" }, () => {
@@ -111,7 +111,7 @@ provide(UserContext, { name: "Ada" }, () => {
 });
 ```
 
-- A context without a default must be provided: reading it with no provider throws [E005](../errors.md#e005), never a silent `undefined`.
+- A context with a default always returns `T`. A context without a default returns `T | undefined`, so a missing provider is handled in the types rather than throwing at run time.
 - An inner `provide` of the same key overrides it for its subtree. Content rendered later by `Show`, `Each` and `Match`, and effects as they re-run, see the values provided where they were created.
 - Call `useContext` while rendering: in a component's body or a children callback. Event handlers, timers and computeds run outside the tree; read the value during render and use it there.
 - The value itself isn't reactive. To share changing state, provide a signal or a store and read it in bindings.
@@ -162,5 +162,6 @@ const App = () =>
     Main();
   });
 
-const unmount = mount(App, "#app");
+const mounted = mount(App, "#app");
+if (!mounted.ok) console.error(mounted.error.message);
 ```

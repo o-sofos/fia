@@ -1,4 +1,4 @@
-import { $, $e, Each, Match, Mut, Show, batch, button, div, form, h1, input, li, onCleanup, p, section, span, ul } from "fia";
+import { $, $e, Each, Match, Mut, Show, batch, button, div, form, h1, input, li, onCleanup, p, section, span, tryCatch, ul, unwrapOr } from "fia";
 import type { Signal, WritableSignal } from "fia";
 
 interface Task {
@@ -11,12 +11,13 @@ type Filter = "all" | "active" | "done";
 const STORAGE_KEY = "fia-tutorial-tasks";
 
 function load(): Task[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-    return Array.isArray(saved) ? (saved as Task[]) : [];
-  } catch {
-    return [];
-  }
+  return unwrapOr(
+    tryCatch(() => {
+      const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+      return Array.isArray(saved) ? (saved as Task[]) : [];
+    }),
+    [],
+  );
 }
 
 function Card(title: string, children: () => void) {

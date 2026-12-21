@@ -73,6 +73,44 @@ list.items.push(4); // ❌ readonly array
 
 `Match` checks case names against the matched type, requires every member of a finite union, and infers the result type. See [Control flow](control-flow.md#match).
 
+## Error-first values: `Result` {#result}
+
+Expected failures don't have to throw. Fia ships a small `Result<T, E>` union (`Ok<T> | Err<E>`) from `fia` and `fia/result` whose values carry both `ok: true | false` (for `if (r.ok)` narrowing) and `status: "ok" | "err"` (for exhaustive `Match`):
+
+```ts
+import { $, Match, Mut, err, ok, p, type Result } from "fia";
+type ParseError = "empty" | "not-a-number";
+
+function parseCount(raw: string): Result<number, ParseError> {
+  if (raw.trim() === "") return err("empty");
+  const n = Number(raw);
+  return Number.isFinite(n) ? ok(n) : err("not-a-number");
+}
+
+const current = $(Mut<Result<number, ParseError>>(parseCount("42")));
+Match(current, "status", {
+  ok: (r) => p($(() => `Count: ${r.value.value}`)),
+  err: (r) => p($(() => `Error: ${r.value.error}`)),
+});
+```
+
+- Construct values with `ok(value)` (or `ok()` for `Ok<void>`) and `err(error)`, and filter arrays with `isOk` and `isErr`.
+- Transform or chain without throwing using `mapResult`, `mapErr`, `andThen`, and `unwrapOr`.
+- Wrap throwing JS, DOM, or third-party APIs at the boundary with `tryCatch` and `tryAsync`:
+
+```ts
+const parsed = tryCatch(() => JSON.parse('{"port":3000}') as { port: number }, () => "bad-json" as const);
+const port = unwrapOr(mapResult(parsed, (cfg) => cfg.port), 8080);
+
+const health = await tryAsync(() => fetch("/api/health").then((r) => r.text()), String);
+const summary = mapErr(andThen(health, (body) => (body ? ok(body) : err("empty"))), (e) => `Failed: ${e}`);
+const all = [ok(1), err("x")];
+const values = all.filter(isOk);
+const errors = all.filter(isErr);
+```
+
+Fia's own fallible APIs return `Result<..., FiaError<...>>` when their target can fail at run time: `mount`/`hydrate` with a CSS selector (`E101`/`E102`), `Portal` with a selector (`E103`), `renderToString`/`renderToStringAsync` without `{ window }` (`E104`), and `fia/build`'s `dev`/`build` (`E105`/`E106`). Passing an `HTMLElement`, `Element`, or `{ window }` stays infallible. For querying external DOM nodes without `null` or `SyntaxError` throws, use `query(selector)` and `queryAll(selector)` (returning `Result<Element, QueryError>`). `Catch` remains as the render-tree boundary for unexpected defects and third-party widget crashes.
+
 ## Literal types are kept
 
 `Mut` keeps literal unions, so a signal of a union stays a union:
@@ -109,6 +147,11 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` at the top level of a module, with no parent |
 | [W104](../errors.md#w104) | a writable signal read in the arguments of an element or control-flow call: `p(count.value)`, `div({ class: open.value ? ... })` |
 | [W106](../errors.md#w106) | an effect that writes a signal it also reads |
+| [W109](../errors.md#w109) | a `Result` or `Promise<Result>` discarded without handling (including `void`) |
+| [W110](../errors.md#w110) | a `throw` statement (return `err(...)` as a `Result` instead) |
+| [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead) |
+
+All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw` and `try`/`catch`.
 
 ```text
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104

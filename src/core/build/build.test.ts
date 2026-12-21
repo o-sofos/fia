@@ -57,7 +57,10 @@ describe("build()", () => {
   test("prerenders the page from main.ts and bundles it into dist/", async () => {
     const dir = project({ "src/main.ts": COUNTER, "src/style.css": "h1 { color: teal; }" });
     const dom = testDom();
-    const result = await build({ bun: Bun, dom, cwd: dir });
+    const built = await build({ bun: Bun, dom, cwd: dir });
+    expect(built.ok).toBe(true);
+    if (!built.ok) throw new Error(built.error.message);
+    const result = built.value;
     expect(result.success).toBe(true);
     expect(dom.calls).toEqual(["register http://localhost/", "unregister"]);
 
@@ -128,16 +131,21 @@ body(() => p("hi"));
 
   test("reports a failed bundle without throwing", async () => {
     const dir = project({ "main.ts": `import "./missing";` });
-    const result = await build({ bun: Bun, cwd: dir });
-    expect(result.success).toBe(false);
-    expect(result.logs.length).toBeGreaterThan(0);
+    const built = await build({ bun: Bun, cwd: dir });
+    expect(built.ok).toBe(true);
+    if (!built.ok) throw new Error(built.error.message);
+    expect(built.value.success).toBe(false);
+    expect(built.value.logs.length).toBeGreaterThan(0);
   });
 });
 
 describe("dev()", () => {
   test("serves the generated page for the entry", async () => {
     const dir = project({ "main.ts": `import { body, p } from "FIA"; body(() => p("dev"));` });
-    const server = await dev({ bun: Bun, cwd: dir, port: 0, hmr: false });
+    const started = await dev({ bun: Bun, cwd: dir, port: 0, hmr: false });
+    expect(started.ok).toBe(true);
+    if (!started.ok) throw new Error(started.error.message);
+    const server = started.value;
     try {
       // Bun's own fetch: the test DOM's would apply the browser's CORS rules
       const page = await (await Bun.fetch(server.url)).text();
@@ -184,7 +192,10 @@ describe("dev() when the system has no file watcher left", () => {
     for (const [errno, setting] of [["EMFILE", "max_user_instances"], ["ENOSPC", "max_user_watches"]] as const) {
       const bun = outOfWatchers(errno);
       const warnings: string[] = [];
-      const server = await dev({ bun, cwd: dir, warn: (m) => void warnings.push(m) });
+      const started = await dev({ bun, cwd: dir, warn: (m) => void warnings.push(m) });
+      expect(started.ok).toBe(true);
+      if (!started.ok) throw new Error(started.error.message);
+      const server = started.value;
       try {
         expect(server.hmr).toBe(false);
         expect(bun.modes).toEqual([{ hmr: true, console: true }, { hmr: false, console: true }]);
@@ -202,8 +213,9 @@ describe("dev() when the system has no file watcher left", () => {
     const dir = project({ "main.ts": `import { body, p } from "FIA"; body(() => p("dev"));` });
     await expect(dev({ bun: outOfWatchers("other"), cwd: dir, warn: () => {} })).rejects.toThrow("Failed to bind to port");
     const bun = outOfWatchers("EMFILE");
-    const server = await dev({ bun, cwd: dir, hmr: false });
-    server.stop();
+    const started = await dev({ bun, cwd: dir, hmr: false });
+    expect(started.ok).toBe(true);
+    if (started.ok) started.value.stop();
     // `development: true` would start the watcher anyway
     expect(bun.modes).toEqual([{ hmr: false, console: true }]);
   });

@@ -83,16 +83,20 @@ declare const Bun: BuildRuntime; // @hide
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { build, dev } from "fia/build";
 
-const server = await dev({ bun: Bun, cwd: "/path/to/app", port: 8080 });
-console.log(`Serving at ${server.url}`);
-server.stop();
+const started = await dev({ bun: Bun, cwd: "/path/to/app", port: 8080 });
+if (started.ok) {
+  console.log(`Serving at ${started.value.url}`);
+  started.value.stop();
+}
 
-const result = await build({ bun: Bun, dom: GlobalRegistrator, cwd: "/path/to/app", outdir: "public" });
-for (const file of result.files) console.log(file.path, file.size);
+const built = await build({ bun: Bun, dom: GlobalRegistrator, cwd: "/path/to/app", outdir: "public" });
+if (built.ok) {
+  for (const file of built.value.files) console.log(file.path, file.size);
+}
 ```
 
-- `DevOptions`: `bun`, `cwd`, and optionally `entry`, `port`, `hmr`, and `warn` to print [W002](../errors.md#w002) somewhere other than `console.warn`. `dev` returns a `DevServer` with its `url`, `hmr` (whether hot reload is on) and `stop()`.
-- `BuildOptions`: `bun`, `cwd`, `dom`, and optionally `entry`, `outdir`, `prerender`, `url` (what `location` says while prerendering) and `timeout`. `build` returns a `BuildResult`: `success`, the `files` written, and the bundler's `logs`. A failed bundle doesn't throw; check `success`.
+- `DevOptions`: `bun`, `cwd`, and optionally `entry`, `port`, `hmr`, and `warn` to print [W002](../errors.md#w002) somewhere other than `console.warn`. `dev` returns a `Result<DevServer, FiaError<"E105">>` whose `DevServer` holds `url`, `hmr` (whether hot reload is on) and `stop()`.
+- `BuildOptions`: `bun`, `cwd`, `dom`, and optionally `entry`, `outdir`, `prerender`, `url` (what `location` says while prerendering) and `timeout`. `build` returns a `Result<BuildResult, FiaError<"E105" | "E106">>`, where `BuildResult` holds `success`, the `files` written, and the bundler's `logs`. A failed bundle doesn't throw; check `success`.
 - `RunOptions`: those of `build`, plus `argv`, and `log` and `error` to print somewhere other than the console.
 
-With no entry file, all three stop with [E105](../errors.md#e105).
+With no entry file, `dev` and `build` return an [E105](../errors.md#e105) `Result` and `run` prints it and returns `1`.

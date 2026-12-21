@@ -20,7 +20,10 @@ describe("context", () => {
             seen.push(useContext(ThemeContext));
         });
         expect(seen).toEqual(["dark", "light", "dark"]);
-        assertType<Equal<ReturnType<typeof useContext<Theme>>, Theme>>(true);
+        const readTheme = useContext(ThemeContext);
+        assertType<Equal<typeof readTheme, Theme>>(true);
+        const readUser = useContext(UserContext);
+        assertType<Equal<typeof readUser, { name: string } | undefined>>(true);
     });
 
     test("provide returns what fn returns", () => {
@@ -32,8 +35,8 @@ describe("context", () => {
         expect(useContext(ThemeContext)).toBe("light");
     });
 
-    test("no provider and no default throws E005, naming the context", () => {
-        expect(() => useContext(UserContext)).toThrow(/^\[Fia E005\] useContext\(User\) found no provider/);
+    test("no provider and no default returns undefined without throwing", () => {
+        expect(useContext(UserContext)).toBeUndefined();
     });
 
     test("an undefined value counts as provided", () => {
@@ -48,7 +51,8 @@ describe("context", () => {
             provide(UserContext, { name: "Ada" }, () => {
                 $e(() => {
                     tick.value;
-                    seen.push(useContext(UserContext).name);
+                    const user = useContext(UserContext);
+                    if (user !== undefined) seen.push(user.name);
                 });
             });
         });

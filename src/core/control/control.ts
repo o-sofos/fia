@@ -20,7 +20,9 @@ import {
   type Owner,
   type Signal,
 } from "../reactivity/reactivity";
-import { diagnoseHook, fiaMessage } from "../errors";
+import { diagnoseHook, fiaError, fiaMessage, type FiaError } from "../errors";
+import { query } from "../query";
+import { err, ok, type Result } from "../result/result";
 import {
   pushExecutionContext,
   popExecutionContext,
@@ -330,15 +332,35 @@ export function Catch(render: () => void, fallback: (error: unknown, reset: () =
  * component is (a Show branch swapped out, a list item removed, the app
  * unmounted).
  *
+ * Passing an `Element` returns `void`. Passing a CSS selector string returns
+ * a {@link Result} (`E103` when nothing matches the selector).
+ *
  * @example
  * Show(() => state.open, () => {
  *   Portal(document.body, () => div({ class: "modal" }, () => p("Hello")));
  * });
  */
-export function Portal(target: Element | string, render: () => void): void {
-  const host = typeof target === "string" ? document.querySelector(target) : target;
-  if (!host) {
-    throw new Error(fiaMessage("E103", `Portal found no element for "${String(target)}". Check the selector, and render the portal after the element exists.`));
+export function Portal(target: Element, render: () => void): void;
+export function Portal(target: string, render: () => void): Result<void, FiaError<"E103">>;
+export function Portal(target: Element | string, render: () => void): void | Result<void, FiaError<"E103">>;
+export function Portal(target: Element | string, render: () => void): void | Result<void, FiaError<"E103">> {
+  const isSelector = typeof target === "string";
+  let host: Element | null;
+  if (isSelector) {
+    const found = query(target);
+    if (!found.ok) {
+      return err(
+        found.error.kind === "invalid-selector"
+          ? fiaError("E103", `Portal got an invalid selector "${target}". Pass a valid CSS selector or an Element.`, found.error.cause)
+          : fiaError("E103", `Portal found no element for "${target}". Check the selector, and render the portal after the element exists.`),
+      );
+    }
+    host = found.value;
+  } else {
+    host = target;
+    if (!host) {
+      throw new Error(fiaMessage("E103", `Portal found no element for "${String(target)}". Check the selector, and render the portal after the element exists.`));
+    }
   }
   const frag = document.createDocumentFragment();
   const start = document.createComment("Portal");
@@ -361,6 +383,7 @@ export function Portal(target: Element | string, render: () => void): void {
       node = next;
     }
   });
+  if (isSelector) return ok();
 }
 
 // WeakMap to assign stable internal IDs to objects

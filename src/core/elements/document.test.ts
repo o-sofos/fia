@@ -217,8 +217,11 @@ describe("head() and body() inside a parent", () => {
         body(() => h1("Rendered"));
       }),
     );
-    expect(out).toContain("<title>SSR</title>");
-    expect(out).toContain("<h1>Rendered</h1>");
+    expect(out.ok).toBe(true);
+    if (out.ok) {
+      expect(out.value).toContain("<title>SSR</title>");
+      expect(out.value).toContain("<h1>Rendered</h1>");
+    }
     expect(document.title).toBe("");
     expect(document.body.innerHTML).toBe("");
   });

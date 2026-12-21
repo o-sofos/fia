@@ -58,7 +58,9 @@ const time = async <T>(label: string, fn: () => T | Promise<T>): Promise<T> => {
 
 const CONTENT = "src/docs/content";
 const api = extractApi();
-const pages = buildPages(SECTIONS, { api: apiMarkdown(api.entries, "https://github.com/o-sofos/fia") });
+const builtPages = buildPages(SECTIONS, { api: apiMarkdown(api.entries, "https://github.com/o-sofos/fia") });
+if (!builtPages.ok) throw new Error(builtPages.error);
+const pages = builtPages.value;
 const bySlug = new Map(pages.map((p) => [p.slug, p]));
 const where = (p: Page, line?: number) => `${p.file ?? `#/${p.slug}`}${line ? `:${line}` : ""}`;
 const SITE = "https://o-sofos.github.io/fia/";

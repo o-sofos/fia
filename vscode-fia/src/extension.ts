@@ -48,6 +48,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const config = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration("fia.check");
   const enabled = (): boolean => config().get<boolean>("enable", true);
+  const strictErrors = (): boolean => config().get<boolean>("strictErrors", true);
   const severities = (): SeveritySettings => ({
     mistakes: readSeverity(config().get<unknown>("severity.mistakes"), DEFAULT_SEVERITIES.mistakes),
     performance: readSeverity(config().get<unknown>("severity.performance"), DEFAULT_SEVERITIES.performance),
@@ -95,7 +96,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const version = doc.version;
     let result;
     try {
-      result = await current.checkFile(doc.uri.fsPath);
+      result = await current.checkFile(doc.uri.fsPath, { strictErrors: strictErrors() });
     } catch (error) {
       log.warn(`Checking ${vscode.workspace.asRelativePath(doc.uri)} failed: ${String(error)}`);
       return;
@@ -205,7 +206,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       const byFile = await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: "Fia: checking open projects" },
-        () => current.checkOpenProjects(),
+        () => current.checkOpenProjects({ strictErrors: strictErrors() }),
       );
       let count = 0;
       for (const [file, problems] of byFile) {

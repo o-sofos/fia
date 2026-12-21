@@ -142,13 +142,19 @@ describe("mount", () => {
         leaks.expectNone();
     });
 
-    test("accepts a selector and throws for a missing target", () => {
+    test("accepts a selector and returns E101 Result for a missing target", () => {
         const host = document.createElement("section");
         host.id = "app";
         document.body.appendChild(host);
-        mount(() => div("hi"), "#app");
+        const mounted = mount(() => div("hi"), "#app");
+        expect(mounted.ok).toBe(true);
         expect(host.textContent).toBe("hi");
-        expect(() => mount(() => div(), "#nope")).toThrow(/\[Fia E101\] mount\(\) found no element for "#nope"/);
+        const missing = mount(() => div(), "#nope");
+        expect(missing.ok).toBe(false);
+        if (!missing.ok) {
+            expect(missing.error.code).toBe("E101");
+            expect(missing.error.message).toMatch(/\[Fia E101\] mount\(\) found no element for "#nope"/);
+        }
     });
 });
 

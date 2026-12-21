@@ -173,6 +173,7 @@ userId.value = 2; // aborts request 1 and loads user 2
 - Only the latest request counts. The previous one is aborted through the `AbortSignal` the fetcher receives, and its result is ignored if it still arrives.
 - When the scope that created the resource is disposed, the request in flight is aborted.
 - `user.refetch()` runs the fetcher again.
+- Return a [`Result<T, E>`](type-safety.md#result) (for example via `tryAsync`) from the fetcher to get a strictly typed `error: E` in `Match`. Pass `ResourceOptions` (`{ onThrow: "panic" }`) to route unexpected throws to the nearest `Catch` from the first run.
 
 ## Signals in props and text
 

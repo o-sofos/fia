@@ -17,7 +17,9 @@ All entry points tree-shake the same way, so pick the one that reads best. See [
 ### `hydrate` {#hydrate}
 
 ```ts nocheck
-function hydrate(component: () => HTMLElement, target: HTMLElement | string = document.body): () => void;
+function hydrate(component: () => HTMLElement, target?: HTMLElement): () => void;
+function hydrate(component: () => HTMLElement, target: string): Result<() => void, FiaError<"E101" | "E102">>;
+function hydrate(component: () => HTMLElement, target?: HTMLElement | string): (() => void) | Result<() => void, FiaError<"E101" | "E102">>;
 ```
 
 Mount a Fia application over the HTML the server rendered for it
@@ -30,14 +32,16 @@ field before the script ran is kept, and reported with an `input` event
 Render the same component with the same data as the server. Where the
 client renders something else (a different tag, text or branch), the rest
 of that element or block is rendered fresh, and `fia/dev` warns W108.
-Returns a function that unmounts, as {@link mount} does.
+Passing an `HTMLElement` returns the unmount function directly; passing a
+CSS selector string returns a {@link Result} (`E101` or `E102`), as
+{@link mount} does.
 
 **Parameters**
 
 - `component`: The component the server rendered
 - `target`: CSS selector string or HTMLElement holding the server's HTML
 
-**Returns** A function that unmounts the app
+**Returns** An unmount function (for an HTMLElement target) or a Result of it (for a selector string)
 
 ```ts nocheck
 import { hydrate, div, h1, button, $, Mut } from "@fia/core";
@@ -49,16 +53,19 @@ const App = () => div(() => {
   button($(() => `Clicked ${count.value} times`), () => count.value++);
 });
 
-hydrate(App, "#app");
+const hydrated = hydrate(App, "#app");
+if (!hydrated.ok) console.error(hydrated.error.message);
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L111)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L146)
 
 
 ### `mount` {#mount}
 
 ```ts nocheck
-function mount(component: () => HTMLElement, target: HTMLElement | string = document.body): () => void;
+function mount(component: () => HTMLElement, target?: HTMLElement): () => void;
+function mount(component: () => HTMLElement, target: string): Result<() => void, FiaError<"E101" | "E102">>;
+function mount(component: () => HTMLElement, target?: HTMLElement | string): (() => void) | Result<() => void, FiaError<"E101" | "E102">>;
 ```
 
 Mount a Fia application to a DOM element.
@@ -69,12 +76,17 @@ every effect, computed, control-flow block and cleanup the app created,
 and removes the app's element. To take over HTML the server rendered
 without building it again, use {@link hydrate}.
 
+Passing an `HTMLElement` (or omitting `target`, which mounts into
+`document.body`) returns the unmount function directly. Passing a CSS
+selector string returns a {@link Result} (`E101` if nothing matches, `E102`
+if the matched node is not an `HTMLElement`).
+
 **Parameters**
 
 - `component`: A function that returns the root element
 - `target`: CSS selector string or HTMLElement to mount into
 
-**Returns** A function that unmounts the app
+**Returns** An unmount function (for an HTMLElement target) or a Result of it (for a selector string)
 
 ```ts nocheck
 import { mount, div, h1 } from "@fia/core";
@@ -83,18 +95,21 @@ const App = () => div(() => {
   h1("Hello, Fia!");
 });
 
-const unmount = mount(App, "#app");
-// later
-unmount();
+const mounted = mount(App, "#app");
+if (mounted.ok) {
+  // later
+  mounted.value();
+}
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L69)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L93)
 
 
 ### `renderToString` {#renderToString}
 
 ```ts nocheck
-function renderToString(component: () => unknown, options: RenderToStringOptions = {}): string;
+function renderToString(component: () => unknown, options: RenderToStringOptions & { readonly window: ServerWindow }): string;
+function renderToString(component: () => unknown, options?: RenderToStringOptions): Result<string, FiaError<"E104">>;
 ```
 
 Render a component to HTML. Everything runs once, synchronously: effects
@@ -107,12 +122,15 @@ Control-flow blocks leave comment markers (`<!--Show-->`) in the output.
 Elements are created through the global `document` while it runs, so
 create one `window` at startup and use it for every render.
 
+Passing `{ window }` returns the HTML `string` directly. Omitting it
+returns a {@link Result} (`E104` when there is no global `document`).
+
 **Parameters**
 
 - `component`: Renders the UI, as you'd pass it to `mount`
 - `options`: The DOM window to render with, if there's no global `document`
 
-**Returns** The rendered HTML
+**Returns** The rendered HTML (when `{ window }` is passed) or a Result of it
 
 ```ts nocheck
 import { Window } from "happy-dom";
@@ -124,13 +142,14 @@ return new Response(`<!doctype html><main id="app">${html}</main>`, {
 });
 ```
 
-Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L112)
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L115)
 
 
 ### `renderToStringAsync` {#renderToStringAsync}
 
 ```ts nocheck
-async function renderToStringAsync(component: () => unknown, options: RenderToStringAsyncOptions = {}): Promise<string>;
+function renderToStringAsync(component: () => unknown, options: RenderToStringAsyncOptions & { readonly window: ServerWindow }): Promise<string>;
+function renderToStringAsync(component: () => unknown, options?: RenderToStringAsyncOptions): Promise<Result<string, FiaError<"E104">>>;
 ```
 
 Render a component to HTML once its data has loaded: like
@@ -138,12 +157,15 @@ Render a component to HTML once its data has loaded: like
 while rendering (including ones started as the data arrives) has settled,
 so async data renders in its `ready` or `error` state.
 
+Passing `{ window }` returns `Promise<string>`. Omitting it returns
+`Promise<Result<string, FiaError<"E104">>>`.
+
 **Parameters**
 
 - `component`: Renders the UI, as you'd pass it to `mount`
 - `options`: The DOM window, and how long to wait for data
 
-**Returns** The rendered HTML
+**Returns** The rendered HTML (when `{ window }` is passed) or a Result of it
 
 ```ts nocheck
 import { Window } from "happy-dom";
@@ -152,7 +174,7 @@ import { renderToStringAsync } from "@fia/core/server";
 const html = await renderToStringAsync(() => UserPage(), { window: new Window(), timeout: 5000 });
 ```
 
-Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L142)
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L160)
 
 
 ## Dev server and build {#dev-server-and-build}
@@ -160,7 +182,7 @@ Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/
 ### `build` {#build}
 
 ```ts nocheck
-async function build(options: BuildOptions): Promise<BuildResult>;
+async function build(options: BuildOptions): Promise<Result<BuildResult, FiaError<"E105" | "E106">>>;
 ```
 
 Build the app for production into `dist/`: prerender the page by running
@@ -171,14 +193,14 @@ before any script runs), then bundle and minify it with Bun.
 
 - `options`: `Bun`, the project folder, the DOM to prerender in, and optionally the entry and output folder
 
-**Returns** Whether it succeeded, and the files written
+**Returns** A Result of the build output, or `E105` / `E106`
 
 ```ts nocheck
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { build } from "@fia/core/build";
 
-const result = await build({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd() });
-if (!result.success) process.exit(1);
+const built = await build({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd() });
+if (!built.ok || !built.value.success) process.exit(1);
 ```
 
 Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L331)
@@ -187,7 +209,7 @@ Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/s
 ### `dev` {#dev}
 
 ```ts nocheck
-async function dev(options: DevOptions): Promise<DevServer>;
+async function dev(options: DevOptions): Promise<Result<DevServer, FiaError<"E105">>>;
 ```
 
 Serve the app with hot reload: generates the page for the entry in
@@ -198,13 +220,13 @@ entry's imports (TypeScript, CSS, assets).
 
 - `options`: `Bun`, the project folder, and optionally the entry, port and hot reload
 
-**Returns** The running server, and whether hot reload is on
+**Returns** A Result of the running server, or `E105` when there's no entry
 
 ```ts nocheck
 import { dev } from "@fia/core/build";
 
-const server = await dev({ bun: Bun, cwd: process.cwd() });
-console.log(`Serving at ${server.url}`);
+const started = await dev({ bun: Bun, cwd: process.cwd() });
+if (started.ok) console.log(`Serving at ${started.value.url}`);
 ```
 
 Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L272)
@@ -233,7 +255,7 @@ import { run } from "@fia/core/build";
 process.exitCode = await run({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(), argv: process.argv.slice(2) });
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L366)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L369)
 
 
 ## Reactivity {#reactivity}
@@ -242,6 +264,8 @@ Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/s
 
 ```ts nocheck
 function $<T>(compute: () => T): Signal<T>;
+function $<T, E>(initial: Mutable<Result<T, E>>): WritableSignal<Result<T, E>>;
+function $<T, E>(initial: Result<T, E>): Signal<Result<T, E>>;
 function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
 function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, AllKeys<T extends readonly (infer U)[] ? U[] : T>>;
 function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, AllKeys<T>>;
@@ -278,7 +302,7 @@ state.age++;         // ✅ listed as writable
 state.name = "Grace"; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1708)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1716)
 
 
 ### `$e` {#$e}
@@ -306,7 +330,7 @@ const stop = $e(() => {
 stop(); // never runs again
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L663)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L671)
 
 
 ### `batch` {#batch}
@@ -330,35 +354,35 @@ batch(() => {
 // Effects run only once here
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L636)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L644)
 
 
 ### `createContext` {#createContext}
 
 ```ts nocheck
-function createContext<T>(name: string): ContextKey<T>;
-function createContext<T>(name: string, defaultValue: T): ContextKey<T>;
+function createContext<T>(name: string): ContextKey<T, false>;
+function createContext<T>(name: string, defaultValue: T): ContextKey<T, true>;
 ```
 
 Create a context: a typed value that components read with `useContext`
 from whatever `provide` call encloses them.
 
-Without a default, reading a context nothing provides throws (E005), so a
-missing provider is never a silent `undefined`. With a default, that value
-is returned instead.
+With a default value, `useContext(key)` always returns `T`. Without a
+default, `useContext(key)` returns `T | undefined`, so a missing provider
+is handled at compile time instead of throwing at run time.
 
 ```ts nocheck
 type Theme = "light" | "dark";
 const ThemeContext = createContext<Theme>("Theme", "light");
-const UserContext = createContext<User>("User"); // must be provided
+const UserContext = createContext<User>("User");
 
 provide(UserContext, currentUser, () => {
-  const user = useContext(UserContext);   // User
+  const user = useContext(UserContext);   // User | undefined
   const theme = useContext(ThemeContext); // "light": the default
 });
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L323)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L324)
 
 
 ### `isSignal` {#isSignal}
@@ -380,7 +404,7 @@ isSignal($(Mut(0))); // true
 isSignal(() => 0);    // false: a plain function
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1784)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1797)
 
 
 ### `Mut` {#Mut}
@@ -400,7 +424,7 @@ const fixed = $(0);
 fixed.value++; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1185)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1193)
 
 
 ### `onCleanup` {#onCleanup}
@@ -423,7 +447,7 @@ $e(() => {
 });
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L223)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L224)
 
 
 ### `provide` {#provide}
@@ -448,14 +472,16 @@ provide(ThemeContext, "dark", () => {
 });
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L347)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L349)
 
 
 ### `resource` {#resource}
 
 ```ts nocheck
-function resource<T>(fetcher: (signal: AbortSignal) => Promise<T> | T): Resource<T>;
-function resource<S, T>(source: Signal<S> | (() => S), fetcher: (source: S, signal: AbortSignal) => Promise<T> | T): Resource<T>;
+function resource<T, E>(fetcher: (signal: AbortSignal) => Promise<Result<T, E>> | Result<T, E>, options?: ResourceOptions): Resource<T, E>;
+function resource<S, T, E>(source: Signal<S> | (() => S), fetcher: (source: S, signal: AbortSignal) => Promise<Result<T, E>> | Result<T, E>, options?: ResourceOptions): Resource<T, E>;
+function resource<T>(fetcher: (signal: AbortSignal) => Promise<T> | T, options?: ResourceOptions): Resource<T, unknown>;
+function resource<S, T>(source: Signal<S> | (() => S), fetcher: (source: S, signal: AbortSignal) => Promise<T> | T, options?: ResourceOptions): Resource<T, unknown>;
 ```
 
 Load async data into a signal of `loading | ready | error`.
@@ -468,25 +494,32 @@ Load async data into a signal of `loading | ready | error`.
   disposed), the request in flight is aborted and its result ignored.
 - While a new request loads, `previous` holds the last data, for showing
   stale content during a refresh.
+- When the fetcher returns a `Result<T, E>` (for example via `tryAsync`),
+  `ok(data)` transitions to `ready` and `err(error)` transitions to `error`
+  with a strictly typed `error: E`. Unexpected throws on a `Result` resource
+  (or when `{ onThrow: "panic" }` is set) propagate to the nearest `Catch`.
 
 The fetcher's own reads aren't tracked: only the source is.
 
 ```ts nocheck
 const userId = $(Mut(1));
 const user = resource(userId, (id, signal) =>
-  fetch(`/api/users/${id}`, { signal }).then((r) => r.json() as Promise<User>),
+  tryAsync(
+    () => fetch(`/api/users/${id}`, { signal }).then((r) => r.json() as Promise<User>),
+    () => "network" as const,
+  ),
 );
 
 Match(user, "status", {
   loading: () => p("Loading…"),
   ready: (u) => p($(() => u.value.data.name)),
-  error: (u) => p($(() => `Failed: ${String(u.value.error)}`)),
+  error: (u) => p($(() => `Failed: ${u.value.error}`)),
 });
 
 userId.value = 2; // aborts request 1, loads user 2
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L66)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L87)
 
 
 ### `root` {#root}
@@ -508,7 +541,7 @@ const stop = root((dispose) => {
 stop(); // the effect stops
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L250)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L251)
 
 
 ### `selector` {#selector}
@@ -546,7 +579,7 @@ Each(() => rows, (row) => {
 selected.value = 7; // updates the row that was selected and row 7, no others
 ```
 
-Exported from `fia`, `fia/signals`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1113)
+Exported from `fia`, `fia/signals`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1121)
 
 
 ### `signal` {#signal}
@@ -554,6 +587,8 @@ Exported from `fia`, `fia/signals`, `fia/control` · [Source](https://github.com
 ```ts nocheck
 // exported as signal
 function $<T>(compute: () => T): Signal<T>;
+function $<T, E>(initial: Mutable<Result<T, E>>): WritableSignal<Result<T, E>>;
+function $<T, E>(initial: Result<T, E>): Signal<Result<T, E>>;
 function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
 function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, AllKeys<T extends readonly (infer U)[] ? U[] : T>>;
 function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, AllKeys<T>>;
@@ -590,7 +625,7 @@ state.age++;         // ✅ listed as writable
 state.name = "Grace"; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1708)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1716)
 
 
 ### `untrack` {#untrack}
@@ -609,17 +644,20 @@ $e(() => {
 });
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L416)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L424)
 
 
 ### `useContext` {#useContext}
 
 ```ts nocheck
-function useContext<T>(context: ContextKey<T>): T;
+function useContext<T>(context: ContextKey<T, true>): T;
+function useContext<T>(context: ContextKey<T, false>): T | undefined;
+function useContext<T, D extends boolean>(context: ContextKey<T, D>): D extends true ? T : T | undefined;
 ```
 
-Read the nearest value `provide`d for `context`, or its default. Throws
-E005 when nothing provides it and it has no default.
+Read the nearest value `provide`d for `context`, or its default. Returns
+`T` when the context was created with a default, and `T | undefined` when
+it has no default and nothing provides it.
 
 Call it while rendering (in a component's body or a children callback),
 not later in an event handler, timer or computed: those run outside the
@@ -627,12 +665,13 @@ component tree. Read it once and keep the value.
 
 ```ts nocheck
 function Avatar() {
-  const user = useContext(UserContext); // User, never undefined
+  const user = useContext(UserContext); // User | undefined when created without a default
+  if (!user) return p("Sign in");
   return img({ src: user.avatarUrl, alt: user.name });
 }
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L389)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L401)
 
 
 ## Control flow {#control-flow}
@@ -662,7 +701,7 @@ Catch(
 );
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L264)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L266)
 
 
 ### `Each` {#Each}
@@ -709,7 +748,7 @@ Each(() => todos.items, (todo) => {
 }, (todo) => todo.id);
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L456)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L479)
 
 
 ### `Match` {#Match}
@@ -775,13 +814,15 @@ Match(load, "status", {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L819)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L842)
 
 
 ### `Portal` {#Portal}
 
 ```ts nocheck
-function Portal(target: Element | string, render: () => void): void;
+function Portal(target: Element, render: () => void): void;
+function Portal(target: string, render: () => void): Result<void, FiaError<"E103">>;
+function Portal(target: Element | string, render: () => void): void | Result<void, FiaError<"E103">>;
 ```
 
 Render `render`'s content into another element, such as `document.body`
@@ -790,13 +831,16 @@ for a modal or a toast, while it stays part of the component that called
 component is (a Show branch swapped out, a list item removed, the app
 unmounted).
 
+Passing an `Element` returns `void`. Passing a CSS selector string returns
+a {@link Result} (`E103` when nothing matches the selector).
+
 ```ts nocheck
 Show(() => state.open, () => {
   Portal(document.body, () => div({ class: "modal" }, () => p("Hello")));
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L338)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L343)
 
 
 ### `Show` {#Show}
@@ -833,7 +877,7 @@ Show(() => data.loading, {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L186)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L188)
 
 
 ## Execution context {#execution-context}
@@ -905,6 +949,24 @@ accessibleName(close); // "Close dialog"
 ```
 
 Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L476)
+
+
+### `andThen` {#andThen}
+
+```ts nocheck
+function andThen<T, U, E, F>(result: Result<T, E>, fn: (value: T) => Result<U, F>): Result<U, E | F>;
+```
+
+Chain a fallible operation onto an {@link Ok} value, short-circuiting on {@link Err}.
+
+```ts nocheck
+import { ok, err, andThen, type Result } from "@fia/core/result";
+
+const half = (n: number): Result<number, string> => (n % 2 === 0 ? ok(n / 2) : err("odd"));
+const res = andThen(ok(10), half); // Ok<number> (5)
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L170)
 
 
 ### `audit` {#audit}
@@ -991,7 +1053,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L263)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L287)
 
 
 ### `checkFile` {#checkFile}
@@ -1028,7 +1090,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L329)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L361)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -1057,6 +1119,24 @@ contrastRatio("#999", "white");      // 2.85: fails
 Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L568)
 
 
+### `err` {#err}
+
+```ts nocheck
+function err<E>(error: E): Err<E>;
+```
+
+Construct a failure {@link Result}.
+
+```ts nocheck
+import { err } from "@fia/core/result";
+
+const missing = err("not-found" as const); // Err<"not-found">
+if (!missing.ok) console.error(missing.error);
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L89)
+
+
 ### `formatProblem` {#formatProblem}
 
 ```ts nocheck
@@ -1079,7 +1159,217 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L353)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L385)
+
+
+### `isErr` {#isErr}
+
+```ts nocheck
+function isErr<T, E>(result: Result<T, E>): result is Err<E>;
+```
+
+Type guard: `true` when `result` is {@link Err}.
+
+```ts nocheck
+import { ok, err, isErr, type Result } from "@fia/core/result";
+
+const items: Result<number, string>[] = [ok(1), err("bad")];
+const errors = items.filter(isErr).map((r) => r.error); // ["bad"]
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L119)
+
+
+### `isOk` {#isOk}
+
+```ts nocheck
+function isOk<T, E>(result: Result<T, E>): result is Ok<T>;
+```
+
+Type guard: `true` when `result` is {@link Ok}.
+
+```ts nocheck
+import { ok, err, isOk, type Result } from "@fia/core/result";
+
+const items: Result<number, string>[] = [ok(1), err("bad"), ok(2)];
+const values = items.filter(isOk).map((r) => r.value); // [1, 2]
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L104)
+
+
+### `mapErr` {#mapErr}
+
+```ts nocheck
+function mapErr<T, E, F>(result: Result<T, E>, fn: (error: E) => F): Result<T, F>;
+```
+
+Transform the error value of a {@link Result}, leaving an {@link Ok} untouched.
+
+```ts nocheck
+import { err, mapErr } from "@fia/core/result";
+
+const message = mapErr(err(404), (code) => `HTTP ${code}`); // Err<string>
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L155)
+
+
+### `mapResult` {#mapResult}
+
+```ts nocheck
+function mapResult<T, U, E>(result: Result<T, E>, fn: (value: T) => U): Result<U, E>;
+```
+
+Transform the success value of a {@link Result}, leaving an {@link Err} untouched.
+
+```ts nocheck
+import { ok, mapResult } from "@fia/core/result";
+
+const doubled = mapResult(ok(21), (n) => n * 2); // Ok<number> (42)
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L141)
+
+
+### `ok` {#ok}
+
+```ts nocheck
+function ok(): Ok<void>;
+function ok<T>(value: T): Ok<T>;
+```
+
+Construct a success {@link Result}. Call with no arguments for `Ok<void>`.
+
+```ts nocheck
+import { ok } from "@fia/core/result";
+
+const done = ok(42); // Ok<number>
+if (done.ok) console.log(done.value);
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L72)
+
+
+### `query` {#query}
+
+```ts nocheck
+function query<K extends keyof HTMLElementTagNameMap>(selector: K, root?: ParentNode): Result<HTMLElementTagNameMap[K], QueryError>;
+function query<K extends keyof SVGElementTagNameMap>(selector: K, root?: ParentNode): Result<SVGElementTagNameMap[K], QueryError>;
+function query<E extends Element = Element>(selector: string, root?: ParentNode): Result<E, QueryError>;
+```
+
+Query a single DOM element as a {@link Result}, turning both missing nodes
+(`"not-found"`) and invalid CSS selector syntax (`"invalid-selector"`) into
+typed error values instead of `null` or a thrown `DOMException`.
+
+Known HTML and SVG tag names narrow the returned element type automatically
+(`query("button")` returns `Result<HTMLButtonElement, QueryError>`).
+
+**Parameters**
+
+- `selector`: CSS selector string
+- `root`: Document or element to search within (default `document`)
+
+**Returns** `Ok<Element>` on match, or `Err<QueryError>` when missing or invalid
+
+```ts nocheck
+import { query } from "@fia/core";
+
+const target = query("#app");
+if (target.ok) console.log(target.value.tagName);
+else console.error(target.error.kind, target.error.selector);
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/query.ts#L29)
+
+
+### `queryAll` {#queryAll}
+
+```ts nocheck
+function queryAll<K extends keyof HTMLElementTagNameMap>(selector: K, root?: ParentNode): Result<HTMLElementTagNameMap[K][], Extract<QueryError, { readonly kind: "invalid-selector" }>>;
+function queryAll<K extends keyof SVGElementTagNameMap>(selector: K, root?: ParentNode): Result<SVGElementTagNameMap[K][], Extract<QueryError, { readonly kind: "invalid-selector" }>>;
+function queryAll<E extends Element = Element>(selector: string, root?: ParentNode): Result<E[], Extract<QueryError, { readonly kind: "invalid-selector" }>>;
+```
+
+Query every matching DOM element as a {@link Result}, turning invalid CSS
+selector syntax (`"invalid-selector"`) into a typed error instead of throwing
+a `DOMException`. Returns `ok([])` when nothing matches.
+
+**Parameters**
+
+- `selector`: CSS selector string
+- `root`: Document or element to search within (default `document`)
+
+**Returns** `Ok<Element[]>` of matches, or `Err` when the selector syntax is invalid
+
+```ts nocheck
+import { queryAll } from "@fia/core";
+
+const buttons = queryAll("button");
+if (buttons.ok) console.log(buttons.value.length);
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/query.ts#L68)
+
+
+### `tryAsync` {#tryAsync}
+
+```ts nocheck
+function tryAsync<T>(fn: () => Promise<T> | T): Promise<Result<T, unknown>>;
+function tryAsync<T, E>(fn: () => Promise<T> | T, mapError: (error: unknown) => E): Promise<Result<T, E>>;
+```
+
+Run an async (or sync) function that may throw or reject and capture its
+outcome as a `Promise<Result<T, E>>`. Use at the boundary around `fetch` and
+other throwing async APIs.
+
+```ts nocheck
+import { tryAsync } from "@fia/core/result";
+
+const res = await tryAsync(() => fetch("/api/health").then((r) => r.text()), String);
+if (res.ok) console.log(res.value);
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L227)
+
+
+### `tryCatch` {#tryCatch}
+
+```ts nocheck
+function tryCatch<T>(fn: () => T): Result<T, unknown>;
+function tryCatch<T, E>(fn: () => T, mapError: (error: unknown) => E): Result<T, E>;
+```
+
+Run a synchronous function that may throw and capture its outcome as a
+{@link Result}. Use at the boundary around throwing JS or Web APIs such as
+`JSON.parse`, `new URL`, or `localStorage`.
+
+```ts nocheck
+import { tryCatch } from "@fia/core/result";
+
+const url = tryCatch(() => new URL("https://example.com"), () => "Invalid URL");
+if (url.ok) console.log(url.value.hostname);
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L201)
+
+
+### `unwrapOr` {#unwrapOr}
+
+```ts nocheck
+function unwrapOr<T, E>(result: Result<T, E>, fallback: T): T;
+```
+
+Extract the value from an {@link Ok}, or return `fallback` on {@link Err}.
+
+```ts nocheck
+import { err, unwrapOr } from "@fia/core/result";
+
+const port = unwrapOr(err("missing"), 3000); // 3000
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L184)
 
 
 ## Testing {#testing}
@@ -1823,7 +2113,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1763)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1776)
 
 
 ### `BuildOptions` {#BuildOptions}
@@ -1851,7 +2141,7 @@ interface BuildOptions {
 
 Options for {@link build}.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L82)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L83)
 
 
 ### `BuildResult` {#BuildResult}
@@ -1869,7 +2159,7 @@ interface BuildResult {
 
 What {@link build} produced.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L102)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L103)
 
 
 ### `BuildRuntime` {#BuildRuntime}
@@ -1898,7 +2188,7 @@ interface BuildRuntime {
 The part of the `Bun` global the dev server and build use. Typed
 structurally so Fia needs no Bun types: pass `Bun` itself.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L26)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L27)
 
 
 ### `CheckFileOptions` {#CheckFileOptions}
@@ -1915,12 +2205,17 @@ interface CheckFileOptions {
   readonly SyntaxKind: TsSyntaxKind;
   /** The file's absolute path. */
   readonly file: string;
+  /**
+   * Enforce strict error-first style by reporting `throw` statements (W110)
+   * and `try`/`catch` statements (W111). Default `true`; set to `false` to opt out.
+   */
+  readonly strictErrors?: boolean;
 }
 ```
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L291)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L318)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -1938,12 +2233,18 @@ interface CheckOptions {
    * declaration files, `node_modules` and Fia's own source.
    */
   readonly include?: (fileName: string) => boolean;
+  /**
+   * Enforce strict error-first style by reporting `throw` statements (W110)
+   * and `try`/`catch` statements (W111) in app code. Default `true`; set to
+   * `false` to opt out. `W109` (discarded `Result`) is always on.
+   */
+  readonly strictErrors?: boolean;
 }
 ```
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L149)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L162)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -1951,11 +2252,12 @@ Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/s
 ```ts nocheck
 interface CheckProblem {
   /**
-   * The mistake's code; see the errors page. A `W1xx` code is also what
-   * `fia/dev` warns with at run time; a `P3xx` code is a performance mistake,
-   * reported only here.
+   * The mistake's code; see the errors page. A `W1xx` code is a correctness
+   * mistake (W101–W106 are also reported by `fia/dev` at run time; W109–W111
+   * enforce error-first `Result` handling); a `P3xx` code is a performance
+   * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -1973,7 +2275,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L164)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L183)
 
 
 ### `Child` {#Child}
@@ -2034,13 +2336,13 @@ Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.co
 ### `ContextKey` {#ContextKey}
 
 ```ts nocheck
-interface ContextKey<T> {
+interface ContextKey<T, HasDefault extends boolean = boolean> {
   readonly id: symbol;
-  /** Shown in errors */
+  /** Shown in diagnostics */
   readonly name: string;
   /** Whether `useContext` falls back to `defaultValue` when nothing provides the context */
-  readonly hasDefault: boolean;
-  readonly defaultValue: T | undefined;
+  readonly hasDefault: HasDefault;
+  readonly defaultValue: HasDefault extends true ? T : undefined;
 }
 ```
 
@@ -2048,7 +2350,7 @@ A value passed down the component tree without threading it through every
 call: `provide` it around a subtree, read it anywhere inside with
 `useContext`. Create one with `createContext`.
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L294)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L295)
 
 
 ### `ContextualValidateProps` {#ContextualValidateProps}
@@ -2109,7 +2411,7 @@ interface DevOptions {
 
 Options for {@link dev}.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L63)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L64)
 
 
 ### `DevServer` {#DevServer}
@@ -2127,7 +2429,7 @@ interface DevServer {
 
 A running dev server.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L112)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L113)
 
 
 ### `DistributiveOmit` {#DistributiveOmit}
@@ -2316,6 +2618,46 @@ Union of all attributes and event handlers for a given element.
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L530)
 
 
+### `Err` {#Err}
+
+```ts nocheck
+interface Err<E> {
+  /** `false` on failure; narrow with `if (!result.ok)`. */
+  readonly ok: false;
+  /** `"err"` on failure; match exhaustively with `Match(result, "status", { ok, err })`. */
+  readonly status: "err";
+  /** The failure value. */
+  readonly error: E;
+  /** @internal */
+  readonly [RESULT_BRAND]?: true;
+}
+```
+
+The failure variant of a {@link Result}.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L41)
+
+
+### `FiaError` {#FiaError}
+
+```ts nocheck
+interface FiaError<C extends string = string> {
+  /** Fia's error code, e.g. `"E101"`. */
+  readonly code: C;
+  /** The formatted diagnostic message starting with `[Fia E###]` and linking to the errors page. */
+  readonly message: string;
+  /** Underlying error when Fia wrapped an external failure (such as `E106`). */
+  readonly cause?: unknown;
+}
+```
+
+Structured error returned inside a `Result` by Fia's own fallible APIs
+(`mount`/`hydrate`/`Portal` with a selector, `renderToString` without a
+window, `fia/build`'s `dev`/`build`).
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/errors.ts#L16)
+
+
 ### `HtmlBundle` {#HtmlBundle}
 
 ```ts nocheck
@@ -2327,7 +2669,7 @@ interface HtmlBundle {
 
 What importing an HTML file gives in Bun (`HTMLBundle`): a page `serve` can route to.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L46)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L47)
 
 
 ### `ImgElementFactory` {#ImgElementFactory}
@@ -2428,7 +2770,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1757)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1770)
 
 
 ### `Mutable` {#Mutable}
@@ -2439,7 +2781,27 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1170)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1178)
+
+
+### `Ok` {#Ok}
+
+```ts nocheck
+interface Ok<T> {
+  /** `true` on success; narrow with `if (result.ok)`. */
+  readonly ok: true;
+  /** `"ok"` on success; match exhaustively with `Match(result, "status", { ok, err })`. */
+  readonly status: "ok";
+  /** The success value. */
+  readonly value: T;
+  /** @internal */
+  readonly [RESULT_BRAND]?: true;
+}
+```
+
+The success variant of a {@link Result}.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L29)
 
 
 ### `OnMountCallback` {#OnMountCallback}
@@ -2474,7 +2836,20 @@ interface PrerenderDom {
 A DOM to prerender in, installed as globals while `main.ts` runs once:
 `GlobalRegistrator` from `@happy-dom/global-registrator`.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L55)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L56)
+
+
+### `QueryError` {#QueryError}
+
+```ts nocheck
+type QueryError =
+  | { readonly kind: "not-found"; readonly selector: string }
+  | { readonly kind: "invalid-selector"; readonly selector: string; readonly cause: unknown };
+```
+
+Failure returned by {@link query} when a CSS selector is invalid or matches nothing.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/query.ts#L4)
 
 
 ### `Renderable` {#Renderable}
@@ -2500,7 +2875,7 @@ interface RenderToStringAsyncOptions extends RenderToStringOptions {
 
 Options for {@link renderToStringAsync}.
 
-Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L34)
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L35)
 
 
 ### `RenderToStringOptions` {#RenderToStringOptions}
@@ -2518,13 +2893,13 @@ interface RenderToStringOptions {
 
 Options for {@link renderToString} and {@link renderToStringAsync}.
 
-Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L24)
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L25)
 
 
 ### `Resource` {#Resource}
 
 ```ts nocheck
-interface Resource<T> extends Signal<ResourceState<T>> {
+interface Resource<T, E = unknown> extends Signal<ResourceState<T, E>> {
   /** Run the fetcher again with the current source; the request in flight is aborted. */
   refetch(): void;
 }
@@ -2533,22 +2908,58 @@ interface Resource<T> extends Signal<ResourceState<T>> {
 A signal of a request's state, plus `refetch()` to run the fetcher again.
 Read it like any signal; `Match(users, "status", { ... })` renders each state.
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L20)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L21)
+
+
+### `ResourceOptions` {#ResourceOptions}
+
+```ts nocheck
+interface ResourceOptions {
+  /**
+   * How to handle an unexpected throw or rejected promise from the fetcher.
+   *
+   * - `"error"` (default for plain fetchers): capture into `{ status: "error", error }`.
+   * - `"panic"`: route unexpected throws/rejections to the nearest enclosing `Catch`
+   *   boundary (so `Result<T, E>` fetchers keep `error` strictly typed as `E`).
+   *   A resource that has already returned a `Result` switches to `"panic"` automatically.
+   */
+  readonly onThrow?: "error" | "panic";
+}
+```
+
+Options for {@link resource}.
+
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L27)
 
 
 ### `ResourceState` {#ResourceState}
 
 ```ts nocheck
-type ResourceState<T> =
+type ResourceState<T, E = unknown> =
   | { readonly status: "loading"; readonly previous: T | undefined }
   | { readonly status: "ready"; readonly data: T }
-  | { readonly status: "error"; readonly error: unknown };
+  | { readonly status: "error"; readonly error: E };
 ```
 
 The state of a `resource`: loading (with the last data, if any), ready
 with its data, or failed with the error. Match it by `status`.
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L11)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L12)
+
+
+### `Result` {#Result}
+
+```ts nocheck
+type Result<T, E> = Ok<T> | Err<E>;
+```
+
+Either a success ({@link Ok}) or an expected failure ({@link Err}).
+
+Narrow with `if (result.ok)` in TypeScript, or render both branches
+exhaustively with `Match(signal, "status", { ok, err })`. `fia/check`
+reports a discarded `Result` as `W109`.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L59)
 
 
 ### `RunOptions` {#RunOptions}
@@ -2566,7 +2977,7 @@ interface RunOptions extends BuildOptions {
 
 Options for {@link run}: those of {@link build} plus the command line.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L122)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L123)
 
 
 ### `ServerWindow` {#ServerWindow}
@@ -2581,7 +2992,7 @@ The part of a DOM `window` server rendering uses: its `document`, which
 becomes the global `document` while rendering. Typed loosely so windows
 from happy-dom, linkedom or jsdom fit without casts.
 
-Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L19)
+Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L20)
 
 
 ### `Signal` {#Signal}
@@ -2611,7 +3022,7 @@ count.value = 5;
 double.value; // 10
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L853)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L861)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -2791,7 +3202,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L128)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L140)
 
 
 ### `TsApi70` {#TsApi70}
@@ -2805,7 +3216,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L116)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L128)
 
 
 ### `TsApi71` {#TsApi71}
@@ -2819,7 +3230,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L122)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L134)
 
 
 ### `TsChecker` {#TsChecker}
@@ -2830,12 +3241,14 @@ interface TsChecker {
   getTypeAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsType | undefined)[]>;
   /** The symbols the nodes refer to. */
   getSymbolAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsSymbol | undefined)[]>;
+  /** The type arguments of a generic type reference, e.g. `T` in `Promise<T>`. */
+  getTypeArguments(type: TsType): Promise<readonly TsType[]>;
 }
 ```
 
 The type checker of a TypeScript project.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L87)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L97)
 
 
 ### `TsNode` {#TsNode}
@@ -2880,7 +3293,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L95)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L107)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -2896,7 +3309,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L108)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L120)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -2948,9 +3361,10 @@ type TsSyntaxKind = Readonly<
     | "ForStatement" | "ForInStatement" | "ForOfStatement" | "WhileStatement" | "DoStatement"
     | "VariableDeclaration" | "Parameter" | "BindingElement" | "Block" | "IfStatement"
     | "SwitchStatement" | "TryStatement" | "ConditionalExpression" | "BreakStatement"
-    | "ContinueStatement" | "ReturnStatement" | "ThrowStatement" | "AmpersandAmpersandToken"
-    | "BarBarToken" | "QuestionQuestionToken" | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken"
-    | "QuestionQuestionEqualsToken",
+    | "ContinueStatement" | "ReturnStatement" | "ThrowStatement" | "ExpressionStatement"
+    | "VoidExpression" | "ParenthesizedExpression" | "AwaitExpression" | "CommaToken"
+    | "AmpersandAmpersandToken" | "BarBarToken" | "QuestionQuestionToken"
+    | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken" | "QuestionQuestionEqualsToken",
     number
   >
 >;
@@ -2958,7 +3372,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L131)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L143)
 
 
 ### `TsType` {#TsType}
@@ -2969,14 +3383,32 @@ interface TsType {
   readonly id: number;
   /** The symbol of the class, interface or alias the type comes from. */
   getSymbol(): Promise<TsSymbol | undefined>;
-  /** The symbol of the type alias the type was written with, e.g. `ReactiveStore`. */
+  /** The symbol of the type alias the type was written with, e.g. `ReactiveStore` or `Result`. */
   getAliasSymbol(): Promise<TsSymbol | undefined>;
+  /** Whether this type is a union type (`A | B`). */
+  isUnionType(): this is TsUnionType;
+  /** Whether this type is a generic type reference (e.g. `Promise<T>`). */
+  isTypeReference(): boolean;
 }
 ```
 
 A type from the TypeScript compiler API.
 
 Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L77)
+
+
+### `TsUnionType` {#TsUnionType}
+
+```ts nocheck
+interface TsUnionType extends TsType {
+  /** The constituent members of the union. */
+  getTypes(): Promise<readonly TsType[]>;
+}
+```
+
+A union type from the TypeScript compiler API.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L91)
 
 
 ### `TypedEvent` {#TypedEvent}
@@ -3072,7 +3504,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L879)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L887)
 
 
 ### SVG attribute types {#svg-attribute-types}

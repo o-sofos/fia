@@ -19,9 +19,14 @@ const App = () => {
   });
 };
 
+const unwrap = <T, E>(r: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E }): T => {
+  if (!r.ok) throw new Error(`unexpected err: ${JSON.stringify(r.error)}`);
+  return r.value;
+};
+
 describe("renderToString", () => {
   test("renders elements, bindings and control flow to HTML", () => {
-    const html = renderToString(App);
+    const html = unwrap(renderToString(App));
     expect(html).toContain('<div class="app" id="root">');
     expect(html).toContain("<h1>Hello</h1>");
     expect(html).toContain("<p>Count: 2</p>");
@@ -33,7 +38,7 @@ describe("renderToString", () => {
 
   test("leaves nothing behind: the tree is disposed and nothing was mounted", () => {
     expectNoLeaks(() => {
-      renderToString(App);
+      unwrap(renderToString(App));
     });
     expect(document.body.innerHTML).toBe("");
   });
@@ -65,28 +70,33 @@ describe("renderToString", () => {
 
   test("onMount callbacks don't run", async () => {
     let mounted = 0;
-    renderToString(() => div((_el, onMount) => onMount(() => void mounted++)));
+    unwrap(renderToString(() => div((_el, onMount) => onMount(() => void mounted++))));
     await new Promise((r) => setTimeout(r, 20));
     expect(mounted).toBe(0);
   });
 
   test("a resource renders its loading state", () => {
-    const html = renderToString(() => {
+    const html = unwrap(renderToString(() => {
       const user = resource(() => new Promise<string>(() => {}));
       Match(user, "status", {
         loading: () => p("Loading…"),
         ready: (u) => p($(() => u.value.data)),
         error: () => p("failed"),
       });
-    });
+    }));
     expect(html).toContain("<p>Loading…</p>");
   });
 
-  test("E104 without any DOM", () => {
+  test("E104 without any DOM returns an Err Result", () => {
     const had = Object.getOwnPropertyDescriptor(globalThis, "document")!;
     Object.defineProperty(globalThis, "document", { value: undefined, configurable: true, writable: true });
     try {
-      expect(() => renderToString(() => p("x"))).toThrow("[Fia E104]");
+      const res = renderToString(() => p("x"));
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("E104");
+        expect(res.error.message).toContain("[Fia E104]");
+      }
     } finally {
       Object.defineProperty(globalThis, "document", had);
     }
@@ -96,7 +106,7 @@ describe("renderToString", () => {
 describe("renderToStringAsync", () => {
   test("waits for resources, including ones started as data arrives", async () => {
     const later = <T,>(value: T, ms = 5) => new Promise<T>((r) => setTimeout(() => r(value), ms));
-    const html = await renderToStringAsync(() => {
+    const html = unwrap(await renderToStringAsync(() => {
       const user = resource(() => later({ id: 7, name: "Ada" }));
       Match(user, "status", {
         loading: () => p("Loading…"),
@@ -112,32 +122,32 @@ describe("renderToStringAsync", () => {
         },
         error: () => p("failed"),
       });
-    });
+    }));
     expect(html).toContain("<p>Ada</p>");
     expect(html).toContain("<li>Notes on the engine</li>");
     expect(html).not.toContain("Loading");
   });
 
   test("renders an error state", async () => {
-    const html = await renderToStringAsync(() => {
+    const html = unwrap(await renderToStringAsync(() => {
       const data = resource(() => Promise.reject(new Error("down")));
       Match(data, "status", {
         loading: () => p("Loading…"),
         ready: () => p("ok"),
         error: (e) => p($(() => `Failed: ${String((e.value.error as Error).message)}`)),
       });
-    });
+    }));
     expect(html).toContain("<p>Failed: down</p>");
   });
 
   test("gives up after the timeout and renders what's there", async () => {
-    const html = await renderToStringAsync(
+    const html = unwrap(await renderToStringAsync(
       () => {
         const never = resource(() => new Promise<string>(() => {}));
         Match(never, "status", { loading: () => p("Loading…"), ready: () => p("ok"), error: () => p("failed") });
       },
       { timeout: 20 },
-    );
+    ));
     expect(html).toContain("<p>Loading…</p>");
   });
 

@@ -1,6 +1,6 @@
 /** Hash routing: `#/` home, `#/<page slug>`, `#/<page slug>#<heading id>`. */
 
-import { $, Mut } from "fia";
+import { $, Mut, tryCatch, unwrapOr } from "fia";
 import { findLegacyAnchor, loadApi } from "./site";
 
 export interface Route {
@@ -9,13 +9,7 @@ export interface Route {
 }
 
 /** The hash, percent-decoded; a malformed escape (`#/x%E0%A4%A`) is kept as written */
-const decoded = (): string => {
-  try {
-    return decodeURIComponent(location.hash);
-  } catch {
-    return location.hash;
-  }
-};
+const decoded = (): string => unwrapOr(tryCatch(() => decodeURIComponent(location.hash)), location.hash);
 
 const read = (): Route => {
   const hash = decoded();

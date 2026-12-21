@@ -46,7 +46,12 @@
         "fia.check.enable": {
           "type": "boolean",
           "default": true,
-          "description": "Check TypeScript and JavaScript files for Fia's mistakes (W101–W106) and slow spots (P301–P302) as you type."
+          "description": "Check TypeScript and JavaScript files for Fia's mistakes (W101–W111) and slow spots (P301–P302) as you type."
+        },
+        "fia.check.strictErrors": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enforce strict error-first style: report `throw` (W110) and `try`/`catch` (W111) statements."
         },
         "fia.check.severity.mistakes": {
           "type": "string",

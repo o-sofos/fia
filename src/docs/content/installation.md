@@ -96,14 +96,15 @@ Vite works the same way: create a `vanilla-ts` project with `npm create vite@lat
 
 ## Mounting
 
-`mount(component, target)` clears `target`, renders the component inside its own scope and returns a function that unmounts it. Unmounting removes the app's element and disposes every effect, computed value and control-flow block the app created.
+`mount(component, target)` clears `target`, renders the component inside its own scope and returns a function that unmounts it. Unmounting removes the app's element and disposes every effect, computed value and control-flow block the app created. Passing an `HTMLElement` returns `unmount` directly; passing a CSS selector string returns a [`Result`](guide/type-safety.md#result) (`E101`/`E102` if the selector fails).
 
 ```ts
 declare const App: () => HTMLElement; // @hide
-const unmount = mount(App, "#app");
-
-// Later, e.g. in a test or before hot-reloading
-unmount();
+const mounted = mount(App, "#app");
+if (mounted.ok) {
+  // Later, e.g. in a test or before hot-reloading
+  mounted.value();
+}
 ```
 
 `mount` renders into a container that's already in the page. When `main.ts` owns the whole page, use [`body()`](guide/elements.md#the-page-html-head-and-body) instead, which renders into `<body>` the same way.
@@ -116,6 +117,7 @@ unmount();
 |---|---|---|
 | `fia` | Everything | Apps |
 | `fia/signals` | `$`, `$e`, `batch`, `Mut`, `untrack`, `onCleanup`, `root`, `selector`, context and `resource` | Reactive state without the DOM |
+| `fia/result` | `ok`, `err`, `isOk`, `isErr`, `mapResult`, `mapErr`, `andThen`, `unwrapOr`, `tryCatch`, `tryAsync`, `Result`, `Ok`, `Err`, `FiaError` | Error-first values without DOM or signals |
 | `fia/elements` | Signals, HTML elements and `mount` | UI code that doesn't need control flow |
 | `fia/control` | Signals and `Show`, `Each`, `Match`, `Catch`, `Portal` | Control-flow helpers |
 | `fia/svg` | SVG elements, under their tag names (`svgTitle`, `svgMask`, `svgFilter`, `svgSwitch`, `svgSet` keep a prefix) | Graphics |

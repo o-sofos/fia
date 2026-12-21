@@ -30,6 +30,7 @@ export type { Signal, WritableSignal, Mutable } from "./reactivity/reactivity";
 
 export * from "./elements/elements";
 export * from "./mount";
+export { query, queryAll, type QueryError } from "./query";
 
 // =============================================================================
 // CONTEXT (needed by elements)

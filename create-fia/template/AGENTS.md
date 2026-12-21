@@ -56,12 +56,16 @@ installed version of Fia differs from the docs, its type declarations win.
   further: `Show(value, isAdmin, (admin) => ...)`.
 - Replace nested objects and unions as a whole (`state.load = { status:
   "ready", items }`); their own keys are read-only.
-- Load async data with `resource(source, (value, signal) => fetch(..., {
-  signal }))` and render it with `Match(res, "status", { loading, ready,
-  error })`. Don't track requests by hand with flags.
+- Load async data with `resource(source, (value, signal) => tryAsync(() =>
+  fetch(..., { signal }), toError))` and render it with `Match(res, "status",
+  { loading, ready, error })`. Don't track requests by hand with flags.
+- Expected failures use `Result<T, E>` (`ok`, `err`, `tryCatch`, `tryAsync`):
+  handle `!result.ok` (never discard a `Result`; `fia/check` reports `W109`)
+  and avoid `throw` / `try`/`catch` in app code (`W110` / `W111`).
 - Values many components need (user, theme, services) go through context:
-  `createContext<T>(name)`, `provide(key, value, () => ...)`, and
-  `useContext(key)` in the component body, never in a handler.
+  `createContext<T>(name)` (returns `T | undefined` without a default, `T` with
+  one), `provide(key, value, () => ...)`, and `useContext(key)` in the
+  component body, never in a handler.
 - Accessible by default (WCAG 2.2 AA): `button` for actions and `a` for
   navigation (never `onclick` on a `div`), a `label` for every input,
   `ariaLabel` on icon-only buttons, real `alt` text on every `img` (`""` only

@@ -278,4 +278,4 @@ Show(() => ui.open, () => {
 });
 ```
 
-`target` can also be a selector. A selector that matches nothing throws [E103](../errors.md#e103).
+`target` can also be a selector string, in which case `Portal` returns a `Result<void, FiaError<"E103">>` ([E103](../errors.md#e103) when nothing matches). Passing an `Element` returns `void`.

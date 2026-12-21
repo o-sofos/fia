@@ -35,7 +35,8 @@ import { mount, div } from "fia";
 import { startInspector } from "fia/devtools";
 
 const inspector = startInspector({ global: "__fia" });
-mount(() => div("App"), "#app");
+const mounted = mount(() => div("App"), "#app");
+if (!mounted.ok) console.error(mounted.error.message);
 
 const snap = inspector.snapshot();
 // Why did this effect run? The ids in `cause` point into `nodes` or `sources`.

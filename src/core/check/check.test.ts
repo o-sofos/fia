@@ -21,7 +21,8 @@ $e(() => console.log(count.value)); // W101
 p("loose"); // W103
 Show(() => count.value > 0, () => p("positive")); // W103
 export const stop = root((dispose) => { $e(() => console.log(count.value)); return dispose; });
-mount(() => p(count), "#app");
+const mounted = mount(() => p(count), "#app");
+if (!mounted.ok) console.error(mounted.error.message);
 `,
   "render-reads.ts": `
 import { $, Mut, p, div, button, Show, Each, untrack, svgText } from "fia";
@@ -172,10 +173,56 @@ page({ class: theme.value }, () => h1("still a render read")); // W104
 `,
   // Fia installed from JSR's npm layer: its types are declaration files (see INSTALLED below)
   "installed.ts": `
-import { $, Mut, p } from "fia-installed";
+import { $, Mut, p, ok } from "fia-installed";
 const count = $(Mut(0));
 export const App = () => p(count.value); // W104
 export const Fine = () => p(count);
+export function unusedInstalled(): void {
+  ok(1); // W109
+}
+`,
+  // Pure non-UI module: W109 still runs even with no signals or elements
+  "results.ts": `
+import { ok, err, tryCatch, tryAsync, mount, Portal, div, type Result } from "fia";
+const parse = (s: string): Result<number, string> => (s ? ok(Number(s)) : err("empty"));
+const load = async (): Promise<Result<string, string>> => tryAsync(async () => "hi", String);
+export async function bad(elOrSel: HTMLElement | string, flag: boolean): Promise<void> {
+  parse("1"); // W109
+  void parse("3"); // W109
+  ok(42); // W109
+  err("nope"); // W109
+  await load(); // W109
+  load(); // W109
+  mount(() => div(), "#app"); // W109
+  Portal(elOrSel, () => {}); // W109
+  flag && parse("2"); // W109
+}
+export async function good(el: HTMLElement): Promise<Result<number, string>> {
+  const parsed = parse("1");
+  if (!parsed.ok) return parsed;
+  let stored: Result<number, string>;
+  stored = parse("2");
+  if (!stored.ok) return stored;
+  mount(() => div(), el);
+  Portal(el, () => {});
+  const loaded = await load();
+  if (!loaded.ok) console.error(loaded.error);
+  const safe = tryCatch(() => 1);
+  if (!safe.ok) return err("fail");
+  return ok(safe.value);
+}
+`,
+  // Strict error-first rules (W110/W111): reported by default, opt out with strictErrors: false
+  "strict-errors.ts": `
+import { err, tryCatch, type Result } from "fia";
+export function usesExceptions(raw: string): Result<unknown, string> {
+  try { // W111
+    if (!raw) throw new Error("empty"); // W110
+    return tryCatch(() => JSON.parse(raw), String);
+  } catch (e) {
+    return err(String(e));
+  }
+}
 `,
 };
 
@@ -191,6 +238,12 @@ export interface Mutable<T> { readonly mutable: T }
 export declare function Mut<T>(value: T): Mutable<T>;
 export declare function $<T>(value: Mutable<T>): WritableSignal<T>;
 `,
+  "_dist/src/core/result/result.d.ts": `
+export interface Ok<T> { readonly ok: true; readonly status: "ok"; readonly value: T }
+export interface Err<E> { readonly ok: false; readonly status: "err"; readonly error: E }
+export type Result<T, E> = Ok<T> | Err<E>;
+export declare function ok<T>(value: T): Ok<T>;
+`,
   "_dist/src/core/elements/ElementFactory.d.ts": `
 export interface TextElementFactory<K extends string> { (content: unknown): HTMLElement; readonly tag?: K }
 `,
@@ -200,6 +253,7 @@ export declare const p: TextElementFactory<"p">;
 `,
   "_dist/src/core/mod.d.ts": `
 export { $, Mut } from "./reactivity/reactivity.d.ts";
+export { ok, type Ok, type Err, type Result } from "./result/result.d.ts";
 export { p } from "./elements/elements.d.ts";
 `,
 };
@@ -272,6 +326,19 @@ describe("fia/check reports what the runtime would warn about, at compile time",
   test("W106: an effect that writes a signal it reads", () => {
     expect(found("W106")).toEqual(expected("W106"));
   });
+  test("W109: a discarded Result or Promise<Result>", () => {
+    expect(found("W109")).toEqual(expected("W109"));
+  });
+  test("W110: throw statement is reported by default and suppressed when strictErrors is false", async () => {
+    expect(found("W110")).toEqual(expected("W110"));
+    const relaxed = await check({ api: api!, SyntaxKind, project: "tsconfig.json", strictErrors: false });
+    expect(relaxed.filter((p) => p.code === "W110")).toEqual([]);
+  }, 30_000);
+  test("W111: try/catch statement is reported by default and suppressed when strictErrors is false", async () => {
+    expect(found("W111")).toEqual(expected("W111"));
+    const relaxed = await check({ api: api!, SyntaxKind, project: "tsconfig.json", strictErrors: false });
+    expect(relaxed.filter((p) => p.code === "W111")).toEqual([]);
+  }, 30_000);
   test("P301: delete of a property the type declares", () => {
     expect(found("P301")).toEqual(expected("P301"));
   });
@@ -288,7 +355,7 @@ describe("fia/check reports what the runtime would warn about, at compile time",
     expect(messages).toEqual([]);
   }, 30_000);
   test("nothing else is reported: correct code passes", () => {
-    const codes = ["W101", "W102", "W103", "W104", "W106", "P301", "P302"];
+    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "P301", "P302"];
     expect(problems.length).toBe(codes.flatMap(expected).length);
   });
   test("with several projects open in one API, check() reads the one it's given", async () => {

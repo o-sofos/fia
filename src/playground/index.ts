@@ -1,71 +1,33 @@
-import { $, Mut, div, form, input, label, button, p, h2 } from "fia";
+import { $, Mut, div, err, ok, p, query, tryCatch, type Result } from "fia";
+
+function parsePort(raw: string): Result<number, "invalid-port"> {
+    const n = Number(raw);
+    return Number.isInteger(n) && n > 0 ? ok(n) : err("invalid-port");
+}
 
 export default () => {
-    const email = $(Mut(""));
-    const subscribed = $(Mut(false));
+    const count = $(Mut(0));
 
-    div(
-        {
-            style: {
-                maxWidth: 420,
-                margin: "2rem auto",
-                fontFamily: "system-ui",
-            },
-        },
-        () => {
-            h2("Signup");
+    // ---- Clean error-first usage (0 warnings) ----
 
-            form(
-                {
-                    style: {
-                        width: 360, //                     number → "360px" (auto-px)
-                        padding: "1rem", //                strings still work
-                        opacity: 0.95, //                  unitless stays "0.95"
-                        "--accent": "rebeccapurple", //    typed custom property
-                    },
-                    onsubmit: (e) => {
-                        e.preventDefault(); //             e is a typed SubmitEvent
-                        console.log("submit:", email.peek(), subscribed.peek());
-                    },
-                },
-                () => {
-                    label("Email", { htmlFor: "email" });
+    const el = query("#app");
+    if (!el.ok) console.error(el.error.kind);
 
-                    input({
-                        id: "email",
-                        type: "email", //                  discriminant: unlocks multiple/pattern, forbids checked
-                        required: true,
-                        placeholder: "you@example.com",
-                        value: email, //                   signal-bound (reactive)
-                        oninput: (e) => {
-                            email.value = e.target.value; // target IS the input → .value is string
-                        },
-                    });
+    const port = parsePort("3000");
+    if (port.ok) console.log(port.value);
+    else console.error(port.error);
 
-                    label(() => {
-                        input({
-                            type: "checkbox", //           checkbox variant: checked is boolean
-                            checked: subscribed,
-                            onchange: (e) => {
-                                subscribed.value = e.target.checked; // typed boolean
-                            },
-                        });
-                        p("Subscribe to updates");
-                    });
+    const parsed = tryCatch(() => JSON.parse('{"port":3000}') as unknown, () => "invalid-json" as const);
+    if (!parsed.ok) console.error(parsed.error);
 
-                    button("Save", (e) => {
-                        e.currentTarget.disabled = true; // shorthand handler: typed element + PointerEvent
-                        void e.pointerId;
-                    });
-                },
-            );
-        },
-    );
+    div(() => {
+        p(count);
+    });
 
-    // ---- What the compiler now rejects (uncomment any line to see) ----
-    // input({ type: "text", checked: true });  // checked is a checkbox/radio prop
-    // input({ type: "email", value: 123 });    // email value must be a string
-    // input({ type: "text", unknownProp: 1 }); // excess props rejected
-    // input({ type: "txet" });                 // typo in the discriminant
-    // div({ onchange: (e) => e.target.value }); // target is Element on containers
+    // ---- Uncomment any line below to see live Fia LSP diagnostics ----
+    // query("#app");                                  // W109: discarded Result
+    // void parsePort("3000");                         // W109: void still discards Result
+    // throw new Error("bad port");                    // W110: throw disallowed
+    // try { JSON.parse("{}"); } catch {}              // W111: try/catch disallowed
+    // div(() => { p(count.value); });                 // W104: signal read once
 };

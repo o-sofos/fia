@@ -9,6 +9,7 @@
  */
 
 import { diagnoseHook, fiaMessage } from "../errors";
+import { isResult, type Result } from "../result/result";
 
 /** Effect function type */
 type EffectFn = () => void;
@@ -291,39 +292,40 @@ export function disposeOwner(owner: Owner): void {
  * call: `provide` it around a subtree, read it anywhere inside with
  * `useContext`. Create one with `createContext`.
  */
-export interface ContextKey<T> {
+export interface ContextKey<T, HasDefault extends boolean = boolean> {
   readonly id: symbol;
-  /** Shown in errors */
+  /** Shown in diagnostics */
   readonly name: string;
   /** Whether `useContext` falls back to `defaultValue` when nothing provides the context */
-  readonly hasDefault: boolean;
-  readonly defaultValue: T | undefined;
+  readonly hasDefault: HasDefault;
+  readonly defaultValue: HasDefault extends true ? T : undefined;
 }
 
 /**
  * Create a context: a typed value that components read with `useContext`
  * from whatever `provide` call encloses them.
  *
- * Without a default, reading a context nothing provides throws (E005), so a
- * missing provider is never a silent `undefined`. With a default, that value
- * is returned instead.
+ * With a default value, `useContext(key)` always returns `T`. Without a
+ * default, `useContext(key)` returns `T | undefined`, so a missing provider
+ * is handled at compile time instead of throwing at run time.
  *
  * @example
  * ```ts
  * type Theme = "light" | "dark";
  * const ThemeContext = createContext<Theme>("Theme", "light");
- * const UserContext = createContext<User>("User"); // must be provided
+ * const UserContext = createContext<User>("User");
  *
  * provide(UserContext, currentUser, () => {
- *   const user = useContext(UserContext);   // User
+ *   const user = useContext(UserContext);   // User | undefined
  *   const theme = useContext(ThemeContext); // "light": the default
  * });
  * ```
  */
-export function createContext<T>(name: string): ContextKey<T>;
-export function createContext<T>(name: string, defaultValue: T): ContextKey<T>;
-export function createContext<T>(name: string, ...rest: [] | [T]): ContextKey<T> {
-  return { id: Symbol(name), name, hasDefault: rest.length > 0, defaultValue: rest[0] };
+export function createContext<T>(name: string): ContextKey<T, false>;
+export function createContext<T>(name: string, defaultValue: T): ContextKey<T, true>;
+export function createContext<T>(name: string, ...rest: [] | [T]): ContextKey<T, boolean> {
+  if (rest.length > 0) return { id: Symbol(name), name, hasDefault: true, defaultValue: rest[0] };
+  return { id: Symbol(name), name, hasDefault: false, defaultValue: undefined };
 }
 
 /**
@@ -371,8 +373,17 @@ function handleError(owner: Owner | undefined, error: unknown): boolean {
 }
 
 /**
- * Read the nearest value `provide`d for `context`, or its default. Throws
- * E005 when nothing provides it and it has no default.
+ * Route an error to the nearest `Catch` above `owner`; returns `false` when none encloses it.
+ * @internal
+ */
+export function reportError(owner: Owner | undefined, error: unknown): boolean {
+  return handleError(owner, error);
+}
+
+/**
+ * Read the nearest value `provide`d for `context`, or its default. Returns
+ * `T` when the context was created with a default, and `T | undefined` when
+ * it has no default and nothing provides it.
  *
  * Call it while rendering (in a component's body or a children callback),
  * not later in an event handler, timer or computed: those run outside the
@@ -381,24 +392,21 @@ function handleError(owner: Owner | undefined, error: unknown): boolean {
  * @example
  * ```ts
  * function Avatar() {
- *   const user = useContext(UserContext); // User, never undefined
+ *   const user = useContext(UserContext); // User | undefined when created without a default
+ *   if (!user) return p("Sign in");
  *   return img({ src: user.avatarUrl, alt: user.name });
  * }
  * ```
  */
-export function useContext<T>(context: ContextKey<T>): T {
+export function useContext<T>(context: ContextKey<T, true>): T;
+export function useContext<T>(context: ContextKey<T, false>): T | undefined;
+export function useContext<T, D extends boolean>(context: ContextKey<T, D>): D extends true ? T : T | undefined;
+export function useContext<T>(context: ContextKey<T>): T | undefined {
   for (let owner = currentOwner; owner !== undefined; owner = owner.parent) {
     const values = owner.context;
     if (values !== undefined && context.id in values) return values[context.id] as T;
   }
-  if (context.hasDefault) return context.defaultValue as T;
-  throw new Error(
-    fiaMessage(
-      "E005",
-      `useContext(${context.name}) found no provider. Wrap the component in provide(${context.name}, value, () => ...), ` +
-      `give the context a default, and call useContext while rendering (not in a handler, timer or computed).`,
-    ),
-  );
+  return context.defaultValue;
 }
 
 /**
@@ -1462,7 +1470,7 @@ class StoreHandler<T extends object> implements ProxyHandler<T> {
       return inner;
     }
 
-    if (value !== null && typeof value === "object" && !isReactiveProxy(value)) {
+    if (value !== null && typeof value === "object" && !isReactiveProxy(value) && !isResult(value)) {
       return this.#wrap(value, value, isWritable(this.#mutability, key));
     }
 
@@ -1649,7 +1657,7 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
       if (Array.isArray(initial)) {
         for (let i = 0; i < initial.length; i++) {
           const val: unknown = initial[i];
-          if (val && typeof val === "object" && !isMutableWrapper(val) && !isReactiveProxy(val)) {
+          if (val && typeof val === "object" && !isMutableWrapper(val) && !isReactiveProxy(val) && !isResult(val)) {
             // Recursively create frozen immutable proxy
             initial[i] = createStore(val, false);
           }
@@ -1657,7 +1665,7 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
       } else {
         for (const key in initial) {
           const val: unknown = initial[key];
-          if (val && typeof val === "object" && !isMutableWrapper(val) && !isReactiveProxy(val)) {
+          if (val && typeof val === "object" && !isMutableWrapper(val) && !isReactiveProxy(val) && !isResult(val)) {
             // Recursively create frozen immutable proxy
             (initial as Record<string, unknown>)[key] = createStore(val, false);
           }
@@ -1706,19 +1714,23 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
  */
 // Overload 1: Computed (function)
 export function $<T>(compute: () => T): Signal<T>;
-// Overload 2: Mutable Primitives
+// Overload 2: Mutable Results (atomic immutable values held in a signal)
+export function $<T, E>(initial: Mutable<Result<T, E>>): WritableSignal<Result<T, E>>;
+// Overload 3: Immutable Results
+export function $<T, E>(initial: Result<T, E>): Signal<Result<T, E>>;
+// Overload 4: Mutable Primitives
 export function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
-// Overload 3: Mutable Arrays
+// Overload 5: Mutable Arrays
 export function $<const T extends readonly unknown[]>(initial: Mutable<T>): ReactiveStore<T extends readonly (infer U)[] ? U[] : T, AllKeys<T extends readonly (infer U)[] ? U[] : T>>;
-// Overload 4: Mutable Objects (All keys mutable)
+// Overload 6: Mutable Objects (All keys mutable)
 export function $<const T extends Record<string, unknown>>(initial: Mutable<T>): ReactiveStore<T, AllKeys<T>>;
-// Overload 5: Object (Immutable by default)
+// Overload 7: Object (Immutable by default)
 export function $<const T extends object>(initial: T): ReactiveStore<T>;
-// Overload 6: Object (With mutable keys)
+// Overload 8: Object (With mutable keys)
 export function $<const T extends object, M extends AllKeys<T>>(initial: T, ...mutable: M[]): ReactiveStore<T, M>;
-// Overload 6: Immutable Primitives (Default)
+// Overload 9: Immutable Primitives (Default)
 export function $<const T extends string | number | boolean | null | undefined>(initial: T): Signal<Widen<T>>;
-// Overload 7: Immutable Arrays (Default)
+// Overload 10: Immutable Arrays (Default)
 export function $<const T extends readonly unknown[]>(initial: T): ReactiveStore<Readonly<T extends readonly (infer U)[] ? U[] : T>>;
 
 // Implementation
@@ -1728,18 +1740,19 @@ export function $<T>(initial: T | Mutable<T>, ..._mutable: (keyof T)[]): Signal<
     return createComputed(initial as () => T) as Signal<T>;
   }
 
-  // Object
+  // Object (Result is an atomic value held in a signal, not a store)
   if (initial !== null && typeof initial === "object" && !isMutableWrapper(initial)) {
+    if (isResult(initial)) return createSignal(initial, true) as Signal<T>;
     return createStore(initial as T & object, new Set(_mutable));
   }
 
-  // Mutable Wrapper (Primitive or Object)
+  // Mutable Wrapper (Primitive, Result, or Object)
   if (isMutableWrapper<T>(initial)) {
-    if (typeof initial.value === "object" && initial.value !== null) {
+    if (typeof initial.value === "object" && initial.value !== null && !isResult(initial.value)) {
       // Create fully mutable store (pass true)
       return createStore(initial.value as T & object, true);
     }
-    // Primitive
+    // Primitive or Result
     return createSignal(initial.value, false) as WritableSignal<T>;
   }
 

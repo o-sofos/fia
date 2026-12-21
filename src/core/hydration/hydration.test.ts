@@ -44,9 +44,15 @@ function warnings(fn: () => void): unknown[] {
   return seen;
 }
 
+const ssr = (fn: () => unknown): string => {
+  const res = renderToString(fn);
+  if (!res.ok) throw new Error(res.error.message);
+  return res.value;
+};
+
 /** Server-render `App`, hydrate it, and check every server node was kept with no warning. */
 function roundTrip(App: () => HTMLElement): { host: HTMLElement; unmount: () => void } {
-  const html = renderToString(App);
+  const html = ssr(App);
   const host = serve(html);
   const before = nodes(host);
   let unmount = (): void => {};
@@ -126,7 +132,7 @@ describe("hydrate", () => {
   });
 
   test("a mismatch warns W108 and renders the rest of that element fresh", () => {
-    const html = renderToString(() => div(() => {
+    const html = ssr(() => div(() => {
       h1("Server");
       p("kept");
       span("extra");
@@ -154,7 +160,7 @@ describe("hydrate", () => {
   });
 
   test("a block whose branch differs on the client renders that branch fresh", () => {
-    const host = serve(renderToString(() => div(() => Show(() => true, () => p("yes")))));
+    const host = serve(ssr(() => div(() => Show(() => true, () => p("yes")))));
     let unmount = (): void => {};
     const seen = warnings(() => (unmount = hydrate(() => div(() => Show(() => false, {
       then: () => p("yes"),
@@ -166,7 +172,7 @@ describe("hydrate", () => {
   });
 
   test("an Each with more items on the client adopts the server's and appends the rest", () => {
-    const host = serve(renderToString(() => ul(() => Each(["a", "b"], (x) => li(x)))));
+    const host = serve(ssr(() => ul(() => Each(["a", "b"], (x) => li(x)))));
     const server = Array.from(host.querySelectorAll("li"));
     let unmount = (): void => {};
     const items = $({ list: ["a", "b", "c"] }, "list");
@@ -196,9 +202,9 @@ describe("hydrate", () => {
         input({ type: "checkbox", checked: agree, onchange: (e) => (agree.value = e.currentTarget.checked) });
         textarea({ value: "note" });
       });
-    const html = renderToString(App);
+    const html = ssr(App);
     expect(html).toContain('value="start"'); // the server shows the value
-    expect(renderToString(() => input({ type: "checkbox", checked: true }))).toBe('<input type="checkbox" checked="">');
+    expect(ssr(() => input({ type: "checkbox", checked: true }))).toBe('<input type="checkbox" checked="">');
     const host = serve(html);
     const [text, box] = Array.from(host.querySelectorAll("input"));
     text!.value = "typed";
@@ -217,7 +223,7 @@ describe("hydrate", () => {
       Portal(el, () => p("toast"));
       p("main");
     });
-    const html = renderToString(App);
+    const html = ssr(App);
     expect(html).toBe("<div><!--Portal--><p>toast</p><!--/Portal--><p>main</p></div>");
     const host = serve(html);
     const main = host.querySelectorAll("p")[1];
@@ -248,7 +254,7 @@ describe("hydrate", () => {
       div(admin ? { class: "admin", hidden: true, title: "Admin" } : { title: "User" });
       span({ style: { color } }, () => {});
     });
-    const host = serve(renderToString(App));
+    const host = serve(ssr(App));
     admin = false;
     color.value = "";
     let unmount = (): void => {};
@@ -269,7 +275,7 @@ describe("hydrate", () => {
     const App = () => div((el) => {
       el.textContent = "hi";
     });
-    const host = serve(renderToString(App));
+    const host = serve(ssr(App));
     let unmount = (): void => {};
     expect(warnings(() => (unmount = hydrate(App, host)))).toEqual([]);
     expect(host.innerHTML).toBe("<div>hi</div>");
@@ -278,7 +284,7 @@ describe("hydrate", () => {
 
   test("a textarea's text is its value, not a mismatch", () => {
     const App = () => div(() => textarea({ textContent: "note" }));
-    const host = serve(renderToString(App));
+    const host = serve(ssr(App));
     let unmount = (): void => {};
     expect(warnings(() => (unmount = hydrate(App, host)))).toEqual([]);
     expect(host.querySelector("textarea")!.value).toBe("note");
@@ -289,7 +295,7 @@ describe("hydrate", () => {
     const App = () => div(() => Catch(() => {
       throw new Error("boom");
     }, () => p("fallback")));
-    const html = renderToString(App);
+    const html = ssr(App);
     expect(html).toBe("<div><!--Catch--><!--Catch:failed--><p>fallback</p><!--/Catch--></div>");
     const host = serve(html);
     const fallback = host.querySelector("p");
@@ -346,15 +352,20 @@ describe("hydrate", () => {
       p(count);
       Show(() => count.value > 0, () => Each(() => [count.value], (n) => span(String(n))));
     });
-    const host = serve(renderToString(App));
+    const host = serve(ssr(App));
     expectNoLeaks(() => {
       hydrate(App, host)();
     });
   });
 
-  test("throws E101 and E102 like mount", () => {
-    expect(() => hydrate(() => div(), "#missing")).toThrow("[Fia E101]");
-    expect(() => hydrate(() => div(), "#missing")).toThrow("hydrate()");
+  test("returns E101 Result for a missing selector and rejects non-HTMLElement targets with E102", () => {
+    const missing = hydrate(() => div(), "#missing");
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) {
+      expect(missing.error.code).toBe("E101");
+      expect(missing.error.message).toContain("[Fia E101]");
+      expect(missing.error.message).toContain("hydrate()");
+    }
     // @ts-expect-error: an SVG element isn't an HTMLElement
     expect(() => hydrate(() => div(), document.createElementNS("http://www.w3.org/2000/svg", "svg"))).toThrow("[Fia E102]");
   });

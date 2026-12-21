@@ -16,8 +16,9 @@
 
 import { setServerRendering } from "../context/context";
 import { HYDRATE, PRERENDERED, disposeDocument } from "../elements/DocumentElementFactory";
-import { fiaMessage } from "../errors";
+import { fiaError, fiaMessage, type FiaError } from "../errors";
 import { resourcesInFlight } from "../reactivity/resource";
+import { err, ok, type Result } from "../result/result";
 
 /**
  * The part of the `Bun` global the dev server and build use. Typed
@@ -144,14 +145,14 @@ function normalize(entry: string): string {
   return entry.replace(/\\/g, "/").replace(/^\.\//, "");
 }
 
-/** The entry to use: the one given, else `src/main.ts`, else `main.ts`. Throws E105 when there's none. */
-async function findEntry(bun: BuildRuntime, cwd: string, entry: string | undefined): Promise<string> {
+/** The entry to use: the one given, else `src/main.ts`, else `main.ts`. Returns E105 when there's none. */
+async function findEntry(bun: BuildRuntime, cwd: string, entry: string | undefined): Promise<Result<string, FiaError<"E105">>> {
   const candidates = entry !== undefined ? [normalize(entry)] : ["src/main.ts", "main.ts"];
   for (const candidate of candidates) {
-    if (await bun.file(join(cwd, candidate)).exists()) return candidate;
+    if (await bun.file(join(cwd, candidate)).exists()) return ok(candidate);
   }
-  throw new Error(
-    fiaMessage(
+  return err(
+    fiaError(
       "E105",
       `found no entry: ${candidates.map((c) => join(cwd, c)).join(" or ")} doesn't exist. Create it, or name the entry: fia dev path/to/main.ts.`,
     ),
@@ -210,19 +211,19 @@ let prerenders = 0;
  * `body()` rendered. Event handlers and `onMount` stay off, as in
  * `renderToString`; `resource` data is awaited up to `timeout`.
  */
-async function prerender(file: string, dom: PrerenderDom, url: string, timeout: number): Promise<Prerendered> {
+async function prerender(file: string, dom: PrerenderDom, url: string, timeout: number): Promise<Result<Prerendered, FiaError<"E106">>> {
   dom.register({ url });
   setServerRendering(true);
   try {
     try {
       await import(`${file}?prerender=${++prerenders}`);
     } catch (cause) {
-      throw new Error(
-        fiaMessage(
+      return err(
+        fiaError(
           "E106",
           `prerendering ${file} threw: ${cause instanceof Error ? cause.message : String(cause)}. The build runs main.ts once outside the browser; move code that needs a real browser (layout, browser-only APIs) into onMount, or build with --no-prerender.`,
+          cause,
         ),
-        { cause },
       );
     }
     // Let bindings settle, and data load
@@ -244,7 +245,7 @@ async function prerender(file: string, dom: PrerenderDom, url: string, timeout: 
     // body() in the browser adopts the prerendered nodes instead of rendering them again
     const body = document.body.innerHTML;
     if (body !== "") document.body.setAttribute(HYDRATE, "");
-    return { htmlAttrs, head: head.join("\n"), viewport, bodyAttrs: attributes(document.body), body };
+    return ok({ htmlAttrs, head: head.join("\n"), viewport, bodyAttrs: attributes(document.body), body });
   } finally {
     disposeDocument();
     setServerRendering(false);
@@ -261,19 +262,19 @@ async function prerender(file: string, dom: PrerenderDom, url: string, timeout: 
  * ```ts
  * import { dev } from "@fia/core/build";
  *
- * const server = await dev({ bun: Bun, cwd: process.cwd() });
- * console.log(`Serving at ${server.url}`);
+ * const started = await dev({ bun: Bun, cwd: process.cwd() });
+ * if (started.ok) console.log(`Serving at ${started.value.url}`);
  * ```
  *
  * @param options - `Bun`, the project folder, and optionally the entry, port and hot reload
- * @returns The running server, and whether hot reload is on
- * @throws E105 when there's no entry
+ * @returns A Result of the running server, or `E105` when there's no entry
  */
-export async function dev(options: DevOptions): Promise<DevServer> {
+export async function dev(options: DevOptions): Promise<Result<DevServer, FiaError<"E105">>> {
   const { bun, cwd } = options;
   const entry = await findEntry(bun, cwd, options.entry);
+  if (!entry.ok) return entry;
   const html = join(cwd, WORK, "index.html");
-  await bun.write(html, page(entry, EMPTY));
+  await bun.write(html, page(entry.value, EMPTY));
   // Bun (1.2+; Fia needs 1.5) gives an HTMLBundle as an HTML file's default export
   const { default: bundle } = (await import(html)) as { readonly default: HtmlBundle };
   // `development: true` would still start the file watcher: say hmr: false
@@ -297,7 +298,7 @@ export async function dev(options: DevOptions): Promise<DevServer> {
     server = serve(false);
   }
   const running = server;
-  return { url: running.url, hmr, stop: () => void running.stop() };
+  return ok({ url: running.url, hmr, stop: () => void running.stop() });
 }
 
 /**
@@ -320,25 +321,27 @@ function watcherLimit(error: unknown): "EMFILE" | "ENOSPC" | undefined {
  * import { GlobalRegistrator } from "@happy-dom/global-registrator";
  * import { build } from "@fia/core/build";
  *
- * const result = await build({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd() });
- * if (!result.success) process.exit(1);
+ * const built = await build({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd() });
+ * if (!built.ok || !built.value.success) process.exit(1);
  * ```
  *
  * @param options - `Bun`, the project folder, the DOM to prerender in, and optionally the entry and output folder
- * @returns Whether it succeeded, and the files written
- * @throws E105 when there's no entry; E106 when the entry throws while prerendering
+ * @returns A Result of the build output, or `E105` / `E106`
  */
-export async function build(options: BuildOptions): Promise<BuildResult> {
+export async function build(options: BuildOptions): Promise<Result<BuildResult, FiaError<"E105" | "E106">>> {
   const { bun, cwd, dom } = options;
   const entry = await findEntry(bun, cwd, options.entry);
-  const parts =
-    dom !== undefined && options.prerender !== false
-      ? await prerender(join(cwd, entry), dom, options.url ?? "http://localhost/", options.timeout ?? 10_000)
-      : EMPTY;
+  if (!entry.ok) return entry;
+  let parts = EMPTY;
+  if (dom !== undefined && options.prerender !== false) {
+    const rendered = await prerender(join(cwd, entry.value), dom, options.url ?? "http://localhost/", options.timeout ?? 10_000);
+    if (!rendered.ok) return rendered;
+    parts = rendered.value;
+  }
   const html = join(cwd, WORK, "index.html");
-  await bun.write(html, page(entry, parts));
+  await bun.write(html, page(entry.value, parts));
   const out = await bun.build({ entrypoints: [html], outdir: join(cwd, options.outdir ?? "dist"), minify: true, throw: false });
-  return { success: out.success, logs: out.logs, files: out.outputs.map((o) => ({ path: o.path, size: o.size })) };
+  return ok({ success: out.success, logs: out.logs, files: out.outputs.map((o) => ({ path: o.path, size: o.size })) });
 }
 
 const USAGE = `Usage:
@@ -390,17 +393,26 @@ export async function run(options: RunOptions): Promise<number> {
   }
   try {
     if (command === "dev") {
-      const server = await dev({ bun: options.bun, cwd: options.cwd, hmr, warn: error, ...(entry !== undefined && { entry }), ...(port !== undefined && { port }) });
-      log(`fia dev: serving at ${server.url}${server.hmr ? "" : " (hot reload off)"}`);
+      const started = await dev({ bun: options.bun, cwd: options.cwd, hmr, warn: error, ...(entry !== undefined && { entry }), ...(port !== undefined && { port }) });
+      if (!started.ok) {
+        error(started.error.message);
+        return 1;
+      }
+      log(`fia dev: serving at ${started.value.url}${started.value.hmr ? "" : " (hot reload off)"}`);
       return 0;
     }
     if (command === "build") {
-      const result = await build({
+      const built = await build({
         ...options,
         prerender: prerenderOn,
         ...(entry !== undefined && { entry }),
         ...(outdir !== undefined && { outdir }),
       });
+      if (!built.ok) {
+        error(built.error.message);
+        return 1;
+      }
+      const result = built.value;
       for (const message of result.logs) error(String(message));
       if (!result.success) {
         error("fia build: bundling failed.");

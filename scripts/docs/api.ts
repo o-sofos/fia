@@ -19,6 +19,7 @@ export const ROOT = join(import.meta.dir, "../..");
 export const ENTRY_POINTS: readonly [specifier: string, file: string][] = [
   ["fia", "src/core/mod.ts"],
   ["fia/signals", "src/core/signals.ts"],
+  ["fia/result", "src/core/result/result.ts"],
   ["fia/elements", "src/core/elements-entry.ts"],
   ["fia/control", "src/core/control-entry.ts"],
   ["fia/svg", "src/core/svg/svg.ts"],

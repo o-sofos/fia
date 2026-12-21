@@ -21,7 +21,8 @@ function Counter() {
   });
 }
 
-mount(Counter, "#app");
+const mounted = mount(Counter, "#app");
+if (!mounted.ok) console.error(mounted.error.message);
 ```
 
 `Counter` runs once. A click updates the one text node that reads `count`; nothing else re-renders.
