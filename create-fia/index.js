@@ -2,7 +2,7 @@
 // create-fia: scaffold a Fia app. `bun create fia my-app` / `npm create fia my-app`.
 // Plain ESM JavaScript with node: APIs, so it runs under Bun and Node alike.
 
-import { cpSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -47,7 +47,22 @@ export function scaffold(target) {
   return { dir, name };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/**
+ * Whether this file is the program being run, not a module someone imported.
+ * Package managers start a bin through a symlink (node_modules/.bin/create-fia),
+ * so both paths are resolved before comparing.
+ */
+function isMain() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) {
   const target = process.argv[2] ?? "fia-app";
   try {
     scaffold(target);

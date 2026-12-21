@@ -10,7 +10,7 @@
  * Run: bun run check:template
  */
 
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT, linkedApp, sh } from "./lib/workspace";
@@ -61,6 +61,19 @@ try {
     run(["bun", "scripts/fia-check.ts"], "fia/check");
     run(["bun", "test"], "tests");
     run(["bun", "run", "build"], "production build");
+  }
+
+  // `bun create fia` and `npm create fia` start the scaffolder through a
+  // symlink in node_modules/.bin: run it that way, under Node and Bun
+  const bin = join(tmp, "bin");
+  mkdirSync(bin);
+  symlinkSync(join(ROOT, "create-fia/index.js"), join(bin, "create-fia"));
+  for (const runtime of ["node", "bun"]) {
+    const name = `via-${runtime}`;
+    const { ok, out } = sh([runtime, join(bin, "create-fia"), name], tmp);
+    if (!ok || !existsSync(join(tmp, name, "package.json"))) {
+      problems.push(`create-fia run through a bin symlink under ${runtime} didn't scaffold an app:\n${out}`.trim());
+    }
   }
 } finally {
   rmSync(tmp, { recursive: true, force: true });
