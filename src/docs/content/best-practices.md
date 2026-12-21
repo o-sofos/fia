@@ -66,6 +66,14 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 - **Untrack deliberately.** `peek()` and `untrack` are for values an effect needs but shouldn't re-run for. Comment why.
 - **Own long-lived effects.** Outside a component, keep the dispose function `$e` returns, or create effects inside `root`.
 
+## Errors
+
+- **Return `Result<T, E>` for expected failures.** Use `ok(value)` and `err(error)` instead of `throw` (`W110`). `Result` carries both `ok: true | false` for `if (res.ok)` narrowing and `status: "ok" | "err"` for exhaustive `Match(res, "status", { ok, err })`.
+- **Wrap throwing JS and Web APIs at the boundary.** Use `tryCatch` and `tryAsync` around `JSON.parse`, `new URL`, `localStorage`, `fetch` and third-party libraries instead of `try`/`catch` (`W111`).
+- **Never discard a `Result`.** Always branch on `result.ok` or return it to the caller; `fia/check` flags ignored `Result` and `Promise<Result>` values (including `void`) as `W109`.
+- **Use `query` / `queryAll` for external DOM lookups.** They turn both missing nodes (`"not-found"`) and invalid CSS selectors (`"invalid-selector"`) into a `Result` instead of `null` or a thrown `DOMException`.
+- **Reserve `Catch` for unexpected panics.** Keep `Catch` around risky subtrees or third-party widgets so an unexpected defect degrades locally instead of taking down the page.
+
 ## Accessibility
 
 - Use the element for the job: `button` for actions, `a` for navigation, `label` around or for every input, headings in order.
@@ -95,6 +103,8 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 | Using `Each`'s `index` as identity | The wrong item changes after a reorder | Use the item or its id |
 | A timer without `onCleanup` | It keeps running after the component is gone | `onCleanup(() => clearInterval(id))` |
 | `Show` for a condition that never changes | Needless bookkeeping | Plain `if` |
+| Ignoring a returned `Result` (`mount(App, "#app")` or `void res`) | Error is silently dropped (`W109`) | Assign and check `if (!res.ok)` or return it |
+| `throw` or `try`/`catch` in app code | Untyped failure path (`W110` / `W111`) | Return `err(...)`, wrap boundaries in `tryCatch` / `tryAsync` |
 
 In development, [`enableDiagnostics()`](errors.md#dev-diagnostics) from `fia/dev` warns about the first row, effects that write what they read, `Show` over a condition that never changes, and other mistakes the types can't catch: effects nobody disposes, writes inside computeds, elements with no parent.
 

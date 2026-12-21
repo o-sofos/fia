@@ -32,10 +32,11 @@ if (!mounted.ok) console.error(mounted.error.message);
 - **Plain functions.** Elements, components, conditions and loops are ordinary TypeScript.
 - **Fine-grained reactivity.** `$()` creates signals, computed values and stores; bindings update only what changed.
 - **Immutable by default.** State is read-only until you opt in with `Mut()` or by naming mutable keys, in the types and at runtime.
+- **Error-first by default.** Expected failures return `Result<T, E>` (`ok`, `err`, `tryCatch`, `tryAsync`, `query`) instead of throwing; `fia/check` and the VS Code extension catch discarded results (`W109`), `throw` (`W110`) and `try`/`catch` (`W111`) at compile time.
 - **A typed DOM.** Props, attributes, ARIA, CSS values and events are typed per element.
 - **Exhaustive `Match`.** Forgetting a case of a union is a compile error.
 - **Accessible by default.** Types reject images without `alt` and invalid ARIA; dev builds audit every render against WCAG 2.2 AA; `expectAccessible()` makes it a test. See [Accessibility](https://o-sofos.github.io/fia/#/guide/accessibility).
-- **Small.** Zero dependencies, about 10 KB gzipped in full and 2.3 KB for signals alone.
+- **Small.** Zero dependencies, about 14.5 KB gzipped in full and 2.95 KB for signals alone.
 
 ## Install
 
@@ -55,11 +56,10 @@ Fia is designed to be lightweight with excellent tree-shaking support. Import on
 
 | Entry Point | Bundle Size (gzip) | Bundle Size (brotli) | Use Case |
 |-------------|:------------------:|:--------------------:|----------|
-| `fia/signals` | **2.91 KB** | **2.69 KB** | Reactive state without DOM |
-| `fia/control` | **4.33 KB** | **4.00 KB** | Control flow (Show, Each) |
-| `fia/elements` | **5.88 KB** | **5.36 KB** | UI with 3 elements |
-| `fia/svg` | **1.73 KB** | **1.54 KB** | SVG graphics (3 elements) |
-| `fia` (full) | **12.33 KB** | **11.25 KB** | Complete library |
+| `fia/signals` | **2.95 KB** | **2.72 KB** | Reactive state without DOM |
+| `fia/result` | **0.4 KB** | **0.35 KB** | Error-first `Result`, `tryCatch`, `tryAsync` |
+| `fia/elements` | **6.09 KB** | **5.54 KB** | UI with elements, `mount`, `query` |
+| `fia` (full) | **14.53 KB** | **13.27 KB** | Complete library |
 
 </div>
 
@@ -71,7 +71,7 @@ How Fia compares to other popular frameworks:
 
 | Framework | Minimal | Hello World | Notes |
 |-----------|:-------:|:-----------:|-------|
-| **Fia** | **2.91 KB** | **5.87 KB** | Zero dependencies |
+| **Fia** | **2.95 KB** | **6.08 KB** | Zero dependencies |
 | Preact | ~3 KB | ~3.5 KB | Lightweight champion |
 | Svelte | ~2-3 KB | ~4 KB | Compiler magic |
 | Solid | ~6-7 KB | ~6.5 KB | Fine-grained reactivity |

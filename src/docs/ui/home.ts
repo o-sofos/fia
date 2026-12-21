@@ -53,12 +53,24 @@ const FEATURES = [
     body: "State is read-only until you opt in with `Mut` or by naming mutable keys. Enforced by the types and at runtime.",
   },
   {
+    title: "Error-first by default",
+    body: "Expected failures return `Result<T, E>` (`ok`, `err`, `tryCatch`, `tryAsync`, `query`). Discarded results (`W109`), `throw` (`W110`) and `try`/`catch` (`W111`) fail the check.",
+  },
+  {
     title: "A typed DOM",
     body: "Elements, attributes, ARIA, CSS values and events are all typed. In a handler, `e.currentTarget` is the element you're on.",
   },
   {
     title: "Exhaustive matching",
-    body: "`Match` renders by union member, string, number or range. Forgetting a case is a compile error.",
+    body: "`Match` renders by union member, `Result` status, string, number or range. Forgetting a case is a compile error.",
+  },
+  {
+    title: "Compile-time & editor checks",
+    body: "`fia/check` uses TypeScript 7 in CI and VS Code to underline reactive mistakes (`W101`–`W111`) and slow spots (`P301`–`P302`) as you type.",
+  },
+  {
+    title: "Accessible by default",
+    body: "Types reject missing `alt` and invalid ARIA; dev builds audit every render against WCAG 2.2 AA; `expectAccessible()` makes it a test.",
   },
   {
     title: "Small and dependency-free",

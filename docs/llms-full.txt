@@ -25,10 +25,11 @@ There's no JSX to compile, no virtual DOM to diff and no component re-render. Th
 - **Plain functions.** Elements are functions, components are functions, and static structure is ordinary `if` and `for`. Nothing to compile, nothing to learn twice.
 - **Fine-grained reactivity.** `$()` creates signals, computed values and stores. Effects track what they read and re-run only when that changes.
 - **Immutable by default.** State is read-only until you opt in, with `Mut()` or by naming the keys that may change. The types and the runtime both enforce it. See [Stores and immutability](guide/stores.md).
+- **Error-first by default.** Expected failures return `Result<T, E>` (`ok`, `err`, `tryCatch`, `tryAsync`, `query`) instead of throwing, and `resource` carries typed errors straight into exhaustive `Match`. `fia/check` and the VS Code extension catch discarded `Result` values (`W109`), `throw` (`W110`) and `try`/`catch` (`W111`) at compile time. See [Type safety](guide/type-safety.md#result).
 - **A typed DOM.** Props, attributes, ARIA, CSS values and event handlers are typed per element. In an `input`'s `oninput`, `e.currentTarget` is an `HTMLInputElement`.
 - **Exhaustive control flow.** `Match` checks at compile time that every member of a union is handled.
 - **Accessible by default.** The types reject images without `alt` and invalid ARIA, development builds audit every render against WCAG 2.2 AA, and `expectAccessible()` turns accessibility into a test. See [Accessibility](guide/accessibility.md).
-- **Small, with no dependencies.** About 10 KB gzipped for everything and under 2.5 KB for signals alone. CI fails if a bundle outgrows its budget.
+- **Small, with no dependencies.** About 14.5 KB gzipped for everything and under 3 KB for signals alone. CI fails if a bundle outgrows its budget.
 
 ## How it works
 
@@ -46,6 +47,7 @@ Three ideas carry the library:
 | Updates | Fine-grained signals | Re-render and diff a virtual DOM | Fine-grained signals | Compiled fine-grained updates |
 | Build step | None required | JSX transform | JSX compiler | Compiler |
 | Changing state | Read-only unless opted in | `setState` with new values | Setter functions | Assigning to `$state` |
+| Error handling | `Result<T, E>` + compile-time `W109`–`W111` | Exceptions + ErrorBoundary | Exceptions + ErrorBoundary | Exceptions + `<svelte:boundary>` |
 
 ## Where to go next
 
@@ -2646,6 +2648,14 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 - **Untrack deliberately.** `peek()` and `untrack` are for values an effect needs but shouldn't re-run for. Comment why.
 - **Own long-lived effects.** Outside a component, keep the dispose function `$e` returns, or create effects inside `root`.
 
+## Errors
+
+- **Return `Result<T, E>` for expected failures.** Use `ok(value)` and `err(error)` instead of `throw` (`W110`). `Result` carries both `ok: true | false` for `if (res.ok)` narrowing and `status: "ok" | "err"` for exhaustive `Match(res, "status", { ok, err })`.
+- **Wrap throwing JS and Web APIs at the boundary.** Use `tryCatch` and `tryAsync` around `JSON.parse`, `new URL`, `localStorage`, `fetch` and third-party libraries instead of `try`/`catch` (`W111`).
+- **Never discard a `Result`.** Always branch on `result.ok` or return it to the caller; `fia/check` flags ignored `Result` and `Promise<Result>` values (including `void`) as `W109`.
+- **Use `query` / `queryAll` for external DOM lookups.** They turn both missing nodes (`"not-found"`) and invalid CSS selectors (`"invalid-selector"`) into a `Result` instead of `null` or a thrown `DOMException`.
+- **Reserve `Catch` for unexpected panics.** Keep `Catch` around risky subtrees or third-party widgets so an unexpected defect degrades locally instead of taking down the page.
+
 ## Accessibility
 
 - Use the element for the job: `button` for actions, `a` for navigation, `label` around or for every input, headings in order.
@@ -2675,6 +2685,8 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 | Using `Each`'s `index` as identity | The wrong item changes after a reorder | Use the item or its id |
 | A timer without `onCleanup` | It keeps running after the component is gone | `onCleanup(() => clearInterval(id))` |
 | `Show` for a condition that never changes | Needless bookkeeping | Plain `if` |
+| Ignoring a returned `Result` (`mount(App, "#app")` or `void res`) | Error is silently dropped (`W109`) | Assign and check `if (!res.ok)` or return it |
+| `throw` or `try`/`catch` in app code | Untyped failure path (`W110` / `W111`) | Return `err(...)`, wrap boundaries in `tryCatch` / `tryAsync` |
 
 In development, [`enableDiagnostics()`](errors.md#dev-diagnostics) from `fia/dev` warns about the first row, effects that write what they read, `Show` over a condition that never changes, and other mistakes the types can't catch: effects nobody disposes, writes inside computeds, elements with no parent.
 

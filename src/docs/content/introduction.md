@@ -23,10 +23,11 @@ There's no JSX to compile, no virtual DOM to diff and no component re-render. Th
 - **Plain functions.** Elements are functions, components are functions, and static structure is ordinary `if` and `for`. Nothing to compile, nothing to learn twice.
 - **Fine-grained reactivity.** `$()` creates signals, computed values and stores. Effects track what they read and re-run only when that changes.
 - **Immutable by default.** State is read-only until you opt in, with `Mut()` or by naming the keys that may change. The types and the runtime both enforce it. See [Stores and immutability](guide/stores.md).
+- **Error-first by default.** Expected failures return `Result<T, E>` (`ok`, `err`, `tryCatch`, `tryAsync`, `query`) instead of throwing, and `resource` carries typed errors straight into exhaustive `Match`. `fia/check` and the VS Code extension catch discarded `Result` values (`W109`), `throw` (`W110`) and `try`/`catch` (`W111`) at compile time. See [Type safety](guide/type-safety.md#result).
 - **A typed DOM.** Props, attributes, ARIA, CSS values and event handlers are typed per element. In an `input`'s `oninput`, `e.currentTarget` is an `HTMLInputElement`.
 - **Exhaustive control flow.** `Match` checks at compile time that every member of a union is handled.
 - **Accessible by default.** The types reject images without `alt` and invalid ARIA, development builds audit every render against WCAG 2.2 AA, and `expectAccessible()` turns accessibility into a test. See [Accessibility](guide/accessibility.md).
-- **Small, with no dependencies.** About 10 KB gzipped for everything and under 2.5 KB for signals alone. CI fails if a bundle outgrows its budget.
+- **Small, with no dependencies.** About 14.5 KB gzipped for everything and under 3 KB for signals alone. CI fails if a bundle outgrows its budget.
 
 ## How it works
 
@@ -44,6 +45,7 @@ Three ideas carry the library:
 | Updates | Fine-grained signals | Re-render and diff a virtual DOM | Fine-grained signals | Compiled fine-grained updates |
 | Build step | None required | JSX transform | JSX compiler | Compiler |
 | Changing state | Read-only unless opted in | `setState` with new values | Setter functions | Assigning to `$state` |
+| Error handling | `Result<T, E>` + compile-time `W109`–`W111` | Exceptions + ErrorBoundary | Exceptions + ErrorBoundary | Exceptions + `<svelte:boundary>` |
 
 ## Where to go next
 
