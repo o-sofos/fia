@@ -1319,7 +1319,15 @@ kbd {
   .search-trigger {
     width: auto;
   }
-  .search-trigger-label,
+  /* Icon only on screen; "Search" stays as the button's name for screen readers */
+  .search-trigger-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .search-trigger-kbd {
     display: none;
   }

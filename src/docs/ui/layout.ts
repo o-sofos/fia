@@ -46,7 +46,8 @@ export function Topbar() {
       });
 
       div({ class: "topbar-actions" }, () => {
-        button({ class: "search-trigger", ariaLabel: "Search the docs", onclick: openSearch }, () => {
+        // Named by what it shows ("Search Ctrl K"): an aria-label must contain the visible text (WCAG 2.5.3)
+        button({ class: "search-trigger", ariaKeyShortcuts: "Control+K Meta+K /", onclick: openSearch }, () => {
           Icon("search", 16);
           span({ class: "search-trigger-label", textContent: "Search" });
           kbd({ class: "search-trigger-kbd", textContent: navigator.platform.startsWith("Mac") ? "⌘K" : "Ctrl K" });

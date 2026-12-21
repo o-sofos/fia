@@ -640,4 +640,4 @@ a({ href: "#/" }, () => {
 a({ href: "/pricing", ariaLabel: "Read more about pricing" }, () => span("Read more"));
 ```
 
-Case and punctuation don't matter, and symbols such as `×` or `›` aren't text labels, so an icon button may still say `ariaLabel: "Close dialog"`. A `kbd` shortcut hint inside the control isn't part of its label.
+Case and punctuation don't matter, and symbols such as `×` or `›` aren't text labels, so an icon button may still say `ariaLabel: "Close dialog"`. A shortcut hint shown inside the control (`kbd("Ctrl K")`) is visible text too: let the content name the control and declare the keys with `ariaKeyShortcuts: "Control+K"` rather than covering both with an `ariaLabel`.

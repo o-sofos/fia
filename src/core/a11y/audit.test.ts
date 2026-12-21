@@ -173,6 +173,8 @@ describe("audit: names and labels", () => {
     ).toEqual(["W233"]);
     expect(codes(() => button({ "aria-label": "Submit order" }, () => span("Buy now")))).toEqual(["W233"]);
     expect(codes(() => input({ type: "submit", value: "Send", "aria-label": "Post" }))).toEqual(["W233"]);
+    // The docs site's search button: its shortcut hint is on screen too
+    expect(codes(() => button({ "aria-label": "Search the docs" }, () => { span("Search"); kbd("Ctrl K"); }))).toEqual(["W233"]);
     expect(
       codes(() => {
         span("Remove", { id: "rm" });
@@ -189,9 +191,9 @@ describe("audit: names and labels", () => {
     expect(codes(() => button({ "aria-label": "Next: page 2" }, () => span("Next page 2")))).toEqual([]);
     // Symbols and single characters aren't text labels
     expect(codes(() => button({ "aria-label": "Close dialog" }, () => span("×")))).toEqual([]);
+    // A shortcut hint is visible text: name the control by its content and declare the keys
+    expect(codes(() => button({ "aria-keyshortcuts": "Control+K" }, () => { span("Search"); kbd("Ctrl K"); }))).toEqual([]);
     expect(codes(() => button({ "aria-label": "Next" }, () => span("›")))).toEqual([]);
-    // A keyboard-shortcut hint isn't part of the label
-    expect(codes(() => button({ "aria-label": "Search the docs" }, () => { span("Search"); kbd("Ctrl K"); }))).toEqual([]);
     // Hidden text isn't visible; a checkbox's value isn't a label; no aria-label, nothing to compare
     expect(codes(() => button({ "aria-label": "Menu" }, () => { span("Menu"); span("open", { hidden: true }); }))).toEqual([]);
     expect(codes(() => input({ type: "checkbox", "aria-label": "Subscribe" }))).toEqual([]);

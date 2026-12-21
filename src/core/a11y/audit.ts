@@ -1107,8 +1107,8 @@ function alphanumeric(s: string): string {
 
 /**
  * The text a sighted user sees as the control's label: its rendered text
- * content, or a submit/button input's value. Keyboard-shortcut hints
- * (`kbd`) describe a key, not the control, and are left out.
+ * content, or a submit/button input's value. A shortcut hint (`kbd`) counts
+ * too: it is on screen, and Lighthouse and axe read it as part of the label.
  */
 function visibleLabel(el: Element, ctx: Ctx): string {
   if (tag(el) === "input") {
@@ -1122,7 +1122,7 @@ function visibleLabel(el: Element, ctx: Ctx): string {
       else if (node.nodeType === 1) {
         const child = node as Element;
         const name = tag(child);
-        if (name === "kbd" || name === "script" || name === "style" || name === "template" || name === "title" || name === "desc") continue;
+        if (name === "script" || name === "style" || name === "template" || name === "title" || name === "desc") continue;
         if (!ctx.rendered(child)) continue;
         out += " ";
         walk(child);
