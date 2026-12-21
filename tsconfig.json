@@ -41,7 +41,7 @@
       "fia/svg": ["./src/core/svg/svg.ts"]
     }
   },
-  "include": ["src", "drawing"],
+  "include": ["src"],
   // No Bun types here ("types": []). The published test harness (src/testing,
   // fia/testing) is checked here too, so it runs in any test runner; only its
   // bun:test preload (setup.ts) and src/examples (which use Bun's
