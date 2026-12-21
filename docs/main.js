@@ -25,9 +25,6 @@ bun run dev     # dev server with hot reload
 bun run check   # type-check and test
 \`\`\`
 
-> [!NOTE]
-> The \`create-fia\` package is published with the next release. Until then, run the scaffolder from a clone of the repository: \`node fia/create-fia/index.js my-app\`.
-
 To add Fia to an existing project instead, install the package.
 
 ## Install the package
