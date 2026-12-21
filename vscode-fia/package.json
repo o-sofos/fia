@@ -2,7 +2,7 @@
   "name": "fia",
   "displayName": "Fia",
   "description": "Fia's compile-time checks as you type: the mistakes TypeScript's types can't see, like p(count.value), underlined with the fix and a link to the errors page.",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "publisher": "o-sofos",
   "license": "MIT",
   "icon": "icon.png",
