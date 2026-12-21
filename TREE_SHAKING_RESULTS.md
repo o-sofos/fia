@@ -4,16 +4,16 @@ This document summarizes the tree-shaking improvements made to Fia.
 
 ## Final Bundle Sizes
 
-Measured on 2026-12-20 with Bun 1.4.2: each bundle is built with `Bun.build` (`target: "browser"`, `minify: true`), then compressed with gzip level 9 and brotli. The signals, elements, Hello World and full-library rows are the same bundles `bun run size` checks in CI against `size-limits.json`.
+Measured on 2026-12-21 with Bun 1.5.0: each bundle is built with `Bun.build` (`target: "browser"`, `minify: true`), then compressed with gzip level 9 and brotli. The signals, elements, Hello World and full-library rows are the same bundles `bun run size` checks in CI against `size-limits.json`.
 
 | Bundle | Minified | Gzip | Brotli |
 |--------|----------|------|--------|
-| **Signals only** | 6.05 KB | 2.28 KB | 2.11 KB |
-| **Elements (3 elements)** | 14.73 KB | 5.34 KB | 4.80 KB |
-| **Hello World** | 14.68 KB | 5.32 KB | 4.79 KB |
-| **Control flow** | 9.21 KB | 3.55 KB | 3.25 KB |
-| **SVG (3 elements)** | 3.41 KB | 1.51 KB | 1.34 KB |
-| **Full library** | 28.18 KB | 10.35 KB | 9.25 KB |
+| **Signals only** | 7.58 KB | 2.91 KB | 2.69 KB |
+| **Elements (3 elements)** | 16.21 KB | 5.88 KB | 5.36 KB |
+| **Hello World** | 16.16 KB | 5.87 KB | 5.35 KB |
+| **Control flow** | 11.34 KB | 4.33 KB | 4.00 KB |
+| **SVG (3 elements)** | 4.06 KB | 1.73 KB | 1.54 KB |
+| **Full library** | 34.39 KB | 12.33 KB | 11.25 KB |
 
 What each bundle contains:
 - **Signals only**: `$` and `$e` ([scripts/test-bundles/signals-only.ts](scripts/test-bundles/signals-only.ts))
@@ -52,35 +52,35 @@ Created granular entry points for different use cases:
 ```typescript
 import { $, $e, batch, Mut } from "fia/signals";
 ```
-- Bundle: 2.28 KB gzip
+- Bundle: 2.91 KB gzip
 - Use case: Server-side reactivity, reactive data models
 
 **`fia/elements`** - HTML element factories
 ```typescript
 import { $, div, button, p } from "fia/elements";
 ```
-- Bundle: 5.34 KB gzip (with 3 elements)
+- Bundle: 5.88 KB gzip (with 3 elements)
 - Use case: Most UI applications
 
 **`fia/control`** - Control flow components
 ```typescript
 import { $, Show, Each, Match } from "fia/control";
 ```
-- Bundle: 3.55 KB gzip (`Show` + `Each`)
+- Bundle: 4.33 KB gzip (`Show` + `Each`)
 - Use case: Conditional/list rendering without element factories
 
 **`fia/svg`** - SVG elements (existing)
 ```typescript
 import { svg, circle, path } from "fia/svg";
 ```
-- Bundle: 1.51 KB gzip (with 3 elements)
+- Bundle: 1.73 KB gzip (with 3 elements)
 - Use case: SVG graphics and visualizations
 
 **`fia`** - Full library (default, backward compatible)
 ```typescript
 import { $, div, Show } from "fia";
 ```
-- Bundle: 10.35 KB gzip if everything is used; tree-shaking leaves only what you import (a Hello World is 5.32 KB)
+- Bundle: 12.33 KB gzip if everything is used; tree-shaking leaves only what you import (a Hello World is 5.87 KB)
 - Use case: Full-featured applications
 
 #### Files Created
@@ -109,9 +109,9 @@ Compared barrel exports vs. granular imports (the same app imported from `fia` a
 
 | Import Type | Barrel Export (`fia`) | Granular Import | Difference |
 |-------------|---------------|-----------------|------------|
-| Signals (`fia/signals`) | 2.28 KB gzip | 2.28 KB gzip | **+2 bytes** |
-| Elements (`fia/elements`) | 5.34 KB gzip | 5.34 KB gzip | **0 bytes** |
-| Hello World (`fia/elements`) | 5.32 KB gzip | 5.32 KB gzip | **+1 byte** |
+| Signals (`fia/signals`) | 2.91 KB gzip | 2.91 KB gzip | **0 bytes** |
+| Elements (`fia/elements`) | 5.88 KB gzip | 5.88 KB gzip | **−2 bytes** |
+| Hello World (`fia/elements`) | 5.87 KB gzip | 5.87 KB gzip | **0 bytes** |
 
 **Conclusion:** The PURE annotations already enabled effective tree-shaking. Separate entry points provide **semantic value** without significant bundle size changes.
 
@@ -121,7 +121,7 @@ Compared barrel exports vs. granular imports (the same app imported from `fia` a
 
 | Framework | Minimal Bundle | Hello World | Notes |
 |-----------|----------------|-------------|-------|
-| **Fia** | 2.28 KB | 5.32 KB | Signals-only to starter app |
+| **Fia** | 2.91 KB | 5.87 KB | Signals-only to starter app |
 | Preact | ~3 KB | ~3.5 KB | Lightweight champion |
 | Svelte | ~2-3 KB | ~4 KB | Compiler magic |
 | Solid | ~6-7 KB | ~6.5 KB | Fine-grained reactivity |
@@ -132,9 +132,9 @@ Compared barrel exports vs. granular imports (the same app imported from `fia` a
 Fia's numbers are measured (see above); other frameworks' are approximate.
 
 **Fia's strengths:**
-- ✅ Small signals-only bundle (2.28 KB)
-- ✅ Hello World in 5.32 KB, smaller than Solid, React or Vue
-- ✅ Full library 10.35 KB (control flow, SVG, everything)
+- ✅ Small signals-only bundle (2.91 KB)
+- ✅ Hello World in 5.87 KB, smaller than Solid, React or Vue
+- ✅ Full library 12.33 KB (control flow, SVG, everything)
 - ✅ Zero dependencies
 - ✅ No build required
 - ✅ Full TypeScript support
@@ -143,7 +143,7 @@ Fia's numbers are measured (see above); other frameworks' are approximate.
 
 ## Infrastructure Breakdown
 
-The 5.34 KB elements bundle is mostly shared infrastructure that any element needs (the parts are not measured separately):
+The 5.88 KB elements bundle is mostly shared infrastructure that any element needs (the parts are not measured separately):
 
 1. **Prop handling**
    - Attribute vs property mapping
@@ -160,7 +160,7 @@ The 5.34 KB elements bundle is mostly shared infrastructure that any element nee
    - Parent-child relationships
    - Fragment batching
 
-4. **Reactivity integration** (the signals-only bundle alone is 2.28 KB)
+4. **Reactivity integration** (the signals-only bundle alone is 2.91 KB)
    - Signal system
    - Effect tracking
    - Batch updates
@@ -272,8 +272,8 @@ Expected savings: Unknown, needs profiling
 - ✅ Competitive with other frameworks
 
 **Bundle sizes are production-ready:**
-- 2.28 KB gzip for signals-only use cases
-- 5.32 KB gzip for a typical starter app
-- 10.35 KB gzip for full library usage
+- 2.91 KB gzip for signals-only use cases
+- 5.87 KB gzip for a typical starter app
+- 12.33 KB gzip for full library usage
 
 **No further optimization needed** unless specific use cases require smaller bundles. The current implementation provides excellent size/performance balance.

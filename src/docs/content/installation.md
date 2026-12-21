@@ -4,7 +4,7 @@ Fia is published on [JSR](https://jsr.io/@fia/core) as `@fia/core`. It ships as 
 
 ## Requirements
 
-- Deno 1.30+, Bun 1.0+ or Node.js 18+
+- Deno 2.9+, Bun 1.5+ or Node.js 26+
 - TypeScript in `strict` mode. Fia's types (immutability, typed events, exhaustive `Match`) assume it.
 
 ## Start a new app

@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2 # match local; coverage line counts differ across Bun versions
+          bun-version: 1.5.0 # match local; coverage line counts differ across Bun versions
       - run: bun install --frozen-lockfile
       - run: bun run test:types
       # Runs the full suite (with the runtime-idle checks from the preload)
@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2 # match local; coverage line counts differ across Bun versions
+          bun-version: 1.5.0 # match local; coverage line counts differ across Bun versions
       - run: bun install --frozen-lockfile
       # A fresh seed every run explores new cases; a failure prints the case
       # seed and an exact replay command.
@@ -65,7 +65,7 @@ jobs:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2 # match local; coverage line counts differ across Bun versions
+          bun-version: 1.5.0 # match local; coverage line counts differ across Bun versions
       - run: bun install --frozen-lockfile
       # Shared runners are noisy: this reports, it doesn't gate. Run
       # `bun run bench --against <ref> --fail-on-regression` locally to gate.

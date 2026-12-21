@@ -54,11 +54,11 @@ Fia is designed to be lightweight with excellent tree-shaking support. Import on
 
 | Entry Point | Bundle Size (gzip) | Bundle Size (brotli) | Use Case |
 |-------------|:------------------:|:--------------------:|----------|
-| `fia/signals` | **2.28 KB** | **2.11 KB** | Reactive state without DOM |
-| `fia/control` | **3.55 KB** | **3.25 KB** | Control flow (Show, Each) |
-| `fia/elements` | **5.34 KB** | **4.80 KB** | UI with 3 elements |
-| `fia/svg` | **1.51 KB** | **1.34 KB** | SVG graphics (3 elements) |
-| `fia` (full) | **10.35 KB** | **9.25 KB** | Complete library |
+| `fia/signals` | **2.91 KB** | **2.69 KB** | Reactive state without DOM |
+| `fia/control` | **4.33 KB** | **4.00 KB** | Control flow (Show, Each) |
+| `fia/elements` | **5.88 KB** | **5.36 KB** | UI with 3 elements |
+| `fia/svg` | **1.73 KB** | **1.54 KB** | SVG graphics (3 elements) |
+| `fia` (full) | **12.33 KB** | **11.25 KB** | Complete library |
 
 </div>
 
@@ -70,7 +70,7 @@ How Fia compares to other popular frameworks:
 
 | Framework | Minimal | Hello World | Notes |
 |-----------|:-------:|:-----------:|-------|
-| **Fia** | **2.28 KB** | **5.32 KB** | Zero dependencies |
+| **Fia** | **2.91 KB** | **5.87 KB** | Zero dependencies |
 | Preact | ~3 KB | ~3.5 KB | Lightweight champion |
 | Svelte | ~2-3 KB | ~4 KB | Compiler magic |
 | Solid | ~6-7 KB | ~6.5 KB | Fine-grained reactivity |
@@ -81,7 +81,7 @@ How Fia compares to other popular frameworks:
 </div>
 
 > 💡 **All sizes are minified + gzipped.** Fia's tree-shaking ensures you only bundle what you use.
-> Fia's numbers are measured with Bun 1.4.2 (`bun run size` checks the full, signals-only, elements and hello-world bundles in CI); other frameworks' are approximate.
+> Fia's numbers are measured with Bun 1.5.0 (`bun run size` checks the full, signals-only, elements and hello-world bundles in CI); other frameworks' are approximate.
 
 
 ## Documentation
