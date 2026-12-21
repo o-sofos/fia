@@ -2,7 +2,8 @@
  * fia/check over this repo's own Fia apps: the docs site, its demos, the
  * playground, the examples and the starter template. It finds, at compile
  * time, the mistakes Fia's runtime would warn about (W101, W102, W103, W104,
- * W106), the same check a scaffolded app runs in `bun run check`.
+ * W106) and the provably slow code (P301, P302), the same check a scaffolded
+ * app runs in `bun run check`.
  *
  *   bun scripts/check-fia.ts
  *

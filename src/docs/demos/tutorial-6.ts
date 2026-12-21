@@ -91,9 +91,10 @@ export default function App() {
   const filter = $(Mut<Filter>("all"));
   const saved = $(Mut(false));
 
-  const visible = $(() =>
-    state.tasks.filter((t) => filter.value === "all" || t.done === (filter.value === "done")),
-  );
+  const visible = $(() => {
+    const f = filter.value;
+    return state.tasks.filter((t) => f === "all" || t.done === (f === "done"));
+  });
   const remaining = $(() => state.tasks.filter((t) => !t.done).length);
 
   // Save whenever the tasks change, and flash "Saved" for a moment

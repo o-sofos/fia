@@ -836,6 +836,14 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
   control-flow call (`p(count.value)`), which shows its first value forever.
 - **W106**: an effect that writes a signal it also reads.
 
+And the performance mistakes, which only this check reports:
+
+- **P301**: `delete` of a property the object's type declares, which makes
+  V8 store the object as a slow dictionary.
+- **P302**: a signal or store property read on every iteration of a loop
+  (or array callback) in an effect or computed, though nothing in the loop
+  writes it: read it once before the loop.
+
 It reports only what it can prove from the source, so it never flags
 correct code; `enableDiagnostics()` in `fia/dev` still catches the cases
 that only show at run time.
@@ -859,7 +867,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L204)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L229)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -910,7 +918,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L238)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L266)
 
 
 ## Testing {#testing}
@@ -1673,15 +1681,19 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L115)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L128)
 
 
 ### `CheckProblem` {#CheckProblem}
 
 ```ts nocheck
 interface CheckProblem {
-  /** The code the runtime warns with for the same mistake, e.g. `"W104"`; see the errors page. */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106";
+  /**
+   * The mistake's code; see the errors page. A `W1xx` code is also what
+   * `fia/dev` warns with at run time; a `P3xx` code is a performance mistake,
+   * reported only here.
+   */
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -1695,7 +1707,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L130)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L143)
 
 
 ### `Child` {#Child}
@@ -2395,7 +2407,7 @@ interface TsApi {
 
 An instance of `API` from `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L97)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L104)
 
 
 ### `TsChecker` {#TsChecker}
@@ -2404,12 +2416,14 @@ Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/s
 interface TsChecker {
   /** The types of the nodes. */
   getTypeAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsType | undefined)[]>;
+  /** The symbols the nodes refer to. */
+  getSymbolAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsSymbol | undefined)[]>;
 }
 ```
 
 The type checker of a TypeScript project.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L78)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L83)
 
 
 ### `TsNode` {#TsNode}
@@ -2431,7 +2445,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L38)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L39)
 
 
 ### `TsProject` {#TsProject}
@@ -2452,7 +2466,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L84)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L91)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -2470,7 +2484,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L52)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L53)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -2481,12 +2495,14 @@ interface TsSymbol {
   readonly name: string;
   /** Where it is declared. */
   readonly declarations: readonly { readonly path: string }[];
+  /** The symbol it is a member of, e.g. `Array` for `map`. */
+  getParent(): Promise<TsSymbol | undefined>;
 }
 ```
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L62)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L63)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -2498,7 +2514,13 @@ type TsSyntaxKind = Readonly<
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
     | "FunctionDeclaration" | "MethodDeclaration" | "Constructor" | "GetAccessor" | "SetAccessor"
     | "PropertyDeclaration" | "EqualsToken" | "FirstCompoundAssignment" | "LastCompoundAssignment"
-    | "PlusPlusToken" | "MinusMinusToken",
+    | "PlusPlusToken" | "MinusMinusToken" | "DeleteExpression" | "ElementAccessExpression" | "StringLiteral"
+    | "ForStatement" | "ForInStatement" | "ForOfStatement" | "WhileStatement" | "DoStatement"
+    | "VariableDeclaration" | "Parameter" | "BindingElement" | "Block" | "IfStatement"
+    | "SwitchStatement" | "TryStatement" | "ConditionalExpression" | "BreakStatement"
+    | "ContinueStatement" | "ReturnStatement" | "ThrowStatement" | "AmpersandAmpersandToken"
+    | "BarBarToken" | "QuestionQuestionToken" | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken"
+    | "QuestionQuestionEqualsToken",
     number
   >
 >;
@@ -2506,7 +2528,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L103)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L110)
 
 
 ### `TsType` {#TsType}
@@ -2517,12 +2539,14 @@ interface TsType {
   readonly id: number;
   /** The symbol of the class, interface or alias the type comes from. */
   getSymbol(): Promise<TsSymbol | undefined>;
+  /** The symbol of the type alias the type was written with, e.g. `ReactiveStore`. */
+  getAliasSymbol(): Promise<TsSymbol | undefined>;
 }
 ```
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L70)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L73)
 
 
 ### `TypedEvent` {#TypedEvent}

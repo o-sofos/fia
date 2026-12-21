@@ -29,6 +29,8 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
 | [W106](#w106) | `fia/check` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
+| [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
+| [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
 **Compiler** means `tsc` rejects the code. **`fia/check`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)).
 
@@ -256,6 +258,51 @@ if (config.compact) p("Compact view"); // ✅ static structure
 ```
 
 If it should update, make the value reactive (`$(Mut(…))` or a store field) and read it inside the function.
+
+## Performance
+
+The `P3xx` codes mark code that works but is provably slow. Only [`fia/check`](guide/type-safety.md#fia-check-performance) reports them, at compile time, so they fail `bun run check` in apps made with `bun create fia`. A rule is here only when a real engine measurably slows down and the source alone proves the code triggers it. The numbers below are from Node 22 (V8, as in Chrome and Edge) and Bun (JavaScriptCore, as in Safari).
+
+### P301
+
+**`delete` removed a property the object's type declares.** V8 gives objects with the same properties a shared hidden class, so reading a property is a load from a fixed offset. `delete` takes the object out of that scheme: from then on V8 stores it as a dictionary, even when the deleted property was the last one added. Property reads on such objects measured 26× slower in V8; JavaScriptCore showed no difference. Assign `undefined` instead, which keeps the shape:
+
+```ts
+type Draft = { title: string; note?: string | undefined };
+
+function clearNote(draft: Draft): void {
+  delete draft.note; // ❌ P301: draft becomes a dictionary
+  draft.note = undefined; // ✅ same hidden class
+}
+```
+
+Under `exactOptionalPropertyTypes`, `note?: string` doesn't accept `undefined`: declare it `note?: string | undefined`. To copy an object without a property, destructure it (`const { note, ...rest } = draft`). For keys that come and go, use a `Map`.
+
+Not reported: a key deleted through a variable (`delete cache[key]`) or covered only by an index signature (`Record<string, T>`), since those objects are used as dictionaries already, and an array element, which leaves a hole: filled arrays with holes measured as fast as packed ones in both engines.
+
+### P302
+
+**A signal or store property is read on every iteration of a loop inside an effect or computed, and nothing in the loop writes it.** Each `.value`, call (`count()`) or store key read runs Fia's dependency tracking, and a store read is a `Proxy` trap too. Nothing in the loop changes the value, so every read after the first is wasted work. Read it once before the loop:
+
+```ts
+type Row = { id: number; label: string };
+const rows = $({ list: [] as Row[], selected: 0 }, "selected");
+
+const slow = $(() => rows.list.map((row) => row.id === rows.selected)); // ❌ P302: one read per row
+
+const flags = $(() => {
+  const selected = rows.selected; // ✅ one read
+  return rows.list.map((row) => row.id === selected);
+});
+```
+
+Over 10,000 rows, reading once was 1.4× to 6.7× faster in V8 and JavaScriptCore: a signal in a `for` loop, a store array indexed in a `for` loop, and a store key compared in a `.map()` callback (about 5× in both engines).
+
+The computed or effect still depends on the value, as before. The one difference: it now depends on it even when the loop runs zero times, which matters only for an effect with side effects.
+
+Loops are `for`, `for…of`, `for…in`, `while` and `do`, plus the callbacks of an array's, `Set`'s or `Map`'s `forEach`, `map`, `filter`, `reduce`, `some`, `every`, `find` and the like. Only reads that run on every iteration are reported: not those in an `if` branch, after a `continue`, `break` or `return`, on the right of `&&`, `||` or `??`, or in a function the loop creates. Async effects, and loops that write the value, are skipped.
+
+When each row of a rendered list asks "am I selected?", [`selector()`](guide/reactivity.md#selection-one-value-many-keys) goes further: each row depends on its own key, so a selection change updates two rows instead of re-checking all of them.
 
 ## Accessibility
 

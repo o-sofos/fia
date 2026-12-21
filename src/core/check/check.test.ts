@@ -58,6 +58,106 @@ export function wire(): void {
   $e(() => { const later = () => count.value; count.value = 1; void later; });
 }
 `,
+  "deletes.ts": `
+type Draft = { title: string; note?: string };
+const dict: Record<string, number> = {};
+const mixed: { [key: string]: number | undefined; known?: number } = {};
+const list = [1, 2, 3];
+export function clean(draft: Draft, key: string): void {
+  delete draft.note; // P301
+  delete draft["note"]; // P301
+  delete mixed.known; // P301
+  delete dict[key];
+  delete dict.anything;
+  delete mixed.other;
+  delete list[0];
+}
+`,
+  "loops.ts": `
+import { $, $e, Mut } from "fia";
+type Row = { id: number; n: number };
+const factor = $(Mut(2));
+const rows = $({ list: [] as Row[], selected: 0 }, "selected");
+const doubled = $(() => factor.value * 2);
+const signals = [$(Mut(1)), $(Mut(2))];
+const ids = $(Mut([1, 2, 3]));
+class Mine { map(f: () => number): number { return f(); } }
+const mine = new Mine();
+export function slow(): void {
+  $e(() => {
+    let s = 0;
+    for (const row of rows.list) {
+      s += row.n * factor.value; // P302
+    }
+    console.log(s);
+  });
+  $e(() => {
+    let s = 0;
+    for (let i = 0; i < 10; i++) s += factor(); // P302
+    console.log(s);
+  });
+}
+export const flags = $(() => rows.list.map((row) => row.id === rows.selected)); // P302
+export const sum = $(() => {
+  let s = 0;
+  for (let i = 0;
+    i < rows.list.length; // P302
+    i++) s += rows.list[i]!.n;
+  return s;
+});
+export const pairs = $(() => {
+  let s = 0;
+  for (const a of rows.list) {
+    for (const b of rows.list) { // P302
+      s += a.n * b.n * doubled.value; // P302
+    }
+  }
+  return s;
+});
+export function fine(): void {
+  $e(() => {
+    const f = factor.value;
+    let s = 0;
+    for (const row of rows.list) s += row.n * f;
+    console.log(s);
+  });
+  $e(() => {
+    for (const row of rows.list) {
+      if (row.id === 3) console.log(factor.value);
+    }
+  });
+  $e(() => {
+    for (const row of rows.list) {
+      if (row.n < 0) continue;
+      console.log(factor.value);
+    }
+  });
+  $e(() => {
+    let ok = true;
+    for (const row of rows.list) ok = ok && row.n > factor.value;
+    console.log(ok);
+  });
+  $e(() => {
+    for (let i = 0; i < 3; i++) factor.value = factor.peek() + i;
+  });
+  $e(() => {
+    for (const s of signals) console.log(s.value);
+  });
+  $e(() => {
+    rows.list.forEach((row) => console.log(row.n));
+  });
+  $e(() => {
+    for (let i = 0; i < 3; i++) setTimeout(() => console.log(factor.value));
+  });
+  $e(async () => {
+    for (let i = 0; i < 3; i++) { await Promise.resolve(); console.log(factor.value); }
+  });
+  for (let i = 0; i < 3; i++) console.log(factor.value);
+  $(() => mine.map(() => factor.value));
+  $(() => rows.list.map((row) => row.id === rows.$raw.selected));
+  $(() => rows.list.filter((row) => ids.slice().length > row.id));
+}
+`,
 };
 
 let dir = "";
@@ -123,6 +223,12 @@ describe("fia/check reports what the runtime would warn about, at compile time",
   test("W106: an effect that writes a signal it reads", () => {
     expect(found("W106")).toEqual(expected("W106"));
   });
+  test("P301: delete of a property the type declares", () => {
+    expect(found("P301")).toEqual(expected("P301"));
+  });
+  test("P302: a signal or store property read on every iteration of a loop in an effect or computed", () => {
+    expect(found("P302")).toEqual(expected("P302"));
+  });
   test("the fixtures type-check: each of these mistakes compiles", async () => {
     const snapshot = await api!.updateSnapshot({ openProject: "tsconfig.json" });
     const program = snapshot.getProjects()[0]!.program;
@@ -133,7 +239,7 @@ describe("fia/check reports what the runtime would warn about, at compile time",
     expect(messages).toEqual([]);
   }, 30_000);
   test("nothing else is reported: correct code passes", () => {
-    const codes = ["W101", "W102", "W103", "W104", "W106"];
+    const codes = ["W101", "W102", "W103", "W104", "W106", "P301", "P302"];
     expect(problems.length).toBe(codes.flatMap(expected).length);
   });
   test("with several projects open in one API, check() reads the one it's given", async () => {

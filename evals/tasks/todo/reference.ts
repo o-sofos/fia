@@ -11,9 +11,10 @@ type Filter = "All" | "Active" | "Done";
 export function App(): HTMLElement {
   const state = $({ todos: [] as Todo[], draft: "", filter: "All" as Filter }, "todos", "draft", "filter");
   const left = $(() => state.todos.filter((t) => !t.done).length);
-  const visible = $(() =>
-    state.todos.filter((t) => state.filter === "All" || (state.filter === "Done") === t.done),
-  );
+  const visible = $(() => {
+    const filter = state.filter;
+    return state.todos.filter((t) => filter === "All" || (filter === "Done") === t.done);
+  });
   let nextId = 1;
 
   const setDone = (id: number, done: boolean): void => {

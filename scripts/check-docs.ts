@@ -319,7 +319,7 @@ await time("samples", async () => {
     }
     for (const [name, sample] of files) {
       readFileSync(join(dir, name), "utf8").split("\n").forEach((text, i) => {
-        const code = /❌ (W1\d\d)\b/.exec(text)?.[1];
+        const code = /❌ ((?:W1|P3)\d\d)\b/.exec(text)?.[1];
         if (code !== undefined && !found.has(`${name}:${i + 1}:${code}`)) {
           fail(where(sample.page, sample.line + i + 1), `sample marks a line "❌ ${code}" but fia/check doesn't report ${code} there`);
         }

@@ -74,4 +74,6 @@ installed version of Fia differs from the docs, its type declarations win.
 ### Before finishing
 - `bun run check` passes: `tsc --noEmit` in strict mode, then Fia's check
   (`scripts/fia-check.ts`: the mistakes types can't see, like `p(count.value)`,
-  as errors with a `W1xx` code), then the tests. Fix errors at their cause.
+  as errors with a `W1xx` code, and slow code, like a signal read inside a
+  `.map()` callback in a computed, with a `P3xx` code), then the tests. Fix
+  errors at their cause.

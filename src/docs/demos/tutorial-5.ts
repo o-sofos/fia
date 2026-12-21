@@ -75,9 +75,10 @@ function EmptyState(props: { filter: Signal<Filter> }) {
 export default function App() {
   const state = $({ nextId: 1, tasks: [] as Task[] }, "nextId", "tasks");
   const filter = $(Mut<Filter>("all"));
-  const visible = $(() =>
-    state.tasks.filter((t) => filter.value === "all" || t.done === (filter.value === "done")),
-  );
+  const visible = $(() => {
+    const f = filter.value;
+    return state.tasks.filter((t) => f === "all" || t.done === (f === "done"));
+  });
 
   const add = (title: string) =>
     batch(() => {

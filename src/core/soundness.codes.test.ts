@@ -29,7 +29,7 @@ import { render } from "../testing/mod";
 
 type Gate = { readonly by: "compiler" | "check" | "runtime"; readonly note: string };
 
-/** Every E, W0xx and W1xx code on the errors page, with what catches it first. */
+/** Every E, W0xx, W1xx and P3xx code on the errors page, with what catches it first. */
 const GATES: Readonly<Record<string, Gate>> = {
   E001: { by: "compiler", note: "" },
   E002: { by: "compiler", note: "" },
@@ -48,6 +48,8 @@ const GATES: Readonly<Record<string, Gate>> = {
   W105: { by: "compiler", note: "Code that bypasses the types still gets the old behaviour, with this warning." },
   W106: { by: "check", note: "In the effect's own body. A read or write in a function it calls is reported by fia/dev." },
   W107: { by: "runtime", note: "Whether a function reads signals shows only when it runs." },
+  P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
+  P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
 };
 
 const BY_LABEL = { compiler: "Compiler", check: "`fia/check`", runtime: "Run time" } as const;
@@ -57,14 +59,14 @@ const ownSource = readFileSync(import.meta.path, "utf8");
 const checkSource = readFileSync(resolve(import.meta.dir, "check/check.test.ts"), "utf8");
 
 describe("every error code is classified, and the errors page says the same", () => {
-  test("GATES lists exactly the E, W0xx and W1xx codes on the errors page", () => {
-    const documented = [...errorsPage.matchAll(/^### ([EW][01]\d\d)$/gm)].map((m) => m[1]!);
+  test("GATES lists exactly the E, W0xx, W1xx and P3xx codes on the errors page", () => {
+    const documented = [...errorsPage.matchAll(/^### ([EW][01]\d\d|P3\d\d)$/gm)].map((m) => m[1]!);
     expect(Object.keys(GATES).sort()).toEqual(documented.sort());
   });
 
   test('the "What catches each code" table matches GATES', () => {
     const rows = new Map<string, { by: string; note: string }>();
-    for (const m of errorsPage.matchAll(/^\| \[([EW]\d{3})\]\(#[ew]\d{3}\) \| ([^|]+?) \| (.*?) \|$/gm)) {
+    for (const m of errorsPage.matchAll(/^\| \[([EWP]\d{3})\]\(#[ewp]\d{3}\) \| ([^|]+?) \| (.*?) \|$/gm)) {
       rows.set(m[1]!, { by: m[2]!, note: m[3]! });
     }
     for (const [code, gate] of Object.entries(GATES)) {

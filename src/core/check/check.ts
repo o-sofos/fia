@@ -6,7 +6,8 @@
  * page never updates. `check()` reads your project with the TypeScript
  * compiler's own type information and reports each one with the same code the
  * runtime would warn with (W101, W102, W103, W104, W106), so they fail the
- * build instead of showing up in the browser.
+ * build instead of showing up in the browser. It also reports code that works
+ * but is provably slow (P301, P302), with the change that makes it fast.
  *
  * Fia stays dependency-free: you pass in the TypeScript compiler's API
  * (TypeScript 7, `typescript/unstable/async`), which your project already has.
@@ -64,6 +65,8 @@ export interface TsSymbol {
   readonly name: string;
   /** Where it is declared. */
   readonly declarations: readonly { readonly path: string }[];
+  /** The symbol it is a member of, e.g. `Array` for `map`. */
+  getParent(): Promise<TsSymbol | undefined>;
 }
 
 /** A type from the TypeScript compiler API. */
@@ -72,12 +75,16 @@ export interface TsType {
   readonly id: number;
   /** The symbol of the class, interface or alias the type comes from. */
   getSymbol(): Promise<TsSymbol | undefined>;
+  /** The symbol of the type alias the type was written with, e.g. `ReactiveStore`. */
+  getAliasSymbol(): Promise<TsSymbol | undefined>;
 }
 
 /** The type checker of a TypeScript project. */
 export interface TsChecker {
   /** The types of the nodes. */
   getTypeAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsType | undefined)[]>;
+  /** The symbols the nodes refer to. */
+  getSymbolAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsSymbol | undefined)[]>;
 }
 
 /** A TypeScript project opened from a tsconfig. */
@@ -106,7 +113,13 @@ export type TsSyntaxKind = Readonly<
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
     | "FunctionDeclaration" | "MethodDeclaration" | "Constructor" | "GetAccessor" | "SetAccessor"
     | "PropertyDeclaration" | "EqualsToken" | "FirstCompoundAssignment" | "LastCompoundAssignment"
-    | "PlusPlusToken" | "MinusMinusToken",
+    | "PlusPlusToken" | "MinusMinusToken" | "DeleteExpression" | "ElementAccessExpression" | "StringLiteral"
+    | "ForStatement" | "ForInStatement" | "ForOfStatement" | "WhileStatement" | "DoStatement"
+    | "VariableDeclaration" | "Parameter" | "BindingElement" | "Block" | "IfStatement"
+    | "SwitchStatement" | "TryStatement" | "ConditionalExpression" | "BreakStatement"
+    | "ContinueStatement" | "ReturnStatement" | "ThrowStatement" | "AmpersandAmpersandToken"
+    | "BarBarToken" | "QuestionQuestionToken" | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken"
+    | "QuestionQuestionEqualsToken",
     number
   >
 >;
@@ -128,8 +141,12 @@ export interface CheckOptions {
 
 /** One mistake found by {@link check}. */
 export interface CheckProblem {
-  /** The code the runtime warns with for the same mistake, e.g. `"W104"`; see the errors page. */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106";
+  /**
+   * The mistake's code; see the errors page. A `W1xx` code is also what
+   * `fia/dev` warns with at run time; a `P3xx` code is a performance mistake,
+   * reported only here.
+   */
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -182,6 +199,14 @@ function classify(symbol: TsSymbol): FiaCall | undefined {
  *   control-flow call (`p(count.value)`), which shows its first value forever.
  * - **W106**: an effect that writes a signal it also reads.
  *
+ * And the performance mistakes, which only this check reports:
+ *
+ * - **P301**: `delete` of a property the object's type declares, which makes
+ *   V8 store the object as a slow dictionary.
+ * - **P302**: a signal or store property read on every iteration of a loop
+ *   (or array callback) in an effect or computed, though nothing in the loop
+ *   writes it: read it once before the loop.
+ *
  * It reports only what it can prove from the source, so it never flags
  * correct code; `enableDiagnostics()` in `fia/dev` still catches the cases
  * that only show at run time.
@@ -207,9 +232,12 @@ export async function check(options: CheckOptions): Promise<CheckProblem[]> {
   const wanted = "/" + options.project.replace(/^\.\//, "");
   const project = snapshot.getProjects().find((p) => p.configFileName === options.project || p.configFileName.endsWith(wanted));
   if (project === undefined) throw new Error(`fia/check: TypeScript opened no project for ${options.project}`);
-  const include = options.include ?? defaultInclude;
+  const fileNames = await project.program.getSourceFileNames();
+  // Fia's own source is wherever its reactivity module is (a checkout mapped with `paths` included)
+  const fiaRoots = fileNames.flatMap((f) => /^(.*\/core\/)reactivity\/reactivity\.ts$/.exec(f)?.[1] ?? []);
+  const include = options.include ?? ((f: string) => defaultInclude(f) && !fiaRoots.some((root) => f.startsWith(root)));
   const problems: CheckProblem[] = [];
-  for (const fileName of await project.program.getSourceFileNames()) {
+  for (const fileName of fileNames) {
     if (!include(fileName)) continue;
     const file = await project.program.getSourceFile(fileName);
     if (file === undefined || file.isDeclarationFile) continue;
@@ -240,14 +268,39 @@ export function formatProblem(problem: CheckProblem, cwd?: string): string {
   return `${file}:${problem.line}:${problem.column} - error ${problem.code}: ${problem.message}`;
 }
 
-/** A call expression: `callee(...arguments)`. */
-interface CallNode extends TsNode { readonly expression: TsNode; readonly arguments: readonly TsNode[] }
-/** A property access: `expression.name`. */
-interface AccessNode extends TsNode { readonly expression: TsNode; readonly name: TsNode }
+/** A call expression: `callee(...arguments)`, or `callee?.(...)`. */
+interface CallNode extends TsNode { readonly expression: TsNode; readonly arguments: readonly TsNode[]; readonly questionDotToken?: TsNode }
+/** A property access: `expression.name`, or `expression?.name`. */
+interface AccessNode extends TsNode { readonly expression: TsNode; readonly name: TsNode; readonly questionDotToken?: TsNode }
+/** An element access: `expression[argumentExpression]`, or `expression?.[...]`. */
+interface ElementNode extends TsNode { readonly expression: TsNode; readonly argumentExpression: TsNode; readonly questionDotToken?: TsNode }
 /** A binary expression, assignments included: `left op right`. */
 interface BinaryNode extends TsNode { readonly left: TsNode; readonly operatorToken: TsNode }
 /** A prefix or postfix unary expression: `++operand`, `operand--`. */
 interface UnaryNode extends TsNode { readonly operand: TsNode; readonly operator: number }
+/** A `delete expression`. */
+interface DeleteNode extends TsNode { readonly expression: TsNode }
+/**
+ * A loop. `for` runs `condition`, `incrementor` and `statement` on every
+ * iteration; `while` and `do` run `expression` (their condition) and
+ * `statement`; `for...of` and `for...in` evaluate `expression` (the iterable)
+ * once, then run `statement`.
+ */
+interface LoopNode extends TsNode {
+  readonly statement: TsNode;
+  readonly initializer?: TsNode;
+  readonly condition?: TsNode;
+  readonly incrementor?: TsNode;
+  readonly expression?: TsNode;
+}
+/** A declaration that binds names: a variable, a parameter or a destructuring element. */
+interface BindingNode extends TsNode { readonly name?: TsNode }
+/** A block: `{ statements }`. */
+interface BlockNode extends TsNode { readonly statements: readonly TsNode[] }
+/** An `if` or `switch`: `expression` always runs, the branches may not. */
+interface BranchNode extends TsNode { readonly expression: TsNode }
+/** A conditional expression: `condition ? whenTrue : whenFalse`. */
+interface ConditionalNode extends TsNode { readonly condition: TsNode }
 
 /** A read or write of a signal: `x.value`, `x()` or `x(v)`. */
 interface Access {
@@ -268,10 +321,23 @@ async function checkFile(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKind
     n.kind === K.MethodDeclaration || n.kind === K.Constructor || n.kind === K.GetAccessor ||
     n.kind === K.SetAccessor || n.kind === K.PropertyDeclaration;
 
-  // 1. Every call and every signal-shaped access in the file
+  const isElement = (n: TsNode): n is ElementNode => n.kind === K.ElementAccessExpression;
+  const isDelete = (n: TsNode): n is DeleteNode => n.kind === K.DeleteExpression;
+
+  const problems: CheckProblem[] = [];
+  const report = (code: CheckProblem["code"], node: TsNode, message: string): void => {
+    const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
+    problems.push({ code, file: file.fileName, line: line + 1, column: character + 1, message: fiaMessage(code, message) });
+  };
+  const sorted = (): CheckProblem[] => problems.sort((a, b) => a.line - b.line || a.column - b.column);
+  const text = (node: TsNode): string => node.getText(file);
+
+  // 1. Every call, every signal-shaped access and every delete in the file
   const calls: CallNode[] = [];
   const accesses: Access[] = [];
+  const deletes: DeleteNode[] = [];
   const visit = (node: TsNode): void => {
+    if (isDelete(node)) deletes.push(node);
     if (isCall(node)) {
       calls.push(node);
       if (node.arguments.length <= 1) {
@@ -293,7 +359,28 @@ async function checkFile(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKind
     node.forEachChild(visit);
   };
   file.forEachChild(visit);
-  if (calls.length === 0) return [];
+
+  // P301: `delete` of a property the type declares (one batched request). An
+  // index signature's key resolves to `__index`, a tuple's to a number, and an
+  // array's to nothing: deleting those makes a hole, which costs nothing
+  // measurable, so only a named property of an object is reported.
+  const deleted = deletes.flatMap((d) => {
+    const target = d.expression;
+    if (isAccess(target)) return [{ node: d, object: target.expression, key: target.name }];
+    // A variable key resolves to the variable, not to a property: only a literal key names one
+    if (isElement(target) && target.argumentExpression.kind === K.StringLiteral) return [{ node: d, object: target.expression, key: target.argumentExpression }];
+    return [];
+  });
+  if (deleted.length > 0) {
+    const keySymbols = await checker.getSymbolAtLocation(deleted.map((d) => d.key));
+    for (let i = 0; i < deleted.length; i++) {
+      const name = keySymbols[i]?.name;
+      if (name === undefined || name === "__index" || /^\d+$/.test(name)) continue;
+      const { node, object } = deleted[i]!;
+      report("P301", node, `${text(node)} removes a property its type declares, so V8 stops using the object's hidden class and stores it as a dictionary: every later read or write of ${text(object)}'s properties is slower. Assign undefined instead (under exactOptionalPropertyTypes, declare it ${name}?: T | undefined), copy it without the property (const { ${name}, ...rest } = ${text(object)}), or use a Map for keys that come and go.`);
+    }
+  }
+  if (calls.length === 0) return sorted();
 
   // The symbol of each type, fetched once per type
   const typeSymbols = new Map<number, TsSymbol | undefined>();
@@ -311,7 +398,7 @@ async function checkFile(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKind
     const kind = symbol === undefined ? undefined : classify(symbol);
     if (kind !== undefined) fia.set(calls[i]!, kind);
   }
-  if (fia.size === 0) return [];
+  if (fia.size === 0) return sorted();
 
   // 3. Which accesses are on a writable signal (one batched request)
   const signalAccesses = accesses.filter((a) => !(isCall(a.node) && fia.has(a.node)));
@@ -325,11 +412,6 @@ async function checkFile(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKind
   for (const a of signalAccesses) if (writable.has(a.node)) signalAt.set(a.node, a);
 
   // 4. The rules
-  const problems: CheckProblem[] = [];
-  const report = (code: CheckProblem["code"], node: TsNode, message: string): void => {
-    const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
-    problems.push({ code, file: file.fileName, line: line + 1, column: character + 1, message: fiaMessage(code, message) });
-  };
   const atModuleScope = (node: TsNode): boolean => {
     for (let n = node.parent; n !== undefined; n = n.parent) if (isFunction(n)) return false;
     return true;
@@ -350,7 +432,6 @@ async function checkFile(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKind
     else walk(node);
     return found;
   };
-  const text = (node: TsNode): string => node.getText(file);
   const reported = new Set<TsNode>();
 
   for (const [call, kind] of fia) {
@@ -391,5 +472,247 @@ async function checkFile(file: TsSourceFile, checker: TsChecker, K: TsSyntaxKind
       }
     }
   }
-  return problems.sort((a, b) => a.line - b.line || a.column - b.column);
+
+  await checkLoopReads();
+  return sorted();
+
+  /**
+   * P302: a signal or store property read on every iteration of a loop in an
+   * effect or computed, though nothing in the loop writes it. Reading it once
+   * before the loop gives the same result with one read: an effect or
+   * computed whose value changes mid-run some other way re-runs anyway.
+   */
+  async function checkLoopReads(): Promise<void> {
+    const isIdentifier = (n: TsNode): boolean => n.kind === K.Identifier;
+    const isLoop = (n: TsNode): n is LoopNode =>
+      n.kind === K.ForStatement || n.kind === K.ForInStatement || n.kind === K.ForOfStatement ||
+      n.kind === K.WhileStatement || n.kind === K.DoStatement;
+    const isBlock = (n: TsNode): n is BlockNode => n.kind === K.Block;
+    const isBranch = (n: TsNode): n is BranchNode => n.kind === K.IfStatement || n.kind === K.SwitchStatement;
+    const isConditional = (n: TsNode): n is ConditionalNode => n.kind === K.ConditionalExpression;
+    const isBinding = (n: TsNode): n is BindingNode =>
+      n.kind === K.VariableDeclaration || n.kind === K.Parameter || n.kind === K.BindingElement;
+    const isAssignment = (op: number): boolean =>
+      op === K.EqualsToken || (op >= K.FirstCompoundAssignment && op <= K.LastCompoundAssignment);
+    const shortCircuit = new Set([
+      K.AmpersandAmpersandToken, K.BarBarToken, K.QuestionQuestionToken,
+      K.AmpersandAmpersandEqualsToken, K.BarBarEqualsToken, K.QuestionQuestionEqualsToken,
+    ]);
+    const isAsync = (fn: TsNode): boolean => /^async\b/.test(text(fn));
+    /** `a`, `a.b`, `a.b.c`: the identifier it starts from, or undefined for anything else. */
+    const chainRoot = (n: TsNode): TsNode | undefined =>
+      isIdentifier(n) ? n : isAccess(n) && n.questionDotToken === undefined ? chainRoot(n.expression) : undefined;
+    /** Walk the parts of `root` that run when it runs, entering nested functions only where `enter` says. */
+    const within = (root: TsNode, enter: (fn: TsNode) => boolean, each: (n: TsNode) => void): void => {
+      const walk = (n: TsNode): void => {
+        if (isFunction(n) && !enter(n)) return;
+        each(n);
+        n.forEachChild(walk);
+      };
+      root.forEachChild(walk);
+    };
+
+    const tracked = [...fia].flatMap(([call, kind]) => {
+      const fn = call.arguments[0];
+      if ((kind !== "effect" && kind !== "signal") || fn === undefined || !isFunction(fn) || isAsync(fn)) return [];
+      return [{ fn, where: kind === "effect" ? "an effect" : "a computed" }];
+    });
+    if (tracked.length === 0) return;
+
+    // Callbacks of array, Set and Map iteration methods run once per element,
+    // synchronously: they are loops too. The method's own symbol says whose
+    // method it is (Array, ReadonlyArray for a store's array, Set, Map), so a
+    // `map` of your own class isn't taken for one.
+    const ITERATING = new Set(["forEach", "map", "flatMap", "filter", "reduce", "reduceRight", "some", "every", "find", "findIndex", "findLast", "findLastIndex"]);
+    const COLLECTION = /^(?:Readonly)?(?:Array|Set|Map)$|^(?:Big)?(?:Ui|I)nt(?:8|16|32|64)(?:Clamped)?Array$|^Float(?:16|32|64)Array$/;
+    const LIB_FILE = /(?:^|\/)lib\.[\w.]+\.d\.ts$/;
+    const iterationMethod = (fn: TsNode): TsNode | undefined => {
+      const call = fn.parent;
+      if (call === undefined || !isCall(call) || call.arguments[0] !== fn || isAsync(fn)) return undefined;
+      return isAccess(call.expression) && ITERATING.has(text(call.expression.name)) ? call.expression.name : undefined;
+    };
+    const candidates: { fn: TsNode; method: TsNode }[] = [];
+    for (const { fn } of tracked) {
+      within(fn, (f) => iterationMethod(f) !== undefined, (n) => {
+        const method = isFunction(n) ? iterationMethod(n) : undefined;
+        if (method !== undefined) candidates.push({ fn: n, method });
+      });
+    }
+    const callbacks = new Map<TsNode, string>();
+    if (candidates.length > 0) {
+      const methods = await checker.getSymbolAtLocation(candidates.map((c) => c.method));
+      for (let i = 0; i < candidates.length; i++) {
+        const method = methods[i];
+        if (method === undefined || !method.declarations.some((d) => LIB_FILE.test(d.path))) continue;
+        const owner = await method.getParent();
+        if (owner !== undefined && COLLECTION.test(owner.name)) callbacks.set(candidates[i]!.fn, method.name);
+      }
+    }
+
+    // The loops, in source order (outer before inner), with the parts that run on every iteration
+    interface Region {
+      readonly scope: TsNode;
+      readonly parts: readonly TsNode[];
+      /** "on every iteration of this loop" */
+      readonly label: string;
+      /** "the loop" or "the callback" */
+      readonly noun: string;
+      /** "before the loop" or "before calling .map()" */
+      readonly before: string;
+      readonly where: string;
+    }
+    const regions: Region[] = [];
+    for (const { fn, where } of tracked) {
+      within(fn, (f) => callbacks.has(f), (n) => {
+        if (isLoop(n)) {
+          const parts = n.kind === K.ForStatement ? [n.condition, n.incrementor, n.statement]
+            : n.kind === K.WhileStatement || n.kind === K.DoStatement ? [n.expression, n.statement]
+            : [n.statement];
+          regions.push({ scope: n, parts: parts.filter((p) => p !== undefined), label: "on every iteration of this loop", noun: "the loop", before: "before the loop", where });
+        } else if (callbacks.has(n)) {
+          const parts: TsNode[] = [];
+          n.forEachChild((c) => { if (!isBinding(c)) parts.push(c); });
+          const method = callbacks.get(n);
+          regions.push({ scope: n, parts, label: `on every call of this .${method}() callback`, noun: "the callback", before: `before calling .${method}()`, where });
+        }
+      });
+    }
+    if (regions.length === 0) return;
+
+    /** Whether `n` contains a break, continue, return or throw: code after it may not run. */
+    const mayJump = (n: TsNode): boolean => {
+      if (n.kind === K.BreakStatement || n.kind === K.ContinueStatement || n.kind === K.ReturnStatement || n.kind === K.ThrowStatement) return true;
+      return !isFunction(n) && n.forEachChild((c) => (mayJump(c) ? true : undefined)) === true;
+    };
+    /**
+     * The nodes of `part` that run every time it runs: not branches, the
+     * right side of `&&`/`||`/`??`, arguments after `?.`, `try` blocks,
+     * nested loop bodies, nested functions, or statements after a possible jump.
+     */
+    const everyTime = (part: TsNode, each: (n: TsNode) => void): void => {
+      const walk = (n: TsNode): void => {
+        if (isFunction(n) || n.kind === K.TryStatement) return;
+        each(n);
+        if (isBlock(n)) {
+          for (const statement of n.statements) {
+            walk(statement);
+            if (mayJump(statement)) return;
+          }
+        } else if (isBranch(n)) walk(n.expression);
+        else if (isConditional(n)) walk(n.condition);
+        else if (isBinary(n) && shortCircuit.has(n.operatorToken.kind)) walk(n.left);
+        else if ((isCall(n) || isElement(n)) && (n.questionDotToken !== undefined || text(n.expression).includes("?."))) walk(n.expression);
+        else if (isLoop(n)) {
+          if (n.kind === K.ForStatement) { if (n.initializer) walk(n.initializer); if (n.condition) walk(n.condition); }
+          else if (n.kind !== K.DoStatement && n.expression) walk(n.expression);
+        } else n.forEachChild(walk);
+      };
+      walk(part);
+    };
+
+    // Candidate reads: `x.value`, `x()` and `x.key`, where `x` is `a` or `a.b.c`
+    interface Read { readonly node: TsNode; readonly source: TsNode; readonly property: string | undefined }
+    const readsIn = new Map<Region, Read[]>();
+    const sources: TsNode[] = [];
+    const isWritten = (n: TsNode): boolean => {
+      const p = n.parent;
+      if (p === undefined) return false;
+      if (isBinary(p)) return p.left === n && isAssignment(p.operatorToken.kind);
+      if (isUnary(p)) return p.operator === K.PlusPlusToken || p.operator === K.MinusMinusToken;
+      return isDelete(p);
+    };
+    for (const region of regions) {
+      const reads: Read[] = [];
+      for (const part of region.parts) {
+        everyTime(part, (n) => {
+          if (isAccess(n) && n.questionDotToken === undefined && chainRoot(n.expression) !== undefined && !isWritten(n)) {
+            reads.push({ node: n, source: n.expression, property: text(n.name) });
+          } else if (isCall(n) && n.arguments.length === 0 && n.questionDotToken === undefined && chainRoot(n.expression) !== undefined) {
+            reads.push({ node: n, source: n.expression, property: undefined });
+          }
+        });
+      }
+      readsIn.set(region, reads);
+      for (const r of reads) sources.push(r.source);
+    }
+    if (sources.length === 0) return;
+
+    // Which sources are Fia signals or stores (one batched request)
+    const sourceTypes = await checker.getTypeAtLocation(sources);
+    const reactive = new Map<TsNode, "signal" | "store">();
+    for (let i = 0; i < sources.length; i++) {
+      const type = sourceTypes[i];
+      const symbol = await symbolOf(type);
+      if ((symbol?.name === "Signal" || symbol?.name === "WritableSignal") && FIA_FILE.test(symbol.declarations[0]?.path ?? "")) {
+        reactive.set(sources[i]!, "signal");
+        continue;
+      }
+      const alias = type === undefined ? undefined : await type.getAliasSymbol();
+      if (alias?.name === "ReactiveStore" && FIA_FILE.test(alias.declarations[0]?.path ?? "")) reactive.set(sources[i]!, "store");
+    }
+
+    /** Names a loop declares (its variables, a callback's parameters): reads of those change per iteration. */
+    const declaredIn = (scope: TsNode): Set<string> => {
+      const names = new Set<string>();
+      const collect = (n: TsNode): void => { if (isIdentifier(n)) names.add(text(n)); n.forEachChild(collect); };
+      const walk = (n: TsNode): void => {
+        if (isBinding(n) && n.name !== undefined) collect(n.name);
+        n.forEachChild(walk);
+      };
+      walk(scope);
+      return names;
+    };
+    /** Everything the loop writes, anywhere in it: `a = `, `a++`, `a(v)`, `a.push(v)`, `delete a`. */
+    const writesIn = (scope: TsNode): string[] => {
+      const out: string[] = [];
+      const walk = (n: TsNode): void => {
+        if (isBinary(n) && isAssignment(n.operatorToken.kind)) out.push(text(n.left));
+        else if (isUnary(n) && (n.operator === K.PlusPlusToken || n.operator === K.MinusMinusToken)) out.push(text(n.operand));
+        else if (isCall(n) && n.arguments.length > 0) out.push(text(n.expression) + "()");
+        else if (isDelete(n)) out.push(text(n.expression));
+        n.forEachChild(walk);
+      };
+      walk(scope);
+      return out;
+    };
+
+    const reportedIn = new Map<TsNode, Set<string>>();
+    const reportedAbove = (scope: TsNode, target: string): boolean => {
+      for (let n = scope.parent; n !== undefined; n = n.parent) if (reportedIn.get(n)?.has(target)) return true;
+      return false;
+    };
+    for (const region of regions) {
+      const declared = declaredIn(region.scope);
+      const writes = writesIn(region.scope);
+      const done = new Set<string>();
+      for (const read of readsIn.get(region) ?? []) {
+        const kind = reactive.get(read.source);
+        // A signal is read with .value or (); a store with any key but the $raw escape hatch
+        // (not a method a store array is called with: `todos.includes(x)` reads todos, and needs it as `this`)
+        const parent = read.node.parent;
+        const called = parent !== undefined && isCall(parent) && parent.expression === read.node;
+        const target = kind === "signal" && (read.property === "value" || read.property === undefined) ? read.source
+          : kind === "store" && read.property !== undefined && read.property !== "$raw" && !called ? read.node
+          : undefined;
+        if (target === undefined) continue;
+        const name = text(target);
+        if (done.has(name) || reportedAbove(region.scope, name)) continue;
+        // The chain's prefixes (`a`, `a.b`): a write to any of them, or into the target, changes what it reads
+        const prefixes: string[] = [];
+        for (let n: TsNode | undefined = target; n !== undefined; n = isAccess(n) ? n.expression : undefined) prefixes.push(text(n));
+        const root = prefixes[prefixes.length - 1]!;
+        if (declared.has(root)) continue;
+        if (writes.some((w) => prefixes.includes(w) || w.startsWith(name + ".") || w.startsWith(name + "[") || w === name + "()")) continue;
+        done.add(name);
+        const read_ = text(read.node);
+        if (kind === "signal") {
+          const local = `${text(read.source).split(".").pop()}Value`;
+          report("P302", read.node, `${read_} is read ${region.label}, inside ${region.where}, though nothing in ${region.noun} writes it. Each read runs Fia's dependency tracking again. Read it once ${region.before} and use the local inside: const ${local} = ${read_};`);
+        } else {
+          report("P302", read.node, `${name} is read ${region.label}, inside ${region.where}, though nothing in ${region.noun} writes it. Each read is a store Proxy trap plus Fia's dependency tracking. Read it once ${region.before} and use the local inside: const ${read.property} = ${name}; (reads through the local are still tracked).`);
+        }
+      }
+      reportedIn.set(region.scope, done);
+    }
+  }
 }

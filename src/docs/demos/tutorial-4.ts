@@ -23,9 +23,10 @@ export default function App() {
   );
   const filter = $(Mut<Filter>("all"));
 
-  const visible = $(() =>
-    state.tasks.filter((t) => filter.value === "all" || t.done === (filter.value === "done")),
-  );
+  const visible = $(() => {
+    const f = filter.value;
+    return state.tasks.filter((t) => f === "all" || t.done === (f === "done"));
+  });
 
   const add = () => {
     const title = state.draft.trim();

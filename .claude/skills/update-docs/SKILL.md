@@ -37,7 +37,7 @@ Every `ts` fence is type-checked against the current source, with Fia's exports 
 
 - Prefer complete, runnable snippets. For a fragment, declare what it needs on a line ending in `// @hide` (checked, not shown): `declare const user: Signal<User>; // @hide`.
 - To show a compile error, put `// @ts-expect-error` on the line before it; the line must fail.
-- Samples also go through `fia/check` (W102, W104, W106). To show one of those mistakes on purpose, end the line with `// ❌ W104: why`; the line must then be reported with that code.
+- Samples also go through `fia/check` (W102, W104, W106, P301, P302). To show one of those mistakes on purpose, end the line with `// ❌ W104: why`; the line must then be reported with that code.
 - ` ```ts nocheck ` only when a sample can't compile by design (e.g. a bare import list).
 - A sample with an explicit `import … from "fia"` must import everything of Fia it calls.
 - Follow the best practices: immutable by default, signals passed to bindings, handlers in props.

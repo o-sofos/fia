@@ -116,6 +116,17 @@ src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while renderin
 
 It only reports what it can prove from the source, so correct code never fails it. Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. `enableDiagnostics()` from `fia/dev` still catches, while the app runs, the cases the source alone can't show.
 
+### Code that works but is slow {#fia-check-performance}
+
+`fia/check` also fails the build on code that is correct but provably slow, and says what to change:
+
+| Code | It reports |
+|---|---|
+| [P301](../errors.md#p301) | `delete obj.key` on a property the type declares: V8 then stores the object as a dictionary, and every later property access on it is slower |
+| [P302](../errors.md#p302) | a signal or store property read on every iteration of a loop, or every call of a `.map()`-style callback, inside an effect or computed, though nothing in the loop writes it |
+
+Each rule is there because the slowdown was measured, in V8 (Chrome, Edge, Node) and JavaScriptCore (Safari, Bun), not because a style guide says so; the errors page gives the numbers. Most engine slowdowns depend on values the source can't show (whether a number stays a small integer, how many object shapes reach one call), so `fia/check` doesn't guess at those.
+
 Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the tests, from `scripts/fia-check.ts`. To add it to another project, save that script:
 
 ```ts nocheck

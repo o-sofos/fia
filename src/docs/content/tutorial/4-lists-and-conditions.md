@@ -53,12 +53,15 @@ const state = $({ tasks: [] as Task[] }, "tasks"); // @hide
 type Filter = "all" | "active" | "done";
 const filter = $(Mut<Filter>("all"));
 
-const visible = $(() =>
-  state.tasks.filter((t) => filter.value === "all" || t.done === (filter.value === "done")),
-);
+const visible = $(() => {
+  const f = filter.value;
+  return state.tasks.filter((t) => f === "all" || t.done === (f === "done"));
+});
 
 ul(() => Each(visible, (task) => li(task.title)));
 ```
+
+Read `filter.value` once, before `filter()`, not inside the callback: the callback runs once per task, and each signal read runs dependency tracking again. The computed still depends on `filter` either way; `fia/check` reports the slow version as [P302](../errors.md#p302).
 
 ## Conditions with `Show`
 

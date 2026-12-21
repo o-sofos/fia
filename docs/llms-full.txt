@@ -497,12 +497,15 @@ Use the task's `id`, not its index: the `index` argument `Each` passes is the po
 type Filter = "all" | "active" | "done";
 const filter = $(Mut<Filter>("all"));
 
-const visible = $(() =>
-  state.tasks.filter((t) => filter.value === "all" || t.done === (filter.value === "done")),
-);
+const visible = $(() => {
+  const f = filter.value;
+  return state.tasks.filter((t) => f === "all" || t.done === (f === "done"));
+});
 
 ul(() => Each(visible, (task) => li(task.title)));
 ```
+
+Read `filter.value` once, before `filter()`, not inside the callback: the callback runs once per task, and each signal read runs dependency tracking again. The computed still depends on `filter` either way; `fia/check` reports the slow version as [P302](../errors.md#p302).
 
 ## Conditions with `Show`
 
@@ -2015,6 +2018,17 @@ src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while renderin
 
 It only reports what it can prove from the source, so correct code never fails it. Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. `enableDiagnostics()` from `fia/dev` still catches, while the app runs, the cases the source alone can't show.
 
+### Code that works but is slow {#fia-check-performance}
+
+`fia/check` also fails the build on code that is correct but provably slow, and says what to change:
+
+| Code | It reports |
+|---|---|
+| [P301](../errors.md#p301) | `delete obj.key` on a property the type declares: V8 then stores the object as a dictionary, and every later property access on it is slower |
+| [P302](../errors.md#p302) | a signal or store property read on every iteration of a loop, or every call of a `.map()`-style callback, inside an effect or computed, though nothing in the loop writes it |
+
+Each rule is there because the slowdown was measured, in V8 (Chrome, Edge, Node) and JavaScriptCore (Safari, Bun), not because a style guide says so; the errors page gives the numbers. Most engine slowdowns depend on values the source can't show (whether a number stays a small integer, how many object shapes reach one call), so `fia/check` doesn't guess at those.
+
 Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the tests, from `scripts/fia-check.ts`. To add it to another project, save that script:
 
 ```ts
@@ -2567,7 +2581,9 @@ installed version of Fia differs from the docs, its type declarations win.
 - `npx tsc --noEmit` passes in strict mode. Fix errors at their cause.
 - Fia's check passes, if the project has one (apps from `bun create fia` run
   `scripts/fia-check.ts` in `bun run check`). It reports, as `W1xx` errors, the
-  mistakes that type-check but misbehave, like `p(count.value)`.
+  mistakes that type-check but misbehave, like `p(count.value)`, and as `P3xx`
+  errors code that works but is slow, like a signal read inside a `.map()`
+  callback in a computed: read it once before the loop.
 - The tests pass: `npm test`.
 ```
 
@@ -3715,6 +3731,14 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
   control-flow call (`p(count.value)`), which shows its first value forever.
 - **W106**: an effect that writes a signal it also reads.
 
+And the performance mistakes, which only this check reports:
+
+- **P301**: `delete` of a property the object's type declares, which makes
+  V8 store the object as a slow dictionary.
+- **P302**: a signal or store property read on every iteration of a loop
+  (or array callback) in an effect or computed, though nothing in the loop
+  writes it: read it once before the loop.
+
 It reports only what it can prove from the source, so it never flags
 correct code; `enableDiagnostics()` in `fia/dev` still catches the cases
 that only show at run time.
@@ -3738,7 +3762,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L204)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L229)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -3789,7 +3813,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L238)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L266)
 
 
 ## Testing {#testing}
@@ -4552,15 +4576,19 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L115)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L128)
 
 
 ### `CheckProblem` {#CheckProblem}
 
 ```ts
 interface CheckProblem {
-  /** The code the runtime warns with for the same mistake, e.g. `"W104"`; see the errors page. */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106";
+  /**
+   * The mistake's code; see the errors page. A `W1xx` code is also what
+   * `fia/dev` warns with at run time; a `P3xx` code is a performance mistake,
+   * reported only here.
+   */
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -4574,7 +4602,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L130)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L143)
 
 
 ### `Child` {#Child}
@@ -5274,7 +5302,7 @@ interface TsApi {
 
 An instance of `API` from `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L97)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L104)
 
 
 ### `TsChecker` {#TsChecker}
@@ -5283,12 +5311,14 @@ Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/s
 interface TsChecker {
   /** The types of the nodes. */
   getTypeAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsType | undefined)[]>;
+  /** The symbols the nodes refer to. */
+  getSymbolAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsSymbol | undefined)[]>;
 }
 ```
 
 The type checker of a TypeScript project.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L78)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L83)
 
 
 ### `TsNode` {#TsNode}
@@ -5310,7 +5340,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L38)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L39)
 
 
 ### `TsProject` {#TsProject}
@@ -5331,7 +5361,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L84)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L91)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -5349,7 +5379,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L52)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L53)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -5360,12 +5390,14 @@ interface TsSymbol {
   readonly name: string;
   /** Where it is declared. */
   readonly declarations: readonly { readonly path: string }[];
+  /** The symbol it is a member of, e.g. `Array` for `map`. */
+  getParent(): Promise<TsSymbol | undefined>;
 }
 ```
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L62)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L63)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -5377,7 +5409,13 @@ type TsSyntaxKind = Readonly<
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
     | "FunctionDeclaration" | "MethodDeclaration" | "Constructor" | "GetAccessor" | "SetAccessor"
     | "PropertyDeclaration" | "EqualsToken" | "FirstCompoundAssignment" | "LastCompoundAssignment"
-    | "PlusPlusToken" | "MinusMinusToken",
+    | "PlusPlusToken" | "MinusMinusToken" | "DeleteExpression" | "ElementAccessExpression" | "StringLiteral"
+    | "ForStatement" | "ForInStatement" | "ForOfStatement" | "WhileStatement" | "DoStatement"
+    | "VariableDeclaration" | "Parameter" | "BindingElement" | "Block" | "IfStatement"
+    | "SwitchStatement" | "TryStatement" | "ConditionalExpression" | "BreakStatement"
+    | "ContinueStatement" | "ReturnStatement" | "ThrowStatement" | "AmpersandAmpersandToken"
+    | "BarBarToken" | "QuestionQuestionToken" | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken"
+    | "QuestionQuestionEqualsToken",
     number
   >
 >;
@@ -5385,7 +5423,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L103)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L110)
 
 
 ### `TsType` {#TsType}
@@ -5396,12 +5434,14 @@ interface TsType {
   readonly id: number;
   /** The symbol of the class, interface or alias the type comes from. */
   getSymbol(): Promise<TsSymbol | undefined>;
+  /** The symbol of the type alias the type was written with, e.g. `ReactiveStore`. */
+  getAliasSymbol(): Promise<TsSymbol | undefined>;
 }
 ```
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L70)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L73)
 
 
 ### `TypedEvent` {#TypedEvent}
@@ -5557,6 +5597,8 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
 | [W106](#w106) | `fia/check` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
+| [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
+| [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
 **Compiler** means `tsc` rejects the code. **`fia/check`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)).
 
@@ -5782,6 +5824,51 @@ if (config.compact) p("Compact view"); // ✅ static structure
 ```
 
 If it should update, make the value reactive (`$(Mut(…))` or a store field) and read it inside the function.
+
+## Performance
+
+The `P3xx` codes mark code that works but is provably slow. Only [`fia/check`](guide/type-safety.md#fia-check-performance) reports them, at compile time, so they fail `bun run check` in apps made with `bun create fia`. A rule is here only when a real engine measurably slows down and the source alone proves the code triggers it. The numbers below are from Node 22 (V8, as in Chrome and Edge) and Bun (JavaScriptCore, as in Safari).
+
+### P301
+
+**`delete` removed a property the object's type declares.** V8 gives objects with the same properties a shared hidden class, so reading a property is a load from a fixed offset. `delete` takes the object out of that scheme: from then on V8 stores it as a dictionary, even when the deleted property was the last one added. Property reads on such objects measured 26× slower in V8; JavaScriptCore showed no difference. Assign `undefined` instead, which keeps the shape:
+
+```ts
+type Draft = { title: string; note?: string | undefined };
+
+function clearNote(draft: Draft): void {
+  delete draft.note; // ❌ P301: draft becomes a dictionary
+  draft.note = undefined; // ✅ same hidden class
+}
+```
+
+Under `exactOptionalPropertyTypes`, `note?: string` doesn't accept `undefined`: declare it `note?: string | undefined`. To copy an object without a property, destructure it (`const { note, ...rest } = draft`). For keys that come and go, use a `Map`.
+
+Not reported: a key deleted through a variable (`delete cache[key]`) or covered only by an index signature (`Record<string, T>`), since those objects are used as dictionaries already, and an array element, which leaves a hole: filled arrays with holes measured as fast as packed ones in both engines.
+
+### P302
+
+**A signal or store property is read on every iteration of a loop inside an effect or computed, and nothing in the loop writes it.** Each `.value`, call (`count()`) or store key read runs Fia's dependency tracking, and a store read is a `Proxy` trap too. Nothing in the loop changes the value, so every read after the first is wasted work. Read it once before the loop:
+
+```ts
+type Row = { id: number; label: string };
+const rows = $({ list: [] as Row[], selected: 0 }, "selected");
+
+const slow = $(() => rows.list.map((row) => row.id === rows.selected)); // ❌ P302: one read per row
+
+const flags = $(() => {
+  const selected = rows.selected; // ✅ one read
+  return rows.list.map((row) => row.id === selected);
+});
+```
+
+Over 10,000 rows, reading once was 1.4× to 6.7× faster in V8 and JavaScriptCore: a signal in a `for` loop, a store array indexed in a `for` loop, and a store key compared in a `.map()` callback (about 5× in both engines).
+
+The computed or effect still depends on the value, as before. The one difference: it now depends on it even when the loop runs zero times, which matters only for an effect with side effects.
+
+Loops are `for`, `for…of`, `for…in`, `while` and `do`, plus the callbacks of an array's, `Set`'s or `Map`'s `forEach`, `map`, `filter`, `reduce`, `some`, `every`, `find` and the like. Only reads that run on every iteration are reported: not those in an `if` branch, after a `continue`, `break` or `return`, on the right of `&&`, `||` or `??`, or in a function the loop creates. Async effects, and loops that write the value, are skipped.
+
+When each row of a rendered list asks "am I selected?", [`selector()`](guide/reactivity.md#selection-one-value-many-keys) goes further: each row depends on its own key, so a selection change updates two rows instead of re-checking all of them.
 
 ## Accessibility
 
