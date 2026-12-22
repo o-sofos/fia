@@ -18,6 +18,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { err, ok, tryAsync, tryCatch, type Result } from "../src/core/result/result.ts";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 const args = new Set(process.argv.slice(2));
@@ -48,13 +49,17 @@ interface StepResult {
   readonly detail: string;
 }
 
-function readVersion(relPath: string): string {
+function readVersion(relPath: string): Result<string, string> {
   const full = path.join(ROOT, relPath);
-  const parsed = JSON.parse(readFileSync(full, "utf8")) as VersionManifest;
-  if (typeof parsed.version !== "string" || parsed.version.length === 0) {
-    throw new Error(`Missing or invalid "version" in ${relPath}`);
+  const parsed = tryCatch(
+    () => JSON.parse(readFileSync(full, "utf8")) as VersionManifest,
+    (e) => `Failed to read ${relPath}: ${e instanceof Error ? e.message : String(e)}`,
+  );
+  if (!parsed.ok) return parsed;
+  if (typeof parsed.value.version !== "string" || parsed.value.version.length === 0) {
+    return err(`Missing or invalid "version" in ${relPath}`);
   }
-  return parsed.version;
+  return ok(parsed.value.version);
 }
 
 function run(cmd: readonly string[], cwd: string = ROOT): number {
@@ -66,7 +71,7 @@ function run(cmd: readonly string[], cwd: string = ROOT): number {
     stderr: "inherit",
     env: process.env,
   });
-  return proc.exitCode;
+  return proc.exitCode ?? 1;
 }
 
 function capture(cmd: readonly string[], cwd: string = ROOT): { code: number; stdout: string; stderr: string } {
@@ -77,14 +82,14 @@ function capture(cmd: readonly string[], cwd: string = ROOT): { code: number; st
     env: process.env,
   });
   return {
-    code: proc.exitCode,
+    code: proc.exitCode ?? 1,
     stdout: proc.stdout.toString("utf8").trim(),
     stderr: proc.stderr.toString("utf8").trim(),
   };
 }
 
 async function getJsrStatus(): Promise<{ latestVersion: string | null; score: number | null }> {
-  try {
+  const result = await tryAsync(async () => {
     const res = await fetch("https://api.jsr.io/scopes/fia/packages/core");
     if (!res.ok) return { latestVersion: null, score: null };
     const data = (await res.json()) as JsrPackageInfo;
@@ -92,20 +97,18 @@ async function getJsrStatus(): Promise<{ latestVersion: string | null; score: nu
       latestVersion: typeof data.latestVersion === "string" ? data.latestVersion : null,
       score: typeof data.score === "number" ? data.score : null,
     };
-  } catch {
-    return { latestVersion: null, score: null };
-  }
+  });
+  return result.ok ? result.value : { latestVersion: null, score: null };
 }
 
 async function getOpenVsxVersion(): Promise<string | null> {
-  try {
+  const result = await tryAsync(async () => {
     const res = await fetch("https://open-vsx.org/api/o-sofos/fia");
     if (!res.ok) return null;
     const data = (await res.json()) as OpenVsxInfo;
     return typeof data.version === "string" ? data.version : null;
-  } catch {
-    return null;
-  }
+  });
+  return result.ok ? result.value : null;
 }
 
 function getMarketplaceVersion(): string | null {
@@ -139,24 +142,27 @@ async function waitForJsr(target: string, timeoutMs: number = 300_000): Promise<
   return { ok: false, score: null };
 }
 
-async function main(): Promise<void> {
+async function main(): Promise<Result<void, string>> {
   console.log(DRY_RUN ? "=== Fia Release Publisher (DRY RUN) ===" : "=== Fia Release Publisher ===");
 
   // 1. Verify versions match across all published manifests
   const jsrVersion = readVersion("jsr.json");
+  if (!jsrVersion.ok) return jsrVersion;
   const templateVersion = readVersion("create-fia/package.json");
+  if (!templateVersion.ok) return templateVersion;
   const vscodeVersion = readVersion("vscode-fia/package.json");
+  if (!vscodeVersion.ok) return vscodeVersion;
 
-  if (jsrVersion !== templateVersion || jsrVersion !== vscodeVersion) {
-    throw new Error(
+  if (jsrVersion.value !== templateVersion.value || jsrVersion.value !== vscodeVersion.value) {
+    return err(
       `Version mismatch:\n` +
-        `  jsr.json:                ${jsrVersion}\n` +
-        `  create-fia/package.json: ${templateVersion}\n` +
-        `  vscode-fia/package.json: ${vscodeVersion}`,
+        `  jsr.json:                ${jsrVersion.value}\n` +
+        `  create-fia/package.json: ${templateVersion.value}\n` +
+        `  vscode-fia/package.json: ${vscodeVersion.value}`,
     );
   }
 
-  const version = jsrVersion;
+  const version = jsrVersion.value;
   const tag = `v${version}`;
   console.log(`Target version: ${version} (tag ${tag})`);
 
@@ -164,7 +170,7 @@ async function main(): Promise<void> {
   if (!DRY_RUN) {
     const status = capture(["git", "status", "--porcelain"]);
     if (status.stdout.length > 0) {
-      throw new Error(`Working tree is dirty. Commit or stash changes first:\n${status.stdout}`);
+      return err(`Working tree is dirty. Commit or stash changes first:\n${status.stdout}`);
     }
   }
 
@@ -196,7 +202,7 @@ async function main(): Promise<void> {
           env: isFuzz ? { ...process.env, FIA_FUZZ_SCALE: "20" } : process.env,
         });
         if (proc.exitCode !== 0) {
-          throw new Error(`Gate failed: ${cmd.join(" ")}`);
+          return err(`Gate failed: ${cmd.join(" ")}`);
         }
       }
     }
@@ -219,13 +225,13 @@ async function main(): Promise<void> {
   } else {
     const tagExists = capture(["git", "rev-parse", "-q", "--verify", `refs/tags/${tag}`]).code === 0;
     if (!tagExists) {
-      if (run(["git", "tag", tag]) !== 0) throw new Error(`Failed to create tag ${tag}`);
+      if (run(["git", "tag", tag]) !== 0) return err(`Failed to create tag ${tag}`);
     }
-    if (run(["git", "push", "origin", "main"]) !== 0) throw new Error("Failed to push main");
-    if (run(["git", "push", "origin", tag]) !== 0) throw new Error(`Failed to push ${tag}`);
+    if (run(["git", "push", "origin", "main"]) !== 0) return err("Failed to push main");
+    if (run(["git", "push", "origin", tag]) !== 0) return err(`Failed to push ${tag}`);
     const waited = await waitForJsr(version);
     if (!waited.ok) {
-      throw new Error(`JSR did not publish ${version} within 5 minutes. Check GitHub Actions.`);
+      return err(`JSR did not publish ${version} within 5 minutes. Check GitHub Actions.`);
     }
     results.push({ name: "JSR (@fia/core)", status: "published", detail: `${version} (score: ${waited.score ?? "?"})` });
   }
@@ -235,7 +241,7 @@ async function main(): Promise<void> {
   const needsVsix = !SKIP_VSCE || !SKIP_OVSX;
   if (needsVsix && !DRY_RUN && !existsSync(vsixPath)) {
     if (run(["bun", "run", "package:vscode"]) !== 0) {
-      throw new Error("Failed to package vscode-fia");
+      return err("Failed to package vscode-fia");
     }
   }
 
@@ -329,9 +335,11 @@ async function main(): Promise<void> {
   if (results.some((r) => r.status === "failed")) {
     process.exitCode = 1;
   }
+  return ok(undefined);
 }
 
-main().catch((err: unknown) => {
-  console.error("\npublish failed:", err instanceof Error ? err.message : String(err));
+const outcome = await main();
+if (!outcome.ok) {
+  console.error("\npublish failed:", outcome.error);
   process.exit(1);
-});
+}
