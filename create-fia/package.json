@@ -1,6 +1,6 @@
 {
   "name": "create-fia",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Scaffold a Fia app: strict TypeScript, tests with the Fia harness, and agent instructions. Run `bun create fia my-app`.",
   "type": "module",
   "bin": {
