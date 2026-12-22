@@ -54,15 +54,16 @@ export type Autocomplete =
     | "shipping street-address" | "billing street-address" | "shipping postal-code" | "billing postal-code"
     | (string & {});
 
-export type LinkAs = "audio" | "document" | "embed" | "fetch" | "font" | "image" | "object" | "script" | "style" | "track" | "video" | "worker";
+export type LinkAs = "audio" | "document" | "embed" | "fetch" | "font" | "image" | "json" | "object" | "script" | "style" | "track" | "video" | "worker";
 
 export type HttpEquiv = "content-type" | "default-style" | "refresh" | "x-ua-compatible" | "content-security-policy";
 
 export type LinkRel =
-    | "alternate" | "author" | "canonical" | "help" | "icon" | "license"
-    | "manifest" | "modulepreload" | "next" | "pingback" | "preconnect"
-    | "prefetch" | "preload" | "prerender" | "prev" | "search" | "stylesheet"
-    | (string & {});
+    | "alternate" | "alternate stylesheet" | "apple-touch-icon" | "apple-touch-icon-precomposed"
+    | "author" | "canonical" | "dns-prefetch" | "expect" | "help" | "icon" | "license"
+    | "manifest" | "mask-icon" | "modulepreload" | "next" | "pingback" | "preconnect"
+    | "prefetch" | "preload" | "prerender" | "prev" | "privacy-policy" | "search"
+    | "shortcut icon" | "stylesheet" | "terms-of-service";
 
 export type AnchorRel =
     | "alternate" | "author" | "bookmark" | "external" | "help" | "license"

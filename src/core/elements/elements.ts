@@ -238,6 +238,8 @@ const PROP_TO_ATTR: Record<string, string> = {
   formNoValidate: "formnovalidate",
   formTarget: "formtarget",
   hrefLang: "hreflang",
+  imageSizes: "imagesizes",
+  imageSrcset: "imagesrcset",
   inputMode: "inputmode",
   isMap: "ismap",
   maxLength: "maxlength",
@@ -263,6 +265,7 @@ const PROP_TO_ATTR: Record<string, string> = {
   shadowRootMode: "shadowrootmode",
   shadowRootDelegatesFocus: "shadowrootdelegatesfocus",
   shadowRootClonable: "shadowrootclonable",
+  shadowRootCustomElementRegistry: "shadowrootcustomelementregistry",
   shadowRootSerializable: "shadowrootserializable",
   controlsList: "controlslist",
   disablePictureInPicture: "disablepictureinpicture",
@@ -604,6 +607,27 @@ import {
   createHtmlElement,
   type DocumentElementFactory,
 } from "./DocumentElementFactory";
+import {
+  createBaseElement,
+  createScriptElement,
+  createStyleElement,
+  createTemplateElement,
+  type BaseElementFactory,
+  type LinkElementFactory,
+  type MetaElementFactory,
+  type ScriptElementFactory,
+  type StyleElementFactory,
+  type StyleSheetInput,
+  type TemplateElementFactory,
+  type TitleElementFactory,
+} from "./HeadElementFactory";
+import type {
+  ImportMap,
+  JsonLd,
+  JsonValue,
+  SpeculationRule,
+  SpeculationRules,
+} from "../attributes/elements/head";
 
 // Re-export types for external use
 export type {
@@ -614,6 +638,19 @@ export type {
   AnchorElementFactory,
   ImgElementFactory,
   DocumentElementFactory,
+  TitleElementFactory,
+  BaseElementFactory,
+  LinkElementFactory,
+  MetaElementFactory,
+  StyleElementFactory,
+  ScriptElementFactory,
+  TemplateElementFactory,
+  StyleSheetInput,
+  ImportMap,
+  JsonLd,
+  JsonValue,
+  SpeculationRule,
+  SpeculationRules,
 };
 
 /**
@@ -632,9 +669,10 @@ type CSSColorObject =
   | ColorMix;
 
 /**
- * Type guard for color objects
+ * Type guard for color objects.
+ * @internal Used by element factories; not part of the public API.
  */
-function isColorObject(value: unknown): value is CSSColorObject {
+export function isColorObject(value: unknown): value is CSSColorObject {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -745,7 +783,22 @@ const UNITLESS_STYLE_PROPS = new Set([
   "strokeOpacity",
 ]);
 
-function transformStyleValue(property: string, value: unknown): string {
+/**
+ * Convert a camelCase (or vendor-prefixed) CSS property name to kebab-case.
+ * Custom properties (`--*`) pass through untouched.
+ * @internal Used by element factories; not part of the public API.
+ */
+export function cssPropertyToKebab(property: string): string {
+  if (property.startsWith("--")) return property;
+  const kebab = property.replace(/([A-Z])/g, "-$1").toLowerCase();
+  return /^(webkit|moz|ms|o)[A-Z]/.test(property) ? `-${kebab}` : kebab;
+}
+
+/**
+ * Convert a style value (number, color object, string) to its serialized CSS text.
+ * @internal Used by element factories; not part of the public API.
+ */
+export function transformStyleValue(property: string, value: unknown): string {
   if (value === null || value === undefined) return "";
 
   if (typeof value === "number") {
@@ -796,8 +849,7 @@ export function setStyleProperty(
   // so standard properties like "opacity", "order" or "outline" don't match.
   if (/^(webkit|moz|ms|o)[A-Z]/.test(property)) {
     // webkitLineClamp → -webkit-line-clamp (the leading dash is required)
-    const kebabProp = "-" + property.replace(/([A-Z])/g, "-$1").toLowerCase();
-    style.setProperty(kebabProp, value);
+    style.setProperty(cssPropertyToKebab(property), value);
     return;
   }
 
@@ -1101,8 +1153,8 @@ export const dd = /*#__PURE__*/ createTextElement("dd") as TextElementFactory<"d
 export const dt = /*#__PURE__*/ createTextElement("dt") as TextElementFactory<"dt">;
 
 // Title
-/** Creates `<title>`: the document title shown in the tab. */
-export const title = /*#__PURE__*/ createTextElement("title") as TextElementFactory<"title">;
+/** Creates `<title>`: the document title shown in the tab. Text-only and requires text content (WCAG 2.4.2). */
+export const title = /*#__PURE__*/ createTextElement("title") as TitleElementFactory;
 
 // -----------------------------------------------------------------------------
 // Void elements (no children, props only)
@@ -1113,14 +1165,14 @@ export const input = /*#__PURE__*/ createVoidElement("input") as VoidElementFact
 export const br = /*#__PURE__*/ createVoidElement("br") as VoidElementFactory<"br">;
 /** Creates `<hr>`: a thematic break between paragraphs. */
 export const hr = /*#__PURE__*/ createVoidElement("hr") as VoidElementFactory<"hr">;
-/** Creates `<meta>`: document metadata. */
-export const meta = /*#__PURE__*/ createVoidElement("meta") as VoidElementFactory<"meta">;
-/** Creates `<link>`: a link to an external resource, such as a stylesheet. */
-export const link = /*#__PURE__*/ createVoidElement("link") as VoidElementFactory<"link">;
+/** Creates `<meta>`: document metadata, narrowed by `charset`, `name`, `httpEquiv`, `property`, or `itemProp`. */
+export const meta = /*#__PURE__*/ createVoidElement("meta") as MetaElementFactory;
+/** Creates `<link>`: a link to an external resource, narrowed by `rel`. */
+export const link = /*#__PURE__*/ createVoidElement("link") as LinkElementFactory;
 /** Creates `<area>`: a clickable area inside an image map. */
 export const area = /*#__PURE__*/ createVoidElement("area") as VoidElementFactory<"area">;
-/** Creates `<base>`: the base URL for relative URLs in the document. */
-export const base = /*#__PURE__*/ createVoidElement("base") as VoidElementFactory<"base">;
+/** Creates `<base>`: the base URL and/or default target for relative URLs. Shorthand: `base(href)`. */
+export const base = /*#__PURE__*/ createBaseElement() as BaseElementFactory;
 /** Creates `<col>`: a column within a `<colgroup>`. */
 export const col = /*#__PURE__*/ createVoidElement("col") as VoidElementFactory<"col">;
 /** Creates `<embed>`: external content embedded at this point. */
@@ -1246,16 +1298,16 @@ export const html = /*#__PURE__*/ createHtmlElement() as DocumentElementFactory<
 export const hgroup = /*#__PURE__*/ createElement("hgroup") as ElementFactory<"hgroup">;
 
 // Other container-like
-/** Creates `<template>`: inert markup that is not rendered. */
-export const template = /*#__PURE__*/ createElement("template") as ElementFactory<"template">;
+/** Creates `<template>`: inert markup rendered into `element.content`. Shadow-root props require `shadowRootMode`. */
+export const template = /*#__PURE__*/ createTemplateElement() as TemplateElementFactory;
 /** Creates `<slot>`: a placeholder in a shadow tree. */
 export const slot = /*#__PURE__*/ createElement("slot") as ElementFactory<"slot">;
-/** Creates `<noscript>`: content shown when scripting is off. */
-export const noscript = /*#__PURE__*/ createElement("noscript") as ElementFactory<"noscript">;
-/** Creates `<script>`: a script. */
-export const script = /*#__PURE__*/ createElement("script") as ElementFactory<"script">;
-/** Creates `<style>`: a stylesheet. */
-export const style = /*#__PURE__*/ createElement("style") as ElementFactory<"style">;
+/** Creates `<noscript>`: content shown when scripting is off (accepts text shorthand or children). */
+export const noscript = /*#__PURE__*/ createTextElement("noscript") as TextElementFactory<"noscript">;
+/** Creates `<script>`: external or inline script, import map, speculation rules, or JSON-LD data block. */
+export const script = /*#__PURE__*/ createScriptElement() as ScriptElementFactory;
+/** Creates `<style>`: a stylesheet from CSS text, a reactive string signal, or a typed rule object. */
+export const style = /*#__PURE__*/ createStyleElement() as StyleElementFactory;
 /** Creates `<textarea>`: a multi-line text input. */
 export const textarea = /*#__PURE__*/ createElement("textarea") as ElementFactory<"textarea">;
 /** Creates `<meter>`: a scalar value within a known range. */

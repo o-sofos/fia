@@ -1768,7 +1768,7 @@ interface Diagnostic {
 
 A diagnostic Fia reported.
 
-Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L13)
+Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L14)
 
 
 ### `DiagnosticsOptions` {#DiagnosticsOptions}
@@ -1788,6 +1788,12 @@ interface DiagnosticsOptions {
    */
   a11y?: boolean | AuditOptions;
   /**
+   * Warn when a `<button>` has no behavior (no click/key handler on itself or
+   * a wrapping ancestor, not disabled, not a form submit/reset button with an
+   * associated form, and no `popovertarget`/`commandfor`). Default `true`.
+   */
+  deadButtons?: boolean;
+  /**
    * Receives each diagnostic instead of the default `console.warn`. A given
    * code at a given call site is reported once.
    */
@@ -1797,7 +1803,7 @@ interface DiagnosticsOptions {
 
 Options for {@link enableDiagnostics}.
 
-Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L28)
+Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L29)
 
 
 ### `enableDiagnostics` {#enableDiagnostics}
@@ -1817,6 +1823,9 @@ Turn on dev-mode warnings (`[Fia W1xx]`) for common mistakes:
 - **W107**: `Show`, `Each` or `Match` over something that reads no signals (static structure).
 - **W108**: `hydrate` (or a prerendered `body()`) found server HTML the client renders differently;
   the diagnostic's `subject` is the node where they part.
+- **W112**: a `<button>` has no behavior on itself or its wrapping context
+  (no handler, no associated form for `submit`/`reset`, not `disabled`, no
+  `popovertarget`/`commandfor`).
 - **W201–W233**: accessibility problems in the rendered page, checked against
   WCAG 2.2 AA after every DOM change (see `audit` in `fia/a11y`). Each is
   reported once per element, with the element as the diagnostic's `subject`.
@@ -1839,7 +1848,7 @@ if (import.meta.env?.DEV) {
 }
 ```
 
-Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L99)
+Exported from `fia/dev` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/dev/dev.ts#L111)
 
 
 ### `InspectedNode` {#InspectedNode}
@@ -2123,6 +2132,36 @@ interface AuditOptions {
 Options for {@link audit}.
 
 Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L53)
+
+
+### `BaseElementFactory` {#BaseElementFactory}
+
+```ts nocheck
+interface BaseElementFactory {
+  /** Create `<base>` with `href` shorthand. */
+  <const H extends string>(href: H): SmartElement<"base", { href: H }>;
+
+  /** Create `<base>` with `href` and additional props. */
+  <const H extends string, const P extends BaseWithoutHref>(
+    href: H,
+    props: P & ContextualValidateProps<P, BaseWithoutHref, "base">,
+  ): SmartElement<"base", P & { href: H }>;
+
+  /** Create `<base>` with props (`href`, `target`, or both required). */
+  <const P extends BaseProps>(
+    props: P & ContextualValidateProps<P, BaseProps, "base">,
+  ): SmartElement<"base", P>;
+}
+```
+
+Factory for `<base>`: requires `href`, `target`, or both.
+
+```ts nocheck
+base("https://example.com/");
+base({ href: "https://example.com/", target: "_blank" });
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L126)
 
 
 ### `Bindable` {#Bindable}
@@ -2515,7 +2554,7 @@ type DOMPropertyKey =
 Properties that should be set as DOM properties rather than attributes.
 These properties have special behavior and must be set directly on the element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L283)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L286)
 
 
 ### `ElementFactory` {#ElementFactory}
@@ -2636,7 +2675,7 @@ type ElementProps<K extends keyof HTMLElementTagNameMap> =
 
 Union of all attributes and event handlers for a given element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L530)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L571)
 
 
 ### `Err` {#Err}
@@ -2727,6 +2766,24 @@ Overloads: img(src, alt), img(src, alt, props), img(props with alt)
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ImgElementFactory.ts#L17)
 
 
+### `ImportMap` {#ImportMap}
+
+```ts nocheck
+interface ImportMap {
+    /** Top-level bare-specifier to URL mappings. */
+    readonly imports?: Readonly<Record<string, string>>;
+    /** Path-scoped specifier overrides. */
+    readonly scopes?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    /** Subresource integrity metadata keyed by resolved module URL. */
+    readonly integrity?: Readonly<Record<string, string>>;
+}
+```
+
+Structured payload for `<script type="importmap">`.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L703)
+
+
 ### `InteractiveElementFactory` {#InteractiveElementFactory}
 
 ```ts nocheck
@@ -2782,6 +2839,62 @@ Elements: button, summary, option, optgroup
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L31)
 
 
+### `JsonLd` {#JsonLd}
+
+```ts nocheck
+interface JsonLd {
+    /** JSON-LD context URI (typically `"https://schema.org"`). */
+    readonly "@context": "https://schema.org" | (string & {});
+    /** Schema.org entity type (e.g. `"WebSite"`, `"Article"`, `"Organization"`). */
+    readonly "@type": string;
+    /** Additional Schema.org fields. */
+    readonly [key: string]: JsonValue | undefined;
+}
+```
+
+Structured payload for `<script type="application/ld+json">` (Schema.org JSON-LD).
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L749)
+
+
+### `JsonValue` {#JsonValue}
+
+```ts nocheck
+type JsonValue =
+    | string
+    | number
+    | boolean
+    | null
+    | readonly JsonValue[]
+    | { readonly [key: string]: JsonValue | undefined };
+```
+
+JSON-serializable value for structured `<script>` data blocks.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L692)
+
+
+### `LinkElementFactory` {#LinkElementFactory}
+
+```ts nocheck
+interface LinkElementFactory {
+  /** Create `<link>` with `rel`-narrowed props. */
+  <const P extends LooseLinkProps>(
+    props: P & ContextualValidateProps<P, LooseLinkProps, "link">,
+  ): SmartElement<"link", P>;
+}
+```
+
+Factory for `<link>`: void element requiring valid `rel`-discriminated props.
+
+```ts nocheck
+link({ rel: "stylesheet", href: "/app.css" });
+link({ rel: "preload", as: "font", href: "/inter.woff2", crossOrigin: "anonymous" });
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L174)
+
+
 ### `MaybeSignal` {#MaybeSignal}
 
 ```ts nocheck
@@ -2792,6 +2905,30 @@ A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1815)
+
+
+### `MetaElementFactory` {#MetaElementFactory}
+
+```ts nocheck
+interface MetaElementFactory {
+  /** Create `<meta>` with discriminated and content-narrowed props. */
+  <const P extends LooseElementProps<"meta">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"meta">, "meta"> & ValidateMeta<P>,
+  ): SmartElement<"meta", P>;
+}
+```
+
+Factory for `<meta>`: void element requiring one of `charset`, `name`,
+`httpEquiv`, `property`, or `itemProp` with narrowed `content`.
+
+```ts nocheck
+meta({ charset: "utf-8" });
+meta({ name: "description", content: "My app" });
+meta({ name: "theme-color", content: "#000", media: "(prefers-color-scheme: dark)" });
+meta({ property: "og:title", content: "My app" });
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L221)
 
 
 ### `Mutable` {#Mutable}
@@ -3001,6 +3138,65 @@ Options for {@link run}: those of {@link build} plus the command line.
 Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L123)
 
 
+### `ScriptElementFactory` {#ScriptElementFactory}
+
+```ts nocheck
+interface ScriptElementFactory {
+  /** Create an inline `<script>` with code text (static or reactive). */
+  (code: TextContent): HTMLScriptElement;
+
+  /** Create an inline `<script>` with code text and inline-only props. */
+  <const P extends ScriptInlineProps>(
+    code: TextContent,
+    props: P & ContextualValidateProps<P, ScriptInlineProps, "script">,
+  ): SmartElement<"script", P>;
+
+  /** Create `<script type="importmap">` from a typed {@link ImportMap}. */
+  <const P extends WithoutText<ScriptImportMapAttrs>>(
+    props: P & ContextualValidateProps<P, WithoutText<ScriptImportMapAttrs>, "script">,
+    payload: ImportMap,
+  ): SmartElement<"script", P>;
+
+  /** Create `<script type="speculationrules">` from typed {@link SpeculationRules}. */
+  <const P extends WithoutText<ScriptSpeculationRulesAttrs>>(
+    props: P & ContextualValidateProps<P, WithoutText<ScriptSpeculationRulesAttrs>, "script">,
+    payload: SpeculationRules,
+  ): SmartElement<"script", P>;
+
+  /** Create `<script type="application/ld+json">` from typed {@link JsonLd}. */
+  <const P extends WithoutText<ScriptJsonLdAttrs>>(
+    props: P & ContextualValidateProps<P, WithoutText<ScriptJsonLdAttrs>, "script">,
+    payload: JsonLd,
+  ): SmartElement<"script", P>;
+
+  /** Create `<script type="application/json">` from a typed {@link JsonValue}. */
+  <const P extends WithoutText<ScriptJsonDataAttrs>>(
+    props: P & ContextualValidateProps<P, WithoutText<ScriptJsonDataAttrs>, "script">,
+    payload: JsonValue,
+  ): SmartElement<"script", P>;
+
+  /** Create an external `<script src="...">` with validated attributes. */
+  <const P extends ScriptExternalProps>(
+    props: P & ContextualValidateProps<P, ScriptExternalProps, "script">,
+  ): SmartElement<"script", P>;
+  // … see source
+}
+```
+
+Factory for `<script>`: enforces external vs inline rules, forbids `defer`
+and `noModule` on ES modules, and accepts typed structured payloads for
+`importmap`, `speculationrules`, `application/ld+json`, and `application/json`.
+
+```ts nocheck
+script({ src: "/app.js", defer: true });
+script({ type: "module", src: "/main.js" });
+script({ type: "importmap" }, { imports: { fia: "/esm/fia.js" } });
+script({ type: "application/ld+json" }, { "@context": "https://schema.org", "@type": "WebSite" });
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L337)
+
+
 ### `ServerWindow` {#ServerWindow}
 
 ```ts nocheck
@@ -3055,6 +3251,109 @@ double.value; // 10
 ```
 
 Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L864)
+
+
+### `SpeculationRule` {#SpeculationRule}
+
+```ts nocheck
+interface SpeculationRule {
+    /** Whether the rule names URLs explicitly or matches document links. */
+    readonly source?: "list" | "document";
+    /** Explicit URLs when `source` is `"list"` (or omitted). */
+    readonly urls?: readonly string[];
+    /** Document predicate matcher when `source` is `"document"`. */
+    readonly where?: Readonly<Record<string, JsonValue | undefined>>;
+    /** How eagerly the browser should speculate. */
+    readonly eagerness?: "immediate" | "eager" | "moderate" | "conservative";
+    /** Requirements imposed on the speculation. */
+    readonly requires?: readonly ("anonymous-client-ip-when-cross-origin")[];
+    /** Referrer policy for speculative fetches. */
+    readonly referrer_policy?: ReferrerPolicy;
+    /** Optional tag sent in `Sec-Speculation-Tags`. */
+    readonly tag?: string;
+    /** Target browsing context hint for prerendering. */
+    readonly target_hint?: "_self" | "_blank";
+    /** Expected `No-Vary-Search` header value. */
+    readonly expects_no_vary_search?: string;
+}
+```
+
+Single rule entry for `<script type="speculationrules">`.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L715)
+
+
+### `SpeculationRules` {#SpeculationRules}
+
+```ts nocheck
+interface SpeculationRules {
+    /** Rules for prefetching navigations. */
+    readonly prefetch?: readonly SpeculationRule[];
+    /** Rules for prerendering navigations. */
+    readonly prerender?: readonly SpeculationRule[];
+}
+```
+
+Structured payload for `<script type="speculationrules">`.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L739)
+
+
+### `StyleElementFactory` {#StyleElementFactory}
+
+```ts nocheck
+interface StyleElementFactory {
+  /** Create an empty `<style>` element (e.g. for `el.sheet.insertRule`). */
+  (): HTMLStyleElement;
+
+  /** Create `<style>` with static or reactive CSS text. */
+  (css: TextContent): HTMLStyleElement;
+
+  /** Create `<style>` with CSS text and props. */
+  <const P extends LooseElementProps<"style">>(
+    css: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<"style">, "style">,
+  ): SmartElement<"style", P>;
+
+  /** Create `<style>` from a typed CSS rule object. */
+  <const R extends StyleSheetInput>(rules: R & ValidateStyleSheet<R>): HTMLStyleElement;
+
+  /** Create `<style>` from a typed CSS rule object and props. */
+  <const R extends StyleSheetInput, const P extends LooseElementProps<"style">>(
+    rules: R & ValidateStyleSheet<R>,
+    props: P & ContextualValidateProps<P, LooseElementProps<"style">, "style">,
+  ): SmartElement<"style", P>;
+
+  /** Create `<style>` with props only. */
+  <const P extends LooseElementProps<"style">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"style">, "style">,
+  ): SmartElement<"style", P>;
+}
+```
+
+Factory for `<style>`: accepts raw/reactive CSS strings, typed CSS rule
+objects, or props only. Child element callbacks are rejected.
+
+```ts nocheck
+style("body { margin: 0; }");
+style({ body: { margin: 0, color: "CanvasText" } }, { media: "screen" });
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L268)
+
+
+### `StyleSheetInput` {#StyleSheetInput}
+
+```ts nocheck
+type StyleSheetInput = {
+  [selector: string]: StrictCSSProperties | StyleSheetInput;
+};
+```
+
+Recursive typed CSS rule map accepted by `style(rules)`.
+Supports selectors, custom properties, color objects, and nested at-rules.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L236)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -3159,6 +3458,42 @@ An SVG element factory that takes props only (`circle`, `rect`, `path`, …).
 Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L951)
 
 
+### `TemplateElementFactory` {#TemplateElementFactory}
+
+```ts nocheck
+interface TemplateElementFactory {
+  /** Create an empty `<template>`. */
+  (): HTMLTemplateElement;
+
+  /** Create `<template>` with props only. */
+  <const P extends StrictTemplateProps>(
+    props: P & ContextualValidateProps<P, StrictTemplateProps, "template">,
+  ): SmartElement<"template", P>;
+
+  /** Create `<template>` with inert children rendered into `element.content`. */
+  (children: ChildrenCallback<HTMLTemplateElement>): HTMLTemplateElement;
+
+  /** Create `<template>` with props and inert children rendered into `element.content`. */
+  <const P extends StrictTemplateProps>(
+    props: P & ContextualValidateProps<P, StrictTemplateProps, "template">,
+    children: ChildrenCallback<SmartElement<"template", P>>,
+  ): SmartElement<"template", P>;
+}
+```
+
+Factory for `<template>`: renders children into `element.content` (the inert
+`DocumentFragment`) so cloning works in real browsers and hydration matches
+parsed markup. Shadow-root props require `shadowRootMode`.
+
+```ts nocheck
+template(() => {
+  div("Reusable markup");
+});
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L404)
+
+
 ### `TextContent` {#TextContent}
 
 ```ts nocheck
@@ -3224,6 +3559,37 @@ Elements: h1-h6, p, div, span, article, section, aside, header, footer,
           ins, sub, sup, li, td, th, output
 
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L27)
+
+
+### `TitleElementFactory` {#TitleElementFactory}
+
+```ts nocheck
+interface TitleElementFactory {
+  /** Create `<title>` with static or reactive text. */
+  (text: TextContent): HTMLTitleElement;
+
+  /** Create `<title>` with text and props. */
+  <const P extends LooseElementProps<"title">>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<"title">, "title">,
+  ): SmartElement<"title", P>;
+
+  /** Create `<title>` with props (`textContent` required). */
+  <const P extends TitleProps>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"title">, "title">,
+  ): SmartElement<"title", P>;
+}
+```
+
+Factory for `<title>`: text-only (no child elements) and requires text
+content (WCAG 2.4.2).
+
+```ts nocheck
+title("My App");
+title($(() => `Inbox (${unread.value})`));
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L89)
 
 
 ### `TsApi` {#TsApi}
@@ -3461,7 +3827,7 @@ The event an element's `on*` handler receives: the DOM event `Ev` with
 `currentTarget` typed as the element `E` itself, so handlers read
 `e.currentTarget.value` without a cast.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L345)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L386)
 
 
 ### `VoidElementFactory` {#VoidElementFactory}

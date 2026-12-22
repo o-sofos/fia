@@ -5,7 +5,7 @@ import { $, Mut } from "../reactivity/reactivity";
 import { Catch, Each, Match, Portal, Show } from "../control/control";
 import { fragment } from "../context/context";
 import { setDiagnoseHook } from "../errors";
-import { a, body, button, div, h1, img, input, li, main, p, span, textarea, ul } from "../elements/elements";
+import { a, body, button, div, h1, img, input, li, main, p, span, template, textarea, ul } from "../elements/elements";
 import { circle as svgCircle, svg as svgSvg, text as svgText } from "../svg/svg";
 import { expectNoLeaks, fire } from "../../testing/mod";
 
@@ -288,6 +288,19 @@ describe("hydrate", () => {
     let unmount = (): void => {};
     expect(warnings(() => (unmount = hydrate(App, host)))).toEqual([]);
     expect(host.querySelector("textarea")!.value).toBe("note");
+    unmount();
+  });
+
+  test("adopts children inside a <template>'s content DocumentFragment", () => {
+    const App = () => div(() => template(() => span("inert")));
+    const html = ssr(App);
+    const host = serve(html);
+    const tmpl = host.querySelector("template")!;
+    const kept = tmpl.content.querySelector("span")!;
+    let unmount = (): void => {};
+    expect(warnings(() => (unmount = hydrate(App, host)))).toEqual([]);
+    expect(tmpl.content.querySelector("span") === kept).toBe(true);
+    expect(tmpl.content.textContent).toBe("inert");
     unmount();
   });
 

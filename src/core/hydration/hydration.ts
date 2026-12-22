@@ -128,8 +128,16 @@ const hook: Hydration = {
     if (node !== null && node.nodeType === 1 && (node as Element).localName === tag && (node as Element).namespaceURI === ns) {
       advance(c, node);
       if (c.first === null) c.first = node;
-      // A textarea's text is its default value, not children the client renders
-      cursors.set(node, tag === "textarea" ? over(null, null) : over(node.firstChild, node.lastChild));
+      // A textarea's text is its default value, not children the client renders;
+      // a template's children live in its inert content DocumentFragment
+      if (tag === "template") {
+        const content = (node as HTMLTemplateElement).content;
+        const inner = over(content.firstChild, content.lastChild);
+        cursors.set(node, inner);
+        cursors.set(content, inner);
+      } else {
+        cursors.set(node, tag === "textarea" ? over(null, null) : over(node.firstChild, node.lastChild));
+      }
       const el = node as Element;
       if (ns === HTML_NS && el.attributes.length > 0) {
         const attrs = new Map<string, string | null>();
@@ -146,6 +154,7 @@ const hook: Hydration = {
     const c = cursors.get(element);
     if (c === undefined) return;
     cursors.delete(element);
+    if (element.localName === "template") cursors.delete((element as HTMLTemplateElement).content);
     // Server attributes the client never set go, unless code changed them since
     const attrs = serverAttrs.get(element);
     if (attrs !== undefined) {

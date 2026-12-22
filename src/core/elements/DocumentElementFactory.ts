@@ -68,18 +68,21 @@ function headKey(el: Element): string | undefined {
       return el.localName;
     case "meta": {
       if (el.hasAttribute("charset")) return "meta charset";
+      const media = el.getAttribute("media");
+      const mediaKey = media !== null ? ` media=${media.toLowerCase()}` : "";
       for (const attr of ["name", "property", "http-equiv", "itemprop"]) {
         const value = el.getAttribute(attr);
-        if (value !== null) return `meta ${attr}=${value.toLowerCase()}`;
+        if (value !== null) return `meta ${attr}=${value.toLowerCase()}${mediaKey}`;
       }
       return undefined;
     }
     case "link": {
       const rel = el.getAttribute("rel");
       if (rel === null) return undefined;
+      const relLower = rel.toLowerCase();
       // The page has one canonical URL and one icon of each size
-      if (rel === "canonical") return "link canonical";
-      return `link ${rel.toLowerCase()} ${el.getAttribute("href") ?? ""} ${el.getAttribute("sizes") ?? ""}`;
+      if (relLower === "canonical") return "link canonical";
+      return `link ${relLower} ${el.getAttribute("href") ?? ""} ${el.getAttribute("sizes") ?? ""}`;
     }
     default:
       return undefined;

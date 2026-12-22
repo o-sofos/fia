@@ -3,7 +3,7 @@
  */
 
 import { getOwner, onCleanup, runWithOwner, untrack } from "../reactivity/reactivity";
-import { popExecutionContext, pushExecutionContext, serverRendering } from "../context/context";
+import { popExecutionContext, pushExecutionContext, serverRendering, type ExecutionContext } from "../context/context";
 
 /** A mount callback may return a cleanup, run when the element's scope is torn down. */
 export type MountCallback = () => void | (() => void);
@@ -65,10 +65,11 @@ const registerOnMount = (cb: MountCallback): void => {
 export function renderChildren<E extends Element>(
     element: E,
     children: (el: E, onMount: (cb: MountCallback) => void) => void,
+    target: ExecutionContext = element,
 ): void {
     const prevMountList = activeMountList;
     activeMountList = null;
-    pushExecutionContext(element);
+    pushExecutionContext(target);
     let callbacks: MountCallback[] | null;
     try {
         children(element, registerOnMount);

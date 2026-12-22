@@ -5,12 +5,68 @@ import type {
     Target,
     AnchorRel,
     ReferrerPolicy,
-    CrossOrigin,
-    FetchPriority,
-    LinkAs,
-    LinkRel,
-    HttpEquiv
 } from "./enums.ts";
+
+// Re-export document metadata (<head>) attributes for backwards compatibility
+export type {
+    BaseHrefAttrs,
+    BaseTargetAttrs,
+    BaseElemAttrs,
+    LinkSizes,
+    AlternateLinkType,
+    BaseLinkAttrs,
+    LinkPreloadAttrs,
+    LinkPreloadImageHrefAttrs,
+    LinkPreloadImageSrcsetAttrs,
+    LinkPreloadOtherAttrs,
+    LinkModulepreloadAttrs,
+    LinkStylesheetAttrs,
+    LinkAlternateStylesheetAttrs,
+    LinkIconAttrs,
+    LinkMaskIconAttrs,
+    LinkOriginHintAttrs,
+    LinkExpectAttrs,
+    LinkAlternateAttrs,
+    LinkOtherRel,
+    LinkOtherAttrs,
+    LinkAttrs,
+    RobotsToken,
+    RobotsContent,
+    FormatDetectionToken,
+    FormatDetectionContent,
+    ColorSchemeMetaContent,
+    TwitterCardContent,
+    RefreshContent,
+    OgTypeContent,
+    MetaNameContentMap,
+    MetaHttpEquivContentMap,
+    MetaPropertyContentMap,
+    BaseMetaAttrs,
+    MetaNameAttrs,
+    MetaHttpEquivAttrs,
+    MetaCharsetAttrs,
+    MetaPropertyAttrs,
+    MetaItemPropAttrs,
+    MetaAttrs,
+    JsonValue,
+    ImportMap,
+    SpeculationRule,
+    SpeculationRules,
+    JsonLd,
+    ScriptClassicAttrs,
+    ScriptModuleAttrs,
+    ScriptInlineClassicAttrs,
+    ScriptInlineModuleAttrs,
+    ScriptImportMapAttrs,
+    ScriptSpeculationRulesAttrs,
+    ScriptJsonLdAttrs,
+    ScriptJsonDataAttrs,
+    ScriptAttrs,
+    StyleAttrs,
+    TemplatePlainAttrs,
+    TemplateShadowAttrs,
+    TemplateAttrs,
+} from "./head.ts";
 
 // =============================================================================
 // IMAGE MAPS
@@ -235,206 +291,6 @@ export interface LiAttrs extends GlobalAttributes {
 }
 
 // =============================================================================
-// DOCUMENT METADATA (link, meta, script, style)
-// =============================================================================
-
-/**
- * Base attributes for link elements.
- */
-export interface BaseLinkAttrs extends GlobalAttributes {
-    /** URL of the linked resource. */
-    href?: Bindable<string>;
-    /** Media type of the linked resource. */
-    type?: Bindable<string>;
-    /** CORS settings. */
-    crossOrigin?: Bindable<CrossOrigin>;
-    /** Integrity metadata. */
-    integrity?: Bindable<string>;
-    /** Referrer policy for fetches. */
-    referrerPolicy?: Bindable<ReferrerPolicy>;
-    /** Language of the linked resource. */
-    hreflang?: Bindable<string>;
-    /** Fetch priority hint. */
-    fetchPriority?: Bindable<FetchPriority>;
-    /** Whether the element is blocking. */
-    blocking?: Bindable<"render">;
-    /** Color for mask-icon. */
-    color?: Bindable<string>;
-    /** Whether the link is disabled. */
-    disabled?: Bindable<boolean>;
-}
-
-export interface LinkPreloadAttrs extends BaseLinkAttrs {
-    /** Relationship to the linked resource. */
-    rel: Bindable<"preload" | "modulepreload">;
-    /** Potential destination for a preload request. */
-    as: Bindable<LinkAs>;
-    /** Media query for the resource. */
-    media?: Bindable<string>;
-    /** Source set for responsive images. */
-    imageSrcset?: Bindable<string>;
-    /** Sizes for responsive images. */
-    imageSizes?: Bindable<string>;
-    sizes?: never;
-}
-
-export interface LinkStylesheetAttrs extends BaseLinkAttrs {
-    /** Relationship to the linked resource. */
-    rel: Bindable<"stylesheet">;
-    imageSrcset?: never;
-    imageSizes?: never;
-    sizes?: never;
-    as?: never;
-    /** Media query for the resource. */
-    media?: Bindable<string>;
-}
-
-export interface LinkIconAttrs extends BaseLinkAttrs {
-    /** Relationship to the linked resource. */
-    rel: Bindable<"icon" | "apple-touch-icon">;
-    /** Sizes for icons. */
-    sizes?: Bindable<string>;
-    imageSrcset?: never;
-    imageSizes?: never;
-    as?: never;
-    media?: Bindable<string>;
-}
-
-export interface LinkOtherAttrs extends BaseLinkAttrs {
-    /** Relationship to the linked resource. */
-    rel?: Bindable<LinkRel>;
-    sizes?: never;
-    imageSrcset?: never;
-    imageSizes?: never;
-    as?: never;
-    media?: Bindable<string>;
-}
-
-/**
- * Attributes for link elements (discriminated union).
- */
-export type LinkAttrs = StrictUnion<LinkPreloadAttrs | LinkStylesheetAttrs | LinkIconAttrs | LinkOtherAttrs>;
-
-/**
- * Attributes for the base element (document base URL).
- */
-export interface BaseElemAttrs extends GlobalAttributes {
-    /** Base URL for relative URLs in the document. */
-    href?: Bindable<string>;
-    /** Default browsing context for navigations from the document. */
-    target?: Bindable<Target>;
-}
-
-/**
- * Base attributes for meta elements.
- */
-export interface BaseMetaAttrs extends GlobalAttributes {
-    /** Metadata content. */
-    content: Bindable<string>;
-}
-
-export interface MetaNameAttrs extends BaseMetaAttrs {
-    /** Name of the metadata. */
-    name: Bindable<string>;
-    httpEquiv?: never;
-    charset?: never;
-    property?: never;
-}
-
-export interface MetaHttpEquivAttrs extends BaseMetaAttrs {
-    name?: never;
-    /** Pragma directive. */
-    httpEquiv: Bindable<HttpEquiv>;
-    charset?: never;
-    property?: never;
-}
-
-export interface MetaCharsetAttrs extends GlobalAttributes {
-    /** Character encoding. */
-    charset: Bindable<"utf-8">;
-    name?: never;
-    httpEquiv?: never;
-    content?: never;
-    property?: never;
-}
-
-/**
- * Open Graph (and other RDFa) metadata, which link previews read:
- * `meta({ property: "og:title", content: "My app" })`.
- */
-export interface MetaPropertyAttrs extends BaseMetaAttrs {
-    /** The property, e.g. `"og:title"`, `"og:image"`. */
-    property: Bindable<string>;
-    name?: never;
-    httpEquiv?: never;
-    charset?: never;
-}
-
-/**
- * Attributes for meta elements (discriminated union).
- */
-export type MetaAttrs = StrictUnion<MetaNameAttrs | MetaHttpEquivAttrs | MetaCharsetAttrs | MetaPropertyAttrs>;
-
-/**
- * Base attributes for script elements.
- */
-export interface BaseScriptAttrs extends GlobalAttributes {
-    /** URL of the script. */
-    src?: Bindable<string>;
-    /** Type of the script. */
-    type?: Bindable<string>;
-    /** Whether to execute asynchronously. */
-    async?: Bindable<boolean>;
-    /** Whether to defer execution. */
-    defer?: Bindable<boolean>;
-    /** CORS settings. */
-    crossOrigin?: Bindable<CrossOrigin>;
-    /** Integrity metadata. */
-    integrity?: Bindable<string>;
-    /** Referrer policy for fetches. */
-    referrerPolicy?: Bindable<ReferrerPolicy>;
-    /** Whether the element is blocking. */
-    blocking?: Bindable<"render">;
-    /** Fetch priority hint. */
-    fetchPriority?: Bindable<FetchPriority>;
-    /** Whether to execute without blocking parser. */
-    noModule?: Bindable<boolean>;
-}
-
-export interface ScriptClassicAttrs extends BaseScriptAttrs {
-    /** Type of the script. */
-    type?: Bindable<"text/javascript" | "application/javascript">;
-}
-
-export interface ScriptModuleAttrs extends BaseScriptAttrs {
-    /** Type of the script. */
-    type: Bindable<"module">;
-}
-
-export interface ScriptImportMapAttrs extends BaseScriptAttrs {
-    /** Type of the script. */
-    type: Bindable<"importmap">;
-    src?: never;
-    async?: never;
-    defer?: never;
-}
-
-/**
- * Attributes for script elements (discriminated union).
- */
-export type ScriptAttrs = StrictUnion<ScriptClassicAttrs | ScriptModuleAttrs | ScriptImportMapAttrs>;
-
-/**
- * Attributes for style elements.
- */
-export interface StyleAttrs extends GlobalAttributes {
-    /** Media query for the style. */
-    media?: Bindable<string>;
-    /** Whether the style is blocking. */
-    blocking?: Bindable<"render">;
-}
-
-// =============================================================================
 // WEB COMPONENTS
 // =============================================================================
 
@@ -444,18 +300,4 @@ export interface StyleAttrs extends GlobalAttributes {
 export interface SlotAttrs extends GlobalAttributes {
     /** Name of the slot. */
     name?: Bindable<string>;
-}
-
-/**
- * Attributes for template elements.
- */
-export interface TemplateAttrs extends GlobalAttributes {
-    /** Shadow root mode. */
-    shadowRootMode?: Bindable<"open" | "closed">;
-    /** Whether shadow root delegates focus. */
-    shadowRootDelegatesFocus?: Bindable<boolean>;
-    /** Whether shadow root is clonable. */
-    shadowRootClonable?: Bindable<boolean>;
-    /** Whether shadow root is serializable. */
-    shadowRootSerializable?: Bindable<boolean>;
 }

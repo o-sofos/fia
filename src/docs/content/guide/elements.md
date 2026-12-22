@@ -161,12 +161,43 @@ html({ lang: "en" }, () => {
 
 - `html(props, children)` sets attributes on `<html>` (`lang` is how screen readers pick a voice) and runs its children with `<html>` as the parent. It's optional: `head()` and `body()` work at the top level on their own.
 - `body()` replaces the body's content, as `mount()` replaces its target's, and applies its props to `<body>`.
-- `head()` adds its tags to `<head>`. A `<title>` or `<base>`, a `<meta>` with the same `name`, `property`, `http-equiv`, `itemprop` or `charset`, and a `<link>` with the same `rel` and `href` replace the tag already in the page, so an HTML file can keep a fallback title. `<style>` and `<script>` are always added. Keep `<meta charset>` in the HTML file: the browser reads it from the first bytes of the page, before any script runs.
+- `head()` adds its tags to `<head>`. A `<title>` or `<base>`, a `<meta>` with the same `name` (plus `media`, so light and dark `theme-color` pairs both stay), `property`, `http-equiv`, `itemprop` or `charset`, and a `<link>` with the same `rel` and `href` replace the tag already in the page, so an HTML file can keep a fallback title. `<style>` and `<script>` are always added. Keep `<meta charset>` in the HTML file: the browser reads it from the first bytes of the page, before any script runs.
 - Each renders under a root of its own, so effects inside have an owner, and each returns the page's element. Calling one again (when hot reload re-runs the module) disposes what the last call rendered and renders afresh.
 - `bun run build` runs `main.ts` once to write the page's HTML ahead of time, and the browser's run of `main.ts` takes it over: see [Dev server and build](dev-and-build.md).
 - Inside any other parent they're ordinary element functions: in a [server render](server-rendering.md), `html(() => { head(...); body(...) })` builds a whole document.
 
 `fia/check` and `fia/dev` don't report these three at the top level of a module: [W103](../errors.md#w103) is for the other elements.
+
+### Head metadata elements
+
+All eight elements valid inside `<head>` are strictly typed and narrowed:
+
+```ts
+head(() => {
+  title("My app"); // text-only, required (WCAG 2.4.2)
+  base("https://example.com/", { target: "_blank" });
+  link({ rel: "stylesheet", href: "/app.css" });
+  link({ rel: "preload", as: "font", href: "/inter.woff2", crossOrigin: "anonymous" });
+  meta({ name: "color-scheme", content: "light dark" });
+  meta({ name: "theme-color", content: "#ffffff", media: "(prefers-color-scheme: light)" });
+  meta({ name: "theme-color", content: "#111111", media: "(prefers-color-scheme: dark)" });
+  meta({ httpEquiv: "refresh", content: "30; url=/next" });
+  style({ body: { margin: 0, padding: "1rem" } }, { media: "screen" });
+  script({ type: "importmap" }, { imports: { fia: "/esm/fia.js" } });
+  script({ type: "application/ld+json" }, { "@context": "https://schema.org", "@type": "WebSite", name: "My app" });
+  noscript("Enable JavaScript to use this app.");
+  template(() => span("Reusable inert markup")); // renders into template.content
+});
+```
+
+- `title` requires text (or `textContent`) and rejects element children.
+- `base` requires `href`, `target`, or both, and accepts `base(href)` as shorthand.
+- `link` is discriminated by `rel`: `stylesheet` / `alternate stylesheet` (requires `title`), `preload` (requires `as`; `imageSrcset`/`imageSizes` only for `as: "image"`), `modulepreload` (`as` optional), `icon` / `apple-touch-icon` (validated `sizes`), `mask-icon` (`color`), `preconnect` / `dns-prefetch`, `expect`, `alternate`, and standard link relations.
+- `meta` requires exactly one of `charset` (`"utf-8"`), `name`, `httpEquiv`, `property`, or `itemProp`. Known `name`, `httpEquiv`, and `property` values narrow `content` (e.g. `color-scheme`, `referrer`, `robots`, `format-detection`, `twitter:card`, `refresh`, `og:type`), and `media` is restricted to `name: "theme-color"`.
+- `style` accepts CSS text, a reactive string signal, or a validated CSS rule object (supporting nested at-rules, custom properties, color objects, and auto-px numbers), plus props; child element callbacks are rejected.
+- `script` separates external (`src`) from inline scripts, forbids `defer` and `noModule` on `type: "module"`, and accepts typed payloads for `importmap` (`ImportMap`), `speculationrules` (`SpeculationRules`), `application/ld+json` (`JsonLd`), and `application/json` (`JsonValue`), escaping `<` as `\u003c`.
+- `noscript` accepts text shorthand, props, or children.
+- `template` renders children into `element.content` (the inert `DocumentFragment`) so cloning and hydration work in real browsers, and requires `shadowRootMode` for declarative Shadow DOM attributes.
 
 ## How nesting works
 
@@ -177,9 +208,10 @@ Fia keeps a stack of parents. An element function appends its element to the top
 | Kind | Examples | Extra shapes |
 |---|---|---|
 | Standard | `section`, `nav`, `form`, `ul`, `table`, `dialog` | none |
-| Text | `h1`–`h6`, `p`, `div`, `span`, `li`, `td`, `label`, `code` | text first |
+| Text | `h1`–`h6`, `p`, `div`, `span`, `li`, `td`, `label`, `code`, `noscript` | text first |
 | Interactive | `button`, `summary`, `option`, `optgroup` | text + click handler |
-| Void | `input`, `img`, `br`, `hr`, `meta`, `link` | props only |
+| Void | `input`, `img`, `br`, `hr`, `meta`, `link`, `base` | props only (`base(href)`, `img(src, alt)`) |
+| Metadata | `title`, `style`, `script`, `template` | text / CSS rules / JSON payloads / inert `content` |
 | Document | `html`, `head`, `body` | the page's own at the top level |
 
 The [API reference](../../../../docs/api.md#html-elements) lists every element function.
