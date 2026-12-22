@@ -107,11 +107,11 @@ export function Home() {
         span({ class: "pill-tag", textContent: `v${VERSION}` });
         span("Under active development: APIs may change");
       });
-      h1("Reactive UI in plain TypeScript");
+      h1("Fast as vanilla. Safe for agents.");
       p({
         class: "lead",
         textContent:
-          "Fia is a small library of fine-grained signals and typed element functions. No JSX, no virtual DOM, no compiler and no dependencies.",
+          "Zero VDOM, zero JSX, zero compiler. Immutable state, explicit Result errors, and fia/check diagnostics so every edit — human or AI — stays sound.",
       });
       div({ class: "hero-actions" }, () => {
         a({ class: "btn primary", href: "#/tutorial/1-first-app" }, () => {
