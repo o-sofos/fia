@@ -18,6 +18,7 @@
     "scripts/check-fia.ts",
     "scripts/check-template.ts",
     "scripts/check-vscode.ts",
+    "scripts/publish.ts",
     "scripts/lib",
     "evals/run.ts",
     "create-fia/index.js",

@@ -1,0 +1,337 @@
+/**
+ * Publishes a Fia release across all registries in order:
+ *   1. Verify version alignment (jsr.json, create-fia, vscode-fia)
+ *   2. Run release gates (unless --skip-gates)
+ *   3. Push tag v<version> & wait for JSR (@fia/core) to serve <version>
+ *   4. Package & publish vscode-fia to VS Code Marketplace and Open VSX
+ *   5. Publish create-fia to npm
+ *
+ * Already-published registries at <version> are skipped automatically, so it
+ * is safe to re-run after fixing auth or a transient failure.
+ *
+ * Usage:
+ *   bun run publish:all --dry-run
+ *   bun run publish:all
+ *   bun run publish:all --skip-gates
+ *   bun run publish:all --skip-ovsx
+ */
+
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+const ROOT = path.resolve(import.meta.dir, "..");
+const args = new Set(process.argv.slice(2));
+const DRY_RUN = args.has("--dry-run");
+const SKIP_GATES = args.has("--skip-gates");
+const SKIP_JSR = args.has("--skip-jsr");
+const SKIP_VSCE = args.has("--skip-vsce");
+const SKIP_OVSX = args.has("--skip-ovsx");
+const SKIP_NPM = args.has("--skip-npm");
+
+interface VersionManifest {
+  readonly version?: unknown;
+}
+
+interface JsrPackageInfo {
+  readonly latestVersion?: unknown;
+  readonly score?: unknown;
+}
+
+interface OpenVsxInfo {
+  readonly version?: unknown;
+  readonly error?: unknown;
+}
+
+interface StepResult {
+  readonly name: string;
+  readonly status: "published" | "already-live" | "dry-run" | "skipped" | "failed";
+  readonly detail: string;
+}
+
+function readVersion(relPath: string): string {
+  const full = path.join(ROOT, relPath);
+  const parsed = JSON.parse(readFileSync(full, "utf8")) as VersionManifest;
+  if (typeof parsed.version !== "string" || parsed.version.length === 0) {
+    throw new Error(`Missing or invalid "version" in ${relPath}`);
+  }
+  return parsed.version;
+}
+
+function run(cmd: readonly string[], cwd: string = ROOT): number {
+  console.log(`\n$ ${cmd.join(" ")}`);
+  const proc = Bun.spawnSync([...cmd], {
+    cwd,
+    stdin: "inherit",
+    stdout: "inherit",
+    stderr: "inherit",
+    env: process.env,
+  });
+  return proc.exitCode;
+}
+
+function capture(cmd: readonly string[], cwd: string = ROOT): { code: number; stdout: string; stderr: string } {
+  const proc = Bun.spawnSync([...cmd], {
+    cwd,
+    stdout: "pipe",
+    stderr: "pipe",
+    env: process.env,
+  });
+  return {
+    code: proc.exitCode,
+    stdout: proc.stdout.toString("utf8").trim(),
+    stderr: proc.stderr.toString("utf8").trim(),
+  };
+}
+
+async function getJsrStatus(): Promise<{ latestVersion: string | null; score: number | null }> {
+  try {
+    const res = await fetch("https://api.jsr.io/scopes/fia/packages/core");
+    if (!res.ok) return { latestVersion: null, score: null };
+    const data = (await res.json()) as JsrPackageInfo;
+    return {
+      latestVersion: typeof data.latestVersion === "string" ? data.latestVersion : null,
+      score: typeof data.score === "number" ? data.score : null,
+    };
+  } catch {
+    return { latestVersion: null, score: null };
+  }
+}
+
+async function getOpenVsxVersion(): Promise<string | null> {
+  try {
+    const res = await fetch("https://open-vsx.org/api/o-sofos/fia");
+    if (!res.ok) return null;
+    const data = (await res.json()) as OpenVsxInfo;
+    return typeof data.version === "string" ? data.version : null;
+  } catch {
+    return null;
+  }
+}
+
+function getMarketplaceVersion(): string | null {
+  const vsceBin = path.join(ROOT, "node_modules/.bin/vsce");
+  if (!existsSync(vsceBin)) return null;
+  const out = capture([vsceBin, "show", "o-sofos.fia"]);
+  if (out.code !== 0) return null;
+  const match = out.stdout.match(/^\s*Version:\s+(\S+)\s*$/m);
+  return match?.[1] ?? null;
+}
+
+function getNpmVersion(): string | null {
+  const out = capture(["npm", "view", "create-fia", "version"]);
+  if (out.code !== 0 || out.stdout.length === 0) return null;
+  return out.stdout;
+}
+
+async function waitForJsr(target: string, timeoutMs: number = 300_000): Promise<{ ok: boolean; score: number | null }> {
+  const deadline = Date.now() + timeoutMs;
+  process.stdout.write(`Waiting for JSR to serve @fia/core@${target}`);
+  while (Date.now() < deadline) {
+    const status = await getJsrStatus();
+    if (status.latestVersion === target) {
+      console.log(` done (score: ${status.score ?? "unknown"})`);
+      return { ok: true, score: status.score };
+    }
+    process.stdout.write(".");
+    await Bun.sleep(5000);
+  }
+  console.log(" timed out");
+  return { ok: false, score: null };
+}
+
+async function main(): Promise<void> {
+  console.log(DRY_RUN ? "=== Fia Release Publisher (DRY RUN) ===" : "=== Fia Release Publisher ===");
+
+  // 1. Verify versions match across all published manifests
+  const jsrVersion = readVersion("jsr.json");
+  const templateVersion = readVersion("create-fia/package.json");
+  const vscodeVersion = readVersion("vscode-fia/package.json");
+
+  if (jsrVersion !== templateVersion || jsrVersion !== vscodeVersion) {
+    throw new Error(
+      `Version mismatch:\n` +
+        `  jsr.json:                ${jsrVersion}\n` +
+        `  create-fia/package.json: ${templateVersion}\n` +
+        `  vscode-fia/package.json: ${vscodeVersion}`,
+    );
+  }
+
+  const version = jsrVersion;
+  const tag = `v${version}`;
+  console.log(`Target version: ${version} (tag ${tag})`);
+
+  // Ensure clean working tree in live mode
+  if (!DRY_RUN) {
+    const status = capture(["git", "status", "--porcelain"]);
+    if (status.stdout.length > 0) {
+      throw new Error(`Working tree is dirty. Commit or stash changes first:\n${status.stdout}`);
+    }
+  }
+
+  // 2. Run release gates
+  if (!SKIP_GATES) {
+    const gates: readonly (readonly string[])[] = [
+      ["bun", "run", "test:types"],
+      ["bun", "run", "test:coverage"],
+      ["bun", "run", "size"],
+      ["bun", "run", "check:pure"],
+      ["bun", "run", "check:escapes"],
+      ["bun", "run", "check:fia"],
+      ["bun", "run", "check:docs"],
+      ["bun", "run", "check:template"],
+      ["bun", "run", "check:evals"],
+      ["bun", "run", "check:vscode"],
+      ["bun", "test", "src/core", "-t", "property", "--timeout", "120000"],
+    ];
+    if (DRY_RUN) {
+      console.log(`\n[dry-run] Would run ${gates.length} release gates + fuzz (skipped in dry-run)`);
+    } else {
+      for (const cmd of gates) {
+        const isFuzz = cmd.includes("property");
+        const proc = Bun.spawnSync([...cmd], {
+          cwd: ROOT,
+          stdin: "inherit",
+          stdout: "inherit",
+          stderr: "inherit",
+          env: isFuzz ? { ...process.env, FIA_FUZZ_SCALE: "20" } : process.env,
+        });
+        if (proc.exitCode !== 0) {
+          throw new Error(`Gate failed: ${cmd.join(" ")}`);
+        }
+      }
+    }
+  }
+
+  const results: StepResult[] = [];
+
+  // 3. JSR (@fia/core) via git tag v<version>
+  const jsr = await getJsrStatus();
+  if (SKIP_JSR) {
+    results.push({ name: "JSR (@fia/core)", status: "skipped", detail: `live: ${jsr.latestVersion ?? "unknown"}` });
+  } else if (jsr.latestVersion === version) {
+    results.push({ name: "JSR (@fia/core)", status: "already-live", detail: `${version} (score: ${jsr.score ?? "?"})` });
+  } else if (DRY_RUN) {
+    results.push({
+      name: "JSR (@fia/core)",
+      status: "dry-run",
+      detail: `would push main + ${tag} (live: ${jsr.latestVersion ?? "unknown"})`,
+    });
+  } else {
+    const tagExists = capture(["git", "rev-parse", "-q", "--verify", `refs/tags/${tag}`]).code === 0;
+    if (!tagExists) {
+      if (run(["git", "tag", tag]) !== 0) throw new Error(`Failed to create tag ${tag}`);
+    }
+    if (run(["git", "push", "origin", "main"]) !== 0) throw new Error("Failed to push main");
+    if (run(["git", "push", "origin", tag]) !== 0) throw new Error(`Failed to push ${tag}`);
+    const waited = await waitForJsr(version);
+    if (!waited.ok) {
+      throw new Error(`JSR did not publish ${version} within 5 minutes. Check GitHub Actions.`);
+    }
+    results.push({ name: "JSR (@fia/core)", status: "published", detail: `${version} (score: ${waited.score ?? "?"})` });
+  }
+
+  // 4. VS Code Extension (package once, publish BEFORE create-fia)
+  const vsixPath = path.join(ROOT, `vscode-fia/fia-${version}.vsix`);
+  const needsVsix = !SKIP_VSCE || !SKIP_OVSX;
+  if (needsVsix && !DRY_RUN && !existsSync(vsixPath)) {
+    if (run(["bun", "run", "package:vscode"]) !== 0) {
+      throw new Error("Failed to package vscode-fia");
+    }
+  }
+
+  // 4a. VS Code Marketplace
+  const vsceLive = getMarketplaceVersion();
+  const vsceBin = path.join(ROOT, "node_modules/.bin/vsce");
+  if (SKIP_VSCE) {
+    results.push({ name: "VS Code Marketplace", status: "skipped", detail: `live: ${vsceLive ?? "unknown"}` });
+  } else if (vsceLive === version) {
+    results.push({ name: "VS Code Marketplace", status: "already-live", detail: version });
+  } else if (DRY_RUN) {
+    results.push({
+      name: "VS Code Marketplace",
+      status: "dry-run",
+      detail: `would publish vscode-fia/fia-${version}.vsix (live: ${vsceLive ?? "unknown"})`,
+    });
+  } else {
+    const code = run([vsceBin, "publish", "--packagePath", vsixPath]);
+    results.push(
+      code === 0
+        ? { name: "VS Code Marketplace", status: "published", detail: version }
+        : { name: "VS Code Marketplace", status: "failed", detail: `exit ${code} (run \`${vsceBin} login o-sofos\`?)` },
+    );
+  }
+
+  // 4b. Open VSX
+  const ovsxLive = await getOpenVsxVersion();
+  if (SKIP_OVSX) {
+    results.push({ name: "Open VSX", status: "skipped", detail: `live: ${ovsxLive ?? "unknown"}` });
+  } else if (ovsxLive === version) {
+    results.push({ name: "Open VSX", status: "already-live", detail: version });
+  } else if (DRY_RUN) {
+    const hasPat = typeof process.env["OVSX_PAT"] === "string" && process.env["OVSX_PAT"].length > 0;
+    results.push({
+      name: "Open VSX",
+      status: "dry-run",
+      detail: `would publish vscode-fia/fia-${version}.vsix (live: ${ovsxLive ?? "unknown"}, OVSX_PAT: ${hasPat ? "set" : "unset"})`,
+    });
+  } else if (!process.env["OVSX_PAT"]) {
+    results.push({ name: "Open VSX", status: "failed", detail: "OVSX_PAT is not set" });
+  } else {
+    const code = run(["bun", "x", "ovsx", "publish", vsixPath]);
+    results.push(
+      code === 0
+        ? { name: "Open VSX", status: "published", detail: version }
+        : { name: "Open VSX", status: "failed", detail: `exit ${code}` },
+    );
+  }
+
+  // 5. npm (create-fia)
+  const npmLive = getNpmVersion();
+  if (SKIP_NPM) {
+    results.push({ name: "npm (create-fia)", status: "skipped", detail: `live: ${npmLive ?? "unknown"}` });
+  } else if (npmLive === version) {
+    results.push({ name: "npm (create-fia)", status: "already-live", detail: version });
+  } else if (DRY_RUN) {
+    results.push({
+      name: "npm (create-fia)",
+      status: "dry-run",
+      detail: `would run npm publish in create-fia/ (live: ${npmLive ?? "unknown"})`,
+    });
+  } else {
+    // Only publish create-fia if VS Code Marketplace succeeded or was already live (or explicitly skipped)
+    const vsceOk = results.some(
+      (r) =>
+        r.name === "VS Code Marketplace" &&
+        (r.status === "published" || r.status === "already-live" || r.status === "skipped"),
+    );
+    if (!vsceOk) {
+      results.push({
+        name: "npm (create-fia)",
+        status: "skipped",
+        detail: "waiting for VS Code Marketplace publish first",
+      });
+    } else {
+      const code = run(["npm", "publish"], path.join(ROOT, "create-fia"));
+      results.push(
+        code === 0
+          ? { name: "npm (create-fia)", status: "published", detail: version }
+          : { name: "npm (create-fia)", status: "failed", detail: `exit ${code} (run \`npm login\`?)` },
+      );
+    }
+  }
+
+  // Summary
+  console.log("\n=== Summary ===");
+  for (const r of results) {
+    console.log(`  ${r.name.padEnd(22)} ${r.status.padEnd(13)} ${r.detail}`);
+  }
+
+  if (results.some((r) => r.status === "failed")) {
+    process.exitCode = 1;
+  }
+}
+
+main().catch((err: unknown) => {
+  console.error("\npublish failed:", err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});

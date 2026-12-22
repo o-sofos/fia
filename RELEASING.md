@@ -9,6 +9,9 @@ End-to-end checklist for cutting a release of **Fia** (`@fia/core`), updating **
 > 3. **VS Code Marketplace & Open VSX** (`vscode-fia`) — *before* `create-fia`, because the template recommends the extension in `.vscode/extensions.json`
 > 4. **npm** (`create-fia`)
 
+> [!TIP]
+> Once versions are bumped and committed, `bun run publish:all` automates steps 2–5 and 7–8 (it skips registries already live at `<version>` and supports `--dry-run`, `--skip-gates`, `--skip-jsr`, `--skip-vsce`, `--skip-ovsx`, `--skip-npm`).
+
 ## Files whose versions must stay in sync
 
 | Artifact | Version file | Notes |
