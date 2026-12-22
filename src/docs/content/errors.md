@@ -35,6 +35,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W109](#w109) | `fia/check` | Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`). |
 | [W110](#w110) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`. |
 | [W111](#w111) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. |
+| [W112](#w112) | Run time | Whether a button has a handler, form association, or command context shows on the rendered DOM. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -349,6 +350,16 @@ div((el, onMount) => {
 Two other causes:
 - **A `resource`.** It fetches again in the browser, so a block that showed its data on the server shows the loading state first, with this warning.
 - **HTML the browser's parser rewrites.** The parser adds a `<tbody>` to a `table` that has none, and closes a `p` before a `div`. Write the HTML as the parser would leave it, for example `table(() => tbody(() => tr(...)))`.
+
+### W112
+
+**A `<button>` has no behavior, so clicking it does nothing.** `enableDiagnostics()` checks each rendered button and skips ones that are `disabled`, hidden/`inert`, use `popovertarget` or `commandfor`, are `submit`/`reset` buttons associated with a `<form>`, or have a click/key handler directly or on an ancestor element. Attach a handler or give the button a wrapping context that handles it (pass `deadButtons: false` to opt out):
+
+```ts
+declare function save(): void; // @hide
+button("Save"); // no handler or form: W112 at run time
+button("Save", save); // ✅ direct handler
+```
 
 ## Performance
 

@@ -62,7 +62,9 @@ const server = Bun.serve({
          })();
        </script>
        `;
-      html = html.replace("</body>", `${importMap}${hmrScript}</body>`);
+      html = html
+        .replace("</head>", `${importMap}</head>`)
+        .replace("</body>", `${hmrScript}</body>`);
       return new Response(html, { headers: { "Content-Type": "text/html" } });
     }
 

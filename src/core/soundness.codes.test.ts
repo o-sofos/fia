@@ -56,6 +56,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   W109: { by: "check", note: "Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`)." },
   W110: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`." },
   W111: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`." },
+  W112: { by: "runtime", note: "Whether a button has a handler, form association, or command context shows on the rendered DOM." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
   P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
 };
@@ -283,4 +284,17 @@ test("W108: hydrating server HTML the client renders differently", () => {
     stop();
   }
   expect(codes.join("\n")).toContain("[Fia W108]");
+});
+
+test("W112: a button with no handler or wrapping context", async () => {
+  const codes: string[] = [];
+  const stop = enableDiagnostics({ onWarning: (d) => codes.push(d.message), a11y: false });
+  const view = render(() => button("Save"));
+  try {
+    await new Promise((r) => setTimeout(r, 150));
+  } finally {
+    stop();
+    view.dispose();
+  }
+  expect(codes.join("\n")).toContain("[Fia W112]");
 });

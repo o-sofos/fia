@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { enableDiagnostics, type Diagnostic } from "./dev";
 import { $, $e, Mut, root, untrack } from "../reactivity/reactivity";
 import { Each, Match, Show } from "../control/control";
-import { button, div, p, span } from "../elements/elements";
+import { button, div, form, p, span } from "../elements/elements";
 import { mount } from "../mount";
 import { render } from "../../testing/mod";
 
@@ -251,7 +251,7 @@ describe("dev diagnostics: accessibility (W2xx)", () => {
   /** Diagnostics about elements inside `root`, so page-level rules on the test document don't interfere. */
   async function a11y(ui: () => void, options: Parameters<typeof enableDiagnostics>[0] = {}) {
     const seen: Diagnostic[] = [];
-    const off = enableDiagnostics({ ...options, onWarning: (d) => seen.push(d) });
+    const off = enableDiagnostics({ deadButtons: false, ...options, onWarning: (d) => seen.push(d) });
     const view = render(ui);
     try {
       await wait(150);
@@ -309,5 +309,58 @@ describe("dev diagnostics: accessibility (W2xx)", () => {
     await wait(150);
     expect(seen).toEqual([]);
     view.dispose();
+  });
+});
+
+describe("dev diagnostics: dead buttons (W112)", () => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  async function buttons(ui: () => void, options: Parameters<typeof enableDiagnostics>[0] = {}) {
+    const seen: Diagnostic[] = [];
+    const off = enableDiagnostics({ a11y: false, ...options, onWarning: (d) => seen.push(d) });
+    const view = render(ui);
+    await wait(150);
+    const codes = seen.filter((d) => view.container.contains(d.subject as Node)).map((d) => d.code);
+    off();
+    view.dispose();
+    return { seen, codes };
+  }
+
+  test("warns on a button with no handler or wrapping context", async () => {
+    const { codes, seen } = await buttons(() => button("Save"));
+    expect(codes).toEqual(["W112"]);
+    expect(seen[0]?.message).toContain("[Fia W112]");
+  });
+
+  test("allows direct handler, form submit/reset, ancestor handler, disabled, and popovertarget", async () => {
+    const { codes } = await buttons(() => {
+      button("Direct", () => {});
+      form(() => {
+        button("Submit");
+        button({ type: "reset" }, "Reset");
+      });
+      form({ id: "ext-form" });
+      button({ form: "ext-form" }, "External submit");
+      div({ onclick: () => {} }, () => {
+        button("Delegated");
+      });
+      button({ disabled: true }, "Disabled");
+      button({ popovertarget: "menu" }, "Open menu");
+    });
+    expect(codes).toEqual([]);
+  });
+
+  test("still warns on type=button inside a form without a handler", async () => {
+    const { codes } = await buttons(() => {
+      form(() => {
+        button({ type: "button" }, "Cancel");
+      });
+    });
+    expect(codes).toEqual(["W112"]);
+  });
+
+  test("deadButtons: false turns W112 off", async () => {
+    const { codes } = await buttons(() => button("Save"), { deadButtons: false });
+    expect(codes).toEqual([]);
   });
 });
