@@ -44,6 +44,14 @@ export function scheduleMount(element: Element, callbacks: MountCallback[]): voi
     });
 }
 
+/** Active `onMount` collector slot, swapped per `renderChildren` call (zero per-call closure). */
+let activeMountList: MountCallback[] | null | undefined = undefined;
+
+const registerOnMount = (cb: MountCallback): void => {
+    if (activeMountList === null) activeMountList = [cb];
+    else if (activeMountList !== undefined) activeMountList.push(cb);
+};
+
 /**
  * Run an element factory's children callback with `element` as the context,
  * then schedule what it passed to `onMount`.
@@ -58,15 +66,16 @@ export function renderChildren<E extends Element>(
     element: E,
     children: (el: E, onMount: (cb: MountCallback) => void) => void,
 ): void {
-    let callbacks: MountCallback[] | undefined;
+    const prevMountList = activeMountList;
+    activeMountList = null;
     pushExecutionContext(element);
+    let callbacks: MountCallback[] | null;
     try {
-        children(element, (cb) => {
-            if (callbacks === undefined) callbacks = [cb];
-            else callbacks.push(cb);
-        });
+        children(element, registerOnMount);
+        callbacks = activeMountList;
     } finally {
+        activeMountList = prevMountList;
         popExecutionContext();
     }
-    if (callbacks !== undefined) scheduleMount(element, callbacks);
+    if (callbacks !== null) scheduleMount(element, callbacks);
 }

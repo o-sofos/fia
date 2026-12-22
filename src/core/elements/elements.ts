@@ -471,13 +471,15 @@ export function applyProps<K extends keyof HTMLElementTagNameMap>(
     // Most props are static strings: they skip the handler and signal checks
     if (typeof value !== "function") {
       assignProp(element, key, value);
-    } else if (key.startsWith("on")) {
+    } else if (key.length > 2 && key.charCodeAt(0) === 111 && key.charCodeAt(1) === 110) {
       const eventName = key.slice(2).toLowerCase();
       // Use event delegation for better performance
       registerEventHandler(element, eventName, value as EventListener);
     } else if (isSignal(value)) {
       if (key === "textContent") {
         effect(() => setTextContent(element, String(value.value ?? "")));
+      } else if (key === "class" || key === "className") {
+        bindClass(element, value);
       } else {
         effect(() => assignProp(element, key, value.value));
       }
@@ -485,6 +487,38 @@ export function applyProps<K extends keyof HTMLElementTagNameMap>(
       assignProp(element, key, value);
     }
   }
+}
+
+/** Bind a reactive signal to an element's `class`, skipping redundant initial empty writes. */
+function bindClass(element: HTMLElement, value: Signal<unknown>): void {
+  let prev = "";
+  let first = true;
+  effect(() => {
+    const raw = value.value;
+    if (first && hydration !== undefined) {
+      first = false;
+      hydration.attr(element, "class");
+      prev = element.className;
+    }
+    if (raw === null || raw === undefined || raw === false) {
+      if (prev !== "" || element.hasAttribute("class")) {
+        prev = "";
+        element.removeAttribute("class");
+      }
+      return;
+    }
+    if (typeof raw === "object") {
+      applyClass(element, raw);
+      prev = element.className;
+      return;
+    }
+    const next = raw ? String(raw) : "";
+    if (next !== prev) {
+      prev = next;
+      if (next === "") element.removeAttribute("class");
+      else element.className = next;
+    }
+  });
 }
 
 /**
@@ -495,7 +529,7 @@ export function applyClass(element: HTMLElement, value: unknown): void {
   if (value === null || value === undefined || value === false) {
     element.removeAttribute("class");
   } else if (typeof value === "string") {
-    element.className = value;
+    if (value !== "" || element.hasAttribute("class")) element.className = value;
   } else if (Array.isArray(value)) {
     element.className = value.filter(Boolean).join(" ");
   } else if (typeof value === "object" && value !== null) {

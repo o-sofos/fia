@@ -264,6 +264,7 @@ Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/s
 
 ```ts nocheck
 function $<T>(compute: () => T): Signal<T>;
+function $<T>(initial: ShallowValue<T>): WritableSignal<T>;
 function $<T, E>(initial: Mutable<Result<T, E>>): WritableSignal<Result<T, E>>;
 function $<T, E>(initial: Result<T, E>): Signal<Result<T, E>>;
 function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
@@ -302,7 +303,7 @@ state.age++;         // ✅ listed as writable
 state.name = "Grace"; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1716)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1754)
 
 
 ### `$e` {#$e}
@@ -404,7 +405,7 @@ isSignal($(Mut(0))); // true
 isSignal(() => 0);    // false: a plain function
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1797)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1842)
 
 
 ### `Mut` {#Mut}
@@ -424,7 +425,7 @@ const fixed = $(0);
 fixed.value++; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1193)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1194)
 
 
 ### `onCleanup` {#onCleanup}
@@ -582,11 +583,31 @@ selected.value = 7; // updates the row that was selected and row 7, no others
 Exported from `fia`, `fia/signals`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1121)
 
 
+### `Shallow` {#Shallow}
+
+```ts nocheck
+function Shallow<T>(value: T): ShallowValue<T>;
+```
+
+Opt in to a shallow writable signal: `$(Shallow(value))` stores an object or
+array reference directly in a `WritableSignal<T>` without wrapping it or its
+entries in `Proxy` stores. Use it for large arrays where per-row reactivity
+already lives in signals (avoiding per-item `Proxy` overhead).
+
+```ts nocheck
+const rows = $(Shallow<Array<{ id: number }>>([]));
+rows.value = [...rows.value, { id: 1 }]; // ✅ replaces reference, no deep Proxy
+```
+
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1213)
+
+
 ### `signal` {#signal}
 
 ```ts nocheck
 // exported as signal
 function $<T>(compute: () => T): Signal<T>;
+function $<T>(initial: ShallowValue<T>): WritableSignal<T>;
 function $<T, E>(initial: Mutable<Result<T, E>>): WritableSignal<Result<T, E>>;
 function $<T, E>(initial: Result<T, E>): Signal<Result<T, E>>;
 function $<const T extends string | number | boolean | null | undefined>(initial: Mutable<T>): WritableSignal<Widen<T>>;
@@ -625,7 +646,7 @@ state.age++;         // ✅ listed as writable
 state.name = "Grace"; // ❌ compile error; throws at runtime
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1716)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1754)
 
 
 ### `untrack` {#untrack}
@@ -701,7 +722,7 @@ Catch(
 );
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L266)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L295)
 
 
 ### `Each` {#Each}
@@ -748,7 +769,7 @@ Each(() => todos.items, (todo) => {
 }, (todo) => todo.id);
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L479)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L508)
 
 
 ### `Match` {#Match}
@@ -814,7 +835,7 @@ Match(load, "status", {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L842)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L1133)
 
 
 ### `Portal` {#Portal}
@@ -840,7 +861,7 @@ Show(() => state.open, () => {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L343)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L372)
 
 
 ### `Show` {#Show}
@@ -877,7 +898,7 @@ Show(() => data.loading, {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L188)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L217)
 
 
 ## Execution context {#execution-context}
@@ -2113,7 +2134,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1776)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1821)
 
 
 ### `BuildOptions` {#BuildOptions}
@@ -2770,7 +2791,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1770)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1815)
 
 
 ### `Mutable` {#Mutable}
@@ -2781,7 +2802,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1178)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1179)
 
 
 ### `Ok` {#Ok}
@@ -2995,6 +3016,17 @@ from happy-dom, linkedom or jsdom fit without casts.
 Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/server/server.ts#L20)
 
 
+### `ShallowValue` {#ShallowValue}
+
+```ts nocheck
+type ShallowValue<T> = { value: T; [SHALLOW]: true };
+```
+
+Wrapper for shallow (non-proxied) writable signals
+
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1199)
+
+
 ### `Signal` {#Signal}
 
 ```ts nocheck
@@ -3022,7 +3054,7 @@ count.value = 5;
 double.value; // 10
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L861)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L864)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -3504,7 +3536,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L887)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L890)
 
 
 ### SVG attribute types {#svg-attribute-types}

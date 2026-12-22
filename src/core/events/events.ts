@@ -31,8 +31,14 @@ const DELEGATED_EVENTS = new Set([
     "submit"
 ]);
 
-// Map of Element -> EventType -> Handler
-const handlerMap = new WeakMap<Element, Record<string, EventListener>>();
+// Symbol expandos directly on Element (zero WeakMap lookups; click skips inner record)
+const ON_CLICK = Symbol("fia.click");
+const HANDLERS = Symbol("fia.handlers");
+
+interface DelegatedElement extends Element {
+    [ON_CLICK]?: EventListener;
+    [HANDLERS]?: Record<string, EventListener>;
+}
 
 // Track which events we have already attached to the document
 const attachedEvents = new Set<string>();
@@ -47,6 +53,7 @@ const attachedEvents = new Set<string>();
  */
 function globalListener(event: Event) {
     const eventType = event.type;
+    const isClick = eventType === "click";
     const path = event.composedPath();
     let patched = false;
 
@@ -54,8 +61,8 @@ function globalListener(event: Event) {
         for (let i = 0; i < path.length; i++) {
             const target = path[i];
             if (!(target instanceof Element)) continue;
-            const handlers = handlerMap.get(target);
-            const handler = handlers?.[eventType];
+            const el = target as DelegatedElement;
+            const handler = isClick ? el[ON_CLICK] : el[HANDLERS]?.[eventType];
             if (!handler) continue;
 
             // currentTarget is read-only on Event; shadow it per handler
@@ -76,7 +83,10 @@ function globalListener(event: Event) {
  * @internal
  */
 export function hasHandler(element: Element, eventType: string): boolean {
-    return handlerMap.get(element)?.[eventType] !== undefined;
+    const el = element as DelegatedElement;
+    return eventType === "click"
+        ? el[ON_CLICK] !== undefined
+        : el[HANDLERS]?.[eventType] !== undefined;
 }
 
 /**
@@ -100,14 +110,18 @@ export function registerEventHandler(
             attachedEvents.add(eventType);
         }
 
-        // 2. Store handler in WeakMap
-        let handlers = handlerMap.get(element);
-        if (!handlers) {
-            handlers = {};
-            handlerMap.set(element, handlers);
+        // 2. Store directly via Symbol expando
+        const el = element as DelegatedElement;
+        if (eventType === "click") {
+            el[ON_CLICK] = handler;
+        } else {
+            let handlers = el[HANDLERS];
+            if (!handlers) {
+                handlers = {};
+                el[HANDLERS] = handlers;
+            }
+            handlers[eventType] = handler;
         }
-        handlers[eventType] = handler;
-
     } else {
         // Fallback for non-delegated events (e.g. scroll, load, custom events)
         element.addEventListener(eventType, handler);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Each, Match, Show, type MatchCases } from "./control";
-import { $, $e, batch, Mut, setDevHook, type DevSubscriber, type Signal } from "../reactivity/reactivity";
+import { $, $e, batch, Mut, Shallow, setDevHook, type DevSubscriber, type Signal } from "../reactivity/reactivity";
 import { div, li, p, span, ul } from "../elements/elements";
 import { expectNoLeaks, render } from "../../testing/mod";
 
@@ -622,5 +622,68 @@ describe("Nested blocks at the top level of a branch or item", () => {
         });
         expect(root.textContent?.startsWith("0982")).toBe(true);
         expect(moves).toBeLessThanOrEqual(2);
+    });
+
+    test("swapping two rows with nested Show content preserves and moves both spans", () => {
+        const rows = $(Shallow([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]));
+        const marks = $(Mut(false));
+        const root = div(() =>
+            Each(rows, (r) => {
+                span(String(r.id));
+                Show(() => marks.value, () => span(`:${r.id}`));
+            }, (r) => r.id),
+        );
+        marks.value = true;
+        expect(root.textContent).toBe("1:12:23:34:4");
+        // Adjacent head/tail swap
+        rows.value = [rows.value[0]!, rows.value[2]!, rows.value[1]!, rows.value[3]!];
+        expect(root.textContent).toBe("1:13:32:24:4");
+        // Non-adjacent head/tail swap
+        rows.value = [rows.value[3]!, rows.value[1]!, rows.value[2]!, rows.value[0]!];
+        expect(root.textContent).toBe("4:43:32:21:1");
+    });
+
+    test("warns W001 for duplicate keys across prefix, append slice, and middle window", () => {
+        const rows = $(Shallow([{ id: 1, t: "a" }]));
+        const warned: string[] = [];
+        const origWarn = console.warn;
+        console.warn = (msg: unknown) => warned.push(String(msg));
+        try {
+            const root = div(() => Each(rows, (r) => span(r.t), (r) => r.id));
+            // Duplicate against prefix in pure-append fast path
+            rows.value = [{ id: 1, t: "a" }, { id: 1, t: "dup" }];
+            expect(root.textContent).toBe("adup");
+            expect(warned.some((m) => m.includes("W001"))).toBe(true);
+            // Duplicate within initial-like fresh mount
+            warned.length = 0;
+            rows.value = [];
+            rows.value = [{ id: 2, t: "x" }, { id: 2, t: "y" }];
+            expect(root.textContent).toBe("xy");
+            expect(warned.some((m) => m.includes("W001"))).toBe(true);
+        } finally {
+            console.warn = origWarn;
+        }
+    });
+
+    test("works directly with a Shallow array signal without wrapping items", () => {
+        const raw0 = { id: 1, label: "one" };
+        const raw1 = { id: 2, label: "two" };
+        const rows = $(Shallow([raw0, raw1]));
+        const seen: object[] = [];
+        const root = div(() =>
+            Each(rows, (r) => {
+                seen.push(r);
+                span(r.label);
+            }, (r) => r.id),
+        );
+        expect(seen[0]).toBe(raw0);
+        expect(seen[1]).toBe(raw1);
+        expect(root.textContent).toBe("onetwo");
+        rows.value = [raw1, raw0];
+        expect(root.textContent).toBe("twoone");
+        rows.value = [raw1];
+        expect(root.textContent).toBe("two");
+        rows.value = [];
+        expect(root.textContent).toBe("");
     });
 });

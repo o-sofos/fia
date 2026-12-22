@@ -673,6 +673,9 @@ export function $e(fn: EffectFn): () => void {
   return () => e.dispose();
 }
 
+const EFF_ACTIVE = 1 << 0;
+const EFF_QUEUED = 1 << 1;
+
 /**
  * An effect: a subscriber that re-runs `fn` when a dependency changes, and an
  * owner of whatever `fn` creates. One object per effect, with its methods on
@@ -686,8 +689,7 @@ class Effect implements Subscriber, Owner {
   owned: Cleanup[] | undefined = undefined;
   parent: Owner | undefined;
   context: Record<symbol, unknown> | undefined = undefined;
-  #active = true;
-  #queued = false;
+  #flags = EFF_ACTIVE;
   #fn: EffectFn;
 
   constructor(fn: EffectFn, parent: Owner | undefined) {
@@ -696,15 +698,15 @@ class Effect implements Subscriber, Owner {
   }
 
   notify(): void {
-    if (this.#active && !this.#queued) {
-      this.#queued = true;
+    if ((this.#flags & (EFF_ACTIVE | EFF_QUEUED)) === EFF_ACTIVE) {
+      this.#flags |= EFF_QUEUED;
       effectQueue.push(this);
     }
   }
 
   validate(): void {
-    this.#queued = false;
-    if (this.#active && depsChanged(this)) this.run();
+    this.#flags &= ~EFF_QUEUED;
+    if ((this.#flags & EFF_ACTIVE) !== 0 && depsChanged(this)) this.run();
   }
 
   run(): void {
@@ -733,8 +735,8 @@ class Effect implements Subscriber, Owner {
   }
 
   dispose(): void {
-    if (!this.#active) return;
-    this.#active = false;
+    if ((this.#flags & EFF_ACTIVE) === 0) return;
+    this.#flags &= ~EFF_ACTIVE;
     disposeOwner(this);
     cleanupSubscriber(this);
   }
@@ -804,6 +806,7 @@ type WidenWithin<T, All> =
   T extends string ? (IsBranded<T, string> extends true ? T : string extends T ? string : IsUnion<Extract<All, string>> extends true ? T : string) :
   T extends number ? (IsBranded<T, number> extends true ? T : number extends T ? number : IsUnion<Extract<All, number>> extends true ? T : number) :
   T extends boolean ? boolean :
+  T extends BuiltinInstance ? T :
   T extends readonly [] ? unknown[] :
   T extends readonly (infer U)[] ? Widen<U>[] :
   IsPlainObject<T> extends true ? { -readonly [K in keyof T]: WidenWithin<T[K], PropOf<All, K>> } :
@@ -960,6 +963,11 @@ function createSignal<T>(initial: T, readonly: boolean = false): Signal<T> | Wri
   return signal;
 }
 
+const CMP_STALE = 1 << 0;
+const CMP_INIT = 1 << 1;
+const CMP_DETACHED = 1 << 2;
+const CMP_ERROR = 1 << 3;
+
 /**
  * A computed value: at once a source (readers subscribe to it) and a
  * subscriber (it tracks what it reads). One object for both roles, methods on
@@ -984,13 +992,7 @@ class Computed<T> implements ReactiveNode, Subscriber {
 
   #compute: () => T;
   #current: T | undefined = undefined;
-  #initialized = false;
-  /** A dependency was notified since the last refresh */
-  #stale = true;
-  /** Unsubscribed by its owner's disposal — can't trust staleness anymore */
-  #detached = false;
-  /** The last computation threw; `error` is rethrown to readers */
-  #hasError = false;
+  #flags = CMP_STALE;
   #error: unknown = undefined;
 
   constructor(compute: () => T) {
@@ -999,8 +1001,8 @@ class Computed<T> implements ReactiveNode, Subscriber {
 
   notify(): void {
     // Already stale → our subscribers were already notified
-    if (this.#stale) return;
-    this.#stale = true;
+    if ((this.#flags & CMP_STALE) !== 0) return;
+    this.#flags |= CMP_STALE;
     const subs = this.subs;
     for (let i = 0; i < subs.length; i++) {
       subs[i]!.notify();
@@ -1008,10 +1010,11 @@ class Computed<T> implements ReactiveNode, Subscriber {
   }
 
   refresh(): void {
-    if (!this.#stale) return;
-    this.#stale = false;
-    if (this.#initialized && !this.#detached && !depsChanged(this)) return;
-    this.#detached = false;
+    const flags = this.#flags;
+    if ((flags & CMP_STALE) === 0) return;
+    this.#flags = flags & ~CMP_STALE;
+    if ((flags & (CMP_INIT | CMP_DETACHED)) === CMP_INIT && !depsChanged(this)) return;
+    this.#flags &= ~CMP_DETACHED;
     if (devHook !== undefined) devHook("run", this);
 
     // Clean up old dependencies
@@ -1033,8 +1036,7 @@ class Computed<T> implements ReactiveNode, Subscriber {
       // this node), a later change to them recomputes and recovers. Throwing
       // out of refresh instead would drop readers' subscriptions for good.
       this.#error = e;
-      this.#hasError = true;
-      this.#initialized = true;
+      this.#flags = (this.#flags | CMP_INIT | CMP_ERROR) & ~CMP_STALE;
       this.version = ++globalVersion;
       return;
     } finally {
@@ -1042,10 +1044,9 @@ class Computed<T> implements ReactiveNode, Subscriber {
       currentOwner = prevOwner;
     }
 
-    if (!this.#initialized || this.#hasError || !Object.is(this.#current, newValue)) {
+    if ((this.#flags & (CMP_INIT | CMP_ERROR)) !== CMP_INIT || !Object.is(this.#current, newValue)) {
       this.#current = newValue;
-      this.#initialized = true;
-      this.#hasError = false;
+      this.#flags = (this.#flags | CMP_INIT) & ~CMP_ERROR;
       this.#error = undefined;
       this.version = ++globalVersion;
     }
@@ -1056,7 +1057,7 @@ class Computed<T> implements ReactiveNode, Subscriber {
     this.refresh();
     // Track this computed as a dependency (also when it holds an error)
     if (!peek) track(this);
-    if (this.#hasError) throw this.#error;
+    if ((this.#flags & CMP_ERROR) !== 0) throw this.#error;
     return this.#current as T;
   }
 
@@ -1066,8 +1067,7 @@ class Computed<T> implements ReactiveNode, Subscriber {
    */
   dispose(): void {
     cleanupSubscriber(this);
-    this.#stale = true;
-    this.#detached = true;
+    this.#flags |= CMP_STALE | CMP_DETACHED;
   }
 }
 
@@ -1162,6 +1162,7 @@ export function selector<T>(source: () => T): (key: T) => boolean {
 // =============================================================================
 
 const MUTABLE = Symbol("mutable");
+const SHALLOW = Symbol("shallow");
 
 const readOnlySignal = () =>
   fiaMessage("E001", "Cannot write a read-only signal. Create it with $(Mut(value)), or derive it with $(() => ...).");
@@ -1194,8 +1195,47 @@ export function Mut<T>(value: T): Mutable<T> {
   return { value, [MUTABLE]: true };
 }
 
-function isMutableWrapper<T>(value: unknown): value is Mutable<T> {
+/** Wrapper for shallow (non-proxied) writable signals */
+export type ShallowValue<T> = { value: T; [SHALLOW]: true };
+
+/**
+ * Opt in to a shallow writable signal: `$(Shallow(value))` stores an object or
+ * array reference directly in a `WritableSignal<T>` without wrapping it or its
+ * entries in `Proxy` stores. Use it for large arrays where per-row reactivity
+ * already lives in signals (avoiding per-item `Proxy` overhead).
+ *
+ * @example
+ * ```ts
+ * const rows = $(Shallow<Array<{ id: number }>>([]));
+ * rows.value = [...rows.value, { id: 1 }]; // ✅ replaces reference, no deep Proxy
+ * ```
+ */
+export function Shallow<T>(value: T): ShallowValue<T> {
+  return { value, [SHALLOW]: true };
+}
+
+function isShallowWrapper<T>(value: unknown): value is ShallowValue<T> {
+  return value !== null && typeof value === "object" && (value as { [SHALLOW]?: unknown })[SHALLOW] === true;
+}
+
+/**
+ * Check whether `value` is a `Mut()` wrapper.
+ * @internal
+ */
+export function isMutableWrapper(value: unknown): value is Mutable<unknown> {
   return value !== null && typeof value === "object" && (value as { [MUTABLE]?: unknown })[MUTABLE] === true;
+}
+
+function hasRaw<T>(value: T): value is T & { readonly [RAW]: T } {
+  return value !== null && typeof value === "object" && RAW in value;
+}
+
+/**
+ * Unwrap a reactive store proxy to its raw target (returns `value` as-is otherwise).
+ * @internal
+ */
+export function rawOf<T>(value: T): T {
+  return hasRaw(value) ? value[RAW] : value;
 }
 
 // =============================================================================
@@ -1385,19 +1425,20 @@ function isWritable(mutability: Set<PropertyKey> | boolean, key: PropertyKey): b
   return typeof mutability === "boolean" ? mutability : mutability.has(key);
 }
 
+/** Nested proxy wrappers shared across stores, keyed by raw object and mutability */
+const proxyCache = new WeakMap<object, { readonly?: object; mutable?: object }>();
+
 /**
  * The Proxy handler of one store, holding that store's state; the traps are
  * its methods (Proxy calls them with the handler as `this`). A class rather
  * than a handler literal of closures: stores nested in arrays are created per
- * item, so per-store closures, Maps and WeakMaps add up. Nodes and the proxy
- * cache are created on first need, so a store read only while rendering (not
- * tracked) costs the proxy and this object.
+ * item, so per-store closures, Maps and WeakMaps add up. Nodes are created on
+ * first need, so a store read only while rendering (not tracked) costs the
+ * proxy and this object.
  */
 class StoreHandler<T extends object> implements ProxyHandler<T> {
   /** Per-property reactive nodes, created when a read is tracked */
   #nodes: Map<PropertyKey, ReactiveNode> | undefined = undefined;
-  /** Nested proxy wrappers, mutable and immutable kept apart for consistency */
-  #proxyCache: WeakMap<object, { readonly?: object; mutable?: object }> | undefined = undefined;
   /** Batched wrappers for ARRAY_MUTATORS, created on first use */
   #mutators: Record<string, (...args: unknown[]) => unknown> | undefined = undefined;
   #isArray: boolean;
@@ -1423,14 +1464,13 @@ class StoreHandler<T extends object> implements ProxyHandler<T> {
 
   /** A nested object's proxy, cached per raw object and mutability. */
   #wrap(raw: object, cacheKey: object, mutable: boolean): object {
-    const cache = (this.#proxyCache ??= new WeakMap());
-    let entry = cache.get(cacheKey);
+    let entry = proxyCache.get(cacheKey);
     if (entry !== undefined) {
       const cached = mutable ? entry.mutable : entry.readonly;
       if (cached !== undefined) return cached;
     } else {
       entry = {};
-      cache.set(cacheKey, entry);
+      proxyCache.set(cacheKey, entry);
     }
     const proxy = createStore(raw, mutable);
     if (mutable) entry.mutable = proxy;
@@ -1503,9 +1543,7 @@ class StoreHandler<T extends object> implements ProxyHandler<T> {
       );
     }
 
-    const rawValue: unknown = value !== null && typeof value === "object" && RAW in value
-      ? (value as { [RAW]: unknown })[RAW]
-      : value;
+    const rawValue: unknown = rawOf(value);
 
     const hadKey = oldValue !== undefined || Object.prototype.hasOwnProperty.call(target, key);
     if (hadKey && Object.is(oldValue, rawValue)) return true;  // No change
@@ -1714,7 +1752,9 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
  */
 // Overload 1: Computed (function)
 export function $<T>(compute: () => T): Signal<T>;
-// Overload 2: Mutable Results (atomic immutable values held in a signal)
+// Overload 2: Shallow writable signal (no deep Proxy wrapping)
+export function $<T>(initial: ShallowValue<T>): WritableSignal<T>;
+// Overload 3: Mutable Results (atomic immutable values held in a signal)
 export function $<T, E>(initial: Mutable<Result<T, E>>): WritableSignal<Result<T, E>>;
 // Overload 3: Immutable Results
 export function $<T, E>(initial: Result<T, E>): Signal<Result<T, E>>;
@@ -1734,10 +1774,15 @@ export function $<const T extends string | number | boolean | null | undefined>(
 export function $<const T extends readonly unknown[]>(initial: T): ReactiveStore<Readonly<T extends readonly (infer U)[] ? U[] : T>>;
 
 // Implementation
-export function $<T>(initial: T | Mutable<T>, ..._mutable: (keyof T)[]): Signal<T> | WritableSignal<T> | ReactiveStore<T & object> {
+export function $<T>(initial: T | Mutable<T> | ShallowValue<T>, ..._mutable: (keyof T)[]): Signal<T> | WritableSignal<T> | ReactiveStore<T & object> {
   // Computed
   if (typeof initial === "function") {
     return createComputed(initial as () => T) as Signal<T>;
+  }
+
+  // Shallow writable signal (no Proxy store wrapping)
+  if (isShallowWrapper<T>(initial)) {
+    return createSignal(initial.value, false) as WritableSignal<T>;
   }
 
   // Object (Result is an atomic value held in a signal, not a store)
@@ -1747,7 +1792,7 @@ export function $<T>(initial: T | Mutable<T>, ..._mutable: (keyof T)[]): Signal<
   }
 
   // Mutable Wrapper (Primitive, Result, or Object)
-  if (isMutableWrapper<T>(initial)) {
+  if (isMutableWrapper(initial)) {
     if (typeof initial.value === "object" && initial.value !== null && !isResult(initial.value)) {
       // Create fully mutable store (pass true)
       return createStore(initial.value as T & object, true);

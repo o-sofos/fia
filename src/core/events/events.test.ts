@@ -3,6 +3,7 @@ import { $, Mut } from "../reactivity/reactivity";
 import { a, button, div, img, span } from "../elements/elements";
 import { pushExecutionContext, popExecutionContext } from "../context/context";
 import { fire, render } from "../../testing/mod";
+import { hasHandler } from "./events";
 
 describe("delegated events", () => {
     test("bubble from the target up through handlers, innermost first", () => {
@@ -49,6 +50,14 @@ describe("delegated events", () => {
         }
         fire.click(shadow.querySelector("button"));
         expect(clicks).toBe(1);
+    });
+
+    test("hasHandler reports delegated click and keydown handlers via Symbol expandos", () => {
+        const view = render(() => button({ onclick: () => {}, onkeydown: () => {} }, () => {}));
+        const btn = view.get("button");
+        expect(hasHandler(btn, "click")).toBe(true);
+        expect(hasHandler(btn, "keydown")).toBe(true);
+        expect(hasHandler(btn, "mouseover")).toBe(false);
     });
 });
 

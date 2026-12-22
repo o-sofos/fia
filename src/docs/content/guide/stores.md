@@ -21,6 +21,7 @@ Fia makes state read-only until you opt in. This is deliberate: every place that
 | `$(Mut({ a: 1, b: 2 }))` | A fully mutable store | Every top-level key, and array methods |
 | `$([1, 2, 3])` | A read-only array store | Nothing |
 | `$(Mut([1, 2, 3]))` | A mutable array store | Items, `push`, `splice`, … |
+| `$(Shallow([1, 2, 3]))` | A shallow writable signal (no deep `Proxy`) | `.value` reference |
 
 Writes to read-only keys are compile errors. At runtime they throw, and the message says how to opt in:
 

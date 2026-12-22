@@ -8,7 +8,7 @@
 import { expect, test } from "bun:test";
 import { div, button, input, canvas, span } from "./elements/elements";
 import { mount } from "./mount";
-import { $, Mut } from "./reactivity/reactivity";
+import { $, Mut, Shallow } from "./reactivity/reactivity";
 
 type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
 const assertType = <T extends true>(_: T) => {};
@@ -186,4 +186,21 @@ test("array stores are typed as arrays and reject exactly the writes the runtime
   expect(() => (frozen[0] = 3)).toThrow(TypeError);
   // @ts-expect-error - also with an explicit type argument (MutableKeys once made indexes writable)
   expect(() => (explicit[0] = "b")).toThrow(TypeError);
+});
+
+test("Shallow holds objects, arrays, and BuiltinInstances without deep Proxy wrapping", () => {
+  type Row = { id: number; name: string };
+  const raw = [{ id: 1, name: "Ada" }];
+  const rows = $(Shallow<Row[]>(raw));
+  assertType<Equal<typeof rows.value, Row[]>>(true);
+  expect(rows.value).toBe(raw);
+  expect(rows.value[0]).toBe(raw[0]);
+
+  const map = $(Shallow(new Map<string, number>([["a", 1]])));
+  assertType<Equal<typeof map.value, Map<string, number>>>(true);
+  expect(map.value.get("a")).toBe(1);
+
+  const el = $(Shallow(span("ok")));
+  assertType<Equal<typeof el.value, HTMLSpanElement>>(true);
+  expect(el.value.textContent).toBe("ok");
 });

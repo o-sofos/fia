@@ -15,6 +15,8 @@ import {
   onCleanup,
   runWithOwner,
   trackItems,
+  rawOf,
+  isMutableWrapper,
   untracked,
   readsSignals,
   type Owner,
@@ -118,35 +120,62 @@ function renderFragment<R>(fn: () => R, region?: Region): { frag: DocumentFragme
   }
 }
 
+/** Pooled scratch buffers for `longestIncreasing` (guarded for re-entrancy). */
+let scratchTails = new Int32Array(0);
+let scratchPrev = new Int32Array(0);
+let scratchStay = new Uint32Array(0);
+let scratchBusy = false;
+
 /**
- * Indices (into `seq`) of a longest strictly increasing subsequence, ignoring
- * negative entries. O(n log n).
+ * Fill a bitset marking indices (into `seq[0..len)`) of a longest strictly
+ * increasing subsequence, ignoring negative entries. O(n log n), zero-alloc
+ * on the common non-re-entrant path.
  */
-function longestIncreasing(seq: readonly number[]): Set<number> {
-  const tails: number[] = []; // indices into seq
-  const prev = new Array<number>(seq.length);
-  for (let i = 0; i < seq.length; i++) {
-    const v = seq[i]!;
-    if (v < 0) continue;
-    let lo = 0;
-    let hi = tails.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      // tails holds indices into seq; mid < tails.length
-      if (seq[tails[mid]!]! < v) lo = mid + 1;
-      else hi = mid;
+function longestIncreasing(seq: Int32Array, len: number): Uint32Array {
+  const words = (len + 31) >>> 5;
+  const borrowed = !scratchBusy;
+  let tails: Int32Array;
+  let prev: Int32Array;
+  let stay: Uint32Array;
+  if (borrowed) {
+    scratchBusy = true;
+    if (scratchTails.length < len) scratchTails = new Int32Array(len);
+    if (scratchPrev.length < len) scratchPrev = new Int32Array(len);
+    if (scratchStay.length < words) scratchStay = new Uint32Array(words);
+    tails = scratchTails;
+    prev = scratchPrev;
+    stay = scratchStay;
+    stay.fill(0, 0, words);
+  } else {
+    tails = new Int32Array(len);
+    prev = new Int32Array(len);
+    stay = new Uint32Array(words);
+  }
+  try {
+    let tailLen = 0;
+    for (let i = 0; i < len; i++) {
+      const v = seq[i]!;
+      if (v < 0) continue;
+      let lo = 0;
+      let hi = tailLen;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (seq[tails[mid]!]! < v) lo = mid + 1;
+        else hi = mid;
+      }
+      prev[i] = lo > 0 ? tails[lo - 1]! : -1;
+      tails[lo] = i;
+      if (lo === tailLen) tailLen++;
     }
-    prev[i] = lo > 0 ? tails[lo - 1]! : -1;
-    tails[lo] = i;
+    let k = tailLen > 0 ? tails[tailLen - 1]! : -1;
+    while (k >= 0) {
+      stay[k >>> 5]! |= 1 << (k & 31);
+      k = prev[k]!;
+    }
+    return stay;
+  } finally {
+    if (borrowed) scratchBusy = false;
   }
-  const out = new Set<number>();
-  let k = tails.length > 0 ? tails[tails.length - 1]! : -1;
-  while (k >= 0) {
-    out.add(k);
-    // Every index on the chain was given a prev when it entered tails
-    k = prev[k]!;
-  }
-  return out;
 }
 
 /** `T` without its falsy members: what a branch of `Show` can see. */
@@ -483,18 +512,22 @@ export function Each<T>(
 ): void {
   const region = createRegion("Each");
 
-  /** An item's DOM and, as its owner, the effects created while rendering it (one object per item) */
+  /** An item's DOM span and, as its owner, the effects created while rendering it (one object per item) */
   interface ItemNode extends Owner {
     key: string | number | symbol;
     item: T;
+    raw: unknown;
     /** First node the item rendered (stable: an element or a nested block's start marker) */
     first: Node | null;
-    /** Freshly rendered content waiting to be inserted (its only node, or a fragment) */
-    pending: Node | null;
+    /** Last node the item rendered (stable: same as `first` for single-node items) */
+    last: Node | null;
+    /** Monotonic reconcile generation stamping items matched/inserted in the current pass */
+    seenAt: number;
   }
 
   let prevItemNodes: ItemNode[] = [];
   const nodeMap = new Map<string | number | symbol, ItemNode>();
+  let gen = 0;
 
   // Items are owned individually (not by the list effect below), so a list
   // update only disposes the items that actually left.
@@ -502,11 +535,68 @@ export function Each<T>(
     for (const itemNode of prevItemNodes) disposeOwner(itemNode);
   });
 
-  const renderItem = (item: T, index: number, key: string | number | symbol): ItemNode => {
-    const itemNode: ItemNode = { owned: undefined, parent: getOwner(), context: undefined, key, item, first: null, pending: null };
+  const warnDuplicate = (key: string | number | symbol): void => {
+    console.warn(
+      fiaMessage(
+        "W001",
+        `Each got the key "${String(key)}" twice, so the duplicate is rendered unkeyed. ` +
+        `Return a unique id from the key function, or remove duplicates.`,
+      ),
+    );
+  };
+
+  /** Remove all live DOM nodes belonging to `n` (single-node fast path). */
+  const removeSpan = (n: ItemNode): void => {
+    const first = n.first;
+    if (first === null) return;
+    const parent = first.parentNode;
+    if (parent === null) return;
+    const last = n.last;
+    if (first === last) {
+      parent.removeChild(first);
+      return;
+    }
+    let cur: Node | null = first;
+    while (cur !== null) {
+      const next: Node | null = cur === last ? null : cur.nextSibling;
+      parent.removeChild(cur);
+      cur = next;
+    }
+  };
+
+  /** Insert all live DOM nodes belonging to `n` into `parent` before `ref`. */
+  const insertSpanBefore = (n: ItemNode, parent: Node, ref: Node | null): void => {
+    const first = n.first;
+    if (first === null) return;
+    const last = n.last;
+    if (first === last) {
+      parent.insertBefore(first, ref);
+      return;
+    }
+    let cur: Node | null = first;
+    while (cur !== null) {
+      const next: Node | null = cur === last ? null : cur.nextSibling;
+      parent.insertBefore(cur, ref);
+      cur = next;
+    }
+  };
+
+  /** Render an item directly into `target` (which must already be on the execution stack). */
+  const renderInto = (item: T, raw: unknown, index: number, key: string | number | symbol, target: Node, owner: Owner | undefined): ItemNode => {
+    const itemNode: ItemNode = { owned: undefined, parent: owner, context: undefined, key, item, raw, first: null, last: null, seenAt: gen };
+    const prevLast = target.lastChild;
+    runWithOwner(itemNode, () => untracked(() => render(item, index)));
+    const first = prevLast === null ? target.firstChild : prevLast.nextSibling;
+    itemNode.first = first;
+    itemNode.last = first === null ? null : target.lastChild;
+    return itemNode;
+  };
+
+  /** Render an item into its own fragment (used for hydration and middle-window creates). */
+  const renderDetached = (item: T, raw: unknown, index: number, key: string | number | symbol, owner: Owner | undefined, hydrating: boolean): { node: ItemNode; pending: Node | null } => {
+    const itemNode: ItemNode = { owned: undefined, parent: owner, context: undefined, key, item, raw, first: null, last: null, seenAt: gen };
     const frag = document.createDocumentFragment();
-    // Hydrating: every item adopts from the same run of server nodes
-    const cursor = hydration !== undefined ? region.cursor : undefined;
+    const cursor = hydrating ? region.cursor : undefined;
     if (cursor !== undefined) hydration?.enter(frag, cursor);
     pushExecutionContext(frag);
     try {
@@ -514,11 +604,18 @@ export function Each<T>(
     } finally {
       popExecutionContext();
     }
-    const first = frag.firstChild;
-    itemNode.first = (cursor !== undefined ? cursor.first : null) ?? first;
-    // A single node is inserted directly: moving it out of a fragment again costs a second DOM move
-    itemNode.pending = first !== null && first === frag.lastChild ? first : frag;
-    return itemNode;
+    const adoptedFirst = cursor !== undefined ? cursor.first : null;
+    const fragFirst = frag.firstChild;
+    itemNode.first = adoptedFirst ?? fragFirst;
+    if (fragFirst !== null) {
+      itemNode.last = frag.lastChild;
+    } else if (adoptedFirst !== null) {
+      itemNode.last = cursor !== undefined && cursor.next !== null
+        ? cursor.next.previousSibling
+        : region.end.previousSibling;
+    }
+    const pending = fragFirst !== null && fragFirst === frag.lastChild ? fragFirst : (fragFirst !== null ? frag : null);
+    return { node: itemNode, pending };
   };
 
   // A store array tracks when it's iterated, so the probe reads its length too
@@ -539,112 +636,306 @@ export function Each<T>(
   });
 
   function reconcile(list: readonly T[]): void {
-    const newItemNodes: ItemNode[] = new Array(list.length);
-    const reused = new Set<ItemNode>();
-    const usedKeys = new Set<string | number>();
+    const curGen = ++gen;
+    const owner = getOwner();
+    const rawList = rawOf(list);
+    const isStore = rawList !== list;
+    const newLen = rawList.length;
+    const prevLen = prevItemNodes.length;
 
-    for (let i = 0; i < list.length; i++) {
-      const item = list[i]!; // i < length
-      const key = getItemKey(item, i, keyFn);
+    const keyFor = (rawVal: unknown, item: T, index: number): string | number =>
+      keyFn ? keyFn(item, index) : getItemKey(rawVal as T, index, undefined);
 
-      if (usedKeys.has(key)) {
-        // A duplicate can't share the original's DOM: render it unkeyed
-        console.warn(
-          fiaMessage(
-            "W001",
-            `Each got the key "${String(key)}" twice, so the duplicate is rendered unkeyed. ` +
-            `Return a unique id from the key function, or remove duplicates.`,
-          ),
-        );
-        newItemNodes[i] = renderItem(item, i, Symbol());
-        continue;
+    const readItem = (rawVal: unknown, index: number): T =>
+      isStore && (keyFn !== undefined || isMutableWrapper(rawVal)) ? list[index]! : (rawVal as T);
+
+    const sameItem = (prev: ItemNode, rawVal: unknown, index: number): boolean => {
+      if (isStore && isMutableWrapper(rawVal)) {
+        const item = list[index]!;
+        return getItemKey(item, index, keyFn) === prev.key && (!keyFn || prev.item === item);
       }
-      usedKeys.add(key);
-
-      const existing = nodeMap.get(key);
-      if (existing && !reused.has(existing) && (!keyFn || existing.item === item)) {
-        reused.add(existing);
-        newItemNodes[i] = existing;
-      } else {
-        newItemNodes[i] = renderItem(item, i, key);
+      if (keyFn) {
+        return prev.raw === rawVal && getItemKey(prev.item, index, keyFn) === prev.key;
       }
+      if (typeof rawVal === "object" && rawVal !== null) {
+        return prev.raw === rawVal;
+      }
+      return `${typeof rawVal}:${String(rawVal)}` === prev.key;
+    };
+
+    const renderRange = (start: number, count: number, ref: Node): ItemNode[] => {
+      const out = new Array<ItemNode>(count);
+      const batchFrag = document.createDocumentFragment();
+      pushExecutionContext(batchFrag);
+      try {
+        for (let i = 0; i < count; i++) {
+          const idx = start + i;
+          const rawVal = rawOf(rawList[idx]);
+          const item = isStore ? list[idx]! : (rawVal as T);
+          let key: string | number | symbol = keyFor(isStore && isMutableWrapper(rawVal) ? item : rawVal, item, idx);
+          const existing = nodeMap.get(key);
+          if (existing !== undefined && existing.seenAt === curGen) {
+            warnDuplicate(key);
+            key = Symbol();
+          }
+          const node = renderInto(item, rawVal, idx, key, batchFrag, owner);
+          out[i] = node;
+          if (typeof key !== "symbol") nodeMap.set(key, node);
+        }
+      } finally {
+        popExecutionContext();
+      }
+      const p = region.end.parentNode;
+      if (p !== null) p.insertBefore(batchFrag, ref);
+      return out;
+    };
+
+    // Fast path 1: empty new list (clear)
+    if (newLen === 0) {
+      settle(region);
+      if (prevLen > 0) {
+        for (let i = 0; i < prevLen; i++) disposeOwner(prevItemNodes[i]!);
+        clearRegion(region);
+        prevItemNodes = [];
+        nodeMap.clear();
+      }
+      return;
     }
 
-    // Hydrating: the server's items not adopted go before new nodes are inserted
+    // Fast path 2: fresh / full mount (prevLen === 0)
+    if (prevLen === 0) {
+      if (region.cursor !== undefined) {
+        const newNodes = new Array<ItemNode>(newLen);
+        const pendings = new Array<Node | null>(newLen);
+        for (let i = 0; i < newLen; i++) {
+          const rawVal = rawOf(rawList[i]);
+          const item = isStore ? list[i]! : (rawVal as T);
+          let key: string | number | symbol = keyFor(isStore && isMutableWrapper(rawVal) ? item : rawVal, item, i);
+          const existing = nodeMap.get(key);
+          if (existing !== undefined && existing.seenAt === curGen) {
+            warnDuplicate(key);
+            key = Symbol();
+          }
+          const res = renderDetached(item, rawVal, i, key, owner, true);
+          newNodes[i] = res.node;
+          pendings[i] = res.pending;
+          if (typeof key !== "symbol") nodeMap.set(key, res.node);
+        }
+        settle(region);
+        const p = region.end.parentNode;
+        if (p !== null) {
+          const end = region.end;
+          for (let i = 0; i < newLen; i++) {
+            const pend = pendings[i]!;
+            if (pend !== null) p.insertBefore(pend, end);
+          }
+        }
+        prevItemNodes = newNodes;
+      } else {
+        settle(region);
+        prevItemNodes = renderRange(0, newLen, region.end);
+      }
+      return;
+    }
+
+    // Hydrating with existing items (shouldn't normally happen, keep safe)
     settle(region);
     const parent = region.end.parentNode;
 
-    // Live extent of each previous item, measured before anything moves:
-    // from its first node up to the next item's first node (or the end
-    // marker). Includes nodes nested blocks inserted after rendering.
-    const extents = new Map<ItemNode, Node[]>();
-    if (prevItemNodes.length > 0) {
-      const firsts = new Set<Node>();
-      for (const n of prevItemNodes) if (n.first) firsts.add(n.first);
-      for (const n of prevItemNodes) {
-        const nodes: Node[] = [];
-        let node: Node | null = n.first;
-        while (node && node !== region.end) {
-          nodes.push(node);
-          node = node.nextSibling;
-          if (node && firsts.has(node)) break;
-        }
-        extents.set(n, nodes);
+    // Common prefix / suffix trimming + 2-item head/tail swap loop (zero alloc)
+    let oldStart = 0;
+    let newStart = 0;
+    let oldEnd = prevLen - 1;
+    let newEnd = newLen - 1;
+
+    while (oldStart <= oldEnd && newStart <= newEnd) {
+      const startPrev = prevItemNodes[oldStart]!;
+      const startRaw = rawOf(rawList[newStart]);
+      if (sameItem(startPrev, startRaw, newStart)) {
+        startPrev.seenAt = curGen;
+        oldStart++;
+        newStart++;
+        continue;
       }
+
+      const endPrev = prevItemNodes[oldEnd]!;
+      const endRaw = rawOf(rawList[newEnd]);
+      if (sameItem(endPrev, endRaw, newEnd)) {
+        endPrev.seenAt = curGen;
+        oldEnd--;
+        newEnd--;
+        continue;
+      }
+
+      // 2-item head/tail swap fast path (handles `05_swap1k` with 0 alloc & 2 DOM moves)
+      if (
+        oldStart < oldEnd &&
+        newStart < newEnd &&
+        parent !== null &&
+        startPrev.first !== null &&
+        startPrev.last !== null &&
+        endPrev.first !== null &&
+        endPrev.last !== null &&
+        sameItem(startPrev, endRaw, newEnd) &&
+        sameItem(endPrev, startRaw, newStart)
+      ) {
+        const afterStart = startPrev.last.nextSibling;
+        if (afterStart === endPrev.first) {
+          insertSpanBefore(endPrev, parent, startPrev.first);
+        } else {
+          const afterEnd = endPrev.last.nextSibling;
+          insertSpanBefore(endPrev, parent, startPrev.first);
+          insertSpanBefore(startPrev, parent, afterEnd);
+        }
+        prevItemNodes[oldStart] = endPrev;
+        prevItemNodes[oldEnd] = startPrev;
+        startPrev.seenAt = curGen;
+        endPrev.seenAt = curGen;
+        oldStart++;
+        newStart++;
+        oldEnd--;
+        newEnd--;
+        continue;
+      }
+      break;
     }
 
-    // Remove items that left
-    if (reused.size === 0 && prevItemNodes.length > 0) {
-      for (const n of prevItemNodes) disposeOwner(n);
-      clearRegion(region);
-    } else {
-      for (const n of prevItemNodes) {
-        if (reused.has(n)) continue;
+    // Fast path 3: exact match after trimming/swaps (no inserts, no removes)
+    if (oldStart > oldEnd && newStart > newEnd) return;
+
+    // Fast path 4: pure delete slice (0 alloc)
+    if (newStart > newEnd) {
+      for (let i = oldStart; i <= oldEnd; i++) {
+        const n = prevItemNodes[i]!;
         disposeOwner(n);
-        for (const node of extents.get(n) ?? []) node.parentNode?.removeChild(node);
+        removeSpan(n);
+        if (nodeMap.get(n.key) === n) nodeMap.delete(n.key);
       }
+      prevItemNodes.splice(oldStart, oldEnd - oldStart + 1);
+      return;
     }
 
-    if (parent) {
-      if (reused.size === 0) {
-        // Nothing to keep in place: append everything in order
-        const end = region.end;
-        for (let i = 0; i < newItemNodes.length; i++) {
-          const pending = newItemNodes[i]!.pending;
-          if (pending) parent.insertBefore(pending, end);
-        }
+    // Fast path 5: pure insert / append slice (1 shared DocumentFragment, no LIS)
+    if (oldStart > oldEnd) {
+      const ref: Node = oldStart < prevLen ? (prevItemNodes[oldStart]!.first ?? region.end) : region.end;
+      prevItemNodes.splice(oldStart, 0, ...renderRange(newStart, newEnd - newStart + 1, ref));
+      return;
+    }
+
+    // General middle-window reconciliation: [oldStart..oldEnd] -> [newStart..newEnd]
+    const midOldLen = oldEnd - oldStart + 1;
+    const midNewLen = newEnd - newStart + 1;
+    const newMidNodes = new Array<ItemNode>(midNewLen);
+    const pendingMid = new Array<Node | null>(midNewLen);
+    const seq = new Int32Array(midNewLen);
+    let reusedMid = 0;
+
+    // Map old middle indices (only for items in the middle window)
+    const prevMidIndex = new Map<ItemNode, number>();
+    for (let i = 0; i < midOldLen; i++) {
+      prevMidIndex.set(prevItemNodes[oldStart + i]!, i);
+    }
+
+    for (let i = 0; i < midNewLen; i++) {
+      const idx = newStart + i;
+      const rawVal = rawOf(rawList[idx]);
+      const item = readItem(rawVal, idx);
+      const key = keyFor(isStore && isMutableWrapper(rawVal) ? item : rawVal, item, idx);
+      const existing = nodeMap.get(key);
+
+      if (existing !== undefined && existing.seenAt === curGen) {
+        // Duplicate of a prefix, suffix, or earlier middle item: render unkeyed
+        warnDuplicate(key);
+        const res = renderDetached(isStore ? list[idx]! : (rawVal as T), rawVal, idx, Symbol(), owner, false);
+        newMidNodes[i] = res.node;
+        pendingMid[i] = res.pending;
+        seq[i] = -1;
+        continue;
+      }
+
+      const oldMidIdx = existing !== undefined ? prevMidIndex.get(existing) : undefined;
+      if (existing !== undefined && oldMidIdx !== undefined && (!keyFn || existing.raw === rawVal)) {
+        existing.seenAt = curGen;
+        newMidNodes[i] = existing;
+        pendingMid[i] = null;
+        seq[i] = oldMidIdx;
+        reusedMid++;
       } else {
-        // Keep the longest run of items already in relative order; move or
-        // insert only the rest. Walk backwards inserting before `next`.
-        const prevIndex = new Map<ItemNode, number>();
-        for (let i = 0; i < prevItemNodes.length; i++) prevIndex.set(prevItemNodes[i]!, i);
-        const seq = newItemNodes.map((n) => (n.pending ? -1 : prevIndex.get(n) ?? -1));
-        const stay = longestIncreasing(seq);
+        const res = renderDetached(isStore ? list[idx]! : (rawVal as T), rawVal, idx, key, owner, false);
+        newMidNodes[i] = res.node;
+        pendingMid[i] = res.pending;
+        seq[i] = -1;
+      }
+    }
 
-        let next: Node = region.end;
-        for (let i = newItemNodes.length - 1; i >= 0; i--) {
-          const n = newItemNodes[i]!;
-          if (n.pending) {
-            parent.insertBefore(n.pending, next);
-          } else if (!stay.has(i)) {
-            const nodes = extents.get(n) ?? [];
-            if (nodes.length === 1) parent.insertBefore(nodes[0]!, next);
-            else if (nodes.length > 1) {
-              const frag = document.createDocumentFragment();
-              for (const node of nodes) frag.appendChild(node);
-              parent.insertBefore(frag, next);
-            }
+    // Check if the entire list has zero reused items (full replace fast path)
+    if (reusedMid === 0 && oldStart === 0 && oldEnd === prevLen - 1) {
+      for (let i = 0; i < prevLen; i++) disposeOwner(prevItemNodes[i]!);
+      clearRegion(region);
+      nodeMap.clear();
+      if (parent !== null) {
+        const batchFrag = document.createDocumentFragment();
+        for (let i = 0; i < midNewLen; i++) {
+          const p = pendingMid[i]!;
+          if (p !== null) batchFrag.appendChild(p);
+        }
+        parent.insertBefore(batchFrag, region.end);
+      }
+      for (let i = 0; i < midNewLen; i++) {
+        const n = newMidNodes[i]!;
+        if (typeof n.key !== "symbol") nodeMap.set(n.key, n);
+      }
+      prevItemNodes = newMidNodes;
+      return;
+    }
+
+    // Remove unreused items from the old middle slice
+    for (let i = 0; i < midOldLen; i++) {
+      const oldNode = prevItemNodes[oldStart + i]!;
+      if (oldNode.seenAt === curGen) continue;
+      disposeOwner(oldNode);
+      removeSpan(oldNode);
+      if (nodeMap.get(oldNode.key) === oldNode) nodeMap.delete(oldNode.key);
+    }
+
+    // Register newly created middle nodes in nodeMap (after deleting old ones)
+    for (let i = 0; i < midNewLen; i++) {
+      const n = newMidNodes[i]!;
+      if (pendingMid[i] !== null && typeof n.key !== "symbol") nodeMap.set(n.key, n);
+    }
+
+    // Walk middle slice backwards, inserting/moving before `next` using LIS bitset
+    if (parent !== null) {
+      const afterMid: Node = oldEnd + 1 < prevLen ? (prevItemNodes[oldEnd + 1]!.first ?? region.end) : region.end;
+      if (reusedMid === 0) {
+        const batchFrag = document.createDocumentFragment();
+        for (let i = 0; i < midNewLen; i++) {
+          const p = pendingMid[i]!;
+          if (p !== null) batchFrag.appendChild(p);
+        }
+        parent.insertBefore(batchFrag, afterMid);
+      } else {
+        const stayBits = longestIncreasing(seq, midNewLen);
+        let next: Node = afterMid;
+        for (let i = midNewLen - 1; i >= 0; i--) {
+          const n = newMidNodes[i]!;
+          const p = pendingMid[i]!;
+          if (p !== null) {
+            parent.insertBefore(p, next);
+          } else if ((stayBits[i >>> 5]! & (1 << (i & 31))) === 0) {
+            insertSpanBefore(n, parent, next);
           }
-          if (n.first) next = n.first;
+          if (n.first !== null) next = n.first;
         }
       }
     }
-    for (const n of newItemNodes) n.pending = null;
 
-    // Update tracking for next render
-    prevItemNodes = newItemNodes;
-    nodeMap.clear();
-    for (const n of newItemNodes) nodeMap.set(n.key, n);
+    // Rebuild prevItemNodes: keep prefix + new middle + suffix
+    const nextItemNodes = new Array<ItemNode>(newLen);
+    for (let i = 0; i < oldStart; i++) nextItemNodes[i] = prevItemNodes[i]!;
+    for (let i = 0; i < midNewLen; i++) nextItemNodes[oldStart + i] = newMidNodes[i]!;
+    for (let i = oldEnd + 1; i < prevLen; i++) nextItemNodes[newEnd + 1 + (i - (oldEnd + 1))] = prevItemNodes[i]!;
+    prevItemNodes = nextItemNodes;
   }
 }
 
