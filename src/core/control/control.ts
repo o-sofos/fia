@@ -865,6 +865,7 @@ export function Each<T>(
         newMidNodes[i] = res.node;
         pendingMid[i] = res.pending;
         seq[i] = -1;
+        nodeMap.set(key, res.node);
       }
     }
 
