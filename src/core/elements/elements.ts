@@ -384,12 +384,9 @@ export function setElementProperty(
         (element as HTMLInputElement).defaultChecked = Boolean(value);
       }
       break;
-    case "textContent": {
-      const text = String(value ?? "");
-      // Hydrating: the server's text is already there
-      if (hydration === undefined || !hydration.text(element, text)) element.textContent = text;
+    case "textContent":
+      setTextContent(element, String(value ?? ""));
       break;
-    }
     case "innerText": {
       const text = String(value ?? "");
       if (hydration === undefined || !hydration.text(element, text)) element.innerText = text;
@@ -479,7 +476,11 @@ export function applyProps<K extends keyof HTMLElementTagNameMap>(
       // Use event delegation for better performance
       registerEventHandler(element, eventName, value as EventListener);
     } else if (isSignal(value)) {
-      effect(() => assignProp(element, key, value.value));
+      if (key === "textContent") {
+        effect(() => setTextContent(element, String(value.value ?? "")));
+      } else {
+        effect(() => assignProp(element, key, value.value));
+      }
     } else {
       assignProp(element, key, value);
     }
@@ -824,6 +825,21 @@ export function applyStyle(element: HTMLElement, value: unknown): void {
 // =============================================================================
 
 /**
+ * Updates an element's text content, mutating an existing sole Text child in
+ * place (`nodeValue`) instead of destroying and recreating the Text node.
+ */
+function setTextContent(element: HTMLElement, text: string): void {
+  // Hydrating: the server's text is already there
+  if (hydration !== undefined && hydration.text(element, text)) return;
+  const first = element.firstChild;
+  if (first !== null && first === element.lastChild && first.nodeType === 3) {
+    first.nodeValue = text;
+  } else {
+    element.textContent = text;
+  }
+}
+
+/**
  * Applies text content to an element, with reactive support.
  * @internal Used by the element factories; exported for them, not part of the public API.
  */
@@ -832,14 +848,9 @@ export function applyTextContent(
   text: TextContent,
 ): void {
   if (isSignal(text)) {
-    effect(() => {
-      const value = String(text.value);
-      // Hydrating: the first run finds the server's text already there
-      if (hydration === undefined || !hydration.text(element, value)) element.textContent = value;
-    });
+    effect(() => setTextContent(element, String(text.value)));
   } else {
-    const value = String(text);
-    if (hydration === undefined || !hydration.text(element, value)) element.textContent = value;
+    setTextContent(element, String(text));
   }
 }
 

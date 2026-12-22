@@ -282,6 +282,56 @@ describe("Element System - Unified API", () => {
 
             expect(el.textContent as unknown as string).toBe("99");
         });
+
+        it("should update sole Text child in place on reactive textContent updates", () => {
+            const label = $(Mut("initial"));
+            const el = div({ textContent: label });
+            const firstText = el.firstChild;
+
+            expect(firstText).not.toBeNull();
+            expect(firstText?.nodeType).toBe(3);
+
+            label.value = "updated";
+            expect(el.textContent).toBe("updated");
+            expect(el.firstChild).toBe(firstText);
+
+            label.value = "";
+            expect(el.textContent).toBe("");
+            expect(el.firstChild).toBe(firstText);
+
+            label.value = "again";
+            expect(el.textContent).toBe("again");
+            expect(el.firstChild).toBe(firstText);
+        });
+
+        it("should update sole Text child in place on reactive text shorthand", () => {
+            const label = $(Mut("one"));
+            const el = span(label);
+            const firstText = el.firstChild;
+
+            expect(firstText?.nodeType).toBe(3);
+            label.value = "two";
+            expect(el.textContent).toBe("two");
+            expect(el.firstChild).toBe(firstText);
+        });
+
+        it("should fall back to element.textContent when multiple or non-text children exist", () => {
+            const label = $(Mut("start"));
+            const el = div({ textContent: label }, () => {
+                span("extra");
+            });
+
+            expect(el.childNodes.length).toBe(2);
+            label.value = "replaced";
+            expect(el.textContent).toBe("replaced");
+            expect(el.childNodes.length).toBe(1);
+            expect(el.firstChild?.nodeType).toBe(3);
+
+            const soleText = el.firstChild;
+            label.value = "reused";
+            expect(el.textContent).toBe("reused");
+            expect(el.firstChild).toBe(soleText);
+        });
     });
 
     // =========================================================================
