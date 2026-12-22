@@ -77,6 +77,35 @@ installed version of Fia differs from the docs, its type declarations win.
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
   `optgroup` also take a click handler after the text: `button("Save", save)`
   or `button("Save", props, save)`.
+- Text elements are **text-first, props-second**: `p("Text", props)`. Passing
+  text after props (`p(props, "Text")`) is invalid — the second argument after
+  props must be a children callback.
+- Preferred typed shorthands: `a("#link", "Text", props)`, `button("Text", props)`,
+  `h1("Text", props)`, `p("Text", props)`.
+- `class` and `className` are identical in type and runtime behavior
+  (`className` aliases `class`). Both accept `Bindable<string>`,
+  `Bindable<string[]>`, or `Record<string, Bindable<boolean>>` — reactive
+  signals work on either (`class: $(() => active.value ? "on" : "")` or
+  `class: { on: active }`).
+
+### Element overloads
+| Element | Overloads |
+|---|---|
+| `a` | `a()`, `a(children)`, `a(href)`, `a(href, text)`, `a(props)`, `a(props, children)`, `a(href, text, props)` |
+| `button` | `button()`, `button(children)`, `button(text)`, `button(text, onclick)`, `button(props)`, `button(props, children)`, `button(text, props)`, `button(text, props, onclick)` |
+| `h1`, `p`, `span`, `div` | `el()`, `el(children)`, `el(text)`, `el(text, children)`, `el(props)`, `el(props, children)`, `el(text, props)`, `el(text, props, children)` |
+
+`a(href, props)` is not in the TypeScript overloads; pass `href` inside `props`
+(`a({ href, class: "nav" }, () => ...)`). For `button`, a function after text
+is the click handler — use `button(props, () => ...)` for child elements.
+
+### Accessibility (WCAG 2.2 AA)
+- Use `button` for actions and `a` for navigation (never `onclick` on a `div`).
+- Give every input a `label`, icon-only buttons an `ariaLabel`, and every `img`
+  real `alt` text (`""` only if decorative). Use `role: "status"` for live updates.
+- Keep headings in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3`, `W210`).
+- Match visible text and `ariaLabel` / `aria-label`: when an element has visible
+  text, its accessible name must contain that text (`W233`, Label in Name).
 - `Each` keys objects by identity. A key function is for values that collide
   (duplicates); it doesn't keep rows for recreated objects. Never key or
   identify items by index.
@@ -97,10 +126,12 @@ installed version of Fia differs from the docs, its type declarations win.
   `createContext<T>(name)` (returns `T | undefined` without a default, `T` with
   one), `provide(key, value, () => ...)`, and `useContext(key)` in the
   component body, never in a handler.
-- Accessible by default (WCAG 2.2 AA): `button` for actions and `a` for
-  navigation (never `onclick` on a `div`), a `label` for every input,
-  `ariaLabel` on icon-only buttons, real `alt` text on every `img` (`""` only
-  if decorative), headings in order, `role: "status"` for live updates.
+
+### Inspecting installed declarations
+When the website docs and the installed version differ, read the installed
+package directly instead of guessing from docs examples:
+- Check the installed version: `node -p "require('./node_modules/@fia/core/package.json').version"` (or check `deno.json` / `package.json`).
+- Search the element factory declarations: `node_modules/@fia/core` (`AnchorElementFactory`, `InteractiveElementFactory`, `TextElementFactory`, and `GlobalAttributes` for `class`/`className`).
 
 ### Testing
 - Test components with `@fia/core/testing`: `render(() => App())`, `fire.click(view.get("button"))`, assert on `view.text()`, call `expectAccessible(view)` after each state change, then `view.dispose()`. Wrap stateful tests in `expectNoLeaks`.
@@ -122,10 +153,10 @@ Keep the block short. It's a reminder of the rules an agent most often breaks, n
 
 Whatever the tool, an agent writing Fia code should work in this order.
 
-1. **Read first.** Load `llms-full.txt`, or the pages for the task from `llms.txt`. Check the installed version of Fia against the version the docs state.
+1. **Check the installed types first.** Load `llms-full.txt`, or the pages for the task from `llms.txt`. Compare the version against your installed `@fia/core`; when they differ, inspect the installed declarations (`AnchorElementFactory`, `InteractiveElementFactory`, `TextElementFactory`, `GlobalAttributes`) directly.
 2. **Plan the state.** Decide what changes and what's derived before writing elements: which keys are mutable, which values are computed, which unions drive `Match`. This is where most Fia designs go right or wrong.
-3. **Write in the idioms.** Components run once, signals go to elements, structure that changes goes through `Show`, `Each` or `Match`. The [best practices](best-practices.md) list them all.
-4. **Type-check.** Run `tsc --noEmit` and read the errors as design feedback, not obstacles (see below).
+3. **Skeleton first, then type-check.** Write a small component skeleton using the idioms (components run once, signals go to elements, structure that changes goes through `Show`, `Each` or `Match`) and run `tsc --noEmit` **before** adding large CSS or full content. Catching an overload mistake in 20 lines is far cheaper than in 300.
+4. **Type-check as you build.** Run `tsc --noEmit` and read the errors as design feedback, not obstacles (see below).
 5. **Run it.** Mount the UI in a test or a page and exercise it (see [Testing](#testing)).
 
 ### Reading type errors
