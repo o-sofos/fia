@@ -171,6 +171,88 @@ html({ lang: "en" }, () => {
 head(() => title("also without html()"));
 page({ class: theme.value }, () => h1("still a render read")); // W104
 `,
+  "head-scope.ts": `
+import { html, head, body, title, meta, link, base, style, script, div, h1, Show } from "fia";
+function seo(pageTitle: string) {
+  title(pageTitle);
+  meta({ name: "description", content: "Overview" });
+}
+function pageMeta() {
+  seo("Home");
+}
+function mixed() {
+  title("Bad"); // W113
+  div("Body content");
+}
+html({ lang: "en" }, () => {
+  head(() => {
+    title("Direct");
+    base("https://example.com/");
+    link({ rel: "stylesheet", href: "/app.css" });
+    Show(() => true, () => meta({ name: "robots", content: "index" }));
+    pageMeta();
+    body(() => {}); // W113
+    html(() => {}); // W113
+  });
+  body(() => {
+    h1("Page");
+    style("p { color: red; }");
+    script("console.log('ok')");
+    head(); // W113
+    html(() => {}); // W113
+    title("Wrong"); // W113
+    div(() => {
+      meta({ name: "description", content: "Wrong" }); // W113
+    });
+    pageMeta(); // W113
+  });
+});
+link({ rel: "canonical", href: "/loose" }); // W113
+void mixed;
+`,
+  "heading-order.ts": `
+import { div, h1, h2, h3 } from "fia";
+export function BadOrder() {
+  div(() => {
+    h2("Examples"); // W210
+    h1("Welcome");
+  });
+}
+export function SkippedLevel() {
+  div(() => {
+    h1("Title");
+    h3("Too deep"); // W210
+  });
+}
+export function GoodOrder() {
+  div(() => {
+    h1("Title");
+    h2("Section");
+    h3("Detail");
+  });
+}
+export function Card() {
+  div(() => {
+    h2("Card title");
+  });
+}
+const renderh2 = (text: string) => {
+  return h2(text);
+};
+const renderh3 = (text: string) => h3(text);
+export function HelperBeforeH1() {
+  div(() => {
+    renderh2("Examples"); // W210
+    h1("Welcome");
+  });
+}
+export function HelperSkipped() {
+  div(() => {
+    h1("Title");
+    renderh3("Too deep"); // W210
+  });
+}
+`,
   // Fia installed from JSR's npm layer: its types are declaration files (see INSTALLED below)
   "installed.ts": `
 import { $, Mut, p, ok } from "fia-installed";
@@ -339,6 +421,14 @@ describe("fia/check reports what the runtime would warn about, at compile time",
     const relaxed = await check({ api: api!, SyntaxKind, project: "tsconfig.json", strictErrors: false });
     expect(relaxed.filter((p) => p.code === "W111")).toEqual([]);
   }, 30_000);
+  test("W113: head-only elements called outside head(), directly or through helpers", () => {
+    expect(found("W113")).toEqual(expected("W113"));
+    const helper = problems.find((p) => p.code === "W113" && p.message.includes("pageMeta() → seo() → title()"));
+    expect(helper).toBeDefined();
+  });
+  test("W210: same-block heading order (h2 before h1, skipped levels)", () => {
+    expect(found("W210")).toEqual(expected("W210"));
+  });
   test("P301: delete of a property the type declares", () => {
     expect(found("P301")).toEqual(expected("P301"));
   });
@@ -355,7 +445,7 @@ describe("fia/check reports what the runtime would warn about, at compile time",
     expect(messages).toEqual([]);
   }, 30_000);
   test("nothing else is reported: correct code passes", () => {
-    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "P301", "P302"];
+    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W113", "W210", "P301", "P302"];
     expect(problems.length).toBe(codes.flatMap(expected).length);
   });
   test("with several projects open in one API, check() reads the one it's given", async () => {

@@ -3,6 +3,7 @@ import {
   button,
   input,
   h1,
+  h2,
   p,
   span,
   a,
@@ -526,6 +527,24 @@ input({
   meta({ name: "description", property: "og:title", content: "An app" });
   // @ts-expect-error - property metadata needs content
   meta({ property: "og:title" });
+}
+
+// =============================================================================
+// HEADINGS - NON-EMPTY (WCAG 2.4.6 / W211)
+// =============================================================================
+{
+  h1("Title");
+  h1({ textContent: "Title" });
+  h1(() => span("Title"));
+  h1({ class: "hero" }, () => span("Title"));
+  // @ts-expect-error - headings cannot be empty
+  h1();
+  // @ts-expect-error - headings cannot be empty
+  h2();
+  // @ts-expect-error - heading props require textContent when there are no children
+  h1({});
+  // @ts-expect-error - heading props require textContent when there are no children
+  h2({ class: "subtitle" });
 }
 
 // html(), head() and body() return the page's own elements, typed

@@ -1858,6 +1858,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W231](../errors.md#w231) | `landmark-main` | 2.4.1, best practice | The page has a main landmark |
 | [W232](../errors.md#w232) | `aria-name` | 4.1.2 A | Dialogs and custom widgets have an accessible name |
 | [W233](../errors.md#w233) | `label-in-name` | 2.5.3 A | A control's accessible name contains its visible label |
+| [W234](../errors.md#w234) | `page-has-heading-one` | 1.3.1, best practice | The page has a level-1 heading |
 
 Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks.
 
@@ -2129,6 +2130,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W109](../errors.md#w109) | a `Result` or `Promise<Result>` discarded without handling (including `void`) |
 | [W110](../errors.md#w110) | a `throw` statement (return `err(...)` as a `Result` instead) |
 | [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead) |
+| [W113](../errors.md#w113) | a `<head>`-only element (`title`, `base`, `meta`, `link`) called outside `head()`, directly or via a helper function |
 
 All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw` and `try`/`catch`.
 
@@ -4209,7 +4211,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1206)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1221)
 
 
 ### `check` {#check}
@@ -4230,6 +4232,8 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
 - **W104**: a writable signal read in the arguments of an element or
   control-flow call (`p(count.value)`), which shows its first value forever.
 - **W106**: an effect that writes a signal it also reads.
+- **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
+  called outside `head()`, directly or through a helper function.
 
 And the performance mistakes, which only this check reports:
 
@@ -4262,7 +4266,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L287)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L295)
 
 
 ### `checkFile` {#checkFile}
@@ -4299,7 +4303,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L361)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L369)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4368,7 +4372,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L385)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L393)
 
 
 ### `isErr` {#isErr}
@@ -5463,7 +5467,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L318)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L326)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -5505,7 +5509,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W210" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -5904,6 +5908,52 @@ Structured error returned inside a `Result` by Fia's own fallible APIs
 window, `fia/build`'s `dev`/`build`).
 
 Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/errors.ts#L16)
+
+
+### `HeadingElementFactory` {#HeadingElementFactory}
+
+```ts
+interface HeadingElementFactory<K extends "h1" | "h2" | "h3" | "h4" | "h5" | "h6"> {
+  /** Create heading with children callback only */
+  (children: ChildrenCallback<E<K>>): E<K>;
+
+  /** Create heading with text content */
+  (text: TextContent): E<K>;
+
+  /** Create heading with text content and children */
+  (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
+
+  /** Create heading with props (`textContent` required when there are no children) */
+  <const P extends HeadingProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create heading with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
+  /** Create heading with text content and props */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create heading with text content, props, and children */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+}
+```
+
+Factory for heading elements (`h1`–`h6`). Matches {@link TextElementFactory}
+except empty headings are rejected at compile time (WCAG 2.4.6 / W211):
+pass text, a children callback, or props with `textContent`.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L77)
 
 
 ### `HtmlBundle` {#HtmlBundle}
@@ -7157,6 +7207,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W110](#w110) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`. |
 | [W111](#w111) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. |
 | [W112](#w112) | Run time | Whether a button has a handler, form association, or command context shows on the rendered DOM. |
+| [W113](#w113) | `fia/check` | `<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -7477,6 +7528,23 @@ button("Save"); // no handler or form: W112 at run time
 button("Save", save); // ✅ direct handler
 ```
 
+### W113
+
+**A `<head>`-only element (`title()`, `base()`, `meta()`, `link()`) was called outside `head()`, or document structure tags (`head()`, `body()`, `html()`) were nested illegally.** `fia/check` enforces implicit `<head>` scopes without requiring extra parameters: helper functions that call `<head>`-only elements are inferred automatically via call-graph propagation, and calling them (or the elements directly) inside `body()`, a body element, a mixed helper, or at module scope is flagged. It also flags `head()` inside `body()`, `body()` inside `head()`, and `html()` inside `head()` or `body()`:
+
+```ts
+function seo(pageTitle: string) {
+  title(pageTitle); // ✅ inferred as head-only helper
+}
+
+html({ lang: "en" }, () => {
+  head(() => seo("Dashboard")); // ✅ valid inside head()
+  body(() => {
+    seo("Oops"); // ❌ W113: head-only helper called inside body()
+  });
+});
+```
+
 ## Performance
 
 The `P3xx` codes mark code that works but is provably slow. Only [`fia/check`](guide/type-safety.md#fia-check-performance) reports them, at compile time, so they fail `bun run check` in apps made with `bun create fia`. A rule is here only when a real engine measurably slows down and the source alone proves the code triggers it. The numbers below are from Node 22 (V8, as in Chrome and Edge) and Bun (JavaScriptCore, as in Safari).
@@ -7792,6 +7860,10 @@ a({ href: "/pricing", ariaLabel: "Read more about pricing" }, () => span("Read m
 ```
 
 Case and punctuation don't matter, and symbols such as `×` or `›` aren't text labels, so an icon button may still say `ariaLabel: "Close dialog"`. A shortcut hint shown inside the control (`kbd("Ctrl K")`) is visible text too: let the content name the control and declare the keys with `ariaKeyShortcuts: "Control+K"` rather than covering both with an `ariaLabel`.
+
+### W234
+
+**The page has no level-1 heading (`<h1>`)** (best practice, WCAG 1.3.1), so screen-reader and keyboard users lack a clear top-level heading for the page's content. Add one `h1()` describing the main content of the page (or an element with `role: "heading"` and `ariaLevel: 1`).
 
 ---
 

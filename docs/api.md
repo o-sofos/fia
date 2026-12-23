@@ -1021,7 +1021,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1206)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1221)
 
 
 ### `check` {#check}
@@ -1042,6 +1042,8 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
 - **W104**: a writable signal read in the arguments of an element or
   control-flow call (`p(count.value)`), which shows its first value forever.
 - **W106**: an effect that writes a signal it also reads.
+- **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
+  called outside `head()`, directly or through a helper function.
 
 And the performance mistakes, which only this check reports:
 
@@ -1074,7 +1076,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L287)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L295)
 
 
 ### `checkFile` {#checkFile}
@@ -1111,7 +1113,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L361)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L369)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -1180,7 +1182,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L385)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L393)
 
 
 ### `isErr` {#isErr}
@@ -2275,7 +2277,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L318)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L326)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -2317,7 +2319,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W210" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -2716,6 +2718,52 @@ Structured error returned inside a `Result` by Fia's own fallible APIs
 window, `fia/build`'s `dev`/`build`).
 
 Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/errors.ts#L16)
+
+
+### `HeadingElementFactory` {#HeadingElementFactory}
+
+```ts nocheck
+interface HeadingElementFactory<K extends "h1" | "h2" | "h3" | "h4" | "h5" | "h6"> {
+  /** Create heading with children callback only */
+  (children: ChildrenCallback<E<K>>): E<K>;
+
+  /** Create heading with text content */
+  (text: TextContent): E<K>;
+
+  /** Create heading with text content and children */
+  (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
+
+  /** Create heading with props (`textContent` required when there are no children) */
+  <const P extends HeadingProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create heading with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
+  /** Create heading with text content and props */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create heading with text content, props, and children */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+}
+```
+
+Factory for heading elements (`h1`–`h6`). Matches {@link TextElementFactory}
+except empty headings are rejected at compile time (WCAG 2.4.6 / W211):
+pass text, a children callback, or props with `textContent`.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L77)
 
 
 ### `HtmlBundle` {#HtmlBundle}

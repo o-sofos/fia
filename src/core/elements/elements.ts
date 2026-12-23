@@ -586,6 +586,7 @@ import type {
 import { createElement, type ElementFactory } from "./ElementFactory";
 import {
   createTextElement,
+  type HeadingElementFactory,
   type TextElementFactory,
 } from "./TextElementFactory";
 import {
@@ -634,6 +635,7 @@ export type {
   ElementFactory,
   VoidElementFactory,
   TextElementFactory,
+  HeadingElementFactory,
   InteractiveElementFactory,
   AnchorElementFactory,
   ImgElementFactory,
@@ -1009,18 +1011,18 @@ export const optgroup = /*#__PURE__*/ createInteractiveElement(
 // Text-holding elements (text shorthand)
 // -----------------------------------------------------------------------------
 // Headings
-/** Creates `<h1>`: a level 1 heading. */
-export const h1 = /*#__PURE__*/ createTextElement("h1") as TextElementFactory<"h1">;
-/** Creates `<h2>`: a level 2 heading. */
-export const h2 = /*#__PURE__*/ createTextElement("h2") as TextElementFactory<"h2">;
-/** Creates `<h3>`: a level 3 heading. */
-export const h3 = /*#__PURE__*/ createTextElement("h3") as TextElementFactory<"h3">;
-/** Creates `<h4>`: a level 4 heading. */
-export const h4 = /*#__PURE__*/ createTextElement("h4") as TextElementFactory<"h4">;
-/** Creates `<h5>`: a level 5 heading. */
-export const h5 = /*#__PURE__*/ createTextElement("h5") as TextElementFactory<"h5">;
-/** Creates `<h6>`: a level 6 heading. */
-export const h6 = /*#__PURE__*/ createTextElement("h6") as TextElementFactory<"h6">;
+/** Creates `<h1>`: a level 1 heading. Requires text, children, or `textContent` (WCAG 2.4.6). */
+export const h1 = /*#__PURE__*/ createTextElement("h1") as HeadingElementFactory<"h1">;
+/** Creates `<h2>`: a level 2 heading. Requires text, children, or `textContent` (WCAG 2.4.6). */
+export const h2 = /*#__PURE__*/ createTextElement("h2") as HeadingElementFactory<"h2">;
+/** Creates `<h3>`: a level 3 heading. Requires text, children, or `textContent` (WCAG 2.4.6). */
+export const h3 = /*#__PURE__*/ createTextElement("h3") as HeadingElementFactory<"h3">;
+/** Creates `<h4>`: a level 4 heading. Requires text, children, or `textContent` (WCAG 2.4.6). */
+export const h4 = /*#__PURE__*/ createTextElement("h4") as HeadingElementFactory<"h4">;
+/** Creates `<h5>`: a level 5 heading. Requires text, children, or `textContent` (WCAG 2.4.6). */
+export const h5 = /*#__PURE__*/ createTextElement("h5") as HeadingElementFactory<"h5">;
+/** Creates `<h6>`: a level 6 heading. Requires text, children, or `textContent` (WCAG 2.4.6). */
+export const h6 = /*#__PURE__*/ createTextElement("h6") as HeadingElementFactory<"h6">;
 
 // Block elements
 /** Creates `<p>`: a paragraph. */

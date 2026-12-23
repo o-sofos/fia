@@ -36,6 +36,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W110](#w110) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`. |
 | [W111](#w111) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. |
 | [W112](#w112) | Run time | Whether a button has a handler, form association, or command context shows on the rendered DOM. |
+| [W113](#w113) | `fia/check` | `<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -361,6 +362,23 @@ button("Save"); // no handler or form: W112 at run time
 button("Save", save); // ✅ direct handler
 ```
 
+### W113
+
+**A `<head>`-only element (`title()`, `base()`, `meta()`, `link()`) was called outside `head()`, or document structure tags (`head()`, `body()`, `html()`) were nested illegally.** `fia/check` enforces implicit `<head>` scopes without requiring extra parameters: helper functions that call `<head>`-only elements are inferred automatically via call-graph propagation, and calling them (or the elements directly) inside `body()`, a body element, a mixed helper, or at module scope is flagged. It also flags `head()` inside `body()`, `body()` inside `head()`, and `html()` inside `head()` or `body()`:
+
+```ts
+function seo(pageTitle: string) {
+  title(pageTitle); // ✅ inferred as head-only helper
+}
+
+html({ lang: "en" }, () => {
+  head(() => seo("Dashboard")); // ✅ valid inside head()
+  body(() => {
+    seo("Oops"); // ❌ W113: head-only helper called inside body()
+  });
+});
+```
+
 ## Performance
 
 The `P3xx` codes mark code that works but is provably slow. Only [`fia/check`](guide/type-safety.md#fia-check-performance) reports them, at compile time, so they fail `bun run check` in apps made with `bun create fia`. A rule is here only when a real engine measurably slows down and the source alone proves the code triggers it. The numbers below are from Node 22 (V8, as in Chrome and Edge) and Bun (JavaScriptCore, as in Safari).
@@ -676,3 +694,7 @@ a({ href: "/pricing", ariaLabel: "Read more about pricing" }, () => span("Read m
 ```
 
 Case and punctuation don't matter, and symbols such as `×` or `›` aren't text labels, so an icon button may still say `ariaLabel: "Close dialog"`. A shortcut hint shown inside the control (`kbd("Ctrl K")`) is visible text too: let the content name the control and declare the keys with `ariaKeyShortcuts: "Control+K"` rather than covering both with an `ariaLabel`.
+
+### W234
+
+**The page has no level-1 heading (`<h1>`)** (best practice, WCAG 1.3.1), so screen-reader and keyboard users lack a clear top-level heading for the page's content. Add one `h1()` describing the main content of the page (or an element with `role: "heading"` and `ariaLevel: 1`).

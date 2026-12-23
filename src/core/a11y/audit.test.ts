@@ -21,7 +21,11 @@ function pageCodes(setup: (doc: Document) => void, options?: AuditOptions): stri
   const doc = document.implementation.createHTMLDocument("Page");
   doc.title = "Page";
   doc.documentElement.lang = "en";
-  doc.body.appendChild(doc.createElement("main")).textContent = "Hello";
+  const mainEl = doc.createElement("main");
+  const h1El = doc.createElement("h1");
+  h1El.textContent = "Hello";
+  mainEl.appendChild(h1El);
+  doc.body.appendChild(mainEl);
   setup(doc);
   return audit(doc, options).map((v) => v.code);
 }
@@ -262,9 +266,38 @@ describe("audit: page-level rules", () => {
   });
 
   test("W231: no main landmark (best practice)", () => {
-    const noMain = (d: Document) => d.querySelector("main")!.remove();
+    const noMain = (d: Document) => {
+      const m = d.querySelector("main")!;
+      m.replaceWith(...m.childNodes);
+    };
     expect(pageCodes(noMain)).toEqual(["W231"]);
     expect(pageCodes(noMain, { bestPractices: false })).toEqual([]);
+  });
+
+  test("W234: no level-1 heading (best practice)", () => {
+    const noH1 = (d: Document) => d.querySelector("h1")!.remove();
+    expect(pageCodes(noH1)).toEqual(["W234"]);
+    expect(pageCodes(noH1, { bestPractices: false })).toEqual([]);
+    const ariaH1 = (d: Document) => {
+      d.querySelector("h1")!.remove();
+      const el = d.createElement("div");
+      el.setAttribute("role", "heading");
+      el.setAttribute("aria-level", "1");
+      el.textContent = "Heading";
+      d.querySelector("main")!.appendChild(el);
+    };
+    expect(pageCodes(ariaH1)).toEqual([]);
+  });
+
+  test("W210: h2 before h1 on the whole page (best practice)", () => {
+    const h2First = (d: Document) => {
+      const m = d.querySelector("main")!;
+      const sub = d.createElement("h2");
+      sub.textContent = "Eyebrow";
+      m.prepend(sub);
+    };
+    expect(pageCodes(h2First)).toEqual(["W210"]);
+    expect(pageCodes(h2First, { bestPractices: false })).toEqual([]);
   });
 
   test("W222: a stylesheet that removes :focus outlines", () => {
@@ -287,6 +320,7 @@ describe("audit: structure", () => {
   });
 
   test("W211: empty heading", () => {
+    // @ts-expect-error empty headings are rejected by HeadingElementFactory too
     expect(codes(() => h2())).toEqual(["W211"]);
   });
 

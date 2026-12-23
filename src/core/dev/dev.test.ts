@@ -337,15 +337,15 @@ describe("dev diagnostics: dead buttons (W112)", () => {
       button("Direct", () => {});
       form(() => {
         button("Submit");
-        button({ type: "reset" }, "Reset");
+        button("Reset", { type: "reset" });
       });
       form({ id: "ext-form" });
-      button({ form: "ext-form" }, "External submit");
+      button("External submit", { form: "ext-form" });
       div({ onclick: () => {} }, () => {
         button("Delegated");
       });
-      button({ disabled: true }, "Disabled");
-      button({ popovertarget: "menu" }, "Open menu");
+      button("Disabled", { disabled: true });
+      button("Open menu", { popoverTarget: "menu" });
     });
     expect(codes).toEqual([]);
   });
@@ -353,7 +353,7 @@ describe("dev diagnostics: dead buttons (W112)", () => {
   test("still warns on type=button inside a form without a handler", async () => {
     const { codes } = await buttons(() => {
       form(() => {
-        button({ type: "button" }, "Cancel");
+        button("Cancel", { type: "button" });
       });
     });
     expect(codes).toEqual(["W112"]);

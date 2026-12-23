@@ -706,7 +706,9 @@ const RULES: readonly RuleDef[] = [
       each(ctx, (el) => roleOf(el) === "heading", (el) => {
         const native = /^h([1-6])$/.exec(tag(el));
         const n = Number(explicitRole(el) === "heading" || !native ? (attr(el, "aria-level") ?? 2) : native[1]);
-        if (previous > 0 && n > previous + 1) {
+        if (ctx.whole && previous === 0 && n > 1) {
+          ctx.report(el, `is the page's first heading (level ${n}), before any level-1 heading. Start the page with h1() and go one level at a time.`);
+        } else if (previous > 0 && n > previous + 1) {
           ctx.report(el, `is a level-${n} heading right after a level-${previous} heading. Screen-reader users move around by headings; go one level at a time (h${previous + 1}) and use CSS to change how it looks.`);
         }
         previous = n;
@@ -1088,6 +1090,19 @@ const RULES: readonly RuleDef[] = [
           ctx.report(el, `shows "${q(visible)}" but its accessible name is "${q(name)}". Speech-input users say what they see ("click ${q(visible)}"), and that only works if the name contains the visible text. Remove the aria-label so the text names it, or start the label with the visible text: ariaLabel: "${q(visible)}, ${q(name)}".`);
         }
       });
+    },
+  },
+  {
+    code: "W234", id: "page-has-heading-one", wcag: "1.3.1", level: "best-practice",
+    title: "The page has a level-1 heading",
+    check(ctx) {
+      if (!ctx.whole || !ctx.doc.body) return;
+      const hasH1 = ctx.elements.some((el) => ctx.exposed(el) && roleOf(el) === "heading" && (
+        tag(el) === "h1" || (explicitRole(el) === "heading" && attr(el, "aria-level") === "1")
+      ));
+      if (!hasH1) {
+        ctx.report(ctx.doc.body, "has no level-1 heading (<h1>), so screen-reader and keyboard users lack a clear top-level heading for the page. Add one h1() describing the page's main content.");
+      }
     },
   },
 ];

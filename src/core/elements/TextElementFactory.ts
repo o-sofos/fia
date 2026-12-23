@@ -64,6 +64,51 @@ export interface TextElementFactory<K extends keyof HTMLElementTagNameMap> {
   ): SmartElement<K, P>;
 }
 
+/** Props requiring `textContent` for headings (WCAG 2.4.6). */
+type HeadingProps<K extends keyof HTMLElementTagNameMap> = LooseElementProps<K> & {
+  textContent: NonNullable<LooseElementProps<K>["textContent"]>;
+};
+
+/**
+ * Factory for heading elements (`h1`–`h6`). Matches {@link TextElementFactory}
+ * except empty headings are rejected at compile time (WCAG 2.4.6 / W211):
+ * pass text, a children callback, or props with `textContent`.
+ */
+export interface HeadingElementFactory<K extends "h1" | "h2" | "h3" | "h4" | "h5" | "h6"> {
+  /** Create heading with children callback only */
+  (children: ChildrenCallback<E<K>>): E<K>;
+
+  /** Create heading with text content */
+  (text: TextContent): E<K>;
+
+  /** Create heading with text content and children */
+  (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
+
+  /** Create heading with props (`textContent` required when there are no children) */
+  <const P extends HeadingProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create heading with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
+  /** Create heading with text content and props */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+  ): SmartElement<K, P>;
+
+  /** Create heading with text content, props, and children */
+  <const P extends LooseElementProps<K>>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+}
+
 /**
  * Creates a text element factory with text shorthand support.
  * Supports: el(), el(text), el(text, props), el(text, children), el(text, props, children),

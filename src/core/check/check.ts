@@ -187,7 +187,7 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W210" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -208,9 +208,11 @@ export interface CheckProblem {
 
 /**
  * What a call to one of Fia's functions does, for the rules. "document" is
- * `head`/`body`, element functions meant for the top level of a program.
+ * `html`/`head`/`body`, element functions meant for the top level of a program.
+ * "headOnly" is `title`/`base`/`link`/`meta`, which are only valid inside `head()`.
+ * "shared" is `style`/`script`/`template`, valid in both `<head>` and `<body>`.
  */
-type FiaCall = "element" | "document" | "control" | "effect" | "signal";
+type FiaCall = "element" | "headOnly" | "shared" | "document" | "control" | "effect" | "signal";
 
 /**
  * Fia's files that declare the types check() looks for, wherever the package
@@ -220,6 +222,8 @@ type FiaCall = "element" | "document" | "control" | "effect" | "signal";
 const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|result\/result|svg\/svg|elements\/\w+)(?:\.d)?\.ts$/i;
 const RESULT_FILE = /(?:^|\/)core\/result\/result(?:\.d)?\.ts$/i;
 const CONTROL = new Set(["Show", "Each", "Match", "Portal"]);
+const HEAD_ONLY_FACTORIES = new Set(["TitleElementFactory", "BaseElementFactory", "LinkElementFactory", "MetaElementFactory"]);
+const SHARED_FACTORIES = new Set(["StyleElementFactory", "ScriptElementFactory", "TemplateElementFactory"]);
 const RESULT_ALIAS = new Set(["Result"]);
 const RESULT_VARIANTS = new Set(["Ok", "Err"]);
 const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
@@ -236,6 +240,8 @@ function classify(symbol: TsSymbol): FiaCall | undefined {
   if (file === "reactivity/reactivity") return symbol.name === "$e" ? "effect" : symbol.name === "$" ? "signal" : undefined;
   if (file === "control/control") return CONTROL.has(symbol.name) ? "control" : undefined;
   if (symbol.name === "DocumentElementFactory") return "document";
+  if (HEAD_ONLY_FACTORIES.has(symbol.name)) return "headOnly";
+  if (SHARED_FACTORIES.has(symbol.name)) return "shared";
   return symbol.name.endsWith("ElementFactory") ? "element" : undefined;
 }
 
@@ -256,6 +262,8 @@ function classify(symbol: TsSymbol): FiaCall | undefined {
  * - **W104**: a writable signal read in the arguments of an element or
  *   control-flow call (`p(count.value)`), which shows its first value forever.
  * - **W106**: an effect that writes a signal it also reads.
+ * - **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
+ *   called outside `head()`, directly or through a helper function.
  *
  * And the performance mistakes, which only this check reports:
  *
@@ -684,7 +692,7 @@ async function checkSource(
         }
       }
     } else {
-      if (kind !== "document" && atModuleScope(call)) {
+      if (kind !== "document" && kind !== "headOnly" && atModuleScope(call)) {
         report("W103", call, `${name}() runs at the top level of the module, with no parent element, so it is appended to document.body. Create it inside a component passed to mount(), or inside a parent element's children callback.`);
       }
       for (const arg of call.arguments) {
@@ -699,8 +707,325 @@ async function checkSource(
     }
   }
 
+  checkHeadScopes();
+  checkHeadingOrder();
   await checkLoopReads();
   return sorted();
+
+  /**
+   * W210: same-block heading order check with single-file call-graph
+   * propagation. Flags a heading (or helper that renders one) that skips
+   * levels (`h1` → `h3`) or appears before `h1` in the same block (`h2` → `h1`).
+   */
+  function checkHeadingOrder(): void {
+    interface HeadingEntry {
+      readonly call: CallNode;
+      readonly level: number;
+      readonly chain: readonly string[];
+    }
+    const isIdentifier = (n: TsNode): boolean => n.kind === K.Identifier;
+    const directHeadingLevel = (c: CallNode): number | undefined => {
+      if (fia.get(c) !== "element") return undefined;
+      const m = /^h([1-6])$/.exec(text(c.expression).split(".").pop() ?? "");
+      return m ? Number(m[1]) : undefined;
+    };
+    const localFns = new Map<string, TsNode>();
+    file.forEachChild((top) => {
+      if (top.kind === K.FunctionDeclaration) {
+        const nameNode = (top as BindingNode).name;
+        if (nameNode !== undefined && isIdentifier(nameNode)) localFns.set(text(nameNode), top);
+      } else {
+        const scan = (n: TsNode): void => {
+          if (n.kind === K.VariableDeclaration) {
+            const vd = n as BindingNode & { readonly initializer?: TsNode };
+            if (vd.name !== undefined && isIdentifier(vd.name) && vd.initializer !== undefined && isFunction(vd.initializer)) {
+              localFns.set(text(vd.name), vd.initializer);
+            }
+            return;
+          }
+          if (!isFunction(n)) n.forEachChild(scan);
+        };
+        scan(top);
+      }
+    });
+
+    /** Headings emitted by a single expression or statement inside a helper (direct or nested helper). */
+    const cache = new Map<string, { readonly level: number; readonly chain: readonly string[] }[]>();
+    const headingsOfFn = (name: string, seen: Set<string>): { readonly level: number; readonly chain: readonly string[] }[] => {
+      const cached = cache.get(name);
+      if (cached !== undefined) return cached;
+      const fn = localFns.get(name);
+      if (fn === undefined || seen.has(name)) return [];
+      seen.add(name);
+      const out: { readonly level: number; readonly chain: readonly string[] }[] = [];
+      const walk = (n: TsNode): void => {
+        if (n !== fn && isFunction(n)) {
+          // Follow direct element children callbacks like `div(() => h2(text))`
+          const p = n.parent;
+          if (!(p !== undefined && isCall(p) && fia.get(p) === "element")) return;
+        }
+        if (isCall(n)) {
+          const lvl = directHeadingLevel(n);
+          if (lvl !== undefined) {
+            out.push({ level: lvl, chain: [`h${lvl}`] });
+          } else if (fia.get(n) === undefined && isIdentifier(n.expression)) {
+            const callee = text(n.expression);
+            if (localFns.has(callee)) {
+              for (const h of headingsOfFn(callee, seen)) {
+                out.push({ level: h.level, chain: [callee, ...h.chain] });
+              }
+            }
+          }
+        }
+        n.forEachChild(walk);
+      };
+      walk(fn);
+      seen.delete(name);
+      cache.set(name, out);
+      return out;
+    };
+
+    const headingEntriesOfStmt = (stmt: TsNode): HeadingEntry[] => {
+      const expr =
+        stmt.kind === K.ExpressionStatement
+          ? (stmt as ExpressionWrapperNode).expression
+          : stmt.kind === K.ReturnStatement
+            ? (stmt as { readonly expression?: TsNode }).expression
+            : undefined;
+      if (expr === undefined || !isCall(expr)) return [];
+      const lvl = directHeadingLevel(expr);
+      if (lvl !== undefined) return [{ call: expr, level: lvl, chain: [`h${lvl}`] }];
+      if (fia.get(expr) === undefined && isIdentifier(expr.expression)) {
+        const callee = text(expr.expression);
+        if (localFns.has(callee)) {
+          return headingsOfFn(callee, new Set()).map((h) => ({
+            call: expr,
+            level: h.level,
+            chain: [callee, ...h.chain],
+          }));
+        }
+      }
+      return [];
+    };
+
+    const formatChain = (chain: readonly string[]): string => chain.map((n) => `${n}()`).join(" → ");
+
+    // Collect every block containing at least one direct heading or heading-helper call
+    const blocks = new Set<BlockNode>();
+    for (const call of calls) {
+      const isHeading = directHeadingLevel(call) !== undefined;
+      const isHelper = fia.get(call) === undefined && isIdentifier(call.expression) && localFns.has(text(call.expression));
+      if (!isHeading && !isHelper) continue;
+      const stmt = call.parent;
+      if ((stmt?.kind === K.ExpressionStatement || stmt?.kind === K.ReturnStatement) && stmt.parent?.kind === K.Block) {
+        blocks.add(stmt.parent as BlockNode);
+      }
+    }
+
+    const reportedCalls = new Set<TsNode>();
+    for (const block of blocks) {
+      const entries: HeadingEntry[] = [];
+      for (const stmt of block.statements) entries.push(...headingEntriesOfStmt(stmt));
+      if (entries.length < 2) continue;
+      const hasH1Later = (idx: number): boolean => entries.slice(idx + 1).some((h) => h.level === 1);
+      let prev = 0;
+      for (let i = 0; i < entries.length; i++) {
+        const { call, level, chain } = entries[i]!;
+        if (!reportedCalls.has(call)) {
+          if (prev === 0 && level > 1 && hasH1Later(i)) {
+            reportedCalls.add(call);
+            report("W210", call, `${formatChain(chain)} appears before h1() in the same block. Put h1() first and go down one heading level at a time.`);
+          } else if (prev > 0 && level > prev + 1) {
+            reportedCalls.add(call);
+            report("W210", call, `${formatChain(chain)} follows h${prev}() without h${prev + 1}(). Go one heading level at a time and use CSS to change how it looks.`);
+          }
+        }
+        prev = level;
+      }
+    }
+  }
+
+  /**
+   * W113: implicit `<head>` scope enforcement with single-file call-graph
+   * propagation. `<head>`-only elements (`title`, `base`, `meta`, `link`) may
+   * only be called inside `head(() => ...)` or inside helper functions that are
+   * themselves only called inside `head()`.
+   */
+  function checkHeadScopes(): void {
+    interface FnInfo {
+      readonly name: string;
+      readonly node: TsNode;
+      /** Call chain to the head-only element, e.g. `["seo", "title"]`. */
+      requiresHead: readonly string[] | undefined;
+      /** Direct head-only or head-helper calls inside this function (for mixed-helper errors). */
+      readonly headCalls: { readonly node: TsNode; readonly chain: readonly string[] }[];
+      /** Whether this function directly creates non-head (body) elements. */
+      hasBody: boolean;
+    }
+
+    const isIdentifier = (n: TsNode): boolean => n.kind === K.Identifier;
+    const leafName = (expr: TsNode): string => text(expr).split(".").pop() ?? text(expr);
+    const isHeadDocCall = (c: CallNode): boolean => fia.get(c) === "document" && leafName(c.expression) === "head";
+    const isBodyDocCall = (c: CallNode): boolean => fia.get(c) === "document" && leafName(c.expression) === "body";
+    const isHtmlDocCall = (c: CallNode): boolean => fia.get(c) === "document" && leafName(c.expression) === "html";
+    const isTransparentCall = (c: CallNode): boolean => {
+      const k = fia.get(c);
+      if (k === "control") return true;
+      if (k === "element" && leafName(c.expression) === "noscript") return true;
+      return leafName(c.expression) === "fragment";
+    };
+
+    // 1. Collect top-level function definitions in this file
+    const localFns = new Map<string, FnInfo>();
+    const fnByNode = new Map<TsNode, FnInfo>();
+    const registerFn = (name: string, node: TsNode): void => {
+      const info: FnInfo = { name, node, requiresHead: undefined, headCalls: [], hasBody: false };
+      localFns.set(name, info);
+      fnByNode.set(node, info);
+    };
+    file.forEachChild((top) => {
+      if (top.kind === K.FunctionDeclaration) {
+        const nameNode = (top as BindingNode).name;
+        if (nameNode !== undefined && isIdentifier(nameNode)) registerFn(text(nameNode), top);
+      } else {
+        // Handle `const seo = () => ...` / `export const seo = function() { ... }`
+        const scan = (n: TsNode): void => {
+          if (n.kind === K.VariableDeclaration) {
+            const vd = n as BindingNode & { readonly initializer?: TsNode };
+            if (vd.name !== undefined && isIdentifier(vd.name) && vd.initializer !== undefined && isFunction(vd.initializer)) {
+              registerFn(text(vd.name), vd.initializer);
+            }
+            return;
+          }
+          if (!isFunction(n)) n.forEachChild(scan);
+        };
+        scan(top);
+      }
+    });
+
+    /**
+     * Classify where `node` runs:
+     * - `"head"` inside `head(() => ...)`
+     * - `"body"` inside `body(() => ...)` or a body-only element callback
+     * - `FnInfo` inside a local helper function
+     * - `undefined` at module scope (or inside an anonymous/non-registered fn)
+     */
+    const scopeOf = (node: TsNode): "head" | "body" | "otherFn" | FnInfo | undefined => {
+      for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
+        if (!isFunction(cur)) continue;
+        const info = fnByNode.get(cur);
+        if (info !== undefined) return info;
+        const p = cur.parent;
+        if (p !== undefined && isCall(p) && p.arguments.includes(cur)) {
+          if (isHeadDocCall(p)) return "head";
+          if (isBodyDocCall(p)) return "body";
+          if (isHtmlDocCall(p) || isTransparentCall(p)) continue;
+          if (fia.get(p) === "element") return "body";
+        }
+        return "otherFn";
+      }
+      return undefined;
+    };
+
+    /** True if `name` is shadowed by a local parameter or binding inside an enclosing function. */
+    const isShadowed = (node: TsNode, name: string): boolean => {
+      for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
+        if (cur.kind === K.Parameter || cur.kind === K.VariableDeclaration) {
+          const b = cur as BindingNode;
+          if (b.name !== undefined && text(b.name) === name) return true;
+        }
+      }
+      return false;
+    };
+
+    // 2. Seed direct headOnly & body calls, and collect helper call edges
+    interface Edge {
+      readonly caller: "head" | "body" | "otherFn" | FnInfo | undefined;
+      readonly callee: FnInfo;
+      readonly call: CallNode;
+    }
+    const edges: Edge[] = [];
+    const formatChain = (chain: readonly string[]): string => chain.map((n) => `${n}()`).join(" → ");
+
+    for (const call of calls) {
+      const kind = fia.get(call);
+      const scope = scopeOf(call);
+      if (kind === "headOnly") {
+        const name = leafName(call.expression);
+        if (scope === "head") continue;
+        if (scope === "body" || scope === undefined) {
+          report("W113", call, `${name}() renders <${name}>, which is only valid inside head(). Move it into head(() => ...).`);
+        } else if (scope !== "otherFn") {
+          scope.requiresHead ??= [name];
+          scope.headCalls.push({ node: call, chain: [name] });
+        }
+      } else if (kind === "document") {
+        const name = leafName(call.expression);
+        if (name === "head" && scope === "body") {
+          report("W113", call, `head() cannot be called inside body() or a body element. Call head() at the top level or directly inside html(() => ...).`);
+        } else if (name === "body" && scope === "head") {
+          report("W113", call, `body() cannot be called inside head(). Call body() at the top level or directly inside html(() => ...).`);
+        } else if (name === "html" && (scope === "head" || scope === "body")) {
+          report("W113", call, `html() cannot be called inside head() or body(). Call html() at the top level of the page.`);
+        }
+      } else if (kind === "element" && leafName(call.expression) !== "noscript") {
+        if (scope !== undefined && scope !== "head" && scope !== "body" && scope !== "otherFn") {
+          scope.hasBody = true;
+        }
+      } else if (kind === undefined && isIdentifier(call.expression)) {
+        const name = text(call.expression);
+        const callee = localFns.get(name);
+        if (callee !== undefined && !isShadowed(call, name)) {
+          edges.push({ caller: scope, callee, call });
+        }
+      }
+    }
+
+    // 3. Propagate `requiresHead` upward through the call graph to a fixed point
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const edge of edges) {
+        if (
+          edge.callee.requiresHead !== undefined &&
+          edge.caller !== undefined &&
+          edge.caller !== "head" &&
+          edge.caller !== "body" &&
+          edge.caller !== "otherFn" &&
+          edge.caller.requiresHead === undefined
+        ) {
+          const next = [edge.callee.name, ...edge.callee.requiresHead];
+          edge.caller.requiresHead = next;
+          changed = true;
+        }
+      }
+    }
+
+    // 4. Flag invalid call sites of `requiresHead` helpers and mixed helpers
+    const reportedMixed = new Set<TsNode>();
+    for (const fn of localFns.values()) {
+      if (fn.requiresHead === undefined || !fn.hasBody) continue;
+      for (const hc of fn.headCalls) {
+        if (reportedMixed.has(hc.node)) continue;
+        reportedMixed.add(hc.node);
+        report("W113", hc.node, `${fn.name}() calls both ${formatChain(hc.chain)} (head-only) and body content. Move ${formatChain(hc.chain)} into head(() => ...).`);
+      }
+      for (const edge of edges) {
+        if (edge.caller === fn && edge.callee.requiresHead !== undefined && !reportedMixed.has(edge.call)) {
+          reportedMixed.add(edge.call);
+          const chain = [edge.callee.name, ...edge.callee.requiresHead];
+          report("W113", edge.call, `${fn.name}() calls both ${formatChain(chain)} (head-only) and body content. Move ${edge.callee.name}() into head(() => ...).`);
+        }
+      }
+    }
+    for (const edge of edges) {
+      if (edge.callee.requiresHead === undefined) continue;
+      if (edge.caller === "body" || edge.caller === undefined) {
+        const chain = [edge.callee.name, ...edge.callee.requiresHead];
+        report("W113", edge.call, `${formatChain(chain)} renders head-only metadata, which is only valid inside head(). Move ${edge.callee.name}() into head(() => ...).`);
+      }
+    }
+  }
 
   /**
    * P302: a signal or store property read on every iteration of a loop in an
