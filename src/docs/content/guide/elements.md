@@ -208,7 +208,7 @@ Fia keeps a stack of parents. An element function appends its element to the top
 | Kind | Examples | Extra shapes |
 |---|---|---|
 | Standard | `section`, `nav`, `form`, `ul`, `table`, `dialog` | none |
-| Text | `h1`–`h6`, `p`, `div`, `span`, `li`, `td`, `label`, `code`, `noscript` | text first |
+| Text | `h1`–`h6`, `p`, `div`, `span`, `li`, `td`, `label`, `code`, `noscript` | text first (`h1`–`h6` require text, children, or `textContent`) |
 | Interactive | `button`, `summary`, `option`, `optgroup` | text + click handler |
 | Void | `input`, `img`, `br`, `hr`, `meta`, `link`, `base` | props only (`base(href)`, `img(src, alt)`) |
 | Metadata | `title`, `style`, `script`, `template` | text / CSS rules / JSON payloads / inert `content` |

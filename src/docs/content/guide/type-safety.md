@@ -150,7 +150,8 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W109](../errors.md#w109) | a `Result` or `Promise<Result>` discarded without handling (including `void`) |
 | [W110](../errors.md#w110) | a `throw` statement (return `err(...)` as a `Result` instead) |
 | [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead) |
-| [W113](../errors.md#w113) | a `<head>`-only element (`title`, `base`, `meta`, `link`) called outside `head()`, directly or via a helper function |
+| [W113](../errors.md#w113) | a `<head>`-only element (`title`, `base`, `meta`, `link`) called outside `head()`, directly or via a helper function, or illegal `head()`/`body()`/`html()` nesting |
+| [W210](../errors.md#w210) | same-block heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), including through helper functions |
 
 All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw` and `try`/`catch`.
 
