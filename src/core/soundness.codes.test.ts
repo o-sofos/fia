@@ -58,6 +58,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   W111: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`." },
   W112: { by: "runtime", note: "Whether a button has a handler, form association, or command context shows on the rendered DOM." },
   W113: { by: "check", note: "`<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting." },
+  W114: { by: "check", note: "Invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions)." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
   P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
 };
