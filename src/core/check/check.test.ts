@@ -25,7 +25,7 @@ const mounted = mount(() => p(count), "#app");
 if (!mounted.ok) console.error(mounted.error.message);
 `,
   "render-reads.ts": `
-import { $, Mut, p, div, button, Show, Each, untrack, svgText } from "fia";
+import { $, Mut, p, div, button, Show, Each, untrack, svg, svgText } from "fia";
 const count = $(Mut(0));
 const name = $(Mut("Ada"));
 const total = $(() => count.value * 2);
@@ -34,7 +34,7 @@ export function App() {
     p(\`Count: \${count.value}\`); // W104
     div({ class: count() > 1 ? "big" : "small" }); // W104
     Each(count.value > 1 ? [1] : [2], (n) => p(String(n))); // W104
-    svgText(name.value); // W104
+    svg(() => svgText(name.value)); // W104
     p(count);
     p($(() => \`Count: \${count.value}\`));
     p(total.value); // a computed: Show and Match pass them to branches, like the runtime W104
@@ -253,6 +253,129 @@ export function HelperSkipped() {
   });
 }
 `,
+  "dom-nesting.ts": `
+import {
+  head, body, html, title, meta, link, noscript, div, span, p, section, a, button, form,
+  ul, li, dl, dt, dd, table, tbody, tr, td, select, optgroup, option, details, summary,
+  picture, img, source, label, dialog, template, Portal,
+  svg, svgCircle, svgClipPath, svgG, svgForeignObject,
+} from "fia";
+
+function Row(text: string) {
+  tr(() => td(text));
+}
+function DeleteBtn() {
+  button("Delete", () => {});
+}
+
+export function BadNesting() {
+  div(() => {
+    p(() => {
+      span("inline ok");
+      div("block in p"); // W114
+      a({ href: "/x" }, () => {
+        div("transparent p"); // W114
+      });
+    });
+    section(() => {
+      a({ href: "/x" }, () => {
+        div("transparent section ok");
+      });
+    });
+    table(() => {
+      tr(() => td("bare tr")); // W114
+      div("foster"); // W114
+    });
+    table(() => {
+      tbody(() => {
+        Row("valid helper row");
+        tr(() => {
+          td("ok");
+          div("bad cell"); // W114
+        });
+      });
+    });
+    Row("orphan helper row"); // W114
+    a({ href: "/items/1" }, () => {
+      span("Item");
+      DeleteBtn(); // W223
+      a("/nested"); // W114
+    });
+    button(() => {
+      button("inner"); // W114
+    });
+    form(() => {
+      div(() => {
+        form(); // W114
+      });
+    });
+    ul(() => {
+      li("ok");
+      div("bad li"); // W114
+    });
+    dl(() => {
+      div(() => {
+        dt("term");
+        dd("desc");
+        p("bad in dl div"); // W114
+      });
+    });
+    select(() => {
+      option("a");
+      optgroup(() => {
+        option("b");
+        optgroup(); // W114
+      });
+    });
+    details(() => {
+      p("body first");
+      summary("late summary"); // W114
+    });
+    picture(() => {
+      img("/hero.jpg", "Hero");
+      source({ srcset: "/hero.avif" }); // W114
+    });
+    label(() => {
+      span("ok");
+      div("bad label child"); // W114
+    });
+    span(() => {
+      div("bad span child"); // W114
+    });
+    svgCircle({ cx: 8, cy: 8, r: 6 }); // W114
+    svg({ viewBox: "0 0 100 100" }, () => {
+      div("html in svg"); // W114
+      svgForeignObject({ width: 100, height: 40 }, () => {
+        div("ok in foreignObject");
+      });
+      svgClipPath({ id: "c" }, () => {
+        svgG(); // W114
+      });
+    });
+    button({ onclick: () => {} }, () => {
+      Portal(document.body, () => {
+        dialog({ ariaLabel: "Confirm" }, () => button("Close", () => {}));
+      });
+    });
+    template(() => {
+      tr(() => td("inert ok"));
+    });
+    meta({ itemProp: "name", content: "Fia" });
+  });
+}
+
+html({ lang: "en" }, () => {
+  head(() => {
+    title("App");
+    div("body tag in head"); // W114
+    noscript(() => {
+      link({ rel: "stylesheet", href: "/no-js.css" });
+      p("bad in head noscript"); // W114
+    });
+  });
+  body(() => div("ok"));
+});
+`,
   // Fia installed from JSR's npm layer: its types are declaration files (see INSTALLED below)
   "installed.ts": `
 import { $, Mut, p, ok } from "fia-installed";
@@ -426,6 +549,14 @@ describe("fia/check reports what the runtime would warn about, at compile time",
     const helper = problems.find((p) => p.code === "W113" && p.message.includes("pageMeta() → seo() → title()"));
     expect(helper).toBeDefined();
   });
+  test("W114: invalid DOM/SVG parent-child, namespace, and ordering nesting", () => {
+    expect(found("W114")).toEqual(expected("W114"));
+  });
+  test("W223: interactive controls nested inside <a> or <button>", () => {
+    expect(found("W223")).toEqual(expected("W223"));
+    const hit = problems.find((p) => p.code === "W223");
+    expect(hit?.message).toContain("DeleteBtn() → button()");
+  });
   test("W210: same-block heading order (h2 before h1, skipped levels)", () => {
     expect(found("W210")).toEqual(expected("W210"));
   });
@@ -445,7 +576,7 @@ describe("fia/check reports what the runtime would warn about, at compile time",
     expect(messages).toEqual([]);
   }, 30_000);
   test("nothing else is reported: correct code passes", () => {
-    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W113", "W210", "P301", "P302"];
+    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W113", "W114", "W210", "W223", "P301", "P302"];
     expect(problems.length).toBe(codes.flatMap(expected).length);
   });
   test("with several projects open in one API, check() reads the one it's given", async () => {

@@ -30,6 +30,22 @@
  */
 
 import { fiaMessage } from "../errors";
+import {
+  ALL_TRAITS,
+  DIRECT_CHILD_ALLOWLIST,
+  DL_DIV_ALLOWED,
+  HEAD_NOSCRIPT_ALLOWED,
+  REQUIRED_DIRECT_PARENT,
+  T_HTML_EL,
+  T_SVG_CHILD,
+  forbiddenRulesFor,
+  formatTag,
+  resolveQualTag,
+  traitsOfTag,
+  type CallAttrHints,
+  type QualTag,
+  type TagNs,
+} from "./nesting";
 
 // =============================================================================
 // The part of the TypeScript 7 API that check() uses. Declared structurally
@@ -187,7 +203,7 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W210" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W114" | "W210" | "W223" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -263,7 +279,14 @@ function classify(symbol: TsSymbol): FiaCall | undefined {
  *   control-flow call (`p(count.value)`), which shows its first value forever.
  * - **W106**: an effect that writes a signal it also reads.
  * - **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
- *   called outside `head()`, directly or through a helper function.
+ *   called outside `head()`, directly or through a helper function, or illegal
+ *   `head()`/`body()`/`html()` nesting.
+ * - **W114**: invalid HTML5/SVG parent–child or ancestor–descendant nesting
+ *   (e.g. `div()` inside `p()`, `tr()` directly inside `table()`, orphan
+ *   `li()`/`td()`/`option()`, HTML inside `svg()`, SVG shapes outside `svg()`,
+ *   nested `form()`/`a()`/`button()`, or misordered `summary()`/`source()`/`caption()`).
+ * - **W223**: interactive control nested inside `<a>` or `<button>`, directly
+ *   or through helper functions.
  *
  * And the performance mistakes, which only this check reports:
  *
@@ -627,10 +650,19 @@ async function checkSource(
   // 2. Which calls are Fia's (one batched request)
   const calleeTypes = await checker.getTypeAtLocation(calls.map((c) => c.expression));
   const fia = new Map<CallNode, FiaCall>();
+  const tagOf = new Map<CallNode, QualTag>();
   for (let i = 0; i < calls.length; i++) {
+    const call = calls[i]!;
     const symbol = await symbolOf(calleeTypes[i]);
     const kind = symbol === undefined ? undefined : classify(symbol);
-    if (kind !== undefined) fia.set(calls[i]!, kind);
+    if (kind === undefined) continue;
+    fia.set(call, kind);
+    if (kind === "element" || kind === "headOnly" || kind === "shared" || kind === "document") {
+      const path = symbol?.declarations[0]?.path ?? "";
+      const ns: TagNs = /\/svg\/svg(?:\.d)?\.ts$/i.test(path) ? "svg" : "html";
+      const leaf = text(call.expression).split(".").pop() ?? text(call.expression);
+      tagOf.set(call, resolveQualTag(ns, leaf));
+    }
   }
   if (fia.size === 0) return sorted();
 
@@ -708,9 +740,452 @@ async function checkSource(
   }
 
   checkHeadScopes();
+  checkNesting();
   checkHeadingOrder();
   await checkLoopReads();
   return sorted();
+
+  /**
+   * W114 / W223: full HTML5 & SVG 2 parent–child, ancestor–descendant,
+   * namespace boundary, and ordering/cardinality validation with single-file
+   * helper call-graph propagation. Zero runtime bundle cost.
+   */
+  function checkNesting(): void {
+    const isIdentifier = (n: TsNode): boolean => n.kind === K.Identifier;
+    const leafName = (expr: TsNode): string => text(expr).split(".").pop() ?? text(expr);
+    const isPortalCall = (c: CallNode): boolean => fia.get(c) === "control" && leafName(c.expression) === "Portal";
+    const isPassThroughCall = (c: CallNode): boolean => {
+      const k = fia.get(c);
+      if (k === "control") return !isPortalCall(c);
+      return k === undefined && leafName(c.expression) === "fragment";
+    };
+
+    const attrHintsOf = (call: CallNode, q: QualTag): CallAttrHints => {
+      const args = call.arguments;
+      const first = args[0];
+      const objText = args.find((a) => !isFunction(a) && text(a).trimStart().startsWith("{"))?.getText(file) ?? "";
+      const hasHref = (q === "html:a" && first !== undefined && !isFunction(first) && !text(first).trimStart().startsWith("{"))
+        || /\bhref\s*:/.test(objText);
+      const isHiddenInput = q === "html:input" && /\btype\s*:\s*["']hidden["']/.test(objText);
+      const hasControls = (q === "html:audio" || q === "html:video") && /\bcontrols\s*:/.test(objText) && !/\bcontrols\s*:\s*false\b/.test(objText);
+      const hasItemProp = /\bitem[Pp]rop\s*:/.test(objText);
+      return { isHiddenInput, hasControls, hasItemProp, isLinkWithoutHref: q === "html:a" && !hasHref };
+    };
+
+    // 1. Collect top-level helper functions
+    interface HelperSummary {
+      readonly name: string;
+      readonly node: TsNode;
+      readonly rootTags: Set<QualTag>;
+      readonly rootChain: Map<QualTag, readonly string[]>;
+      traitMask: number;
+      readonly traitChain: Map<number, readonly string[]>;
+    }
+    const localFns = new Map<string, HelperSummary>();
+    const fnByNode = new Map<TsNode, HelperSummary>();
+    const registerFn = (name: string, node: TsNode): void => {
+      const summary: HelperSummary = {
+        name,
+        node,
+        rootTags: new Set(),
+        rootChain: new Map(),
+        traitMask: 0,
+        traitChain: new Map(),
+      };
+      localFns.set(name, summary);
+      fnByNode.set(node, summary);
+    };
+    file.forEachChild((top) => {
+      if (top.kind === K.FunctionDeclaration) {
+        const nameNode = (top as BindingNode).name;
+        if (nameNode !== undefined && isIdentifier(nameNode)) registerFn(text(nameNode), top);
+      } else {
+        const scan = (n: TsNode): void => {
+          if (n.kind === K.VariableDeclaration) {
+            const vd = n as BindingNode & { readonly initializer?: TsNode };
+            if (vd.name !== undefined && isIdentifier(vd.name) && vd.initializer !== undefined && isFunction(vd.initializer)) {
+              registerFn(text(vd.name), vd.initializer);
+            }
+            return;
+          }
+          if (!isFunction(n)) n.forEachChild(scan);
+        };
+        scan(top);
+      }
+    });
+
+    /**
+     * Ancestor chain for a call node, nearest first, stopping at scope-reset
+     * boundaries (`Portal`, `template`) or the enclosing helper function.
+     */
+    interface AncestorInfo {
+      /** Nearest element parent (including transparent ones), or undefined at root/reset. */
+      readonly directParent: QualTag | undefined;
+      /** True if inside a `<dl><div>` wrapper (allows `dt`/`dd`!). */
+      readonly isDlDiv: boolean;
+      /** True if inside `<head><noscript>` (only `link`/`style`/`meta`). */
+      readonly isHeadNoscript: boolean;
+      /** All enclosing element tags (nearest first) up to a scope reset or helper boundary. */
+      readonly chain: readonly QualTag[];
+      /** Enclosing helper function if not inside a reset boundary. */
+      readonly ownerFn: HelperSummary | undefined;
+    }
+
+    const ancestorsOf = (node: TsNode): AncestorInfo => {
+      const chain: QualTag[] = [];
+      let ownerFn: HelperSummary | undefined;
+      for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
+        if (!isFunction(cur)) continue;
+        const helper = fnByNode.get(cur);
+        if (helper !== undefined) {
+          ownerFn = helper;
+          break;
+        }
+        const p = cur.parent;
+        if (p !== undefined && isCall(p) && p.arguments.includes(cur)) {
+          if (isPortalCall(p)) break;
+          if (isPassThroughCall(p)) continue;
+          const pq = tagOf.get(p);
+          if (pq === "html:template") break;
+          if (pq !== undefined) {
+            chain.push(pq);
+            if (pq === "svg:foreignObject") break;
+            continue;
+          }
+        }
+        // Arbitrary non-helper callback (e.g. `.map(() => ...)` or `mount(() => ...)`)
+        // Keep walking only if inside a plain array callback inside an element; stop at named/other callbacks
+        if (p !== undefined && isCall(p) && fia.get(p) === undefined) {
+          const pname = leafName(p.expression);
+          if (pname === "map" || pname === "forEach" || pname === "flatMap" || pname === "filter") continue;
+        }
+        break;
+      }
+      const directParent = chain[0];
+      const isDlDiv = directParent === "html:div" && chain[1] === "html:dl";
+      const isHeadNoscript = directParent === "html:noscript" && chain.includes("html:head");
+      return { directParent, isDlDiv, isHeadNoscript, chain, ownerFn };
+    };
+
+    const isShadowed = (node: TsNode, name: string): boolean => {
+      for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
+        if (cur.kind === K.Parameter || cur.kind === K.VariableDeclaration) {
+          const b = cur as BindingNode;
+          if (b.name !== undefined && text(b.name) === name) return true;
+        }
+      }
+      return false;
+    };
+
+    // 2. Seed helper summaries from direct element calls
+    interface HelperEdge {
+      readonly caller: HelperSummary;
+      readonly callee: HelperSummary;
+      readonly atRoot: boolean;
+      readonly insideForeignObject: boolean;
+      readonly insideSvg: boolean;
+    }
+    const edges: HelperEdge[] = [];
+    const callRecords: { readonly call: CallNode; readonly anc: AncestorInfo; readonly q: QualTag | undefined; readonly helper: HelperSummary | undefined }[] = [];
+
+    for (const call of calls) {
+      const q = tagOf.get(call);
+      const anc = ancestorsOf(call);
+      if (q !== undefined) {
+        callRecords.push({ call, anc, q, helper: undefined });
+        const owner = anc.ownerFn;
+        if (owner !== undefined) {
+          const hints = attrHintsOf(call, q);
+          const traits = traitsOfTag(q, hints);
+          if (anc.directParent === undefined) {
+            if (!owner.rootTags.has(q)) {
+              owner.rootTags.add(q);
+              owner.rootChain.set(q, [q]);
+            }
+          }
+          // Only propagate traits upward into owner if NOT hidden behind `<svg>` (HTML inside foreignObject) or `template`
+          const inSvg = anc.chain.includes("svg:svg");
+          const inForeign = anc.chain.includes("svg:foreignObject");
+          for (const bit of ALL_TRAITS) {
+            if ((traits & bit) === 0) continue;
+            if (bit === T_SVG_CHILD && inSvg) continue;
+            if (bit === T_HTML_EL && inForeign) continue;
+            if ((owner.traitMask & bit) === 0) {
+              owner.traitMask |= bit;
+              owner.traitChain.set(bit, [leafName(call.expression)]);
+            }
+          }
+        }
+      } else if (fia.get(call) === undefined && isIdentifier(call.expression)) {
+        const name = text(call.expression);
+        const callee = localFns.get(name);
+        if (callee !== undefined && !isShadowed(call, name)) {
+          callRecords.push({ call, anc, q: undefined, helper: callee });
+          if (anc.ownerFn !== undefined) {
+            edges.push({
+              caller: anc.ownerFn,
+              callee,
+              atRoot: anc.directParent === undefined,
+              insideForeignObject: anc.chain.includes("svg:foreignObject"),
+              insideSvg: anc.chain.includes("svg:svg"),
+            });
+          }
+        }
+      }
+    }
+
+    // 3. Propagate helper summaries to a fixed point
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const e of edges) {
+        if (e.atRoot) {
+          for (const [rt, rchain] of e.callee.rootChain) {
+            if (!e.caller.rootTags.has(rt)) {
+              e.caller.rootTags.add(rt);
+              e.caller.rootChain.set(rt, [e.callee.name, ...rchain]);
+              changed = true;
+            }
+          }
+        }
+        for (const bit of ALL_TRAITS) {
+          if ((e.callee.traitMask & bit) === 0) continue;
+          if (bit === T_SVG_CHILD && e.insideSvg) continue;
+          if (bit === T_HTML_EL && e.insideForeignObject) continue;
+          if ((e.caller.traitMask & bit) === 0) {
+            e.caller.traitMask |= bit;
+            const prev = e.callee.traitChain.get(bit) ?? [];
+            e.caller.traitChain.set(bit, [e.callee.name, ...prev]);
+            changed = true;
+          }
+        }
+      }
+    }
+
+    const fmtChain = (names: readonly string[]): string => names.map((n) => `${n}()`).join(" → ");
+    const reportedNodes = new Set<TsNode>();
+    const emit = (code: "W114" | "W223", node: TsNode, msg: string): void => {
+      if (reportedNodes.has(node)) return;
+      reportedNodes.add(node);
+      report(code, node, msg);
+    };
+
+    const isHeadDocNested = (parent: QualTag, child: QualTag): boolean =>
+      (parent === "html:head" && child === "html:body") ||
+      (parent === "html:body" && child === "html:head") ||
+      ((parent === "html:head" || parent === "html:body") && child === "html:html");
+
+    const checkDirectTag = (call: CallNode, anc: AncestorInfo, child: QualTag, label: string, hints: CallAttrHints): void => {
+      const parent = anc.directParent;
+
+      // Skip W113-owned cases so we don't double-report
+      if (parent !== undefined && isHeadDocNested(parent, child)) return;
+      if ((child === "html:title" || child === "html:base" || ((child === "html:meta" || child === "html:link") && !hints.hasItemProp))) {
+        if (!anc.chain.includes("html:head")) return;
+      }
+
+      // Namespace boundaries: SVG children require <svg>; HTML inside <svg> requires <foreignObject>
+      if (child.startsWith("svg:") && child !== "svg:svg") {
+        if (!anc.chain.includes("svg:svg") && parent !== undefined) {
+          emit("W114", call, `${label} is an SVG element and must be rendered inside svg(() => ...), not ${formatTag(parent)}.`);
+          return;
+        }
+      } else if (child.startsWith("html:") && anc.chain.includes("svg:svg")) {
+        // Note: ancestorsOf stops at svg:foreignObject, so any HTML with svg:svg in chain has no foreignObject in between
+        emit("W114", call, `${label} is an HTML element inside <svg>: the HTML parser breaks out of SVG. Wrap it in svgForeignObject(() => ...).`);
+        return;
+      }
+
+      // Special context: <head><noscript>
+      if (anc.isHeadNoscript && !HEAD_NOSCRIPT_ALLOWED.has(child)) {
+        emit("W114", call, `${label} cannot appear inside <head><noscript>. Only link(), style(), and meta() are valid there.`);
+        return;
+      }
+
+      // Special context: <dl><div>
+      if (anc.isDlDiv && !DL_DIV_ALLOWED.has(child)) {
+        emit("W114", call, `${label} cannot be a direct child of <div> inside <dl>. Only dt(), dd(), script(), and template() belong there.`);
+        return;
+      }
+
+      // Direct-child allowlist on parent
+      if (parent !== undefined) {
+        const allow = DIRECT_CHILD_ALLOWLIST[parent];
+        if (allow !== undefined && !allow.allowed.has(child)) {
+          emit("W114", call, allow.message(parent, child));
+          return;
+        }
+      }
+
+      // Required direct parent (orphan checks)
+      const req = REQUIRED_DIRECT_PARENT[child];
+      if (req !== undefined && parent !== undefined) {
+        const valid = req.parents.includes(parent) || ((child === "html:dt" || child === "html:dd") && anc.isDlDiv);
+        if (!valid) {
+          if (parent === "html:table" && child === "html:tr") {
+            emit("W114", call, `tr() cannot be a direct child of <table>: browsers insert an implicit <tbody>, breaking hydration (W108). Wrap it in tbody(() => tr(...)).`);
+          } else {
+            emit("W114", call, `${label} must be rendered inside ${req.hint}, not ${formatTag(parent)}.`);
+          }
+          return;
+        }
+      }
+
+      // `<area>` requires a `<map>` ancestor
+      if (child === "html:area" && parent !== undefined && !anc.chain.includes("html:map")) {
+        emit("W114", call, `${label} must appear inside a <map> element.`);
+        return;
+      }
+    };
+
+    const checkTraits = (call: CallNode, anc: AncestorInfo, mask: number, chainFor: (bit: number) => string): void => {
+      for (const ancestor of anc.chain) {
+        // Transparent `<summary>` permits a heading inside it per WHATWG
+        if (ancestor === "html:summary") continue;
+        // Skip checking HTML tags against phrasing when inside foreignObject
+        const rules = forbiddenRulesFor(ancestor);
+        for (const r of rules) {
+          // If both T_A/T_BUTTON and T_INTERACTIVE match, emit the first (W114) and skip duplicate W223
+          if ((mask & r.trait) !== 0) {
+            // Pick the specific matched bit for chain labeling
+            const matchedBit = ALL_TRAITS.find((b) => (mask & r.trait & b) !== 0) ?? r.trait;
+            emit(r.code, call, r.message(ancestor, chainFor(matchedBit)));
+            if (reportedNodes.has(call)) return;
+          }
+        }
+      }
+    };
+
+    // 4. Validate every direct element call and helper call site
+    for (const rec of callRecords) {
+      if (rec.q !== undefined) {
+        const hints = attrHintsOf(rec.call, rec.q);
+        const label = `${leafName(rec.call.expression)}()`;
+        checkDirectTag(rec.call, rec.anc, rec.q, label, hints);
+        if (!reportedNodes.has(rec.call)) {
+          const traits = traitsOfTag(rec.q, hints);
+          checkTraits(rec.call, rec.anc, traits, () => label);
+        }
+      } else if (rec.helper !== undefined) {
+        const h = rec.helper;
+        const emptyHints: CallAttrHints = { isHiddenInput: false, hasControls: false, hasItemProp: false, isLinkWithoutHref: false };
+        for (const rt of h.rootTags) {
+          const rchain = h.rootChain.get(rt) ?? [rt];
+          const label = fmtChain([h.name, ...rchain.slice(0, -1), rchain[rchain.length - 1]!.replace(/^(?:html|svg):/, "")]);
+          checkDirectTag(rec.call, rec.anc, rt, label, emptyHints);
+          if (reportedNodes.has(rec.call)) break;
+        }
+        if (!reportedNodes.has(rec.call) && h.traitMask !== 0) {
+          checkTraits(rec.call, rec.anc, h.traitMask, (bit) => {
+            const tc = h.traitChain.get(bit) ?? [];
+            return fmtChain([h.name, ...tc]);
+          });
+        }
+      }
+    }
+
+    // 5. Ordering & cardinality rules within each parent element callback block
+    const checkOrderIn = (parentTag: QualTag, stmts: readonly TsNode[]): void => {
+      const directChildOf = (stmt: TsNode): { call: CallNode; q: QualTag } | undefined => {
+        if (stmt.kind !== K.ExpressionStatement) return undefined;
+        const expr = (stmt as ExpressionWrapperNode).expression;
+        if (!isCall(expr)) return undefined;
+        const q = tagOf.get(expr);
+        return q !== undefined ? { call: expr, q } : undefined;
+      };
+      const items = stmts.map(directChildOf).filter((x): x is { call: CallNode; q: QualTag } => x !== undefined);
+      if (items.length === 0) return;
+
+      if (parentTag === "html:details") {
+        let count = 0;
+        items.forEach((it, idx) => {
+          if (it.q !== "html:summary") return;
+          count++;
+          if (count > 1) emit("W114", it.call, `<details> may contain only one summary().`);
+          else if (idx > 0) emit("W114", it.call, `summary() must be the first child of <details>.`);
+        });
+      } else if (parentTag === "html:fieldset") {
+        let count = 0;
+        items.forEach((it, idx) => {
+          if (it.q !== "html:legend") return;
+          count++;
+          if (count > 1) emit("W114", it.call, `<fieldset> may contain only one legend().`);
+          else if (idx > 0) emit("W114", it.call, `legend() must be the first child of <fieldset>.`);
+        });
+      } else if (parentTag === "html:figure") {
+        let count = 0;
+        items.forEach((it, idx) => {
+          if (it.q !== "html:figcaption") return;
+          count++;
+          if (count > 1) emit("W114", it.call, `<figure> may contain only one figcaption().`);
+          else if (idx > 0 && idx < items.length - 1) emit("W114", it.call, `figcaption() must be the first or last child of <figure>.`);
+        });
+      } else if (parentTag === "html:picture") {
+        let seenImg = false;
+        let imgCount = 0;
+        for (const it of items) {
+          if (it.q === "html:img") {
+            imgCount++;
+            seenImg = true;
+            if (imgCount > 1) emit("W114", it.call, `<picture> may contain only one img().`);
+          } else if (it.q === "html:source" && seenImg) {
+            emit("W114", it.call, `source() after img() inside <picture> is ignored by browsers. Put source() before img().`);
+          }
+        }
+      } else if (parentTag === "html:table") {
+        let captions = 0;
+        let theads = 0;
+        let tfoots = 0;
+        items.forEach((it, idx) => {
+          if (it.q === "html:caption") {
+            captions++;
+            if (captions > 1) emit("W114", it.call, `<table> may contain only one caption().`);
+            else if (idx > 0) emit("W114", it.call, `caption() must be the first child of <table>.`);
+          } else if (it.q === "html:thead") {
+            theads++;
+            if (theads > 1) emit("W114", it.call, `<table> may contain only one thead().`);
+          } else if (it.q === "html:tfoot") {
+            tfoots++;
+            if (tfoots > 1) emit("W114", it.call, `<table> may contain only one tfoot().`);
+          }
+        });
+      } else if (parentTag === "html:hgroup") {
+        let headings = 0;
+        for (const it of items) {
+          if (/^html:h[1-6]$/.test(it.q)) {
+            headings++;
+            if (headings > 1) emit("W114", it.call, `<hgroup> may contain only one heading (h1–h6).`);
+          }
+        }
+      } else if (parentTag === "html:head") {
+        let titles = 0;
+        let bases = 0;
+        for (const it of items) {
+          if (it.q === "html:title") {
+            titles++;
+            if (titles > 1) emit("W114", it.call, `<head> may contain only one title().`);
+          } else if (it.q === "html:base") {
+            bases++;
+            if (bases > 1) emit("W114", it.call, `<head> may contain only one base().`);
+          }
+        }
+      }
+    };
+
+    const ORDER_CHECKED = new Set<QualTag>([
+      "html:details", "html:fieldset", "html:figure", "html:picture", "html:table", "html:hgroup", "html:head",
+    ]);
+    for (const call of calls) {
+      const q = tagOf.get(call);
+      if (q === undefined || !ORDER_CHECKED.has(q)) continue;
+      for (const arg of call.arguments) {
+        if (!isFunction(arg)) continue;
+        arg.forEachChild((c) => {
+          if (c.kind === K.Block) checkOrderIn(q, (c as BlockNode).statements);
+        });
+      }
+    }
+  }
 
   /**
    * W210: same-block heading order check with single-file call-graph
@@ -952,6 +1427,8 @@ async function checkSource(
       const scope = scopeOf(call);
       if (kind === "headOnly") {
         const name = leafName(call.expression);
+        // Microdata `<meta itemProp>` / `<link itemProp>` is valid inside `<body>`
+        if ((name === "meta" || name === "link") && call.arguments.some((a) => /\bitem[Pp]rop\s*:/.test(text(a)))) continue;
         if (scope === "head") continue;
         if (scope === "body" || scope === undefined) {
           report("W113", call, `${name}() renders <${name}>, which is only valid inside head(). Move it into head(() => ...).`);

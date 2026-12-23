@@ -1,4 +1,4 @@
-import { $, div, canvas, input, button, label, h2, Mut } from "../core/mod";
+import { $, div, span, canvas, input, button, label, h2, Mut } from "../core/mod";
 
 /**
  * A collaborative-style whiteboard example demonstrating:
@@ -48,7 +48,7 @@ export default function Whiteboard() {
 
             // Color Picker
             label({ style: { display: "flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" } }, () => {
-                div("Color", { style: { fontSize: "0.9rem", fontWeight: "500" } });
+                span("Color", { style: { fontSize: "0.9rem", fontWeight: "500" } });
                 input({
                     type: "color",
                     value: $(() => tools.color),
@@ -66,7 +66,7 @@ export default function Whiteboard() {
 
             // Size Slider
             label({ style: { display: "flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" } }, () => {
-                div($(() => `Size: ${tools.lineWidth}px`), {
+                span($(() => `Size: ${tools.lineWidth}px`), {
                     style: { fontSize: "0.9rem", fontWeight: "500", minWidth: "80px" }
                 });
                 input({

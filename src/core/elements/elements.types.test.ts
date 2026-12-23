@@ -17,6 +17,8 @@ import {
   code,
   td,
   base,
+  col,
+  colgroup,
   textarea,
   form,
   dialog,
@@ -545,6 +547,26 @@ input({
   h1({});
   // @ts-expect-error - heading props require textContent when there are no children
   h2({ class: "subtitle" });
+}
+
+// =============================================================================
+// TEXTAREA & COLGROUP - NO INVALID CHILDREN (WHATWG)
+// =============================================================================
+{
+  textarea();
+  textarea("Initial text");
+  textarea("Initial text", { rows: 3 });
+  textarea({ value: "hi", placeholder: "Note" });
+  // @ts-expect-error - textarea cannot contain element children
+  textarea(() => div());
+  // @ts-expect-error - textarea cannot contain element children
+  textarea({ rows: 3 }, () => div());
+
+  colgroup({ span: 2 });
+  colgroup(() => col());
+  colgroup({ class: "cols" }, () => col());
+  // @ts-expect-error - colgroup cannot have children when span is set
+  colgroup({ span: 2 }, () => col());
 }
 
 // html(), head() and body() return the page's own elements, typed

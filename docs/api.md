@@ -1043,7 +1043,14 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
   control-flow call (`p(count.value)`), which shows its first value forever.
 - **W106**: an effect that writes a signal it also reads.
 - **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
-  called outside `head()`, directly or through a helper function.
+  called outside `head()`, directly or through a helper function, or illegal
+  `head()`/`body()`/`html()` nesting.
+- **W114**: invalid HTML5/SVG parent–child or ancestor–descendant nesting
+  (e.g. `div()` inside `p()`, `tr()` directly inside `table()`, orphan
+  `li()`/`td()`/`option()`, HTML inside `svg()`, SVG shapes outside `svg()`,
+  nested `form()`/`a()`/`button()`, or misordered `summary()`/`source()`/`caption()`).
+- **W223**: interactive control nested inside `<a>` or `<button>`, directly
+  or through helper functions.
 
 And the performance mistakes, which only this check reports:
 
@@ -1076,7 +1083,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L295)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L318)
 
 
 ### `checkFile` {#checkFile}
@@ -1113,7 +1120,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L369)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L392)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -1182,7 +1189,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L393)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L416)
 
 
 ### `isErr` {#isErr}
@@ -2277,7 +2284,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L326)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L349)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -2306,7 +2313,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L162)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L178)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -2319,7 +2326,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W210" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W114" | "W210" | "W223" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -2337,7 +2344,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L183)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L199)
 
 
 ### `Child` {#Child}
@@ -2378,6 +2385,35 @@ div((el, onMount) => {
 ```
 
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L172)
+
+
+### `ColgroupElementFactory` {#ColgroupElementFactory}
+
+```ts nocheck
+interface ColgroupElementFactory {
+  /** Create an empty `<colgroup>`. */
+  (): HTMLTableColElement;
+
+  /** Create `<colgroup>` with props only (including `span`). */
+  <const P extends LooseElementProps<"colgroup">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"colgroup">, "colgroup">,
+  ): SmartElement<"colgroup", P>;
+
+  /** Create `<colgroup>` with `<col>` children. */
+  (children: ChildrenCallback<HTMLTableColElement>): HTMLTableColElement;
+
+  /** Create `<colgroup>` with props (no `span`) and `<col>` children. */
+  <const P extends ColgroupWithoutSpan>(
+    props: P & ContextualValidateProps<P, ColgroupWithoutSpan, "colgroup">,
+    children: ChildrenCallback<SmartElement<"colgroup", P>>,
+  ): SmartElement<"colgroup", P>;
+}
+```
+
+Factory for `<colgroup>`: matches {@link ElementFactory} except children
+callbacks are rejected when `span` is provided (WHATWG content model).
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L117)
 
 
 ### `Context` {#Context}
@@ -3542,6 +3578,35 @@ template(() => {
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L404)
 
 
+### `TextareaElementFactory` {#TextareaElementFactory}
+
+```ts nocheck
+interface TextareaElementFactory {
+  /** Create an empty `<textarea>`. */
+  (): HTMLTextAreaElement;
+
+  /** Create `<textarea>` with initial text content. */
+  (text: TextContent): HTMLTextAreaElement;
+
+  /** Create `<textarea>` with props only. */
+  <const P extends LooseElementProps<"textarea">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"textarea">, "textarea">,
+  ): SmartElement<"textarea", P>;
+
+  /** Create `<textarea>` with initial text content and props. */
+  <const P extends LooseElementProps<"textarea">>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<"textarea">, "textarea">,
+  ): SmartElement<"textarea", P>;
+}
+```
+
+Factory for `<textarea>`: escapable raw text — accepts text or props, never
+child elements.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L116)
+
+
 ### `TextContent` {#TextContent}
 
 ```ts nocheck
@@ -3648,7 +3713,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L140)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L156)
 
 
 ### `TsApi70` {#TsApi70}
@@ -3662,7 +3727,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L128)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L144)
 
 
 ### `TsApi71` {#TsApi71}
@@ -3676,7 +3741,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L134)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L150)
 
 
 ### `TsChecker` {#TsChecker}
@@ -3694,7 +3759,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L97)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L113)
 
 
 ### `TsNode` {#TsNode}
@@ -3718,7 +3783,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L41)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L57)
 
 
 ### `TsProject` {#TsProject}
@@ -3739,7 +3804,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L107)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L123)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -3755,7 +3820,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L120)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L136)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -3773,7 +3838,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L57)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L73)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -3791,7 +3856,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L67)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L83)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -3818,7 +3883,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L143)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L159)
 
 
 ### `TsType` {#TsType}
@@ -3840,7 +3905,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L77)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L93)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -3854,7 +3919,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L91)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L107)
 
 
 ### `TypedEvent` {#TypedEvent}

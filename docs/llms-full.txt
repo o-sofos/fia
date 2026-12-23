@@ -26,9 +26,10 @@ There's no JSX to compile, no virtual DOM to diff and no component re-render. Th
 - **Fine-grained reactivity.** `$()` creates signals, computed values and stores. Effects track what they read and re-run only when that changes.
 - **Immutable by default.** State is read-only until you opt in, with `Mut()` or by naming the keys that may change. The types and the runtime both enforce it. See [Stores and immutability](guide/stores.md).
 - **Error-first by default.** Expected failures return `Result<T, E>` (`ok`, `err`, `tryCatch`, `tryAsync`, `query`) instead of throwing, and `resource` carries typed errors straight into exhaustive `Match`. `fia/check` and the VS Code extension catch discarded `Result` values (`W109`), `throw` (`W110`) and `try`/`catch` (`W111`) at compile time. See [Type safety](guide/type-safety.md#result).
-- **A typed DOM.** Props, attributes, ARIA, CSS values and event handlers are typed per element. In an `input`'s `oninput`, `e.currentTarget` is an `HTMLInputElement`.
+- **A typed DOM.** Props, attributes, ARIA, CSS values, `<head>` metadata (`title`, `base`, `link`, `meta`, `style`, `script`), non-empty headings (`h1`–`h6`), `textarea`, `colgroup({ span })` and event handlers are typed per element. In an `input`'s `oninput`, `e.currentTarget` is an `HTMLInputElement`.
+- **Zero-overhead DOM & nesting validation.** `fia/check` enforces valid HTML5/SVG parent–child and ancestor–descendant nesting (`W114`), implicit `<head>` scopes (`W113`), heading order (`W210`), and nested interactive controls (`W223`) at compile time — including through helper functions — preventing parser rewrites, hydration mismatches (`W108`), and broken markup with zero production runtime cost.
 - **Exhaustive control flow.** `Match` checks at compile time that every member of a union is handled.
-- **Accessible by default.** The types reject images without `alt` and invalid ARIA, development builds audit every render against WCAG 2.2 AA, and `expectAccessible()` turns accessibility into a test. See [Accessibility](guide/accessibility.md).
+- **Accessible by default.** The types reject images without `alt`, empty headings, and invalid ARIA; development builds audit every render against WCAG 2.2 AA (including page `<h1>` via `W234`); and `expectAccessible()` turns accessibility into a test. See [Accessibility](guide/accessibility.md).
 - **Small, with no dependencies.** About 14.5 KB gzipped for everything and under 3 KB for signals alone. CI fails if a bundle outgrows its budget.
 
 ## How it works
@@ -48,6 +49,7 @@ Three ideas carry the library:
 | Build step | None required | JSX transform | JSX compiler | Compiler |
 | Changing state | Read-only unless opted in | `setState` with new values | Setter functions | Assigning to `$state` |
 | Error handling | `Result<T, E>` + compile-time `W109`–`W111` | Exceptions + ErrorBoundary | Exceptions + ErrorBoundary | Exceptions + `<svelte:boundary>` |
+| DOM nesting checks | Compile-time `W113`–`W114`, `W210`, `W223` (0 B runtime) | Dev-only runtime warnings | None built in | Limited compiler checks |
 
 ## Where to go next
 
@@ -2131,7 +2133,9 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W110](../errors.md#w110) | a `throw` statement (return `err(...)` as a `Result` instead) |
 | [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead) |
 | [W113](../errors.md#w113) | a `<head>`-only element (`title`, `base`, `meta`, `link`) called outside `head()`, directly or via a helper function, or illegal `head()`/`body()`/`html()` nesting |
+| [W114](../errors.md#w114) | invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions) |
 | [W210](../errors.md#w210) | same-block heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), including through helper functions |
+| [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
 
 All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw` and `try`/`catch`.
 
@@ -2139,7 +2143,18 @@ All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `st
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
 ```
 
-It only reports what it can prove from the source, so correct code never fails it. Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. `enableDiagnostics()` from `fia/dev` still catches, while the app runs, the cases the source alone can't show.
+It only reports what it can prove from the source, so correct code never fails it. Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. All `fia/check` rules run strictly at compile time with **zero runtime overhead** in production bundles; `enableDiagnostics()` from `fia/dev` still catches the cases the source alone can't show.
+
+### Valid DOM nesting & implicit scopes {#dom-nesting}
+
+Fia validates HTML5 and SVG 2 structure at compile time without requiring explicit scope parameters or changing your code:
+
+- **Implicit `<head>` scopes (`W113`).** `title()`, `base()`, `meta()`, and `link()` are only valid inside `head(() => ...)` (microdata `itemProp` is allowed in `body()`), and `head()`, `body()`, and `html()` cannot be illegally nested. Extracted helper functions (e.g. `function seo() { title(...); }`) are inferred automatically via call-graph propagation, with no error on the helper itself.
+- **Parent–child, ancestor–descendant & namespace rules (`W114`, `W223`).** `fia/check` enforces direct-child allowlists (`ul`/`ol`/`dl`/`table`/`tr`/`select`/`optgroup`/`picture`/`hgroup`/`head`/`svgFilter`/`svgClipPath`), orphan checks (`li`, `td`, `th`, `option`, `summary`, `legend`, `source`, `stop`, `feMergeNode`, …), phrasing-only and `<p>` auto-closing rules (including transparent `<a>`/`<ins>`/`<del>` pass-through), forbidden ancestors (`form`, `a`, `button`, headings, `label`, `header`/`footer`/`main`), nested interactive controls (`W223`), HTML↔SVG boundaries (`svg()` vs `svgForeignObject()`), and ordering/cardinality (`summary`, `legend`, `figcaption`, `source`/`img`, `caption`/`thead`/`tfoot`). Checks propagate through helper functions and reset cleanly at `Portal()`, `template()`, and `svgForeignObject()`.
+- **Same-block heading order (`W210`).** Catches `h2`–`h6` before `h1` and skipped levels (`h1` → `h3`) in the same block, including through helper functions.
+- **Strict element-level type locks.** `textarea`, `title`, `style`, and `script` reject child callbacks directly in `tsc`, `colgroup` rejects children when `span` is set, and `h1`–`h6` reject empty calls.
+
+Because invalid HTML is silently rewritten by the browser parser during SSR/prerendering, catching these at compile time prevents `W108` hydration mismatches, broken layouts, and inaccessible controls before the code runs.
 
 ### Code that works but is slow {#fia-check-performance}
 
@@ -2694,7 +2709,8 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 
 ## Accessibility
 
-- Use the element for the job: `button` for actions, `a` for navigation, `label` around or for every input, headings in order.
+- Use the element for the job: `button` for actions, `a` for navigation, `label` around or for every input, headings in order (`h1` → `h2` → `h3`, never empty, one `h1` per page: `W210`, `W211`, `W234`).
+- Keep DOM nesting valid: metadata tags (`title`, `base`, `meta`, `link`) inside `head()` (`W113`); no block tags in `p()` or phrasing tags, no bare `tr()` in `table()`, no nested `form()`/`a()`/`button()`, SVG children inside `svg()` and HTML inside `svgForeignObject()` (`W114`); no interactive controls inside `a()` or `button()` (`W223`). `fia/check` verifies all of these at compile time with zero runtime cost.
 - Give icon-only buttons an `ariaLabel`.
 - Fia's ARIA types reject roles without required names (`listbox`, `dialog`, …) and invalid `aria-*` values. Fix the markup rather than casting.
 - Prefer native `dialog`, `details` and form validation to hand-built versions.
@@ -2723,6 +2739,9 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 | `Show` for a condition that never changes | Needless bookkeeping | Plain `if` |
 | Ignoring a returned `Result` (`mount(App, "#app")` or `void res`) | Error is silently dropped (`W109`) | Assign and check `if (!res.ok)` or return it |
 | `throw` or `try`/`catch` in app code | Untyped failure path (`W110` / `W111`) | Return `err(...)`, wrap boundaries in `tryCatch` / `tryAsync` |
+| `title()` / `meta()` / `link()` / `base()` outside `head()`, or `head()` in `body()` | Invalid document structure (`W113`) | Call metadata tags inside `head(() => ...)` |
+| `div()` in `p()`, bare `tr()` in `table()`, `svgCircle()` outside `svg()`, nested `form()` | Parser rewrites DOM and breaks hydration (`W114`) | Follow HTML5/SVG nesting (`span()`, `tbody()`, `svg()`, `svgForeignObject()`) |
+| `button()` / `input()` inside `a()` or `button()` | Unreachable nested control (`W223`) | Move the inner control out as a sibling |
 
 In development, [`enableDiagnostics()`](errors.md#dev-diagnostics) from `fia/dev` warns about the first row, effects that write what they read, `Show` over a condition that never changes, and other mistakes the types can't catch: effects nobody disposes, writes inside computeds, elements with no parent.
 
@@ -2835,13 +2854,14 @@ installed version of Fia differs from the docs, its type declarations win.
 (`a({ href, class: "nav" }, () => ...)`). For `button`, a function after text
 is the click handler — use `button(props, () => ...)` for child elements.
 
-### Accessibility (WCAG 2.2 AA)
+### Accessibility (WCAG 2.2 AA) & valid DOM nesting
 - Use `button` for actions and `a` for navigation (never `onclick` on a `div`).
 - Give every input a `label`, icon-only buttons an `ariaLabel`, and every `img`
   real `alt` text (`""` only if decorative). Use `role: "status"` for live updates.
-- Keep headings in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3`, `W210`).
+- Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).
+- Keep HTML5/SVG nesting valid: metadata tags (`title`, `base`, `meta`, `link`) inside `head()` (`W113`); no block tags in `p()` or phrasing tags, no bare `tr()` in `table()`, no nested `form()`/`a()`/`button()`, SVG children inside `svg()`, HTML inside `svgForeignObject()` (`W114`); no interactive controls inside `a()`/`button()` (`W223`). `fia/check` enforces these at compile time with zero runtime overhead.
 - `Each` keys objects by identity. A key function is for values that collide
   (duplicates); it doesn't keep rows for recreated objects. Never key or
   identify items by index.
@@ -4234,7 +4254,14 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
   control-flow call (`p(count.value)`), which shows its first value forever.
 - **W106**: an effect that writes a signal it also reads.
 - **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
-  called outside `head()`, directly or through a helper function.
+  called outside `head()`, directly or through a helper function, or illegal
+  `head()`/`body()`/`html()` nesting.
+- **W114**: invalid HTML5/SVG parent–child or ancestor–descendant nesting
+  (e.g. `div()` inside `p()`, `tr()` directly inside `table()`, orphan
+  `li()`/`td()`/`option()`, HTML inside `svg()`, SVG shapes outside `svg()`,
+  nested `form()`/`a()`/`button()`, or misordered `summary()`/`source()`/`caption()`).
+- **W223**: interactive control nested inside `<a>` or `<button>`, directly
+  or through helper functions.
 
 And the performance mistakes, which only this check reports:
 
@@ -4267,7 +4294,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L295)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L318)
 
 
 ### `checkFile` {#checkFile}
@@ -4304,7 +4331,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L369)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L392)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4373,7 +4400,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L393)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L416)
 
 
 ### `isErr` {#isErr}
@@ -5468,7 +5495,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L326)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L349)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -5497,7 +5524,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L162)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L178)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -5510,7 +5537,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W210" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W114" | "W210" | "W223" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -5528,7 +5555,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L183)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L199)
 
 
 ### `Child` {#Child}
@@ -5569,6 +5596,35 @@ div((el, onMount) => {
 ```
 
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L172)
+
+
+### `ColgroupElementFactory` {#ColgroupElementFactory}
+
+```ts
+interface ColgroupElementFactory {
+  /** Create an empty `<colgroup>`. */
+  (): HTMLTableColElement;
+
+  /** Create `<colgroup>` with props only (including `span`). */
+  <const P extends LooseElementProps<"colgroup">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"colgroup">, "colgroup">,
+  ): SmartElement<"colgroup", P>;
+
+  /** Create `<colgroup>` with `<col>` children. */
+  (children: ChildrenCallback<HTMLTableColElement>): HTMLTableColElement;
+
+  /** Create `<colgroup>` with props (no `span`) and `<col>` children. */
+  <const P extends ColgroupWithoutSpan>(
+    props: P & ContextualValidateProps<P, ColgroupWithoutSpan, "colgroup">,
+    children: ChildrenCallback<SmartElement<"colgroup", P>>,
+  ): SmartElement<"colgroup", P>;
+}
+```
+
+Factory for `<colgroup>`: matches {@link ElementFactory} except children
+callbacks are rejected when `span` is provided (WHATWG content model).
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L117)
 
 
 ### `Context` {#Context}
@@ -6733,6 +6789,35 @@ template(() => {
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L404)
 
 
+### `TextareaElementFactory` {#TextareaElementFactory}
+
+```ts
+interface TextareaElementFactory {
+  /** Create an empty `<textarea>`. */
+  (): HTMLTextAreaElement;
+
+  /** Create `<textarea>` with initial text content. */
+  (text: TextContent): HTMLTextAreaElement;
+
+  /** Create `<textarea>` with props only. */
+  <const P extends LooseElementProps<"textarea">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"textarea">, "textarea">,
+  ): SmartElement<"textarea", P>;
+
+  /** Create `<textarea>` with initial text content and props. */
+  <const P extends LooseElementProps<"textarea">>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<"textarea">, "textarea">,
+  ): SmartElement<"textarea", P>;
+}
+```
+
+Factory for `<textarea>`: escapable raw text — accepts text or props, never
+child elements.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L116)
+
+
 ### `TextContent` {#TextContent}
 
 ```ts
@@ -6839,7 +6924,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L140)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L156)
 
 
 ### `TsApi70` {#TsApi70}
@@ -6853,7 +6938,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L128)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L144)
 
 
 ### `TsApi71` {#TsApi71}
@@ -6867,7 +6952,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L134)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L150)
 
 
 ### `TsChecker` {#TsChecker}
@@ -6885,7 +6970,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L97)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L113)
 
 
 ### `TsNode` {#TsNode}
@@ -6909,7 +6994,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L41)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L57)
 
 
 ### `TsProject` {#TsProject}
@@ -6930,7 +7015,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L107)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L123)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -6946,7 +7031,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L120)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L136)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -6964,7 +7049,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L57)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L73)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -6982,7 +7067,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L67)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L83)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -7009,7 +7094,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L143)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L159)
 
 
 ### `TsType` {#TsType}
@@ -7031,7 +7116,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L77)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L93)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -7045,7 +7130,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L91)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L107)
 
 
 ### `TypedEvent` {#TypedEvent}
@@ -7209,6 +7294,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W111](#w111) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. |
 | [W112](#w112) | Run time | Whether a button has a handler, form association, or command context shows on the rendered DOM. |
 | [W113](#w113) | `fia/check` | `<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting. |
+| [W114](#w114) | `fia/check` | Invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions). |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -7543,6 +7629,24 @@ html({ lang: "en" }, () => {
   body(() => {
     seo("Oops"); // ❌ W113: head-only helper called inside body()
   });
+});
+```
+
+### W114
+
+**Invalid HTML5 or SVG parent–child nesting.** Browsers silently rewrite invalid markup when parsing SSR/prerendered HTML (auto-closing `<p>`, injecting `<tbody>`, foster-parenting tags out of `<table>`, dropping nested `<form>`s, breaking out of `<svg>`), which causes hydration mismatches (`W108`), broken layout, and accessibility bugs. `fia/check` validates direct-child allowlists, orphan elements, phrasing-only parents (including transparent `<a>`/`<ins>`/`<del>` pass-through), forbidden ancestors, HTML↔SVG namespace boundaries, SVG internals, and ordering/cardinality (`summary`, `legend`, `figcaption`, `source`/`img`, `caption`/`thead`/`tfoot`, `hgroup`, `head`), propagating through helper functions while resetting at `Portal()`, `template()`, and `svgForeignObject()`:
+
+```ts
+p(() => {
+  div("Block"); // ❌ W114: HTML parser auto-closes <p> before <div>
+});
+
+table(() => {
+  tr(() => td("1")); // ❌ W114: wrap in tbody(() => tr(...))
+});
+
+section(() => {
+  div("Valid"); // ✅
 });
 ```
 

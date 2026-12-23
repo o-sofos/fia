@@ -58,7 +58,7 @@ const FEATURES = [
   },
   {
     title: "A typed DOM",
-    body: "Elements, attributes, ARIA, CSS values and events are all typed. In a handler, `e.currentTarget` is the element you're on.",
+    body: "Elements, attributes, ARIA, CSS values, `<head>` metadata (`meta`, `link`, `script`, `style`), headings, and events are all strictly typed. In a handler, `e.currentTarget` is the element you're on.",
   },
   {
     title: "Exhaustive matching",
@@ -66,11 +66,11 @@ const FEATURES = [
   },
   {
     title: "Compile-time & editor checks",
-    body: "`fia/check` uses TypeScript 7 in CI and VS Code to underline reactive mistakes (`W101`–`W111`) and slow spots (`P301`–`P302`) as you type.",
+    body: "`fia/check` uses TypeScript 7 in CI and VS Code with zero runtime overhead to catch reactive mistakes (`W101`–`W111`), invalid `<head>`/DOM/SVG nesting (`W113`–`W114`), heading order (`W210`), nested controls (`W223`), and slow spots (`P301`–`P302`) — even across helper functions.",
   },
   {
     title: "Accessible by default",
-    body: "Types reject missing `alt` and invalid ARIA; dev builds audit every render against WCAG 2.2 AA; `expectAccessible()` makes it a test.",
+    body: "Types reject missing `alt`, empty `h1`–`h6`, and invalid ARIA; `fia/check` catches heading order (`W210`) and nested controls (`W223`); dev builds audit every render against WCAG 2.2 AA (`W201`–`W234`).",
   },
   {
     title: "Small and dependency-free",
@@ -111,7 +111,7 @@ export function Home() {
       p({
         class: "lead",
         textContent:
-          "Zero VDOM, zero JSX, zero compiler. Immutable state, explicit Result errors, and fia/check diagnostics so every edit — human or AI — stays sound.",
+          "Zero VDOM, zero JSX, zero runtime validation cost. Immutable state, explicit Result errors, and compile-time DOM, nesting, and reactive checks so every edit — human or AI — stays reliable.",
       });
       div({ class: "hero-actions" }, () => {
         a({ class: "btn primary", href: "#/tutorial/1-first-app" }, () => {

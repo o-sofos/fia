@@ -583,10 +583,11 @@ import type {
   ColorFunction,
   ColorMix,
 } from "../css/properties/visual";
-import { createElement, type ElementFactory } from "./ElementFactory";
+import { createElement, type ColgroupElementFactory, type ElementFactory } from "./ElementFactory";
 import {
   createTextElement,
   type HeadingElementFactory,
+  type TextareaElementFactory,
   type TextElementFactory,
 } from "./TextElementFactory";
 import {
@@ -633,9 +634,11 @@ import type {
 // Re-export types for external use
 export type {
   ElementFactory,
+  ColgroupElementFactory,
   VoidElementFactory,
   TextElementFactory,
   HeadingElementFactory,
+  TextareaElementFactory,
   InteractiveElementFactory,
   AnchorElementFactory,
   ImgElementFactory,
@@ -1207,8 +1210,8 @@ export const thead = /*#__PURE__*/ createElement("thead") as ElementFactory<"the
 export const tfoot = /*#__PURE__*/ createElement("tfoot") as ElementFactory<"tfoot">;
 /** Creates `<tr>`: a table row. */
 export const tr = /*#__PURE__*/ createElement("tr") as ElementFactory<"tr">;
-/** Creates `<colgroup>`: a group of table columns. */
-export const colgroup = /*#__PURE__*/ createElement("colgroup") as ElementFactory<"colgroup">;
+/** Creates `<colgroup>`: a group of table columns. Children are disallowed when `span` is set. */
+export const colgroup = /*#__PURE__*/ createElement("colgroup") as ColgroupElementFactory;
 /** Creates `<form>`: a form. */
 export const form = /*#__PURE__*/ createElement("form") as ElementFactory<"form">;
 /** Creates `<fieldset>`: a group of form controls. */
@@ -1310,8 +1313,8 @@ export const noscript = /*#__PURE__*/ createTextElement("noscript") as TextEleme
 export const script = /*#__PURE__*/ createScriptElement() as ScriptElementFactory;
 /** Creates `<style>`: a stylesheet from CSS text, a reactive string signal, or a typed rule object. */
 export const style = /*#__PURE__*/ createStyleElement() as StyleElementFactory;
-/** Creates `<textarea>`: a multi-line text input. */
-export const textarea = /*#__PURE__*/ createElement("textarea") as ElementFactory<"textarea">;
+/** Creates `<textarea>`: a multi-line text input (text/props only, no child elements). */
+export const textarea = /*#__PURE__*/ createTextElement("textarea") as TextareaElementFactory;
 /** Creates `<meter>`: a scalar value within a known range. */
 export const meter = /*#__PURE__*/ createElement("meter") as ElementFactory<"meter">;
 /** Creates `<progress>`: the progress of a task. */

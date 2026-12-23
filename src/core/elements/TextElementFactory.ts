@@ -110,6 +110,29 @@ export interface HeadingElementFactory<K extends "h1" | "h2" | "h3" | "h4" | "h5
 }
 
 /**
+ * Factory for `<textarea>`: escapable raw text — accepts text or props, never
+ * child elements.
+ */
+export interface TextareaElementFactory {
+  /** Create an empty `<textarea>`. */
+  (): HTMLTextAreaElement;
+
+  /** Create `<textarea>` with initial text content. */
+  (text: TextContent): HTMLTextAreaElement;
+
+  /** Create `<textarea>` with props only. */
+  <const P extends LooseElementProps<"textarea">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"textarea">, "textarea">,
+  ): SmartElement<"textarea", P>;
+
+  /** Create `<textarea>` with initial text content and props. */
+  <const P extends LooseElementProps<"textarea">>(
+    text: TextContent,
+    props: P & ContextualValidateProps<P, LooseElementProps<"textarea">, "textarea">,
+  ): SmartElement<"textarea", P>;
+}
+
+/**
  * Creates a text element factory with text shorthand support.
  * Supports: el(), el(text), el(text, props), el(text, children), el(text, props, children),
  *           el(props), el(children), el(props, children)

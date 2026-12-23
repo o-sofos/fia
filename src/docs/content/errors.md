@@ -37,6 +37,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W111](#w111) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. |
 | [W112](#w112) | Run time | Whether a button has a handler, form association, or command context shows on the rendered DOM. |
 | [W113](#w113) | `fia/check` | `<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting. |
+| [W114](#w114) | `fia/check` | Invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions). |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -376,6 +377,24 @@ html({ lang: "en" }, () => {
   body(() => {
     seo("Oops"); // ❌ W113: head-only helper called inside body()
   });
+});
+```
+
+### W114
+
+**Invalid HTML5 or SVG parent–child nesting.** Browsers silently rewrite invalid markup when parsing SSR/prerendered HTML (auto-closing `<p>`, injecting `<tbody>`, foster-parenting tags out of `<table>`, dropping nested `<form>`s, breaking out of `<svg>`), which causes hydration mismatches (`W108`), broken layout, and accessibility bugs. `fia/check` validates direct-child allowlists, orphan elements, phrasing-only parents (including transparent `<a>`/`<ins>`/`<del>` pass-through), forbidden ancestors, HTML↔SVG namespace boundaries, SVG internals, and ordering/cardinality (`summary`, `legend`, `figcaption`, `source`/`img`, `caption`/`thead`/`tfoot`, `hgroup`, `head`), propagating through helper functions while resetting at `Portal()`, `template()`, and `svgForeignObject()`:
+
+```ts
+p(() => {
+  div("Block"); // ❌ W114: HTML parser auto-closes <p> before <div>
+});
+
+table(() => {
+  tr(() => td("1")); // ❌ W114: wrap in tbody(() => tr(...))
+});
+
+section(() => {
+  div("Valid"); // ✅
 });
 ```
 

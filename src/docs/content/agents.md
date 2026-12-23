@@ -99,13 +99,14 @@ installed version of Fia differs from the docs, its type declarations win.
 (`a({ href, class: "nav" }, () => ...)`). For `button`, a function after text
 is the click handler — use `button(props, () => ...)` for child elements.
 
-### Accessibility (WCAG 2.2 AA)
+### Accessibility (WCAG 2.2 AA) & valid DOM nesting
 - Use `button` for actions and `a` for navigation (never `onclick` on a `div`).
 - Give every input a `label`, icon-only buttons an `ariaLabel`, and every `img`
   real `alt` text (`""` only if decorative). Use `role: "status"` for live updates.
-- Keep headings in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3`, `W210`).
+- Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).
+- Keep HTML5/SVG nesting valid: metadata tags (`title`, `base`, `meta`, `link`) inside `head()` (`W113`); no block tags in `p()` or phrasing tags, no bare `tr()` in `table()`, no nested `form()`/`a()`/`button()`, SVG children inside `svg()`, HTML inside `svgForeignObject()` (`W114`); no interactive controls inside `a()`/`button()` (`W223`). `fia/check` enforces these at compile time with zero runtime overhead.
 - `Each` keys objects by identity. A key function is for values that collide
   (duplicates); it doesn't keep rows for recreated objects. Never key or
   identify items by index.

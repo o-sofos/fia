@@ -107,6 +107,32 @@ export interface ElementFactory<K extends keyof HTMLElementTagNameMap> {
   ): SmartElement<K, P>;
 }
 
+/** Props for `<colgroup>` without `span` (children are forbidden when `span` is set). */
+type ColgroupWithoutSpan = Omit<LooseElementProps<"colgroup">, "span"> & { span?: never };
+
+/**
+ * Factory for `<colgroup>`: matches {@link ElementFactory} except children
+ * callbacks are rejected when `span` is provided (WHATWG content model).
+ */
+export interface ColgroupElementFactory {
+  /** Create an empty `<colgroup>`. */
+  (): HTMLTableColElement;
+
+  /** Create `<colgroup>` with props only (including `span`). */
+  <const P extends LooseElementProps<"colgroup">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"colgroup">, "colgroup">,
+  ): SmartElement<"colgroup", P>;
+
+  /** Create `<colgroup>` with `<col>` children. */
+  (children: ChildrenCallback<HTMLTableColElement>): HTMLTableColElement;
+
+  /** Create `<colgroup>` with props (no `span`) and `<col>` children. */
+  <const P extends ColgroupWithoutSpan>(
+    props: P & ContextualValidateProps<P, ColgroupWithoutSpan, "colgroup">,
+    children: ChildrenCallback<SmartElement<"colgroup", P>>,
+  ): SmartElement<"colgroup", P>;
+}
+
 // =============================================================================
 // ELEMENT FACTORY
 // =============================================================================

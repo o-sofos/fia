@@ -46,7 +46,7 @@
         "fia.check.enable": {
           "type": "boolean",
           "default": true,
-          "description": "Check TypeScript and JavaScript files for Fia's mistakes (W101–W113, W210) and slow spots (P301–P302) as you type."
+          "description": "Check TypeScript and JavaScript files for Fia's mistakes (W101–W114, W210, W223) and slow spots (P301–P302) as you type."
         },
         "fia.check.strictErrors": {
           "type": "boolean",

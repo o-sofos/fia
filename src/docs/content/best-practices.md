@@ -76,7 +76,8 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 
 ## Accessibility
 
-- Use the element for the job: `button` for actions, `a` for navigation, `label` around or for every input, headings in order.
+- Use the element for the job: `button` for actions, `a` for navigation, `label` around or for every input, headings in order (`h1` → `h2` → `h3`, never empty, one `h1` per page: `W210`, `W211`, `W234`).
+- Keep DOM nesting valid: metadata tags (`title`, `base`, `meta`, `link`) inside `head()` (`W113`); no block tags in `p()` or phrasing tags, no bare `tr()` in `table()`, no nested `form()`/`a()`/`button()`, SVG children inside `svg()` and HTML inside `svgForeignObject()` (`W114`); no interactive controls inside `a()` or `button()` (`W223`). `fia/check` verifies all of these at compile time with zero runtime cost.
 - Give icon-only buttons an `ariaLabel`.
 - Fia's ARIA types reject roles without required names (`listbox`, `dialog`, …) and invalid `aria-*` values. Fix the markup rather than casting.
 - Prefer native `dialog`, `details` and form validation to hand-built versions.
@@ -105,6 +106,9 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 | `Show` for a condition that never changes | Needless bookkeeping | Plain `if` |
 | Ignoring a returned `Result` (`mount(App, "#app")` or `void res`) | Error is silently dropped (`W109`) | Assign and check `if (!res.ok)` or return it |
 | `throw` or `try`/`catch` in app code | Untyped failure path (`W110` / `W111`) | Return `err(...)`, wrap boundaries in `tryCatch` / `tryAsync` |
+| `title()` / `meta()` / `link()` / `base()` outside `head()`, or `head()` in `body()` | Invalid document structure (`W113`) | Call metadata tags inside `head(() => ...)` |
+| `div()` in `p()`, bare `tr()` in `table()`, `svgCircle()` outside `svg()`, nested `form()` | Parser rewrites DOM and breaks hydration (`W114`) | Follow HTML5/SVG nesting (`span()`, `tbody()`, `svg()`, `svgForeignObject()`) |
+| `button()` / `input()` inside `a()` or `button()` | Unreachable nested control (`W223`) | Move the inner control out as a sibling |
 
 In development, [`enableDiagnostics()`](errors.md#dev-diagnostics) from `fia/dev` warns about the first row, effects that write what they read, `Show` over a condition that never changes, and other mistakes the types can't catch: effects nobody disposes, writes inside computeds, elements with no parent.
 
