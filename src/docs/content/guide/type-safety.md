@@ -152,8 +152,9 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead) |
 | [W113](../errors.md#w113) | a `<head>`-only element (`title`, `base`, `meta`, `link`) called outside `head()`, directly or via a helper function, or illegal `head()`/`body()`/`html()` nesting |
 | [W114](../errors.md#w114) | invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions) |
-| [W210](../errors.md#w210) | same-block heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), including through helper functions |
+| [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
+| [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
 All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw` and `try`/`catch`.
 
@@ -169,7 +170,7 @@ Fia validates HTML5 and SVG 2 structure at compile time without requiring explic
 
 - **Implicit `<head>` scopes (`W113`).** `title()`, `base()`, `meta()`, and `link()` are only valid inside `head(() => ...)` (microdata `itemProp` is allowed in `body()`), and `head()`, `body()`, and `html()` cannot be illegally nested. Extracted helper functions (e.g. `function seo() { title(...); }`) are inferred automatically via call-graph propagation, with no error on the helper itself.
 - **Parent–child, ancestor–descendant & namespace rules (`W114`, `W223`).** `fia/check` enforces direct-child allowlists (`ul`/`ol`/`dl`/`table`/`tr`/`select`/`optgroup`/`picture`/`hgroup`/`head`/`svgFilter`/`svgClipPath`), orphan checks (`li`, `td`, `th`, `option`, `summary`, `legend`, `source`, `stop`, `feMergeNode`, …), phrasing-only and `<p>` auto-closing rules (including transparent `<a>`/`<ins>`/`<del>` pass-through), forbidden ancestors (`form`, `a`, `button`, headings, `label`, `header`/`footer`/`main`), nested interactive controls (`W223`), HTML↔SVG boundaries (`svg()` vs `svgForeignObject()`), and ordering/cardinality (`summary`, `legend`, `figcaption`, `source`/`img`, `caption`/`thead`/`tfoot`). Checks propagate through helper functions and reset cleanly at `Portal()`, `template()`, and `svgForeignObject()`.
-- **Same-block heading order (`W210`).** Catches `h2`–`h6` before `h1` and skipped levels (`h1` → `h3`) in the same block, including through helper functions.
+- **Project-wide heading order & single `<h1>` (`W210`, `W235`).** Tracks heading hierarchy across nested elements (`mount`, `body`, `main`, `div`, …), control flow (`Show`, `Match`, `Each`, `if/else`, `switch`, ternaries), static `role: "heading"` + `ariaLevel`, and imported helpers across files. Catches `h2`–`h6` before `h1`, skipped levels (`h1` → `h3`), and duplicate guaranteed `<h1>`s without flagging mutually exclusive branches.
 - **Strict element-level type locks.** `textarea`, `title`, `style`, and `script` reject child callbacks directly in `tsc`, `colgroup` rejects children when `span` is set, and `h1`–`h6` reject empty calls.
 
 Because invalid HTML is silently rewritten by the browser parser during SSR/prerendering, catching these at compile time prevents `W108` hydration mismatches, broken layouts, and inaccessible controls before the code runs.

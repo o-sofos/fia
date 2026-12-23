@@ -289,6 +289,31 @@ describe("audit: page-level rules", () => {
     expect(pageCodes(ariaH1)).toEqual([]);
   });
 
+  test("W235: more than one level-1 heading on the page (best practice)", () => {
+    const twoH1 = (d: Document) => {
+      const extra = d.createElement("h1");
+      extra.textContent = "Second title";
+      d.querySelector("main")!.appendChild(extra);
+    };
+    expect(pageCodes(twoH1)).toEqual(["W235"]);
+    expect(pageCodes(twoH1, { bestPractices: false })).toEqual([]);
+    const ariaH1 = (d: Document) => {
+      const el = d.createElement("div");
+      el.setAttribute("role", "heading");
+      el.setAttribute("aria-level", "1");
+      el.textContent = "Another";
+      d.querySelector("main")!.appendChild(el);
+    };
+    expect(pageCodes(ariaH1)).toEqual(["W235"]);
+    const hiddenH1 = (d: Document) => {
+      const extra = d.createElement("h1");
+      extra.textContent = "Hidden";
+      extra.hidden = true;
+      d.querySelector("main")!.appendChild(extra);
+    };
+    expect(pageCodes(hiddenH1)).toEqual([]);
+  });
+
   test("W210: h2 before h1 on the whole page (best practice)", () => {
     const h2First = (d: Document) => {
       const m = d.querySelector("main")!;

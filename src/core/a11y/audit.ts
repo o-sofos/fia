@@ -583,6 +583,13 @@ function placeholderNote(el: Element): string {
   return has(el, "placeholder") ? " Its placeholder doesn't count: it disappears as soon as someone types." : "";
 }
 
+function headingLevel(el: Element): number {
+  const native = /^h([1-6])$/.exec(tag(el));
+  return Number(explicitRole(el) === "heading" || !native ? (attr(el, "aria-level") ?? 2) : native[1]);
+}
+
+const isHeadingLevel1 = (el: Element): boolean => roleOf(el) === "heading" && headingLevel(el) === 1;
+
 const RULES: readonly RuleDef[] = [
   {
     code: "W201", id: "img-alt", wcag: "1.1.1", level: "A",
@@ -704,8 +711,7 @@ const RULES: readonly RuleDef[] = [
     check(ctx) {
       let previous = 0;
       each(ctx, (el) => roleOf(el) === "heading", (el) => {
-        const native = /^h([1-6])$/.exec(tag(el));
-        const n = Number(explicitRole(el) === "heading" || !native ? (attr(el, "aria-level") ?? 2) : native[1]);
+        const n = headingLevel(el);
         if (ctx.whole && previous === 0 && n > 1) {
           ctx.report(el, `is the page's first heading (level ${n}), before any level-1 heading. Start the page with h1() and go one level at a time.`);
         } else if (previous > 0 && n > previous + 1) {
@@ -1097,11 +1103,20 @@ const RULES: readonly RuleDef[] = [
     title: "The page has a level-1 heading",
     check(ctx) {
       if (!ctx.whole || !ctx.doc.body) return;
-      const hasH1 = ctx.elements.some((el) => ctx.exposed(el) && roleOf(el) === "heading" && (
-        tag(el) === "h1" || (explicitRole(el) === "heading" && attr(el, "aria-level") === "1")
-      ));
+      const hasH1 = ctx.elements.some((el) => ctx.exposed(el) && isHeadingLevel1(el));
       if (!hasH1) {
         ctx.report(ctx.doc.body, "has no level-1 heading (<h1>), so screen-reader and keyboard users lack a clear top-level heading for the page. Add one h1() describing the page's main content.");
+      }
+    },
+  },
+  {
+    code: "W235", id: "multiple-h1", wcag: "1.3.1", level: "best-practice",
+    title: "The page has at most one level-1 heading",
+    check(ctx) {
+      if (!ctx.whole || !ctx.doc.body) return;
+      const h1s = ctx.elements.filter((el) => ctx.exposed(el) && isHeadingLevel1(el));
+      for (let i = 1; i < h1s.length; i++) {
+        ctx.report(h1s[i]!, "is another level-1 heading (<h1>) on the page. Use a single h1() for the page's main heading and h2()–h6() for subsections.");
       }
     },
   },

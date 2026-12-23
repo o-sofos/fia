@@ -429,6 +429,263 @@ export function usesExceptions(raw: string): Result<unknown, string> {
   }
 }
 `,
+  // Cross-file call-graph propagation (W113, W114, W223, W210)
+  "cross-head-app.ts": `
+import { title } from "fia";
+export default function App() {
+  title("Forma — The spatial canvas for teams");
+}
+`,
+  "cross-head-anon.ts": `
+import { title } from "fia";
+export default () => {
+  title("Anonymous");
+};
+`,
+  "cross-head-id.ts": `
+import { title } from "fia";
+const IdApp = () => {
+  title("Identifier default");
+};
+export default IdApp;
+`,
+  "cross-head-seo.ts": `
+import { meta } from "fia";
+export const crossSeo = () => {
+  meta({ name: "description", content: "ok" });
+};
+`,
+  "cross-head-mid.ts": `
+import { crossSeo } from "./cross-head-seo";
+export function crossPageMeta() {
+  crossSeo();
+}
+`,
+  "cross-barrel.ts": `
+export { crossSeo } from "./cross-head-seo";
+`,
+  "cross-cycle-a.ts": `
+import { crossCycleB } from "./cross-cycle-b";
+export function crossCycleA(depth: number): void {
+  if (depth > 0) crossCycleB(depth - 1);
+}
+`,
+  "cross-cycle-b.ts": `
+import { title } from "fia";
+import { crossCycleA } from "./cross-cycle-a";
+export function crossCycleB(depth: number): void {
+  title("Cycle");
+  if (depth > 0) crossCycleA(depth - 1);
+}
+`,
+  "cross-nest-item.ts": `
+import { li } from "fia";
+export const CrossItem = () => li("x");
+`,
+  "cross-nest-btn.ts": `
+import { button } from "fia";
+export const CrossBtn = () => button("Go");
+`,
+  "cross-heading-sub.ts": `
+import { h3 } from "fia";
+export const CrossSub = () => h3("Sub");
+`,
+  "cross-h1-a.ts": `
+import { h1 } from "fia";
+export const CrossH1A = () => h1("Alpha");
+`,
+  "cross-h1-b.ts": `
+import { h1 } from "fia";
+export const CrossH1B = () => h1("Beta");
+`,
+  "cross-h2.ts": `
+import { h2 } from "fia";
+export const CrossH2 = () => h2("Sub first");
+`,
+  "heading-flow.ts": `
+import { $, Mut, Each, Match, Show, body, dialog, div, h1, h2, main, mount, section } from "fia";
+import { CrossH1A } from "./cross-h1-a";
+import { CrossH1B } from "./cross-h1-b";
+import { CrossH2 } from "./cross-h2";
+import { CrossSub } from "./cross-heading-sub";
+
+const cond = $(Mut(true));
+const view = $(Mut<"home" | "about">("home"));
+const items = $(Mut(["a", "b"]));
+
+// Nested h2 before h1 inside mount() -> main() -> div()
+mount(() => {
+  return main(() => {
+    h2("hi"); // W210
+    return div(() => {
+      h1("hello world");
+    });
+  });
+}, document.body);
+
+// Nested duplicate h1
+export function NestedDupH1() {
+  main(() => {
+    h1("First");
+    section(() => {
+      h1("Second"); // W235
+    });
+  });
+}
+
+// Cross-file duplicate h1, nested cross-file order, and skipped level
+export function CrossFileFlow() {
+  body(() => {
+    CrossH1A();
+    section(() => {
+      CrossH1B(); // W235
+      CrossSub(); // W210
+    });
+  });
+}
+
+export function CrossFileH2BeforeH1() {
+  main(() => {
+    CrossH2(); // W210
+    div(() => {
+      CrossH1A();
+    });
+  });
+}
+
+// Mutually exclusive branches are valid (no false positives)
+export function ExclusiveShow() {
+  Show(() => cond.value, { then: () => h1("On"), else: () => h1("Off") });
+}
+export function ExclusiveMatch() {
+  Match(view, {
+    home: () => h1("Home"),
+    about: () => h1("About"),
+  });
+}
+export function ExclusiveIfElse(flag: boolean) {
+  if (flag) {
+    h1("Yes");
+  } else {
+    h1("No");
+  }
+}
+export function OptionalShowBeforeH1() {
+  Show(() => cond.value, () => h1("Maybe"));
+  h1("Main");
+}
+export function DialogH1() {
+  h1("Main");
+  dialog({ ariaLabel: "Settings" }, () => {
+    h1("Modal heading");
+  });
+}
+export function EachH2() {
+  Each(items, (it) => h2(it));
+}
+
+// Guaranteed h1 after all branches of Show(c, { then, else })
+export function AfterExhaustiveShow() {
+  Show(() => cond.value, { then: () => h1("A"), else: () => h1("B") });
+  h1("C"); // W235
+}
+
+// Guaranteed h1 followed by optional Show containing another h1
+export function OptionalAfterH1() {
+  h1("Main");
+  Show(() => cond.value, () => {
+    h1("Dup"); // W235
+  });
+}
+
+// Static ARIA heading (role="heading" ariaLevel: 1 / "aria-level": 1)
+export function AriaDupH1() {
+  h1("Main");
+  div({ role: "heading", ariaLevel: 1, textContent: "Aria dup" }); // W235
+}
+
+// Internal duplicate reports once inside the helper, not again at the caller
+function InternalDup() {
+  h1("One");
+  h1("Two"); // W235
+}
+export function CallsInternalDup() {
+  body(() => {
+    InternalDup();
+  });
+}
+`,
+  "cross-clean-util.ts": `
+export function crossAdd(a: number, b: number): number {
+  return a + b;
+}
+`,
+  "cross-no-fia-main.ts": `
+import App from "./cross-head-app";
+App(); // W113
+`,
+  "cross-main.ts": `
+import { a, body, div, h1, head, html, link, meta } from "fia";
+import App from "./cross-head-app";
+import AnonApp from "./cross-head-anon";
+import IdApp from "./cross-head-id";
+import { crossPageMeta } from "./cross-head-mid";
+import { crossSeo as barreledSeo } from "./cross-barrel";
+import * as SeoNs from "./cross-head-seo";
+import { crossCycleA } from "./cross-cycle-a";
+import { CrossItem } from "./cross-nest-item";
+import { CrossBtn } from "./cross-nest-btn";
+import { CrossSub } from "./cross-heading-sub";
+import { crossAdd } from "./cross-clean-util";
+
+export function crossValid() {
+  html({ lang: "en" }, () => {
+    head(() => {
+      link({ rel: "icon", href: "/favicon.ico" });
+      meta({ name: "description", content: String(crossAdd(1, 2)) });
+      barreledSeo();
+      SeoNs.crossSeo();
+    });
+    body(() => {
+      div(() => {
+        h1("Ok");
+      });
+    });
+  });
+}
+
+export function crossBad() {
+  html({ lang: "en" }, () => {
+    head(() => {
+      meta({ name: "description", content: "ok" });
+    });
+    body(() => {
+      App(); // W113
+      AnonApp(); // W113
+      IdApp(); // W113
+      crossPageMeta(); // W113
+      barreledSeo(); // W113
+      SeoNs.crossSeo(); // W113
+      crossCycleA(1); // W113
+      div(() => {
+        CrossItem(); // W114
+      });
+      a({ href: "/" }, () => {
+        CrossBtn(); // W223
+      });
+      div(() => {
+        h1("Title");
+        CrossSub(); // W210
+      });
+    });
+  });
+}
+
+export function crossMixed() {
+  barreledSeo(); // W113
+  div("body");
+}
+`,
 };
 
 /**
@@ -548,17 +805,31 @@ describe("fia/check reports what the runtime would warn about, at compile time",
     expect(found("W113")).toEqual(expected("W113"));
     const helper = problems.find((p) => p.code === "W113" && p.message.includes("pageMeta() → seo() → title()"));
     expect(helper).toBeDefined();
+    expect(problems.some((p) => p.code === "W113" && p.file.endsWith("/cross-main.ts") && p.message.includes("App() → title()"))).toBe(true);
+    expect(problems.some((p) => p.code === "W113" && p.file.endsWith("/cross-main.ts") && p.message.includes("AnonApp() → title()"))).toBe(true);
+    expect(problems.some((p) => p.code === "W113" && p.file.endsWith("/cross-main.ts") && p.message.includes("IdApp() → title()"))).toBe(true);
+    expect(problems.some((p) => p.code === "W113" && p.file.endsWith("/cross-main.ts") && p.message.includes("crossPageMeta() → crossSeo() → meta()"))).toBe(true);
+    expect(problems.some((p) => p.code === "W113" && p.file.endsWith("/cross-main.ts") && p.message.includes("crossCycleA() → crossCycleB() → title()"))).toBe(true);
+    expect(problems.some((p) => p.code === "W113" && p.file.endsWith("/cross-no-fia-main.ts") && p.message.includes("App() → title()"))).toBe(true);
   });
   test("W114: invalid DOM/SVG parent-child, namespace, and ordering nesting", () => {
     expect(found("W114")).toEqual(expected("W114"));
+    expect(problems.some((p) => p.code === "W114" && p.file.endsWith("/cross-main.ts") && p.message.includes("CrossItem() → li()"))).toBe(true);
   });
   test("W223: interactive controls nested inside <a> or <button>", () => {
     expect(found("W223")).toEqual(expected("W223"));
-    const hit = problems.find((p) => p.code === "W223");
-    expect(hit?.message).toContain("DeleteBtn() → button()");
+    const hit = problems.find((p) => p.code === "W223" && p.message.includes("DeleteBtn() → button()"));
+    expect(hit).toBeDefined();
+    expect(problems.some((p) => p.code === "W223" && p.file.endsWith("/cross-main.ts") && p.message.includes("CrossBtn() → button()"))).toBe(true);
   });
   test("W210: same-block heading order (h2 before h1, skipped levels)", () => {
     expect(found("W210")).toEqual(expected("W210"));
+    expect(problems.some((p) => p.code === "W210" && p.file.endsWith("/cross-main.ts") && p.message.includes("CrossSub() → h3()"))).toBe(true);
+    expect(problems.some((p) => p.code === "W210" && p.file.endsWith("/heading-flow.ts") && p.message.includes("CrossH2() → h2()"))).toBe(true);
+  });
+  test("W235: more than one guaranteed level-1 heading (<h1>)", () => {
+    expect(found("W235")).toEqual(expected("W235"));
+    expect(problems.some((p) => p.code === "W235" && p.file.endsWith("/heading-flow.ts") && p.message.includes("CrossH1B() → h1()"))).toBe(true);
   });
   test("P301: delete of a property the type declares", () => {
     expect(found("P301")).toEqual(expected("P301"));
@@ -576,7 +847,7 @@ describe("fia/check reports what the runtime would warn about, at compile time",
     expect(messages).toEqual([]);
   }, 30_000);
   test("nothing else is reported: correct code passes", () => {
-    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W113", "W114", "W210", "W223", "P301", "P302"];
+    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W113", "W114", "W210", "W223", "W235", "P301", "P302"];
     expect(problems.length).toBe(codes.flatMap(expected).length);
   });
   test("with several projects open in one API, check() reads the one it's given", async () => {

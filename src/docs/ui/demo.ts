@@ -12,9 +12,16 @@ export function Demo(name: string) {
       span({ class: "demo-dot" });
       span("Live result");
     });
-    div({ class: "demo-preview" }, () => {
-      if (component) component();
-      else p(`Unknown demo "${name}".`);
+    div({ class: "demo-preview" }, (el) => {
+      if (component) {
+        component();
+        for (const h of el.querySelectorAll("h1")) {
+          h.setAttribute("role", "heading");
+          h.setAttribute("aria-level", "2");
+        }
+      } else {
+        p(`Unknown demo "${name}".`);
+      }
     });
     if (source) CodeBlock(source, "ts", `demos/${name}.ts`);
   });

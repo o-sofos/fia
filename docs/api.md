@@ -1021,7 +1021,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1221)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1236)
 
 
 ### `check` {#check}
@@ -1043,14 +1043,15 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
   control-flow call (`p(count.value)`), which shows its first value forever.
 - **W106**: an effect that writes a signal it also reads.
 - **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
-  called outside `head()`, directly or through a helper function, or illegal
-  `head()`/`body()`/`html()` nesting.
+  called outside `head()`, directly or through helper functions (including
+  across imported files), or illegal `head()`/`body()`/`html()` nesting.
 - **W114**: invalid HTML5/SVG parent–child or ancestor–descendant nesting
   (e.g. `div()` inside `p()`, `tr()` directly inside `table()`, orphan
   `li()`/`td()`/`option()`, HTML inside `svg()`, SVG shapes outside `svg()`,
-  nested `form()`/`a()`/`button()`, or misordered `summary()`/`source()`/`caption()`).
+  nested `form()`/`a()`/`button()`, or misordered `summary()`/`source()`/`caption()`),
+  including across imported helper functions.
 - **W223**: interactive control nested inside `<a>` or `<button>`, directly
-  or through helper functions.
+  or through helper functions (including across imported files).
 
 And the performance mistakes, which only this check reports:
 
@@ -1083,7 +1084,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L318)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L327)
 
 
 ### `checkFile` {#checkFile}
@@ -1120,7 +1121,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L392)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L402)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -1189,7 +1190,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L416)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L426)
 
 
 ### `isErr` {#isErr}
@@ -2284,7 +2285,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L349)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L359)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -2313,7 +2314,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L178)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L184)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -2326,7 +2327,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W114" | "W210" | "W223" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W114" | "W210" | "W223" | "W235" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -2344,7 +2345,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L199)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L205)
 
 
 ### `Child` {#Child}
@@ -3713,7 +3714,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L156)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L160)
 
 
 ### `TsApi70` {#TsApi70}
@@ -3727,7 +3728,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L144)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L148)
 
 
 ### `TsApi71` {#TsApi71}
@@ -3741,7 +3742,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L150)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L154)
 
 
 ### `TsChecker` {#TsChecker}
@@ -3754,6 +3755,10 @@ interface TsChecker {
   getSymbolAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsSymbol | undefined)[]>;
   /** The type arguments of a generic type reference, e.g. `T` in `Promise<T>`. */
   getTypeArguments(type: TsType): Promise<readonly TsType[]>;
+  /** Follow all aliases to the original target symbol. */
+  getAliasedSymbol(symbol: TsSymbol): Promise<TsSymbol>;
+  /** Whether the symbol is the checker's unknown sentinel (e.g. an unresolved alias). */
+  isUnknownSymbol(symbol: TsSymbol): Promise<boolean>;
 }
 ```
 
@@ -3804,7 +3809,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L123)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L127)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -3820,7 +3825,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L136)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L140)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -3848,7 +3853,7 @@ interface TsSymbol {
   /** The symbol's name. */
   readonly name: string;
   /** Where it is declared. */
-  readonly declarations: readonly { readonly path: string }[];
+  readonly declarations: readonly { readonly path: string; readonly kind: number; resolve(): Promise<TsNode | undefined> }[];
   /** The symbol it is a member of, e.g. `Array` for `map`. */
   getParent(): Promise<TsSymbol | undefined>;
 }
@@ -3875,7 +3880,9 @@ type TsSyntaxKind = Readonly<
     | "ContinueStatement" | "ReturnStatement" | "ThrowStatement" | "ExpressionStatement"
     | "VoidExpression" | "ParenthesizedExpression" | "AwaitExpression" | "CommaToken"
     | "AmpersandAmpersandToken" | "BarBarToken" | "QuestionQuestionToken"
-    | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken" | "QuestionQuestionEqualsToken",
+    | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken" | "QuestionQuestionEqualsToken"
+    | "ExportAssignment" | "ImportClause" | "ImportSpecifier" | "NamespaceImport"
+    | "ExportSpecifier" | "ImportEqualsDeclaration" | "ObjectLiteralExpression" | "PropertyAssignment",
     number
   >
 >;
@@ -3883,7 +3890,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L159)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L163)
 
 
 ### `TsType` {#TsType}

@@ -143,6 +143,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W232](../errors.md#w232) | `aria-name` | 4.1.2 A | Dialogs and custom widgets have an accessible name |
 | [W233](../errors.md#w233) | `label-in-name` | 2.5.3 A | A control's accessible name contains its visible label |
 | [W234](../errors.md#w234) | `page-has-heading-one` | 1.3.1, best practice | The page has a level-1 heading |
+| [W235](../errors.md#w235) | `multiple-h1` | 1.3.1, best practice | The page has at most one level-1 heading |
 
 Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks.
 

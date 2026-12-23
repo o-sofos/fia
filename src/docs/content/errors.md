@@ -717,3 +717,7 @@ Case and punctuation don't matter, and symbols such as `×` or `›` aren't text
 ### W234
 
 **The page has no level-1 heading (`<h1>`)** (best practice, WCAG 1.3.1), so screen-reader and keyboard users lack a clear top-level heading for the page's content. Add one `h1()` describing the main content of the page (or an element with `role: "heading"` and `ariaLevel: 1`).
+
+### W235
+
+**The page has more than one level-1 heading (`<h1>`)** (best practice, WCAG 1.3.1). HTML has no document outline algorithm: multiple visible `<h1>` headings make the page hierarchy ambiguous for screen-reader and keyboard users. Keep one `h1()` for the page's main heading and use `h2()`–`h6()` for subsections. `fia/check` enforces this across nested elements and imported helpers (treating `Show(cond, { then, else })`, `Match()`, `if/else`, `switch`, and ternaries as mutually exclusive branches), and `fia/a11y` checks exposed headings on the rendered page. Turn best-practice rules off with `bestPractices: false`.

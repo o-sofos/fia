@@ -1861,6 +1861,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W232](../errors.md#w232) | `aria-name` | 4.1.2 A | Dialogs and custom widgets have an accessible name |
 | [W233](../errors.md#w233) | `label-in-name` | 2.5.3 A | A control's accessible name contains its visible label |
 | [W234](../errors.md#w234) | `page-has-heading-one` | 1.3.1, best practice | The page has a level-1 heading |
+| [W235](../errors.md#w235) | `multiple-h1` | 1.3.1, best practice | The page has at most one level-1 heading |
 
 Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks.
 
@@ -2134,8 +2135,9 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead) |
 | [W113](../errors.md#w113) | a `<head>`-only element (`title`, `base`, `meta`, `link`) called outside `head()`, directly or via a helper function, or illegal `head()`/`body()`/`html()` nesting |
 | [W114](../errors.md#w114) | invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions) |
-| [W210](../errors.md#w210) | same-block heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), including through helper functions |
+| [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
+| [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
 All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw` and `try`/`catch`.
 
@@ -2151,7 +2153,7 @@ Fia validates HTML5 and SVG 2 structure at compile time without requiring explic
 
 - **Implicit `<head>` scopes (`W113`).** `title()`, `base()`, `meta()`, and `link()` are only valid inside `head(() => ...)` (microdata `itemProp` is allowed in `body()`), and `head()`, `body()`, and `html()` cannot be illegally nested. Extracted helper functions (e.g. `function seo() { title(...); }`) are inferred automatically via call-graph propagation, with no error on the helper itself.
 - **Parent–child, ancestor–descendant & namespace rules (`W114`, `W223`).** `fia/check` enforces direct-child allowlists (`ul`/`ol`/`dl`/`table`/`tr`/`select`/`optgroup`/`picture`/`hgroup`/`head`/`svgFilter`/`svgClipPath`), orphan checks (`li`, `td`, `th`, `option`, `summary`, `legend`, `source`, `stop`, `feMergeNode`, …), phrasing-only and `<p>` auto-closing rules (including transparent `<a>`/`<ins>`/`<del>` pass-through), forbidden ancestors (`form`, `a`, `button`, headings, `label`, `header`/`footer`/`main`), nested interactive controls (`W223`), HTML↔SVG boundaries (`svg()` vs `svgForeignObject()`), and ordering/cardinality (`summary`, `legend`, `figcaption`, `source`/`img`, `caption`/`thead`/`tfoot`). Checks propagate through helper functions and reset cleanly at `Portal()`, `template()`, and `svgForeignObject()`.
-- **Same-block heading order (`W210`).** Catches `h2`–`h6` before `h1` and skipped levels (`h1` → `h3`) in the same block, including through helper functions.
+- **Project-wide heading order & single `<h1>` (`W210`, `W235`).** Tracks heading hierarchy across nested elements (`mount`, `body`, `main`, `div`, …), control flow (`Show`, `Match`, `Each`, `if/else`, `switch`, ternaries), static `role: "heading"` + `ariaLevel`, and imported helpers across files. Catches `h2`–`h6` before `h1`, skipped levels (`h1` → `h3`), and duplicate guaranteed `<h1>`s without flagging mutually exclusive branches.
 - **Strict element-level type locks.** `textarea`, `title`, `style`, and `script` reject child callbacks directly in `tsc`, `colgroup` rejects children when `span` is set, and `h1`–`h6` reject empty calls.
 
 Because invalid HTML is silently rewritten by the browser parser during SSR/prerendering, catching these at compile time prevents `W108` hydration mismatches, broken layouts, and inaccessible controls before the code runs.
@@ -4232,7 +4234,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1221)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1236)
 
 
 ### `check` {#check}
@@ -4254,14 +4256,15 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
   control-flow call (`p(count.value)`), which shows its first value forever.
 - **W106**: an effect that writes a signal it also reads.
 - **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
-  called outside `head()`, directly or through a helper function, or illegal
-  `head()`/`body()`/`html()` nesting.
+  called outside `head()`, directly or through helper functions (including
+  across imported files), or illegal `head()`/`body()`/`html()` nesting.
 - **W114**: invalid HTML5/SVG parent–child or ancestor–descendant nesting
   (e.g. `div()` inside `p()`, `tr()` directly inside `table()`, orphan
   `li()`/`td()`/`option()`, HTML inside `svg()`, SVG shapes outside `svg()`,
-  nested `form()`/`a()`/`button()`, or misordered `summary()`/`source()`/`caption()`).
+  nested `form()`/`a()`/`button()`, or misordered `summary()`/`source()`/`caption()`),
+  including across imported helper functions.
 - **W223**: interactive control nested inside `<a>` or `<button>`, directly
-  or through helper functions.
+  or through helper functions (including across imported files).
 
 And the performance mistakes, which only this check reports:
 
@@ -4294,7 +4297,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L318)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L327)
 
 
 ### `checkFile` {#checkFile}
@@ -4331,7 +4334,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L392)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L402)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4400,7 +4403,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L416)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L426)
 
 
 ### `isErr` {#isErr}
@@ -5495,7 +5498,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L349)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L359)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -5524,7 +5527,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L178)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L184)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -5537,7 +5540,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W114" | "W210" | "W223" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W114" | "W210" | "W223" | "W235" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -5555,7 +5558,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L199)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L205)
 
 
 ### `Child` {#Child}
@@ -6924,7 +6927,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L156)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L160)
 
 
 ### `TsApi70` {#TsApi70}
@@ -6938,7 +6941,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L144)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L148)
 
 
 ### `TsApi71` {#TsApi71}
@@ -6952,7 +6955,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L150)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L154)
 
 
 ### `TsChecker` {#TsChecker}
@@ -6965,6 +6968,10 @@ interface TsChecker {
   getSymbolAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsSymbol | undefined)[]>;
   /** The type arguments of a generic type reference, e.g. `T` in `Promise<T>`. */
   getTypeArguments(type: TsType): Promise<readonly TsType[]>;
+  /** Follow all aliases to the original target symbol. */
+  getAliasedSymbol(symbol: TsSymbol): Promise<TsSymbol>;
+  /** Whether the symbol is the checker's unknown sentinel (e.g. an unresolved alias). */
+  isUnknownSymbol(symbol: TsSymbol): Promise<boolean>;
 }
 ```
 
@@ -7015,7 +7022,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L123)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L127)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -7031,7 +7038,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L136)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L140)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -7059,7 +7066,7 @@ interface TsSymbol {
   /** The symbol's name. */
   readonly name: string;
   /** Where it is declared. */
-  readonly declarations: readonly { readonly path: string }[];
+  readonly declarations: readonly { readonly path: string; readonly kind: number; resolve(): Promise<TsNode | undefined> }[];
   /** The symbol it is a member of, e.g. `Array` for `map`. */
   getParent(): Promise<TsSymbol | undefined>;
 }
@@ -7086,7 +7093,9 @@ type TsSyntaxKind = Readonly<
     | "ContinueStatement" | "ReturnStatement" | "ThrowStatement" | "ExpressionStatement"
     | "VoidExpression" | "ParenthesizedExpression" | "AwaitExpression" | "CommaToken"
     | "AmpersandAmpersandToken" | "BarBarToken" | "QuestionQuestionToken"
-    | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken" | "QuestionQuestionEqualsToken",
+    | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken" | "QuestionQuestionEqualsToken"
+    | "ExportAssignment" | "ImportClause" | "ImportSpecifier" | "NamespaceImport"
+    | "ExportSpecifier" | "ImportEqualsDeclaration" | "ObjectLiteralExpression" | "PropertyAssignment",
     number
   >
 >;
@@ -7094,7 +7103,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L159)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L163)
 
 
 ### `TsType` {#TsType}
@@ -7969,6 +7978,10 @@ Case and punctuation don't matter, and symbols such as `×` or `›` aren't text
 ### W234
 
 **The page has no level-1 heading (`<h1>`)** (best practice, WCAG 1.3.1), so screen-reader and keyboard users lack a clear top-level heading for the page's content. Add one `h1()` describing the main content of the page (or an element with `role: "heading"` and `ariaLevel: 1`).
+
+### W235
+
+**The page has more than one level-1 heading (`<h1>`)** (best practice, WCAG 1.3.1). HTML has no document outline algorithm: multiple visible `<h1>` headings make the page hierarchy ambiguous for screen-reader and keyboard users. Keep one `h1()` for the page's main heading and use `h2()`–`h6()` for subsections. `fia/check` enforces this across nested elements and imported helpers (treating `Show(cond, { then, else })`, `Match()`, `if/else`, `switch`, and ternaries as mutually exclusive branches), and `fia/a11y` checks exposed headings on the rendered page. Turn best-practice rules off with `bestPractices: false`.
 
 ---
 

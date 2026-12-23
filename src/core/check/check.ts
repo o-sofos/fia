@@ -84,7 +84,7 @@ export interface TsSymbol {
   /** The symbol's name. */
   readonly name: string;
   /** Where it is declared. */
-  readonly declarations: readonly { readonly path: string }[];
+  readonly declarations: readonly { readonly path: string; readonly kind: number; resolve(): Promise<TsNode | undefined> }[];
   /** The symbol it is a member of, e.g. `Array` for `map`. */
   getParent(): Promise<TsSymbol | undefined>;
 }
@@ -117,6 +117,10 @@ export interface TsChecker {
   getSymbolAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsSymbol | undefined)[]>;
   /** The type arguments of a generic type reference, e.g. `T` in `Promise<T>`. */
   getTypeArguments(type: TsType): Promise<readonly TsType[]>;
+  /** Follow all aliases to the original target symbol. */
+  getAliasedSymbol(symbol: TsSymbol): Promise<TsSymbol>;
+  /** Whether the symbol is the checker's unknown sentinel (e.g. an unresolved alias). */
+  isUnknownSymbol(symbol: TsSymbol): Promise<boolean>;
 }
 
 /** A TypeScript project opened from a tsconfig. */
@@ -169,7 +173,9 @@ export type TsSyntaxKind = Readonly<
     | "ContinueStatement" | "ReturnStatement" | "ThrowStatement" | "ExpressionStatement"
     | "VoidExpression" | "ParenthesizedExpression" | "AwaitExpression" | "CommaToken"
     | "AmpersandAmpersandToken" | "BarBarToken" | "QuestionQuestionToken"
-    | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken" | "QuestionQuestionEqualsToken",
+    | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken" | "QuestionQuestionEqualsToken"
+    | "ExportAssignment" | "ImportClause" | "ImportSpecifier" | "NamespaceImport"
+    | "ExportSpecifier" | "ImportEqualsDeclaration" | "ObjectLiteralExpression" | "PropertyAssignment",
     number
   >
 >;
@@ -203,7 +209,7 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W114" | "W210" | "W223" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W114" | "W210" | "W223" | "W235" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -228,16 +234,17 @@ export interface CheckProblem {
  * "headOnly" is `title`/`base`/`link`/`meta`, which are only valid inside `head()`.
  * "shared" is `style`/`script`/`template`, valid in both `<head>` and `<body>`.
  */
-type FiaCall = "element" | "headOnly" | "shared" | "document" | "control" | "effect" | "signal";
+type FiaCall = "element" | "headOnly" | "shared" | "document" | "control" | "effect" | "signal" | "mount";
 
 /**
  * Fia's files that declare the types check() looks for, wherever the package
  * is installed: the TypeScript source (a checkout, or JSR for Deno), or the
  * declaration files JSR's npm layer ships (`_dist/src/core/...d.ts`).
  */
-const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|result\/result|svg\/svg|elements\/\w+)(?:\.d)?\.ts$/i;
+const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|result\/result|svg\/svg|mount|elements\/\w+)(?:\.d)?\.ts$/i;
 const RESULT_FILE = /(?:^|\/)core\/result\/result(?:\.d)?\.ts$/i;
 const CONTROL = new Set(["Show", "Each", "Match", "Portal"]);
+const MOUNT = new Set(["mount", "hydrate"]);
 const HEAD_ONLY_FACTORIES = new Set(["TitleElementFactory", "BaseElementFactory", "LinkElementFactory", "MetaElementFactory"]);
 const SHARED_FACTORIES = new Set(["StyleElementFactory", "ScriptElementFactory", "TemplateElementFactory"]);
 const RESULT_ALIAS = new Set(["Result"]);
@@ -255,6 +262,7 @@ function classify(symbol: TsSymbol): FiaCall | undefined {
   if (file === undefined) return undefined;
   if (file === "reactivity/reactivity") return symbol.name === "$e" ? "effect" : symbol.name === "$" ? "signal" : undefined;
   if (file === "control/control") return CONTROL.has(symbol.name) ? "control" : undefined;
+  if (file === "mount") return MOUNT.has(symbol.name) ? "mount" : undefined;
   if (symbol.name === "DocumentElementFactory") return "document";
   if (HEAD_ONLY_FACTORIES.has(symbol.name)) return "headOnly";
   if (SHARED_FACTORIES.has(symbol.name)) return "shared";
@@ -279,14 +287,15 @@ function classify(symbol: TsSymbol): FiaCall | undefined {
  *   control-flow call (`p(count.value)`), which shows its first value forever.
  * - **W106**: an effect that writes a signal it also reads.
  * - **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
- *   called outside `head()`, directly or through a helper function, or illegal
- *   `head()`/`body()`/`html()` nesting.
+ *   called outside `head()`, directly or through helper functions (including
+ *   across imported files), or illegal `head()`/`body()`/`html()` nesting.
  * - **W114**: invalid HTML5/SVG parent–child or ancestor–descendant nesting
  *   (e.g. `div()` inside `p()`, `tr()` directly inside `table()`, orphan
  *   `li()`/`td()`/`option()`, HTML inside `svg()`, SVG shapes outside `svg()`,
- *   nested `form()`/`a()`/`button()`, or misordered `summary()`/`source()`/`caption()`).
+ *   nested `form()`/`a()`/`button()`, or misordered `summary()`/`source()`/`caption()`),
+ *   including across imported helper functions.
  * - **W223**: interactive control nested inside `<a>` or `<button>`, directly
- *   or through helper functions.
+ *   or through helper functions (including across imported files).
  *
  * And the performance mistakes, which only this check reports:
  *
@@ -332,12 +341,13 @@ export async function check(options: CheckOptions): Promise<CheckProblem[]> {
       return base !== undefined ? [`${base}core/`, `${base}testing/`] : [];
     });
     const include = options.include ?? ((f: string) => defaultInclude(f) && !fiaRoots.some((root) => f.startsWith(root)));
+    const graphCache: ProjectGraphCache = new Map();
     const problems: CheckProblem[] = [];
     for (const fileName of fileNames) {
       if (!include(fileName)) continue;
       const file = await project.program.getSourceFile(fileName);
       if (file === undefined || file.isDeclarationFile) continue;
-      problems.push(...(await checkSource(file, project.checker, options.SyntaxKind, options.strictErrors !== false)));
+      problems.push(...(await checkSource(file, project, options.SyntaxKind, options.strictErrors !== false, graphCache)));
     }
     return problems;
   } finally {
@@ -393,7 +403,7 @@ export async function checkFile(options: CheckFileOptions): Promise<CheckProblem
   if (!defaultInclude(options.file)) return [];
   const file = await options.project.program.getSourceFile(options.file);
   if (file === undefined || file.isDeclarationFile) return [];
-  return checkSource(file, options.project.checker, options.SyntaxKind, options.strictErrors !== false);
+  return checkSource(file, options.project, options.SyntaxKind, options.strictErrors !== false, new Map());
 }
 
 function defaultInclude(fileName: string): boolean {
@@ -463,20 +473,748 @@ interface Access {
   readonly write: boolean;
 }
 
+// =============================================================================
+// Cross-file call-graph summary (shared by W113, W114/W223, and W210)
+// =============================================================================
+
+/** Reference to a top-level function in any project source file. */
+interface FnRef {
+  readonly fileName: string;
+  readonly key: string | undefined;
+  readonly exportName: string | undefined;
+}
+
+/** Direct summary of a single top-level function before propagation. */
+interface FnDirect {
+  readonly key: string;
+  readonly fileName: string;
+  readonly name: string;
+  readonly node: TsNode;
+  readonly requiresHead: readonly string[] | undefined;
+  readonly hasBody: boolean;
+  readonly rootTags: Set<QualTag>;
+  readonly rootChain: Map<QualTag, readonly string[]>;
+  traitMask: number;
+  readonly traitChain: Map<number, readonly string[]>;
+  readonly headingItems: readonly HeadingItem[];
+}
+
+/** A branching-aware heading or helper call node (for W210 and W235). */
+type HeadingItem =
+  | { readonly kind: "heading"; readonly level: number; readonly call: CallNode | undefined }
+  | { readonly kind: "call"; readonly target: FnRef; readonly calleeName: string; readonly call: CallNode | undefined }
+  | { readonly kind: "alt"; readonly branches: readonly (readonly HeadingItem[])[] }
+  | { readonly kind: "opt"; readonly body: readonly HeadingItem[] }
+  | { readonly kind: "scope"; readonly body: readonly HeadingItem[] };
+
+/** Extract heading flow items from an AST subtree, preserving branches and flattening nested elements. */
+function extractHeadingItems(
+  root: TsNode,
+  file: TsSourceFile,
+  K: TsSyntaxKind,
+  fia: ReadonlyMap<CallNode, FiaCall>,
+  tagOf: ReadonlyMap<CallNode, QualTag>,
+  targetOfCall: (call: CallNode) => { readonly ref: FnRef; readonly calleeName: string } | undefined,
+): HeadingItem[] {
+  const isCall = (n: TsNode): n is CallNode => n.kind === K.CallExpression;
+  const isFunction = (n: TsNode): boolean => isFnKind(K, n);
+  const text = (n: TsNode): string => n.getText(file);
+  const leafName = (expr: TsNode): string => text(expr).split(".").pop() ?? text(expr);
+
+  const headingLevelOf = (c: CallNode): number | undefined => {
+    if (fia.get(c) !== "element") return undefined;
+    const m = /^h([1-6])$/.exec(leafName(c.expression));
+    if (m) return Number(m[1]);
+    // Static ARIA heading: div({ role: "heading", ariaLevel: 1 }, ...)
+    const obj = c.arguments.find((a) => !isFunction(a) && a.kind === K.ObjectLiteralExpression);
+    if (obj !== undefined) {
+      const objText = text(obj);
+      if (/\brole\s*:\s*["']heading["']/.test(objText)) {
+        const lvl = /(?:\bariaLevel|["']aria-level["'])\s*:\s*["']?([1-6])["']?/.exec(objText);
+        if (lvl) return Number(lvl[1]);
+        return 2; // ARIA default level for role="heading"
+      }
+    }
+    return undefined;
+  };
+
+  const out: HeadingItem[] = [];
+  const collectSub = (n: TsNode): HeadingItem[] => extractHeadingItems(n, file, K, fia, tagOf, targetOfCall);
+
+  const walk = (n: TsNode, into: HeadingItem[], isRoot: boolean): void => {
+    if (!isRoot && isFunction(n)) return;
+    if (n.kind === K.IfStatement) {
+      const s = n as TsNode & { readonly thenStatement: TsNode; readonly elseStatement?: TsNode };
+      const thenItems = collectSub(s.thenStatement);
+      if (s.elseStatement !== undefined) {
+        const elseItems = collectSub(s.elseStatement);
+        if (thenItems.length > 0 || elseItems.length > 0) {
+          into.push({ kind: "alt", branches: [thenItems, elseItems] });
+        }
+      } else if (thenItems.length > 0) {
+        into.push({ kind: "opt", body: thenItems });
+      }
+      return;
+    }
+    if (n.kind === K.ConditionalExpression) {
+      const c = n as ConditionalNode & { readonly whenTrue: TsNode; readonly whenFalse: TsNode };
+      const tItems = collectSub(c.whenTrue);
+      const fItems = collectSub(c.whenFalse);
+      if (tItems.length > 0 || fItems.length > 0) {
+        into.push({ kind: "alt", branches: [tItems, fItems] });
+      }
+      return;
+    }
+    if (n.kind === K.SwitchStatement) {
+      const s = n as TsNode & { readonly caseBlock?: { readonly clauses?: readonly (TsNode & { readonly statements?: readonly TsNode[] })[] } };
+      const branches: HeadingItem[][] = [];
+      for (const clause of s.caseBlock?.clauses ?? []) {
+        const b: HeadingItem[] = [];
+        for (const stmt of clause.statements ?? []) b.push(...collectSub(stmt));
+        branches.push(b);
+      }
+      if (branches.some((b) => b.length > 0)) into.push({ kind: "alt", branches });
+      return;
+    }
+    if (isCall(n)) {
+      const lvl = headingLevelOf(n);
+      if (lvl !== undefined) {
+        into.push({ kind: "heading", level: lvl, call: n });
+        for (const arg of n.arguments) if (isFunction(arg)) walk(arg, into, true);
+        return;
+      }
+      const kind = fia.get(n);
+      if (kind === "control") {
+        const name = leafName(n.expression);
+        if (name === "Show") {
+          const branchesArg = n.arguments[2] ?? n.arguments[1];
+          if (branchesArg === undefined) return;
+          if (branchesArg.kind === K.ObjectLiteralExpression) {
+            let thenItems: HeadingItem[] = [];
+            let elseItems: HeadingItem[] | undefined;
+            const obj = branchesArg as TsNode & { readonly properties?: readonly TsNode[] };
+            for (const prop of obj.properties ?? []) {
+              const pname = (prop as BindingNode).name !== undefined ? text((prop as BindingNode).name!) : "";
+              const val = prop.kind === K.PropertyAssignment
+                ? (prop as { readonly initializer?: TsNode }).initializer
+                : prop.kind === K.MethodDeclaration
+                  ? prop
+                  : undefined;
+              if (val === undefined) continue;
+              if (pname === "then") thenItems = collectSub(val);
+              else if (pname === "else") elseItems = collectSub(val);
+            }
+            if (elseItems !== undefined) {
+              if (thenItems.length > 0 || elseItems.length > 0) into.push({ kind: "alt", branches: [thenItems, elseItems] });
+            } else if (thenItems.length > 0) {
+              into.push({ kind: "opt", body: thenItems });
+            }
+          } else {
+            const tItems = collectSub(branchesArg);
+            if (tItems.length > 0) into.push({ kind: "opt", body: tItems });
+          }
+          return;
+        }
+        if (name === "Each") {
+          const body = n.arguments[1] !== undefined ? collectSub(n.arguments[1]) : [];
+          if (body.length > 0) into.push({ kind: "opt", body });
+          return;
+        }
+        if (name === "Match") {
+          const casesArg = n.arguments[2] ?? n.arguments[1];
+          if (casesArg !== undefined && casesArg.kind === K.ObjectLiteralExpression) {
+            const branches: HeadingItem[][] = [];
+            const obj = casesArg as TsNode & { readonly properties?: readonly TsNode[] };
+            for (const prop of obj.properties ?? []) {
+              if (prop.kind === K.PropertyAssignment) {
+                const init = (prop as { readonly initializer?: TsNode }).initializer;
+                branches.push(init !== undefined ? collectSub(init) : []);
+              } else if (prop.kind === K.MethodDeclaration) {
+                branches.push(collectSub(prop));
+              }
+            }
+            if (branches.some((b) => b.length > 0)) into.push({ kind: "alt", branches });
+          }
+          return;
+        }
+        if (name === "Portal") {
+          if (n.arguments[0] !== undefined) walk(n.arguments[0], into, true);
+          return;
+        }
+      }
+      if (kind === "document") {
+        const name = leafName(n.expression);
+        if (name === "head") return;
+        for (const arg of n.arguments) if (isFunction(arg)) walk(arg, into, true);
+        return;
+      }
+      if (kind === "element" || kind === "shared") {
+        const name = leafName(n.expression);
+        const q = tagOf.get(n);
+        if (name === "template" || name === "noscript" || q?.startsWith("svg:") === true) return;
+        if (name === "dialog") {
+          const body: HeadingItem[] = [];
+          for (const arg of n.arguments) if (isFunction(arg)) walk(arg, body, true);
+          if (body.length > 0) into.push({ kind: "scope", body });
+          return;
+        }
+        for (const arg of n.arguments) if (isFunction(arg)) walk(arg, into, true);
+        return;
+      }
+      if (kind === "mount") {
+        const target = n.arguments[0];
+        if (target !== undefined) {
+          if (isFunction(target)) walk(target, into, true);
+        }
+        return;
+      }
+      if (kind === "effect" || kind === "signal") return;
+      const tgt = targetOfCall(n);
+      if (tgt !== undefined) {
+        into.push({ kind: "call", target: tgt.ref, calleeName: tgt.calleeName, call: n });
+        return;
+      }
+      if (leafName(n.expression) === "fragment") {
+        for (const arg of n.arguments) if (isFunction(arg)) walk(arg, into, true);
+        return;
+      }
+      // Array/other callbacks inside a render tree (e.g. `.map(() => ...)`): validate inside as optional
+      for (const arg of n.arguments) {
+        if (!isFunction(arg)) continue;
+        const body = collectSub(arg);
+        if (body.length > 0) into.push({ kind: "opt", body });
+      }
+      return;
+    }
+    n.forEachChild((c) => walk(c, into, false));
+  };
+
+  walk(root, out, true);
+  return out;
+}
+
+/** Edge between two functions (intra-file or cross-file). */
+interface GraphEdge {
+  readonly callerKey: string;
+  readonly target: FnRef;
+  readonly calleeName: string;
+  readonly atRoot: boolean;
+  readonly insideForeignObject: boolean;
+  readonly insideSvg: boolean;
+  readonly inHeadScope: boolean;
+}
+
+/** Cached call-graph facts for one source file. */
+interface FileGraph {
+  readonly file: TsSourceFile;
+  readonly calls: readonly CallNode[];
+  readonly fia: ReadonlyMap<CallNode, FiaCall>;
+  readonly tagOf: ReadonlyMap<CallNode, QualTag>;
+  readonly localFns: ReadonlyMap<string, FnDirect>;
+  readonly fnByNode: ReadonlyMap<TsNode, FnDirect>;
+  readonly fnByKey: ReadonlyMap<string, FnDirect>;
+  readonly externalTargets: ReadonlyMap<CallNode, { readonly ref: FnRef; readonly calleeName: string }>;
+  readonly edges: readonly GraphEdge[];
+  readonly refFiles: ReadonlySet<string>;
+}
+
+/** Propagated summary of a function across the reachable call graph. */
+interface FnSummary {
+  readonly key: string;
+  readonly name: string;
+  requiresHead: readonly string[] | undefined;
+  readonly rootTags: Set<QualTag>;
+  readonly rootChain: Map<QualTag, readonly string[]>;
+  traitMask: number;
+  readonly traitChain: Map<number, readonly string[]>;
+  readonly headingItems: readonly HeadingItem[];
+}
+
+/** Per-check cache of parsed call-graph summaries, keyed by file path. */
+type ProjectGraphCache = Map<string, Promise<FileGraph>>;
+
+function fnKey(sourceFile: TsSourceFile, node: TsNode): string {
+  return `${sourceFile.fileName}:${node.getStart(sourceFile)}:${node.end}`;
+}
+
+function isFnKind(K: TsSyntaxKind, n: TsNode): boolean {
+  return n.kind === K.ArrowFunction || n.kind === K.FunctionExpression || n.kind === K.FunctionDeclaration ||
+    n.kind === K.MethodDeclaration || n.kind === K.Constructor || n.kind === K.GetAccessor ||
+    n.kind === K.SetAccessor || n.kind === K.PropertyDeclaration;
+}
+
+function isShadowedInFile(K: TsSyntaxKind, node: TsNode, name: string, sourceFile: TsSourceFile): boolean {
+  for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
+    if (cur.kind === K.Parameter || cur.kind === K.VariableDeclaration) {
+      const b = cur as BindingNode;
+      if (b.name !== undefined && b.name.getText(sourceFile) === name) return true;
+    }
+  }
+  return false;
+}
+
+function unwrapParens(K: TsSyntaxKind, n: TsNode): TsNode {
+  let cur = n;
+  while (cur.kind === K.ParenthesizedExpression) cur = (cur as ExpressionWrapperNode).expression;
+  return cur;
+}
+
+function resolveRef(ref: FnRef, graphs: ReadonlyMap<string, FileGraph>): FnDirect | undefined {
+  const g = graphs.get(ref.fileName);
+  if (g === undefined) return undefined;
+  if (ref.key !== undefined) return g.fnByKey.get(ref.key);
+  if (ref.exportName !== undefined) return g.localFns.get(ref.exportName);
+  return undefined;
+}
+
+async function analyzeFileGraph(
+  file: TsSourceFile,
+  project: TsProject,
+  K: TsSyntaxKind,
+): Promise<FileGraph> {
+  const checker = project.checker;
+  const isCall = (n: TsNode): n is CallNode => n.kind === K.CallExpression;
+  const isAccess = (n: TsNode): n is AccessNode => n.kind === K.PropertyAccessExpression;
+  const isIdentifier = (n: TsNode): boolean => n.kind === K.Identifier;
+  const isFunction = (n: TsNode): boolean => isFnKind(K, n);
+  const text = (n: TsNode): string => n.getText(file);
+  const leafName = (expr: TsNode): string => text(expr).split(".").pop() ?? text(expr);
+
+  // 1. Collect calls and top-level function definitions
+  const calls: CallNode[] = [];
+  const visitCalls = (node: TsNode): void => {
+    if (isCall(node)) calls.push(node);
+    node.forEachChild(visitCalls);
+  };
+  file.forEachChild(visitCalls);
+
+  const localFns = new Map<string, FnDirect>();
+  const fnByNode = new Map<TsNode, FnDirect>();
+  const fnByKey = new Map<string, FnDirect>();
+  const headingItemsByKey = new Map<string, HeadingItem[]>();
+  const registerFn = (name: string, node: TsNode, trackByName: boolean): void => {
+    const key = fnKey(file, node);
+    if (fnByNode.has(node) || fnByKey.has(key)) return;
+    const items: HeadingItem[] = [];
+    const summary: FnDirect = {
+      key,
+      fileName: file.fileName,
+      name,
+      node,
+      requiresHead: undefined,
+      hasBody: false,
+      rootTags: new Set(),
+      rootChain: new Map(),
+      traitMask: 0,
+      traitChain: new Map(),
+      headingItems: items,
+    };
+    headingItemsByKey.set(key, items);
+    if (trackByName) localFns.set(name, summary);
+    fnByNode.set(node, summary);
+    fnByKey.set(key, summary);
+  };
+
+  file.forEachChild((top) => {
+    if (top.kind === K.FunctionDeclaration) {
+      const nameNode = (top as BindingNode).name;
+      if (nameNode !== undefined && isIdentifier(nameNode)) registerFn(text(nameNode), top, true);
+      else registerFn("default", top, false);
+    } else if (top.kind === K.ExportAssignment) {
+      const expr = unwrapParens(K, (top as ExpressionWrapperNode).expression);
+      if (isFunction(expr)) registerFn("default", expr, false);
+    } else {
+      const scan = (n: TsNode): void => {
+        if (n.kind === K.VariableDeclaration) {
+          const vd = n as BindingNode & { readonly initializer?: TsNode };
+          if (vd.name !== undefined && isIdentifier(vd.name) && vd.initializer !== undefined) {
+            const init = unwrapParens(K, vd.initializer);
+            if (isFunction(init)) registerFn(text(vd.name), init, true);
+          }
+          return;
+        }
+        if (!isFunction(n)) n.forEachChild(scan);
+      };
+      scan(top);
+    }
+  });
+
+  // 2. Classify Fia calls (one batched type request)
+  const fia = new Map<CallNode, FiaCall>();
+  const tagOf = new Map<CallNode, QualTag>();
+  const typeSymbols = new Map<number, TsSymbol | undefined>();
+  const symbolOf = async (type: TsType | undefined): Promise<TsSymbol | undefined> => {
+    if (type === undefined) return undefined;
+    if (!typeSymbols.has(type.id)) typeSymbols.set(type.id, await type.getSymbol());
+    return typeSymbols.get(type.id);
+  };
+  if (calls.length > 0) {
+    const calleeTypes = await checker.getTypeAtLocation(calls.map((c) => c.expression));
+    for (let i = 0; i < calls.length; i++) {
+      const call = calls[i]!;
+      const symbol = await symbolOf(calleeTypes[i]);
+      const kind = symbol === undefined ? undefined : classify(symbol);
+      if (kind === undefined) continue;
+      fia.set(call, kind);
+      if (kind === "element" || kind === "headOnly" || kind === "shared" || kind === "document") {
+        const path = symbol?.declarations[0]?.path ?? "";
+        const ns: TagNs = /\/svg\/svg(?:\.d)?\.ts$/i.test(path) ? "svg" : "html";
+        const leaf = leafName(call.expression);
+        tagOf.set(call, resolveQualTag(ns, leaf));
+      }
+    }
+  }
+
+  // 3. Resolve cross-file non-Fia calls (one batched symbol request)
+  const externalTargets = new Map<CallNode, { readonly ref: FnRef; readonly calleeName: string }>();
+  const refFiles = new Set<string>();
+  const candidates: CallNode[] = [];
+  for (const call of calls) {
+    if (fia.has(call)) continue;
+    if (isIdentifier(call.expression)) {
+      const name = text(call.expression);
+      if (localFns.has(name) && !isShadowedInFile(K, call, name, file)) continue;
+      candidates.push(call);
+    } else if (isAccess(call.expression)) {
+      candidates.push(call);
+    }
+  }
+  if (candidates.length > 0) {
+    const symbols = await checker.getSymbolAtLocation(candidates.map((c) => c.expression));
+    const targetFiles = new Map<string, TsSourceFile | undefined>();
+    const loadFile = async (path: string): Promise<TsSourceFile | undefined> => {
+      if (path === file.fileName) return file;
+      if (!targetFiles.has(path)) targetFiles.set(path, await project.program.getSourceFile(path));
+      return targetFiles.get(path);
+    };
+    const ALIAS_KINDS = new Set([
+      K.ImportClause, K.ImportSpecifier, K.NamespaceImport, K.ExportSpecifier, K.ImportEqualsDeclaration,
+    ]);
+    for (let i = 0; i < candidates.length; i++) {
+      const sym = symbols[i];
+      if (sym === undefined) continue;
+      const firstDecl = sym.declarations[0];
+      const isAlias = firstDecl !== undefined && ALIAS_KINDS.has(firstDecl.kind);
+      const target = isAlias ? await checker.getAliasedSymbol(sym) : sym;
+      if (isAlias && (await checker.isUnknownSymbol(target))) continue;
+      const decl = target.declarations[0];
+      if (decl === undefined || !defaultInclude(decl.path)) continue;
+      const declNode = await decl.resolve();
+      if (declNode === undefined) continue;
+      const targetFile = await loadFile(decl.path);
+      if (targetFile === undefined || targetFile.isDeclarationFile) continue;
+
+      let ref: FnRef | undefined;
+      if (declNode.kind === K.FunctionDeclaration || declNode.kind === K.ArrowFunction || declNode.kind === K.FunctionExpression) {
+        ref = { fileName: targetFile.fileName, key: fnKey(targetFile, declNode), exportName: undefined };
+      } else if (declNode.kind === K.VariableDeclaration) {
+        const vd = declNode as BindingNode & { readonly initializer?: TsNode };
+        if (vd.initializer !== undefined) {
+          const init = unwrapParens(K, vd.initializer);
+          if (isFunction(init)) ref = { fileName: targetFile.fileName, key: fnKey(targetFile, init), exportName: undefined };
+        }
+      } else if (declNode.kind === K.ExportAssignment) {
+        const expr = unwrapParens(K, (declNode as ExpressionWrapperNode).expression);
+        if (isFunction(expr)) {
+          ref = { fileName: targetFile.fileName, key: fnKey(targetFile, expr), exportName: undefined };
+        } else if (isIdentifier(expr)) {
+          ref = { fileName: targetFile.fileName, key: undefined, exportName: expr.getText(targetFile) };
+        }
+      }
+      if (ref === undefined) continue;
+      const call = candidates[i]!;
+      if (ref.fileName === file.fileName && ref.key !== undefined && fnByKey.get(ref.key) === undefined) continue;
+      externalTargets.set(call, { ref, calleeName: leafName(call.expression) });
+      if (ref.fileName !== file.fileName) refFiles.add(ref.fileName);
+    }
+  }
+
+  // 4. Compute direct per-function seeds & outgoing edges
+  const isPortalCall = (c: CallNode): boolean => fia.get(c) === "control" && leafName(c.expression) === "Portal";
+  const isPassThroughCall = (c: CallNode): boolean => {
+    const k = fia.get(c);
+    if (k === "control") return !isPortalCall(c);
+    return k === undefined && leafName(c.expression) === "fragment";
+  };
+  const isHeadDocCall = (c: CallNode): boolean => fia.get(c) === "document" && leafName(c.expression) === "head";
+  const isBodyDocCall = (c: CallNode): boolean => fia.get(c) === "document" && leafName(c.expression) === "body";
+  const isHtmlDocCall = (c: CallNode): boolean => fia.get(c) === "document" && leafName(c.expression) === "html";
+  const isTransparentHeadCall = (c: CallNode): boolean => {
+    const k = fia.get(c);
+    if (k === "control") return true;
+    if (k === "element" && leafName(c.expression) === "noscript") return true;
+    return leafName(c.expression) === "fragment";
+  };
+
+  const attrHintsOf = (call: CallNode, q: QualTag): CallAttrHints => {
+    const args = call.arguments;
+    const first = args[0];
+    const objText = args.find((a) => !isFunction(a) && text(a).trimStart().startsWith("{"))?.getText(file) ?? "";
+    const hasHref = (q === "html:a" && first !== undefined && !isFunction(first) && !text(first).trimStart().startsWith("{"))
+      || /\bhref\s*:/.test(objText);
+    const isHiddenInput = q === "html:input" && /\btype\s*:\s*["']hidden["']/.test(objText);
+    const hasControls = (q === "html:audio" || q === "html:video") && /\bcontrols\s*:/.test(objText) && !/\bcontrols\s*:\s*false\b/.test(objText);
+    const hasItemProp = /\bitem[Pp]rop\s*:/.test(objText);
+    return { isHiddenInput, hasControls, hasItemProp, isLinkWithoutHref: q === "html:a" && !hasHref };
+  };
+
+  const nestingOwnerAndContext = (node: TsNode): {
+    readonly directParent: QualTag | undefined;
+    readonly chain: readonly QualTag[];
+    readonly owner: FnDirect | undefined;
+  } => {
+    const chain: QualTag[] = [];
+    let owner: FnDirect | undefined;
+    for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
+      if (!isFunction(cur)) continue;
+      const fn = fnByNode.get(cur);
+      if (fn !== undefined) {
+        owner = fn;
+        break;
+      }
+      const p = cur.parent;
+      if (p !== undefined && isCall(p) && p.arguments.includes(cur)) {
+        if (isPortalCall(p)) break;
+        if (isPassThroughCall(p)) continue;
+        const pq = tagOf.get(p);
+        if (pq === "html:template") break;
+        if (pq !== undefined) {
+          chain.push(pq);
+          if (pq === "svg:foreignObject") break;
+          continue;
+        }
+      }
+      if (p !== undefined && isCall(p) && fia.get(p) === undefined) {
+        const pname = leafName(p.expression);
+        if (pname === "map" || pname === "forEach" || pname === "flatMap" || pname === "filter") continue;
+      }
+      break;
+    }
+    return { directParent: chain[0], chain, owner };
+  };
+
+  const headScopeOf = (node: TsNode): "head" | "body" | "otherFn" | FnDirect | undefined => {
+    for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
+      if (!isFunction(cur)) continue;
+      const fn = fnByNode.get(cur);
+      if (fn !== undefined) return fn;
+      const p = cur.parent;
+      if (p !== undefined && isCall(p) && p.arguments.includes(cur)) {
+        if (isHeadDocCall(p)) return "head";
+        if (isBodyDocCall(p)) return "body";
+        if (isHtmlDocCall(p) || isTransparentHeadCall(p)) continue;
+        if (fia.get(p) === "element") return "body";
+      }
+      return "otherFn";
+    }
+    return undefined;
+  };
+
+  const requiresHeadByKey = new Map<string, readonly string[]>();
+  const hasBodyByKey = new Map<string, boolean>();
+  const edges: GraphEdge[] = [];
+
+  const targetOfCall = (call: CallNode): { readonly ref: FnRef; readonly calleeName: string } | undefined => {
+    const ext = externalTargets.get(call);
+    if (ext !== undefined) return ext;
+    if (fia.get(call) === undefined && isIdentifier(call.expression)) {
+      const name = text(call.expression);
+      const local = localFns.get(name);
+      if (local !== undefined && !isShadowedInFile(K, call, name, file)) {
+        return { ref: { fileName: file.fileName, key: local.key, exportName: undefined }, calleeName: name };
+      }
+    }
+    return undefined;
+  };
+
+  for (const call of calls) {
+    const kind = fia.get(call);
+    const q = tagOf.get(call);
+    const headScope = headScopeOf(call);
+    if (kind === "headOnly") {
+      const name = leafName(call.expression);
+      const isMicrodata = (name === "meta" || name === "link") && call.arguments.some((a) => /\bitem[Pp]rop\s*:/.test(text(a)));
+      if (!isMicrodata && headScope !== undefined && headScope !== "head" && headScope !== "body" && headScope !== "otherFn") {
+        if (!requiresHeadByKey.has(headScope.key)) requiresHeadByKey.set(headScope.key, [name]);
+      }
+    } else if (kind === "element" && leafName(call.expression) !== "noscript") {
+      if (headScope !== undefined && headScope !== "head" && headScope !== "body" && headScope !== "otherFn") {
+        hasBodyByKey.set(headScope.key, true);
+      }
+    }
+
+    const nest = nestingOwnerAndContext(call);
+    if (q !== undefined && nest.owner !== undefined) {
+      const owner = nest.owner;
+      const hints = attrHintsOf(call, q);
+      const traits = traitsOfTag(q, hints);
+      if (nest.directParent === undefined && !owner.rootTags.has(q)) {
+        owner.rootTags.add(q);
+        owner.rootChain.set(q, [q]);
+      }
+      const inSvg = nest.chain.includes("svg:svg");
+      const inForeign = nest.chain.includes("svg:foreignObject");
+      for (const bit of ALL_TRAITS) {
+        if ((traits & bit) === 0) continue;
+        if (bit === T_SVG_CHILD && inSvg) continue;
+        if (bit === T_HTML_EL && inForeign) continue;
+        if ((owner.traitMask & bit) === 0) {
+          owner.traitMask |= bit;
+          owner.traitChain.set(bit, [leafName(call.expression)]);
+        }
+      }
+    } else if (q === undefined) {
+      const tgt = targetOfCall(call);
+      if (tgt !== undefined) {
+        const callerFn = nest.owner ?? (headScope !== undefined && headScope !== "head" && headScope !== "body" && headScope !== "otherFn" ? headScope : undefined);
+        if (callerFn !== undefined) {
+          edges.push({
+            callerKey: callerFn.key,
+            target: tgt.ref,
+            calleeName: tgt.calleeName,
+            atRoot: nest.owner !== undefined && nest.directParent === undefined,
+            insideForeignObject: nest.chain.includes("svg:foreignObject"),
+            insideSvg: nest.chain.includes("svg:svg"),
+            inHeadScope: headScope === "head",
+          });
+        }
+      }
+    }
+  }
+
+  // Ordered branching-aware heading items per top-level function (for cross-file W210 and W235)
+  for (const fn of fnByKey.values()) {
+    const out = headingItemsByKey.get(fn.key)!;
+    out.push(...extractHeadingItems(fn.node, file, K, fia, tagOf, targetOfCall));
+  }
+
+  // Patch immutable readonly fields on each FnDirect
+  const finalByKey = new Map<string, FnDirect>();
+  const finalByNode = new Map<TsNode, FnDirect>();
+  const finalByName = new Map<string, FnDirect>();
+  for (const fn of fnByKey.values()) {
+    const patched: FnDirect = {
+      ...fn,
+      requiresHead: requiresHeadByKey.get(fn.key),
+      hasBody: hasBodyByKey.get(fn.key) === true,
+    };
+    finalByKey.set(patched.key, patched);
+    finalByNode.set(patched.node, patched);
+  }
+  for (const [name, fn] of localFns) finalByName.set(name, finalByKey.get(fn.key)!);
+
+  return { file, calls, fia, tagOf, localFns: finalByName, fnByNode: finalByNode, fnByKey: finalByKey, externalTargets, edges, refFiles };
+}
+
+async function getFileGraph(
+  file: TsSourceFile,
+  project: TsProject,
+  K: TsSyntaxKind,
+  cache: ProjectGraphCache,
+): Promise<FileGraph> {
+  const existing = cache.get(file.fileName);
+  if (existing !== undefined) return existing;
+  const pending = analyzeFileGraph(file, project, K);
+  cache.set(file.fileName, pending);
+  return pending;
+}
+
+/** Load all transitively referenced FileGraphs and propagate summaries to a fixed point. */
+async function loadAndPropagate(
+  rootGraph: FileGraph,
+  project: TsProject,
+  K: TsSyntaxKind,
+  cache: ProjectGraphCache,
+): Promise<{
+  readonly graphs: ReadonlyMap<string, FileGraph>;
+  readonly summaries: ReadonlyMap<string, FnSummary>;
+}> {
+  const graphs = new Map<string, FileGraph>([[rootGraph.file.fileName, rootGraph]]);
+  const queue: FileGraph[] = [rootGraph];
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const refPath of cur.refFiles) {
+      if (graphs.has(refPath)) continue;
+      const targetFile = await project.program.getSourceFile(refPath);
+      if (targetFile === undefined || targetFile.isDeclarationFile) continue;
+      const g = await getFileGraph(targetFile, project, K, cache);
+      graphs.set(refPath, g);
+      queue.push(g);
+    }
+  }
+
+  const summaries = new Map<string, FnSummary>();
+  const allEdges: { readonly caller: FnSummary; readonly callee: FnSummary; readonly edge: GraphEdge }[] = [];
+  for (const g of graphs.values()) {
+    for (const fn of g.fnByKey.values()) {
+      summaries.set(fn.key, {
+        key: fn.key,
+        name: fn.name,
+        requiresHead: fn.requiresHead,
+        rootTags: new Set(fn.rootTags),
+        rootChain: new Map(fn.rootChain),
+        traitMask: fn.traitMask,
+        traitChain: new Map(fn.traitChain),
+        headingItems: fn.headingItems,
+      });
+    }
+  }
+  for (const g of graphs.values()) {
+    for (const edge of g.edges) {
+      const caller = summaries.get(edge.callerKey);
+      const calleeDirect = resolveRef(edge.target, graphs);
+      const callee = calleeDirect !== undefined ? summaries.get(calleeDirect.key) : undefined;
+      if (caller !== undefined && callee !== undefined) allEdges.push({ caller, callee, edge });
+    }
+  }
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const { caller, callee, edge } of allEdges) {
+      if (callee.requiresHead !== undefined && !edge.inHeadScope && caller.requiresHead === undefined) {
+        caller.requiresHead = [edge.calleeName, ...callee.requiresHead];
+        changed = true;
+      }
+      if (edge.atRoot) {
+        for (const [rt, rchain] of callee.rootChain) {
+          if (!caller.rootTags.has(rt)) {
+            caller.rootTags.add(rt);
+            caller.rootChain.set(rt, [edge.calleeName, ...rchain]);
+            changed = true;
+          }
+        }
+      }
+      for (const bit of ALL_TRAITS) {
+        if ((callee.traitMask & bit) === 0) continue;
+        if (bit === T_SVG_CHILD && edge.insideSvg) continue;
+        if (bit === T_HTML_EL && edge.insideForeignObject) continue;
+        if ((caller.traitMask & bit) === 0) {
+          caller.traitMask |= bit;
+          const prev = callee.traitChain.get(bit) ?? [];
+          caller.traitChain.set(bit, [edge.calleeName, ...prev]);
+          changed = true;
+        }
+      }
+    }
+  }
+
+  return { graphs, summaries };
+}
+
 async function checkSource(
   file: TsSourceFile,
-  checker: TsChecker,
+  project: TsProject,
   K: TsSyntaxKind,
   strictErrors: boolean,
+  graphCache: ProjectGraphCache,
 ): Promise<CheckProblem[]> {
+  const checker = project.checker;
   const isCall = (n: TsNode): n is CallNode => n.kind === K.CallExpression;
   const isAccess = (n: TsNode): n is AccessNode => n.kind === K.PropertyAccessExpression;
   const isBinary = (n: TsNode): n is BinaryNode => n.kind === K.BinaryExpression;
   const isUnary = (n: TsNode): n is UnaryNode => n.kind === K.PrefixUnaryExpression || n.kind === K.PostfixUnaryExpression;
-  const isFunction = (n: TsNode): boolean =>
-    n.kind === K.ArrowFunction || n.kind === K.FunctionExpression || n.kind === K.FunctionDeclaration ||
-    n.kind === K.MethodDeclaration || n.kind === K.Constructor || n.kind === K.GetAccessor ||
-    n.kind === K.SetAccessor || n.kind === K.PropertyDeclaration;
+  const isFunction = (n: TsNode): boolean => isFnKind(K, n);
 
   const isElement = (n: TsNode): n is ElementNode => n.kind === K.ElementAccessExpression;
   const isDelete = (n: TsNode): n is DeleteNode => n.kind === K.DeleteExpression;
@@ -647,24 +1385,36 @@ async function checkSource(
   }
   if (calls.length === 0) return sorted();
 
-  // 2. Which calls are Fia's (one batched request)
-  const calleeTypes = await checker.getTypeAtLocation(calls.map((c) => c.expression));
-  const fia = new Map<CallNode, FiaCall>();
-  const tagOf = new Map<CallNode, QualTag>();
-  for (let i = 0; i < calls.length; i++) {
-    const call = calls[i]!;
-    const symbol = await symbolOf(calleeTypes[i]);
-    const kind = symbol === undefined ? undefined : classify(symbol);
-    if (kind === undefined) continue;
-    fia.set(call, kind);
-    if (kind === "element" || kind === "headOnly" || kind === "shared" || kind === "document") {
-      const path = symbol?.declarations[0]?.path ?? "";
-      const ns: TagNs = /\/svg\/svg(?:\.d)?\.ts$/i.test(path) ? "svg" : "html";
-      const leaf = text(call.expression).split(".").pop() ?? text(call.expression);
-      tagOf.set(call, resolveQualTag(ns, leaf));
+  // 2. Call graph for this file (cached across check()), and Fia call classification
+  const rootGraph = await getFileGraph(file, project, K, graphCache);
+  const { fia, tagOf } = rootGraph;
+  if (fia.size === 0 && rootGraph.externalTargets.size === 0) return sorted();
+
+  const { graphs, summaries } = await loadAndPropagate(rootGraph, project, K, graphCache);
+  const resolveCallHelper = (call: CallNode): { readonly summary: FnSummary; readonly name: string } | undefined => {
+    const ext = rootGraph.externalTargets.get(call);
+    if (ext !== undefined) {
+      const direct = resolveRef(ext.ref, graphs);
+      const summary = direct !== undefined ? summaries.get(direct.key) : undefined;
+      return summary !== undefined ? { summary, name: ext.calleeName } : undefined;
     }
+    if (fia.get(call) === undefined && call.expression.kind === K.Identifier) {
+      const name = text(call.expression);
+      const local = rootGraph.localFns.get(name);
+      if (local !== undefined && !isShadowedInFile(K, call, name, file)) {
+        const summary = summaries.get(local.key);
+        return summary !== undefined ? { summary, name } : undefined;
+      }
+    }
+    return undefined;
+  };
+
+  if (fia.size === 0) {
+    checkHeadScopes();
+    checkNesting();
+    checkHeadingOrder();
+    return sorted();
   }
-  if (fia.size === 0) return sorted();
 
   // 3. Which accesses are on a writable signal (one batched request)
   const signalAccesses = accesses.filter((a) => !(isCall(a.node) && fia.has(a.node)));
@@ -701,6 +1451,7 @@ async function checkSource(
   const reported = new Set<TsNode>();
 
   for (const [call, kind] of fia) {
+    if (kind === "mount") continue;
     const name = text(call.expression);
     const fn = call.arguments[0];
     if (kind === "effect") {
@@ -747,11 +1498,10 @@ async function checkSource(
 
   /**
    * W114 / W223: full HTML5 & SVG 2 parent–child, ancestor–descendant,
-   * namespace boundary, and ordering/cardinality validation with single-file
+   * namespace boundary, and ordering/cardinality validation with cross-file
    * helper call-graph propagation. Zero runtime bundle cost.
    */
   function checkNesting(): void {
-    const isIdentifier = (n: TsNode): boolean => n.kind === K.Identifier;
     const leafName = (expr: TsNode): string => text(expr).split(".").pop() ?? text(expr);
     const isPortalCall = (c: CallNode): boolean => fia.get(c) === "control" && leafName(c.expression) === "Portal";
     const isPassThroughCall = (c: CallNode): boolean => {
@@ -772,48 +1522,6 @@ async function checkSource(
       return { isHiddenInput, hasControls, hasItemProp, isLinkWithoutHref: q === "html:a" && !hasHref };
     };
 
-    // 1. Collect top-level helper functions
-    interface HelperSummary {
-      readonly name: string;
-      readonly node: TsNode;
-      readonly rootTags: Set<QualTag>;
-      readonly rootChain: Map<QualTag, readonly string[]>;
-      traitMask: number;
-      readonly traitChain: Map<number, readonly string[]>;
-    }
-    const localFns = new Map<string, HelperSummary>();
-    const fnByNode = new Map<TsNode, HelperSummary>();
-    const registerFn = (name: string, node: TsNode): void => {
-      const summary: HelperSummary = {
-        name,
-        node,
-        rootTags: new Set(),
-        rootChain: new Map(),
-        traitMask: 0,
-        traitChain: new Map(),
-      };
-      localFns.set(name, summary);
-      fnByNode.set(node, summary);
-    };
-    file.forEachChild((top) => {
-      if (top.kind === K.FunctionDeclaration) {
-        const nameNode = (top as BindingNode).name;
-        if (nameNode !== undefined && isIdentifier(nameNode)) registerFn(text(nameNode), top);
-      } else {
-        const scan = (n: TsNode): void => {
-          if (n.kind === K.VariableDeclaration) {
-            const vd = n as BindingNode & { readonly initializer?: TsNode };
-            if (vd.name !== undefined && isIdentifier(vd.name) && vd.initializer !== undefined && isFunction(vd.initializer)) {
-              registerFn(text(vd.name), vd.initializer);
-            }
-            return;
-          }
-          if (!isFunction(n)) n.forEachChild(scan);
-        };
-        scan(top);
-      }
-    });
-
     /**
      * Ancestor chain for a call node, nearest first, stopping at scope-reset
      * boundaries (`Portal`, `template`) or the enclosing helper function.
@@ -827,20 +1535,13 @@ async function checkSource(
       readonly isHeadNoscript: boolean;
       /** All enclosing element tags (nearest first) up to a scope reset or helper boundary. */
       readonly chain: readonly QualTag[];
-      /** Enclosing helper function if not inside a reset boundary. */
-      readonly ownerFn: HelperSummary | undefined;
     }
 
     const ancestorsOf = (node: TsNode): AncestorInfo => {
       const chain: QualTag[] = [];
-      let ownerFn: HelperSummary | undefined;
       for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
         if (!isFunction(cur)) continue;
-        const helper = fnByNode.get(cur);
-        if (helper !== undefined) {
-          ownerFn = helper;
-          break;
-        }
+        if (rootGraph.fnByNode.has(cur)) break;
         const p = cur.parent;
         if (p !== undefined && isCall(p) && p.arguments.includes(cur)) {
           if (isPortalCall(p)) break;
@@ -853,7 +1554,6 @@ async function checkSource(
             continue;
           }
         }
-        // Arbitrary non-helper callback (e.g. `.map(() => ...)` or `mount(() => ...)`)
         // Keep walking only if inside a plain array callback inside an element; stop at named/other callbacks
         if (p !== undefined && isCall(p) && fia.get(p) === undefined) {
           const pname = leafName(p.expression);
@@ -864,101 +1564,24 @@ async function checkSource(
       const directParent = chain[0];
       const isDlDiv = directParent === "html:div" && chain[1] === "html:dl";
       const isHeadNoscript = directParent === "html:noscript" && chain.includes("html:head");
-      return { directParent, isDlDiv, isHeadNoscript, chain, ownerFn };
+      return { directParent, isDlDiv, isHeadNoscript, chain };
     };
 
-    const isShadowed = (node: TsNode, name: string): boolean => {
-      for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
-        if (cur.kind === K.Parameter || cur.kind === K.VariableDeclaration) {
-          const b = cur as BindingNode;
-          if (b.name !== undefined && text(b.name) === name) return true;
-        }
-      }
-      return false;
-    };
-
-    // 2. Seed helper summaries from direct element calls
-    interface HelperEdge {
-      readonly caller: HelperSummary;
-      readonly callee: HelperSummary;
-      readonly atRoot: boolean;
-      readonly insideForeignObject: boolean;
-      readonly insideSvg: boolean;
-    }
-    const edges: HelperEdge[] = [];
-    const callRecords: { readonly call: CallNode; readonly anc: AncestorInfo; readonly q: QualTag | undefined; readonly helper: HelperSummary | undefined }[] = [];
+    const callRecords: {
+      readonly call: CallNode;
+      readonly anc: AncestorInfo;
+      readonly q: QualTag | undefined;
+      readonly helper: { readonly summary: FnSummary; readonly name: string } | undefined;
+    }[] = [];
 
     for (const call of calls) {
       const q = tagOf.get(call);
       const anc = ancestorsOf(call);
       if (q !== undefined) {
         callRecords.push({ call, anc, q, helper: undefined });
-        const owner = anc.ownerFn;
-        if (owner !== undefined) {
-          const hints = attrHintsOf(call, q);
-          const traits = traitsOfTag(q, hints);
-          if (anc.directParent === undefined) {
-            if (!owner.rootTags.has(q)) {
-              owner.rootTags.add(q);
-              owner.rootChain.set(q, [q]);
-            }
-          }
-          // Only propagate traits upward into owner if NOT hidden behind `<svg>` (HTML inside foreignObject) or `template`
-          const inSvg = anc.chain.includes("svg:svg");
-          const inForeign = anc.chain.includes("svg:foreignObject");
-          for (const bit of ALL_TRAITS) {
-            if ((traits & bit) === 0) continue;
-            if (bit === T_SVG_CHILD && inSvg) continue;
-            if (bit === T_HTML_EL && inForeign) continue;
-            if ((owner.traitMask & bit) === 0) {
-              owner.traitMask |= bit;
-              owner.traitChain.set(bit, [leafName(call.expression)]);
-            }
-          }
-        }
-      } else if (fia.get(call) === undefined && isIdentifier(call.expression)) {
-        const name = text(call.expression);
-        const callee = localFns.get(name);
-        if (callee !== undefined && !isShadowed(call, name)) {
-          callRecords.push({ call, anc, q: undefined, helper: callee });
-          if (anc.ownerFn !== undefined) {
-            edges.push({
-              caller: anc.ownerFn,
-              callee,
-              atRoot: anc.directParent === undefined,
-              insideForeignObject: anc.chain.includes("svg:foreignObject"),
-              insideSvg: anc.chain.includes("svg:svg"),
-            });
-          }
-        }
-      }
-    }
-
-    // 3. Propagate helper summaries to a fixed point
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const e of edges) {
-        if (e.atRoot) {
-          for (const [rt, rchain] of e.callee.rootChain) {
-            if (!e.caller.rootTags.has(rt)) {
-              e.caller.rootTags.add(rt);
-              e.caller.rootChain.set(rt, [e.callee.name, ...rchain]);
-              changed = true;
-            }
-          }
-        }
-        for (const bit of ALL_TRAITS) {
-          if ((e.callee.traitMask & bit) === 0) continue;
-          if (bit === T_SVG_CHILD && e.insideSvg) continue;
-          if (bit === T_HTML_EL && e.insideForeignObject) continue;
-          if ((e.caller.traitMask & bit) === 0) {
-            e.caller.traitMask |= bit;
-            const prev = e.callee.traitChain.get(bit) ?? [];
-            e.caller.traitChain.set(bit, [e.callee.name, ...prev]);
-            changed = true;
-          }
-        }
+      } else {
+        const helper = resolveCallHelper(call);
+        if (helper !== undefined) callRecords.push({ call, anc, q: undefined, helper });
       }
     }
 
@@ -1067,18 +1690,18 @@ async function checkSource(
           checkTraits(rec.call, rec.anc, traits, () => label);
         }
       } else if (rec.helper !== undefined) {
-        const h = rec.helper;
+        const { summary: h, name: callName } = rec.helper;
         const emptyHints: CallAttrHints = { isHiddenInput: false, hasControls: false, hasItemProp: false, isLinkWithoutHref: false };
         for (const rt of h.rootTags) {
           const rchain = h.rootChain.get(rt) ?? [rt];
-          const label = fmtChain([h.name, ...rchain.slice(0, -1), rchain[rchain.length - 1]!.replace(/^(?:html|svg):/, "")]);
+          const label = fmtChain([callName, ...rchain.slice(0, -1), rchain[rchain.length - 1]!.replace(/^(?:html|svg):/, "")]);
           checkDirectTag(rec.call, rec.anc, rt, label, emptyHints);
           if (reportedNodes.has(rec.call)) break;
         }
         if (!reportedNodes.has(rec.call) && h.traitMask !== 0) {
           checkTraits(rec.call, rec.anc, h.traitMask, (bit) => {
             const tc = h.traitChain.get(bit) ?? [];
-            return fmtChain([h.name, ...tc]);
+            return fmtChain([callName, ...tc]);
           });
         }
       }
@@ -1188,157 +1811,193 @@ async function checkSource(
   }
 
   /**
-   * W210: same-block heading order check with single-file call-graph
-   * propagation. Flags a heading (or helper that renders one) that skips
-   * levels (`h1` → `h3`) or appears before `h1` in the same block (`h2` → `h1`).
+   * W210 / W235: project-wide, branching-aware heading order and duplicate-`h1`
+   * validation across nested elements and cross-file helper calls.
+   * - W210: `h2`–`h6` before a guaranteed `h1`, or skipped levels (`h1` → `h3`).
+   * - W235: more than one guaranteed `h1` rendered together (`alt` branches
+   *   like `Show(c, a, b)` / `Match` / `if-else` are treated as mutually exclusive).
    */
   function checkHeadingOrder(): void {
-    interface HeadingEntry {
-      readonly call: CallNode;
-      readonly level: number;
-      readonly chain: readonly string[];
-    }
-    const isIdentifier = (n: TsNode): boolean => n.kind === K.Identifier;
-    const directHeadingLevel = (c: CallNode): number | undefined => {
-      if (fia.get(c) !== "element") return undefined;
-      const m = /^h([1-6])$/.exec(text(c.expression).split(".").pop() ?? "");
-      return m ? Number(m[1]) : undefined;
-    };
-    const localFns = new Map<string, TsNode>();
-    file.forEachChild((top) => {
-      if (top.kind === K.FunctionDeclaration) {
-        const nameNode = (top as BindingNode).name;
-        if (nameNode !== undefined && isIdentifier(nameNode)) localFns.set(text(nameNode), top);
-      } else {
-        const scan = (n: TsNode): void => {
-          if (n.kind === K.VariableDeclaration) {
-            const vd = n as BindingNode & { readonly initializer?: TsNode };
-            if (vd.name !== undefined && isIdentifier(vd.name) && vd.initializer !== undefined && isFunction(vd.initializer)) {
-              localFns.set(text(vd.name), vd.initializer);
-            }
-            return;
-          }
-          if (!isFunction(n)) n.forEachChild(scan);
-        };
-        scan(top);
-      }
-    });
+    type FlowItem =
+      | {
+          readonly kind: "heading";
+          readonly level: number;
+          readonly call: CallNode;
+          readonly chain: readonly string[];
+          /** Enclosing helper call site when expanded from a helper; undefined for direct calls. */
+          readonly origin: CallNode | undefined;
+        }
+      | { readonly kind: "alt"; readonly branches: readonly (readonly FlowItem[])[] }
+      | { readonly kind: "opt"; readonly body: readonly FlowItem[] }
+      | { readonly kind: "scope"; readonly body: readonly FlowItem[] };
 
-    /** Headings emitted by a single expression or statement inside a helper (direct or nested helper). */
-    const cache = new Map<string, { readonly level: number; readonly chain: readonly string[] }[]>();
-    const headingsOfFn = (name: string, seen: Set<string>): { readonly level: number; readonly chain: readonly string[] }[] => {
-      const cached = cache.get(name);
-      if (cached !== undefined) return cached;
-      const fn = localFns.get(name);
-      if (fn === undefined || seen.has(name)) return [];
-      seen.add(name);
-      const out: { readonly level: number; readonly chain: readonly string[] }[] = [];
-      const walk = (n: TsNode): void => {
-        if (n !== fn && isFunction(n)) {
-          // Follow direct element children callbacks like `div(() => h2(text))`
-          const p = n.parent;
-          if (!(p !== undefined && isCall(p) && fia.get(p) === "element")) return;
+    const targetOfCall = (call: CallNode): { readonly ref: FnRef; readonly calleeName: string } | undefined => {
+      const ext = rootGraph.externalTargets.get(call);
+      if (ext !== undefined) return ext;
+      if (fia.get(call) === undefined && call.expression.kind === K.Identifier) {
+        const name = text(call.expression);
+        const local = rootGraph.localFns.get(name);
+        if (local !== undefined && !isShadowedInFile(K, call, name, file)) {
+          return { ref: { fileName: file.fileName, key: local.key, exportName: undefined }, calleeName: name };
         }
-        if (isCall(n)) {
-          const lvl = directHeadingLevel(n);
-          if (lvl !== undefined) {
-            out.push({ level: lvl, chain: [`h${lvl}`] });
-          } else if (fia.get(n) === undefined && isIdentifier(n.expression)) {
-            const callee = text(n.expression);
-            if (localFns.has(callee)) {
-              for (const h of headingsOfFn(callee, seen)) {
-                out.push({ level: h.level, chain: [callee, ...h.chain] });
-              }
-            }
-          }
+      }
+      return undefined;
+    };
+
+    const expandItems = (
+      items: readonly HeadingItem[],
+      seen: Set<string>,
+      overrideCall: CallNode | undefined,
+      prefixChain: readonly string[],
+      origin: CallNode | undefined,
+    ): FlowItem[] => {
+      const out: FlowItem[] = [];
+      for (const item of items) {
+        if (item.kind === "heading") {
+          const call = overrideCall ?? item.call;
+          if (call === undefined) continue;
+          out.push({ kind: "heading", level: item.level, call, chain: [...prefixChain, `h${item.level}`], origin });
+        } else if (item.kind === "call") {
+          const call = overrideCall ?? item.call;
+          const direct = resolveRef(item.target, graphs);
+          const callee = direct !== undefined ? summaries.get(direct.key) : undefined;
+          if (callee === undefined || call === undefined || seen.has(callee.key)) continue;
+          seen.add(callee.key);
+          const nextOrigin = origin ?? call;
+          out.push(...expandItems(callee.headingItems, seen, call, [...prefixChain, item.calleeName], nextOrigin));
+          seen.delete(callee.key);
+        } else if (item.kind === "alt") {
+          out.push({
+            kind: "alt",
+            branches: item.branches.map((b) => expandItems(b, seen, overrideCall, prefixChain, origin)),
+          });
+        } else if (item.kind === "opt") {
+          out.push({
+            kind: "opt",
+            body: expandItems(item.body, seen, overrideCall, prefixChain, origin),
+          });
+        } else {
+          out.push({
+            kind: "scope",
+            body: expandItems(item.body, seen, overrideCall, prefixChain, origin),
+          });
         }
-        n.forEachChild(walk);
-      };
-      walk(fn);
-      seen.delete(name);
-      cache.set(name, out);
+      }
       return out;
     };
 
-    const headingEntriesOfStmt = (stmt: TsNode): HeadingEntry[] => {
-      const expr =
-        stmt.kind === K.ExpressionStatement
-          ? (stmt as ExpressionWrapperNode).expression
-          : stmt.kind === K.ReturnStatement
-            ? (stmt as { readonly expression?: TsNode }).expression
-            : undefined;
-      if (expr === undefined || !isCall(expr)) return [];
-      const lvl = directHeadingLevel(expr);
-      if (lvl !== undefined) return [{ call: expr, level: lvl, chain: [`h${lvl}`] }];
-      if (fia.get(expr) === undefined && isIdentifier(expr.expression)) {
-        const callee = text(expr.expression);
-        if (localFns.has(callee)) {
-          return headingsOfFn(callee, new Set()).map((h) => ({
-            call: expr,
-            level: h.level,
-            chain: [callee, ...h.chain],
-          }));
-        }
-      }
-      return [];
-    };
+    const hasGuaranteedH1 = (items: readonly FlowItem[], excludeOrigin: CallNode | undefined): boolean =>
+      items.some((it) => {
+        if (it.kind === "heading") return it.level === 1 && (excludeOrigin === undefined || it.origin !== excludeOrigin);
+        if (it.kind === "alt") return it.branches.length > 0 && it.branches.every((b) => hasGuaranteedH1(b, excludeOrigin));
+        return false;
+      });
 
     const formatChain = (chain: readonly string[]): string => chain.map((n) => `${n}()`).join(" → ");
 
-    // Collect every block containing at least one direct heading or heading-helper call
-    const blocks = new Set<BlockNode>();
-    for (const call of calls) {
-      const isHeading = directHeadingLevel(call) !== undefined;
-      const isHelper = fia.get(call) === undefined && isIdentifier(call.expression) && localFns.has(text(call.expression));
-      if (!isHeading && !isHelper) continue;
-      const stmt = call.parent;
-      if ((stmt?.kind === K.ExpressionStatement || stmt?.kind === K.ReturnStatement) && stmt.parent?.kind === K.Block) {
-        blocks.add(stmt.parent as BlockNode);
-      }
+    interface FlowState {
+      prev: number;
+      firstH1: { readonly chain: readonly string[]; readonly origin: CallNode | undefined } | undefined;
     }
 
-    const reportedCalls = new Set<TsNode>();
-    for (const block of blocks) {
-      const entries: HeadingEntry[] = [];
-      for (const stmt of block.statements) entries.push(...headingEntriesOfStmt(stmt));
-      if (entries.length < 2) continue;
-      const hasH1Later = (idx: number): boolean => entries.slice(idx + 1).some((h) => h.level === 1);
-      let prev = 0;
-      for (let i = 0; i < entries.length; i++) {
-        const { call, level, chain } = entries[i]!;
-        if (!reportedCalls.has(call)) {
-          if (prev === 0 && level > 1 && hasH1Later(i)) {
-            reportedCalls.add(call);
-            report("W210", call, `${formatChain(chain)} appears before h1() in the same block. Put h1() first and go down one heading level at a time.`);
-          } else if (prev > 0 && level > prev + 1) {
-            reportedCalls.add(call);
-            report("W210", call, `${formatChain(chain)} follows h${prev}() without h${prev + 1}(). Go one heading level at a time and use CSS to change how it looks.`);
+    const reportedW210 = new Set<TsNode>();
+    const reportedW235 = new Set<TsNode>();
+
+    const checkFlow = (items: readonly FlowItem[], state: FlowState, outerHasH1Later: boolean): FlowState => {
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i]!;
+        const rest = items.slice(i + 1);
+        if (it.kind === "heading") {
+          const sameOriginAsFirst = it.origin !== undefined && state.firstH1 !== undefined && it.origin === state.firstH1.origin;
+          const laterH1 = outerHasH1Later || hasGuaranteedH1(rest, it.origin);
+          if (it.level === 1 && state.firstH1 !== undefined) {
+            if (!sameOriginAsFirst && !reportedW235.has(it.call)) {
+              reportedW235.add(it.call);
+              report(
+                "W235",
+                it.call,
+                `${formatChain(it.chain)} creates a second level-1 heading (<h1>) after ${formatChain(state.firstH1.chain)}. Use a single h1() for the page's main heading and h2()–h6() for subsections.`,
+              );
+            }
+          } else if (state.prev === 0 && it.level > 1 && state.firstH1 === undefined && laterH1) {
+            if (!reportedW210.has(it.call)) {
+              reportedW210.add(it.call);
+              report("W210", it.call, `${formatChain(it.chain)} appears before h1(). Put h1() first and go down one heading level at a time.`);
+            }
+          } else if (state.prev > 0 && it.level > state.prev + 1) {
+            if (!reportedW210.has(it.call)) {
+              reportedW210.add(it.call);
+              report("W210", it.call, `${formatChain(it.chain)} follows h${state.prev}() without h${state.prev + 1}(). Go one heading level at a time and use CSS to change how it looks.`);
+            }
           }
+          state.prev = it.level;
+          if (it.level === 1 && state.firstH1 === undefined) state.firstH1 = { chain: it.chain, origin: it.origin };
+        } else if (it.kind === "alt") {
+          const laterH1 = outerHasH1Later || hasGuaranteedH1(rest, undefined);
+          const branchStates = it.branches.map((b) => checkFlow(b, { prev: state.prev, firstH1: state.firstH1 }, laterH1));
+          if (branchStates.length > 0) {
+            if (state.firstH1 === undefined && branchStates.every((bs) => bs.firstH1 !== undefined)) {
+              state.firstH1 = branchStates[0]!.firstH1;
+            }
+            if (branchStates.every((bs) => bs.prev > 0)) {
+              state.prev = Math.min(...branchStates.map((bs) => bs.prev));
+            }
+          }
+        } else if (it.kind === "opt") {
+          const laterH1 = outerHasH1Later || hasGuaranteedH1(rest, undefined);
+          checkFlow(it.body, { prev: state.prev, firstH1: state.firstH1 }, laterH1);
+        } else {
+          checkFlow(it.body, { prev: 0, firstH1: undefined }, false);
         }
-        prev = level;
       }
+      return state;
+    };
+
+    // 1. Validate every top-level function body in this file
+    for (const fn of rootGraph.fnByKey.values()) {
+      const flow = expandItems(fn.headingItems, new Set([fn.key]), undefined, [], undefined);
+      if (flow.length > 0) checkFlow(flow, { prev: 0, firstH1: undefined }, false);
+    }
+
+    // 2. Validate every top-level mount/hydrate/body/html/element root not already inside a top-level function
+    const insideRegisteredFn = (node: TsNode): boolean => {
+      for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
+        if (rootGraph.fnByNode.has(cur)) return true;
+      }
+      return false;
+    };
+    const isRootCall = (call: CallNode): boolean => {
+      const kind = fia.get(call);
+      if (kind === "mount" || kind === "document" || kind === "element") {
+        // Only run on outermost call (skip nested calls whose parent root already flattens them)
+        for (let cur = call.parent; cur !== undefined; cur = cur.parent) {
+          if (isCall(cur)) {
+            const pk = fia.get(cur);
+            if (pk === "mount" || pk === "document" || pk === "element" || pk === "control") return false;
+          }
+          if (rootGraph.fnByNode.has(cur)) return false;
+        }
+        return true;
+      }
+      return false;
+    };
+    for (const call of calls) {
+      if (!isRootCall(call) || insideRegisteredFn(call)) continue;
+      // For mount(App, "#app") where arg 0 is a reference to a component function
+      if (fia.get(call) === "mount" && call.arguments[0] !== undefined && !isFunction(call.arguments[0])) continue;
+      const items = extractHeadingItems(call, file, K, fia, tagOf, targetOfCall);
+      const flow = expandItems(items, new Set(), undefined, [], undefined);
+      if (flow.length > 0) checkFlow(flow, { prev: 0, firstH1: undefined }, false);
     }
   }
 
   /**
-   * W113: implicit `<head>` scope enforcement with single-file call-graph
+   * W113: implicit `<head>` scope enforcement with cross-file call-graph
    * propagation. `<head>`-only elements (`title`, `base`, `meta`, `link`) may
    * only be called inside `head(() => ...)` or inside helper functions that are
    * themselves only called inside `head()`.
    */
   function checkHeadScopes(): void {
-    interface FnInfo {
-      readonly name: string;
-      readonly node: TsNode;
-      /** Call chain to the head-only element, e.g. `["seo", "title"]`. */
-      requiresHead: readonly string[] | undefined;
-      /** Direct head-only or head-helper calls inside this function (for mixed-helper errors). */
-      readonly headCalls: { readonly node: TsNode; readonly chain: readonly string[] }[];
-      /** Whether this function directly creates non-head (body) elements. */
-      hasBody: boolean;
-    }
-
-    const isIdentifier = (n: TsNode): boolean => n.kind === K.Identifier;
     const leafName = (expr: TsNode): string => text(expr).split(".").pop() ?? text(expr);
     const isHeadDocCall = (c: CallNode): boolean => fia.get(c) === "document" && leafName(c.expression) === "head";
     const isBodyDocCall = (c: CallNode): boolean => fia.get(c) === "document" && leafName(c.expression) === "body";
@@ -1350,45 +2009,17 @@ async function checkSource(
       return leafName(c.expression) === "fragment";
     };
 
-    // 1. Collect top-level function definitions in this file
-    const localFns = new Map<string, FnInfo>();
-    const fnByNode = new Map<TsNode, FnInfo>();
-    const registerFn = (name: string, node: TsNode): void => {
-      const info: FnInfo = { name, node, requiresHead: undefined, headCalls: [], hasBody: false };
-      localFns.set(name, info);
-      fnByNode.set(node, info);
-    };
-    file.forEachChild((top) => {
-      if (top.kind === K.FunctionDeclaration) {
-        const nameNode = (top as BindingNode).name;
-        if (nameNode !== undefined && isIdentifier(nameNode)) registerFn(text(nameNode), top);
-      } else {
-        // Handle `const seo = () => ...` / `export const seo = function() { ... }`
-        const scan = (n: TsNode): void => {
-          if (n.kind === K.VariableDeclaration) {
-            const vd = n as BindingNode & { readonly initializer?: TsNode };
-            if (vd.name !== undefined && isIdentifier(vd.name) && vd.initializer !== undefined && isFunction(vd.initializer)) {
-              registerFn(text(vd.name), vd.initializer);
-            }
-            return;
-          }
-          if (!isFunction(n)) n.forEachChild(scan);
-        };
-        scan(top);
-      }
-    });
-
     /**
      * Classify where `node` runs:
      * - `"head"` inside `head(() => ...)`
      * - `"body"` inside `body(() => ...)` or a body-only element callback
-     * - `FnInfo` inside a local helper function
-     * - `undefined` at module scope (or inside an anonymous/non-registered fn)
+     * - `FnDirect` inside a local helper function
+     * - `undefined` at module scope (or `"otherFn"` inside an unregistered fn)
      */
-    const scopeOf = (node: TsNode): "head" | "body" | "otherFn" | FnInfo | undefined => {
+    const scopeOf = (node: TsNode): "head" | "body" | "otherFn" | FnDirect | undefined => {
       for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
         if (!isFunction(cur)) continue;
-        const info = fnByNode.get(cur);
+        const info = rootGraph.fnByNode.get(cur);
         if (info !== undefined) return info;
         const p = cur.parent;
         if (p !== undefined && isCall(p) && p.arguments.includes(cur)) {
@@ -1402,25 +2033,14 @@ async function checkSource(
       return undefined;
     };
 
-    /** True if `name` is shadowed by a local parameter or binding inside an enclosing function. */
-    const isShadowed = (node: TsNode, name: string): boolean => {
-      for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
-        if (cur.kind === K.Parameter || cur.kind === K.VariableDeclaration) {
-          const b = cur as BindingNode;
-          if (b.name !== undefined && text(b.name) === name) return true;
-        }
-      }
-      return false;
-    };
-
-    // 2. Seed direct headOnly & body calls, and collect helper call edges
-    interface Edge {
-      readonly caller: "head" | "body" | "otherFn" | FnInfo | undefined;
-      readonly callee: FnInfo;
-      readonly call: CallNode;
-    }
-    const edges: Edge[] = [];
     const formatChain = (chain: readonly string[]): string => chain.map((n) => `${n}()`).join(" → ");
+    const directHeadCalls = new Map<string, { readonly node: TsNode; readonly chain: readonly string[] }[]>();
+    const helperEdges: {
+      readonly caller: "head" | "body" | "otherFn" | FnDirect | undefined;
+      readonly callee: FnSummary;
+      readonly calleeName: string;
+      readonly call: CallNode;
+    }[] = [];
 
     for (const call of calls) {
       const kind = fia.get(call);
@@ -1433,8 +2053,9 @@ async function checkSource(
         if (scope === "body" || scope === undefined) {
           report("W113", call, `${name}() renders <${name}>, which is only valid inside head(). Move it into head(() => ...).`);
         } else if (scope !== "otherFn") {
-          scope.requiresHead ??= [name];
-          scope.headCalls.push({ node: call, chain: [name] });
+          const list = directHeadCalls.get(scope.key) ?? [];
+          list.push({ node: call, chain: [name] });
+          directHeadCalls.set(scope.key, list);
         }
       } else if (kind === "document") {
         const name = leafName(call.expression);
@@ -1445,61 +2066,38 @@ async function checkSource(
         } else if (name === "html" && (scope === "head" || scope === "body")) {
           report("W113", call, `html() cannot be called inside head() or body(). Call html() at the top level of the page.`);
         }
-      } else if (kind === "element" && leafName(call.expression) !== "noscript") {
-        if (scope !== undefined && scope !== "head" && scope !== "body" && scope !== "otherFn") {
-          scope.hasBody = true;
-        }
-      } else if (kind === undefined && isIdentifier(call.expression)) {
-        const name = text(call.expression);
-        const callee = localFns.get(name);
-        if (callee !== undefined && !isShadowed(call, name)) {
-          edges.push({ caller: scope, callee, call });
+      } else {
+        const helper = resolveCallHelper(call);
+        if (helper !== undefined) {
+          helperEdges.push({ caller: scope, callee: helper.summary, calleeName: helper.name, call });
         }
       }
     }
 
-    // 3. Propagate `requiresHead` upward through the call graph to a fixed point
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const edge of edges) {
-        if (
-          edge.callee.requiresHead !== undefined &&
-          edge.caller !== undefined &&
-          edge.caller !== "head" &&
-          edge.caller !== "body" &&
-          edge.caller !== "otherFn" &&
-          edge.caller.requiresHead === undefined
-        ) {
-          const next = [edge.callee.name, ...edge.callee.requiresHead];
-          edge.caller.requiresHead = next;
-          changed = true;
-        }
-      }
-    }
-
-    // 4. Flag invalid call sites of `requiresHead` helpers and mixed helpers
+    // Flag mixed helpers in this file (both direct head calls and calls to head-requiring local/imported helpers)
     const reportedMixed = new Set<TsNode>();
-    for (const fn of localFns.values()) {
-      if (fn.requiresHead === undefined || !fn.hasBody) continue;
-      for (const hc of fn.headCalls) {
+    for (const fn of rootGraph.fnByKey.values()) {
+      const fnSummary = summaries.get(fn.key);
+      if (fnSummary === undefined || fnSummary.requiresHead === undefined || !fn.hasBody) continue;
+      for (const hc of directHeadCalls.get(fn.key) ?? []) {
         if (reportedMixed.has(hc.node)) continue;
         reportedMixed.add(hc.node);
         report("W113", hc.node, `${fn.name}() calls both ${formatChain(hc.chain)} (head-only) and body content. Move ${formatChain(hc.chain)} into head(() => ...).`);
       }
-      for (const edge of edges) {
+      for (const edge of helperEdges) {
         if (edge.caller === fn && edge.callee.requiresHead !== undefined && !reportedMixed.has(edge.call)) {
           reportedMixed.add(edge.call);
-          const chain = [edge.callee.name, ...edge.callee.requiresHead];
-          report("W113", edge.call, `${fn.name}() calls both ${formatChain(chain)} (head-only) and body content. Move ${edge.callee.name}() into head(() => ...).`);
+          const chain = [edge.calleeName, ...edge.callee.requiresHead];
+          report("W113", edge.call, `${fn.name}() calls both ${formatChain(chain)} (head-only) and body content. Move ${edge.calleeName}() into head(() => ...).`);
         }
       }
     }
-    for (const edge of edges) {
+    // Flag invalid call sites of head-requiring helpers (local or imported)
+    for (const edge of helperEdges) {
       if (edge.callee.requiresHead === undefined) continue;
       if (edge.caller === "body" || edge.caller === undefined) {
-        const chain = [edge.callee.name, ...edge.callee.requiresHead];
-        report("W113", edge.call, `${formatChain(chain)} renders head-only metadata, which is only valid inside head(). Move ${edge.callee.name}() into head(() => ...).`);
+        const chain = [edge.calleeName, ...edge.callee.requiresHead];
+        report("W113", edge.call, `${formatChain(chain)} renders head-only metadata, which is only valid inside head(). Move ${edge.calleeName}() into head(() => ...).`);
       }
     }
   }
