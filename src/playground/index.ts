@@ -1,14 +1,9 @@
-import { button, div, main } from "fia";
+import { body, head, html, meta } from "fia";
 
 
-export default () => {
-    return div({onclick: ({currentTarget}) => {
-        const buttons = currentTarget.querySelectorAll("button");
-
-    buttons.forEach(button => {
-        
-    }},()=>{
-        button({id: "increase", textContent: "Increase"});
-        button({id: "decrease", textContent: "Decrease"});
-    });
-};
+export default () => html(()=>{
+    head(()=>{
+        meta({content: "width=device-width, initial-scale=1", name: "viewport"})
+    })
+    body(()=>{})
+})
