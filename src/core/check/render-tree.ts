@@ -88,6 +88,12 @@ export type Value =
   | { readonly k: "sig"; readonly of: Value; readonly writable: boolean }
   /** An element the page renders. */
   | { readonly k: "el"; readonly el: RenderElement }
+  /** The event a handler is running with. */
+  | { readonly k: "event" }
+  /** An element found from the event: its target, or what `closest(selector)` gives. */
+  | { readonly k: "dom"; readonly from: "target" | "currentTarget" | "related" | "closest"; readonly selector: string | undefined }
+  /** A function Fia passes to a callback. */
+  | { readonly k: "host"; readonly name: "onMount" }
   /** One of several values. */
   | { readonly k: "one"; readonly of: readonly Value[] }
   /** Unknown; `is` says whether its type is a function or another object. */
@@ -120,7 +126,7 @@ export function alternatives(v: Value): readonly Value[] {
 export function truthy(v: Value): boolean | undefined {
   switch (v.k) {
     case "lit": return Boolean(v.v);
-    case "fn": case "obj": case "arr": case "sig": case "el": return true;
+    case "fn": case "obj": case "arr": case "sig": case "el": case "event": case "dom": case "host": return true;
     case "one": {
       const all = new Set(v.of.map(truthy));
       return all.size === 1 ? [...all][0] : undefined;
@@ -164,6 +170,38 @@ export interface RenderElement {
   /** The click handler passed as an argument: `button("Save", save)`. */
   readonly onclick: PropValue | undefined;
   readonly children: readonly RenderNode[];
+  /** Listeners added to it with `addEventListener`. */
+  readonly native: readonly NativeListener[];
+  /** Whether code the interpreter can't follow has a reference to it, and may change it. */
+  readonly escaped: boolean;
+}
+
+/** An `addEventListener` call that ran while rendering, in `onMount` or in an effect. */
+export interface NativeListener {
+  readonly type: Value;
+  readonly handler: Value;
+  readonly options: Value | undefined;
+  readonly call: CallNode;
+  readonly file: TreeFile;
+  readonly frame: Frame | undefined;
+  /** Whether it is added every time the element is rendered. */
+  readonly sure: boolean;
+  /** Whether it is added in `onMount`, after those added while rendering. */
+  readonly late: boolean;
+}
+
+/** What a handler does with its event; see {@link Interpreter.trace}. */
+export interface HandlerStep {
+  /** `ask`: tests an element with `closest()` or `matches()`. `lost`: hands the event to code that can't be followed. */
+  readonly does: "preventDefault" | "stopPropagation" | "stopImmediatePropagation" | "ask" | "lost";
+  /** For `ask`: which method, on which element, with which selector (undefined when it isn't fixed). */
+  readonly method?: "closest" | "matches";
+  readonly on?: "target" | "currentTarget" | "related" | "closest";
+  readonly selector?: string | undefined;
+  readonly call: CallNode;
+  readonly file: TreeFile;
+  /** Whether it happens on every run. */
+  readonly sure: boolean;
 }
 
 /** Exactly one of several branches: `if`/`else`, `Match`, `Show` with `else`. */
@@ -172,8 +210,8 @@ export interface RenderBranches { readonly kind: "alt"; readonly branches: reado
 export interface RenderOptional { readonly kind: "opt"; readonly body: readonly RenderNode[] }
 /** Content rendered any number of times: `Each`, `.map()`, a loop. */
 export interface RenderRepeat { readonly kind: "repeat"; readonly body: readonly RenderNode[] }
-/** Content rendered into another part of the document: `Portal`, `mount`. */
-export interface RenderDetached { readonly kind: "detached"; readonly call: CallNode; readonly file: TreeFile; readonly via: "Portal" | "mount"; readonly frame: Frame | undefined; readonly body: readonly RenderNode[] }
+/** Content rendered into another part of the document: `Portal`, `mount`, and what an effect or `onMount` creates. */
+export interface RenderDetached { readonly kind: "detached"; readonly call: CallNode; readonly file: TreeFile; readonly via: "Portal" | "mount" | "later"; readonly frame: Frame | undefined; readonly body: readonly RenderNode[] }
 /** Something that may render content the source doesn't show. */
 export interface RenderOpaque {
   readonly kind: "opaque";
@@ -197,9 +235,22 @@ export type FiaCall = "element" | "headOnly" | "shared" | "document" | "control"
 /** A declaration in a project file, by position (nodes differ between requests). */
 export interface DeclRef { readonly fileName: string; readonly key: string }
 
+/** `document.addEventListener(...)` or `window.removeEventListener(...)`. */
+export interface GlobalListener {
+  readonly does: "add" | "remove";
+  readonly on: string;
+  /** The event; undefined when it isn't a literal. */
+  readonly type: string | undefined;
+  readonly call: CallNode;
+  /** Whether it may end by itself: `{ once }`, `{ signal }`, or options the source doesn't show. */
+  readonly ends: boolean;
+}
+
 /** What the interpreter needs to know about one source file. */
 export interface TreeFile {
   readonly file: TsSourceFile;
+  /** Its text. */
+  readonly source: string;
   /** The calls to Fia's functions. */
   readonly fia: ReadonlyMap<CallNode, FiaCall>;
   /** The tag each element call creates, when its type says. */
@@ -216,6 +267,8 @@ export interface TreeFile {
   readonly imports: ReadonlyMap<TsNode, DeclRef>;
   /** What the types say about parameters, accesses and call results. */
   readonly types: ReadonlyMap<TsNode, Value>;
+  /** Its calls that add or remove a listener on `document` or `window`. */
+  readonly globalListeners: readonly GlobalListener[];
   /** The file's functions and variables, by {@link declKey}. */
   readonly decls: ReadonlyMap<string, TsNode>;
 }
@@ -254,10 +307,16 @@ const MAX_DEPTH = 48;
 
 /** Array, Set and Map methods that call their callback once per item, at once. */
 const ITERATING = new Set(["forEach", "map", "flatMap", "filter", "reduce", "reduceRight", "some", "every", "find", "findIndex", "findLast", "findLastIndex", "from"]);
+/** DOM methods that change an element's content, attributes or place. */
+const CHANGES = new Set(["append", "appendChild", "prepend", "insertBefore", "replaceChildren", "replaceChild", "replaceWith", "before", "after", "remove", "insertAdjacentElement", "insertAdjacentHTML", "insertAdjacentText", "setAttribute", "removeAttribute", "toggleAttribute", "attachShadow", "setHTMLUnsafe", "setHTML"]);
+/** Methods of an event that change what happens next. */
+const EVENT_STEPS = new Set(["preventDefault", "stopPropagation", "stopImmediatePropagation"]);
 /** Fia functions that run their callback at once, in the current parent. */
 const INLINE = new Set(["fragment", "batch", "untrack", "root", "runWithOwner", "tryCatch"]);
 
 interface Scope { readonly names: ReadonlyMap<string, TsNode> }
+/** The parts of a {@link RenderElement} that later code adds to. */
+interface Growing extends RenderElement { readonly native: NativeListener[]; escaped: boolean }
 interface Completion { readonly returns: Value[]; ends: boolean; mayEnd: boolean }
 
 /** Runs components on what the source says about their values. */
@@ -267,18 +326,22 @@ export class Interpreter {
   /** Functions run so far. */
   readonly executed = new Set<TsNode>();
   private readonly K: TsSyntaxKind;
-  private readonly files: ReadonlyMap<string, TreeFile>;
+  readonly files: ReadonlyMap<string, TreeFile>;
   private readonly scopes = new Map<TsNode, Scope>();
   private readonly statics = new Map<TsNode, Value>();
-  private readonly fileOfRoot = new Map<TsNode, TreeFile>();
   private budget = MAX_NODES;
   private frame: Frame | undefined;
   private depth = 0;
+  /** Whether what runs now runs every time. */
+  private sure = true;
+  /** Whether an `onMount` callback is running. */
+  private late = false;
+  /** What the handler being traced does. */
+  private steps: HandlerStep[] | undefined;
 
   constructor(K: TsSyntaxKind, files: ReadonlyMap<string, TreeFile>) {
     this.K = K;
     this.files = files;
-    for (const f of files.values()) this.fileOfRoot.set(f.file, f);
   }
 
   /** What `fn` renders when called with arguments nothing is known about but their types. */
@@ -305,6 +368,42 @@ export class Interpreter {
     this.budget = MAX_NODES;
     this.frame = undefined;
     this.depth = 0;
+    this.sure = true;
+  }
+
+  /** Run a handler with an event, and list what it does with it. What it renders is left out. */
+  trace(handler: Closure): HandlerStep[] {
+    const visited = new Set(this.visited);
+    const executed = new Set(this.executed);
+    const steps: HandlerStep[] = [];
+    this.reset();
+    this.steps = steps;
+    this.run(handler, [{ k: "event" }], []);
+    this.steps = undefined;
+    this.visited.clear();
+    for (const v of visited) this.visited.add(v);
+    this.executed.clear();
+    for (const v of executed) this.executed.add(v);
+    return steps;
+  }
+
+  /** Run `body` as something that may not happen. */
+  private maybe<T>(body: () => T): T {
+    const before = this.sure;
+    this.sure = false;
+    const result = body();
+    this.sure = before;
+    return result;
+  }
+
+  /** Mark the elements in `v` as known to code that can't be followed. */
+  private escape(v: Value, seen = new Set<Value>()): void {
+    if (seen.has(v)) return;
+    seen.add(v);
+    if (v.k === "el") (v.el as Growing).escaped = true;
+    else if (v.k === "one") for (const a of v.of) this.escape(a, seen);
+    else if (v.k === "arr") this.escape(v.item, seen);
+    else if (v.k === "obj") for (const p of v.props.values()) this.escape(p.value, seen);
   }
 
   isFunction(n: TsNode): n is FnNode {
@@ -317,6 +416,25 @@ export class Interpreter {
   isArgument(fn: TsNode): boolean {
     const p = fn.parent;
     return p !== undefined && p.kind === this.K.CallExpression && (p as CallNode).arguments.includes(fn);
+  }
+
+  /**
+   * Whether every function around `n` is used in one place: written where it
+   * is passed, or named, not exported, and mentioned once. Functions that are
+   * also around `beside` don't count.
+   */
+  usedOnce(file: TreeFile, n: TsNode, beside?: TsNode): boolean {
+    for (let fn: TsNode | undefined = n; fn !== undefined; fn = fn.parent) {
+      if (!this.isFunction(fn)) continue;
+      if (beside !== undefined && this.isWithin(beside, fn)) return true;
+      const holder = fn.parent;
+      const name = fn.name ?? (holder?.kind === this.K.VariableDeclaration ? (holder as BindingNode).name : undefined);
+      if (name === undefined || fn.kind === this.K.MethodDeclaration) continue;
+      const word = name.getText(file.file);
+      if ((file.source.match(new RegExp(`(?<![\\w$.])${word.replace(/\$/g, "\\$")}(?![\\w$])`, "g")) ?? []).length !== 2) return false;
+      if (new RegExp(`export\\s+(?:default\\s+)?(?:async\\s+)?(?:function|const)\\s+${word.replace(/\$/g, "\\$")}(?![\\w$])`).test(file.source)) return false;
+    }
+    return true;
   }
 
   // ── Statements ─────────────────────────────────────────────────────────────
@@ -335,17 +453,20 @@ export class Interpreter {
     const K = this.K;
     const done: Completion = { returns: [], ends: false, mayEnd: false };
     let into = out;
+    const sure = this.sure;
     const absorb = (inner: Completion): void => {
       done.returns.push(...inner.returns);
       if (inner.ends) done.ends = true;
       else if (inner.mayEnd) {
         // An inner branch may have returned: what follows may not run
         done.mayEnd = true;
+        this.sure = false;
         const rest: RenderNode[] = [];
         into.push({ kind: "opt", body: rest });
         into = rest;
       }
     };
+    const finish = (): Completion => { this.sure = sure; return done; };
     for (let i = 0; i < statements.length; i++) {
       const s = statements[i]!;
       if (s.kind === K.IfStatement) {
@@ -353,12 +474,12 @@ export class Interpreter {
         const test = truthy(this.eval(file, n.expression, env, into));
         const branch = (stmt: TsNode | undefined): { nodes: RenderNode[]; done: Completion } => {
           const nodes: RenderNode[] = [];
-          return { nodes, done: stmt === undefined ? { returns: [], ends: false, mayEnd: false } : this.runStatements(file, [stmt], env, nodes) };
+          return { nodes, done: stmt === undefined ? { returns: [], ends: false, mayEnd: false } : this.maybe(() => this.runStatements(file, [stmt], env, nodes)) };
         };
         if (test !== undefined) {
           const taken = test ? n.thenStatement : n.elseStatement;
           if (taken !== undefined) absorb(this.runStatements(file, [taken], env, into));
-          if (done.ends) return done;
+          if (done.ends) return finish();
           continue;
         }
         const a = branch(n.thenStatement);
@@ -366,12 +487,12 @@ export class Interpreter {
         done.returns.push(...a.done.returns, ...b.done.returns);
         if (a.done.ends !== b.done.ends) {
           // One side returned: the rest of the function belongs to the other
-          const rest = this.runStatements(file, statements.slice(i + 1), env, a.done.ends ? b.nodes : a.nodes);
+          const rest = this.maybe(() => this.runStatements(file, statements.slice(i + 1), env, a.done.ends ? b.nodes : a.nodes));
           this.pushBranches(into, [a.nodes, b.nodes]);
           done.returns.push(...rest.returns);
           done.ends = rest.ends;
           done.mayEnd = true;
-          return done;
+          return finish();
         }
         this.pushBranches(into, [a.nodes, b.nodes]);
         absorb({ returns: [], ends: a.done.ends && b.done.ends, mayEnd: a.done.mayEnd || b.done.mayEnd });
@@ -394,7 +515,7 @@ export class Interpreter {
         for (const clause of n.caseBlock.clauses) {
           if (clause.expression === undefined) hasDefault = true;
           const nodes: RenderNode[] = [];
-          const inner = this.runStatements(file, clause.statements, env, nodes);
+          const inner = this.maybe(() => this.runStatements(file, clause.statements, env, nodes));
           done.returns.push(...inner.returns);
           if (inner.returns.length > 0) done.mayEnd = true;
           branches.push(nodes);
@@ -406,7 +527,8 @@ export class Interpreter {
         absorb(this.runStatements(file, [n.tryBlock], env, into));
         if (n.catchClause !== undefined) {
           const nodes: RenderNode[] = [];
-          done.returns.push(...this.runStatements(file, [n.catchClause.block], env, nodes).returns);
+          const caught = n.catchClause.block;
+          done.returns.push(...this.maybe(() => this.runStatements(file, [caught], env, nodes)).returns);
           this.push(into, { kind: "opt", body: nodes });
           done.ends = false;
         }
@@ -428,7 +550,7 @@ export class Interpreter {
           if (loopVar !== undefined && items.k === "arr") this.bind(file, loopVar, items.item, env, into);
         }
         if (n.condition !== undefined) this.eval(file, n.condition, env, nodes);
-        const inner = this.runStatements(file, [n.statement], env, nodes);
+        const inner = this.maybe(() => this.runStatements(file, [n.statement], env, nodes));
         done.returns.push(...inner.returns);
         this.push(into, { kind: "repeat", body: nodes });
         if (inner.returns.length > 0) absorb({ returns: [], ends: false, mayEnd: true });
@@ -439,9 +561,9 @@ export class Interpreter {
       } else if (s.kind === K.LabeledStatement) {
         absorb(this.runStatements(file, [(s as LoopNode).statement], env, into));
       }
-      if (done.ends) return done;
+      if (done.ends) return finish();
     }
-    return done;
+    return finish();
   }
 
   private isLoop(n: TsNode): boolean {
@@ -695,7 +817,7 @@ export class Interpreter {
         if (test !== undefined) return this.eval(file, test ? c.whenTrue : c.whenFalse, env, out);
         const a: RenderNode[] = [];
         const b: RenderNode[] = [];
-        const value = oneOf([this.eval(file, c.whenTrue, env, a), this.eval(file, c.whenFalse, env, b)]);
+        const value = this.maybe(() => oneOf([this.eval(file, c.whenTrue, env, a), this.eval(file, c.whenFalse, env, b)]));
         this.pushBranches(out, [a, b]);
         return value;
       }
@@ -741,12 +863,18 @@ export class Interpreter {
       if (never) return left;
       const always = op === K.QuestionQuestionToken ? alts.every(nullish) : truthy(left) === (op === K.AmpersandAmpersandToken);
       const body: RenderNode[] = [];
-      const right = this.eval(file, n.right, env, always ? out : body);
+      const right = always ? this.eval(file, n.right, env, out) : this.maybe(() => this.eval(file, n.right, env, body));
       if (always) return right;
       this.push(out, { kind: "opt", body });
       return oneOf([...keep, right]);
     }
-    if (op === K.EqualsToken) return this.eval(file, n.right, env, out);
+    if (op === K.EqualsToken) {
+      // `el.innerHTML = x` changes el; `saved = el` lets later code change it
+      if (n.left.kind === K.PropertyAccessExpression || n.left.kind === K.ElementAccessExpression) this.escape(this.eval(file, (n.left as ExpressionHolder).expression, env, out));
+      const value = this.eval(file, n.right, env, out);
+      this.escape(value);
+      return value;
+    }
     const left = this.eval(file, n.left, env, out);
     const right = this.eval(file, n.right, env, out);
     if (op === K.PlusToken) {
@@ -817,6 +945,11 @@ export class Interpreter {
         return p?.value ?? (object.open ? UNKNOWN : UNDEFINED);
       }
       case "sig": return key === "value" ? object.of : UNKNOWN;
+      case "event":
+        if (key === "target" || key === "srcElement") return { k: "dom", from: "target", selector: undefined };
+        if (key === "currentTarget") return { k: "dom", from: "currentTarget", selector: undefined };
+        if (key === "relatedTarget") return oneOf([{ k: "dom", from: "related", selector: undefined }, lit(null)]);
+        return UNKNOWN;
       case "one": {
         const present = object.of.filter((o) => !(o.k === "lit" && (o.v === undefined || o.v === null)));
         const read = present.map((o) => this.property(o, key));
@@ -905,7 +1038,7 @@ export class Interpreter {
       return UNKNOWN;
     }
     if (kind === "signal") return this.signal(file, call, args());
-    if (kind === "effect") return UNKNOWN; // what it creates is found by the leftover pass
+    if (kind === "effect") return this.later(file, call, args(), out);
 
     const helper = file.helperOf.get(call);
     if (helper !== undefined) {
@@ -918,12 +1051,19 @@ export class Interpreter {
       return file.types.get(call) ?? UNKNOWN;
     }
 
-    // Calling a signal reads it
     const callee = this.unwrap(call.expression);
     const receiver = callee.kind === K.PropertyAccessExpression ? this.eval(file, (callee as AccessNode).expression, env, out) : undefined;
     const lib = file.libOf.get(call);
     if (lib !== undefined) return this.library(file, call, lib, receiver, args(), out);
     const target = receiver !== undefined ? this.property(receiver, (callee as AccessNode).name.getText(file.file)) : this.eval(file, callee, env, out);
+    if (target.k === "host") {
+      const before = this.late;
+      this.late = true;
+      const v = this.later(file, call, args(), out);
+      this.late = before;
+      return v;
+    }
+    // Calling a signal reads it
     if (target.k === "sig") return call.arguments.length === 0 ? target.of : UNDEFINED;
 
     const name = callee.getText(file.file);
@@ -949,6 +1089,8 @@ export class Interpreter {
     const declared = ref !== undefined ? this.evalRef(ref) : undefined;
     if (declared?.k === "fn") return this.refine(file, call, this.guarded(declared.fn, values, call, file, out, name));
     const result = file.types.get(call) ?? UNKNOWN;
+    for (const v of values) this.escape(v);
+    if (this.steps !== undefined && values.some((v) => alternatives(v).some((a) => a.k === "event"))) this.step(call, file, { does: "lost" });
     // Something the project doesn't show ran. It rendered only if it returns nothing or a node
     const mayRender = alternatives(result).some((r) => (r.k === "lit" && r.v === undefined) || (r.k === "?" && r.is !== "fn"));
     if (mayRender) this.push(out, { kind: "opaque", call, file, frame: this.frame, why: this.isParameter(file, callee) ? "param" : "external" });
@@ -985,8 +1127,34 @@ export class Interpreter {
     return typed ?? UNKNOWN;
   }
 
+  private step(call: CallNode, file: TreeFile, step: Omit<HandlerStep, "call" | "file" | "sure">): void {
+    this.steps?.push({ ...step, call, file, sure: this.sure });
+  }
+
+  /** A callback that runs after rendering: an effect's, or `onMount`'s. What it creates isn't in the element around it. */
+  private later(file: TreeFile, call: CallNode, args: readonly Value[], out: RenderNode[]): Value {
+    const body: RenderNode[] = [];
+    this.callback(args[0]?.k === "fn" ? args[0] : undefined, [], call, file, body);
+    if (body.length > 0) out.push({ kind: "detached", call, file, via: "later", frame: this.frame, body });
+    return file.types.get(call) ?? UNKNOWN;
+  }
+
   /** A method of the JavaScript or DOM library: it renders only through a callback it calls at once. */
   private library(file: TreeFile, call: CallNode, name: string, receiver: Value | undefined, args: readonly Value[], out: RenderNode[]): Value {
+    for (const on of receiver !== undefined ? alternatives(receiver) : []) {
+      if (on.k === "el") {
+        const el = on.el as Growing;
+        const [type, handler, options] = args;
+        if (name === "addEventListener" && type !== undefined && handler !== undefined) el.native.push({ type, handler, options, call, file, frame: this.frame, sure: this.sure && receiver?.k === "el", late: this.late });
+        else if (CHANGES.has(name)) el.escaped = true;
+      } else if (on.k === "event" && EVENT_STEPS.has(name)) this.step(call, file, { does: name as "preventDefault" });
+      else if (on.k === "dom" && (name === "closest" || name === "matches")) {
+        const selector = args[0]?.k === "lit" && typeof args[0].v === "string" ? args[0].v : undefined;
+        this.step(call, file, { does: "ask", method: name, on: on.from, selector });
+        return name === "matches" ? BOOLEAN : oneOf([{ k: "dom", from: "closest", selector }, lit(null)]);
+      }
+    }
+    if (name !== "addEventListener") for (const a of args) this.escape(a);
     if (ITERATING.has(name)) {
       const fn = args.find((a) => a.k === "fn");
       if (fn !== undefined) {
@@ -1123,10 +1291,10 @@ export class Interpreter {
     }
 
     const nodes: RenderNode[] = [];
-    const el: RenderElement = { kind: "element", tag, call, file, frame: this.frame, attrs, open, text: content, onclick, children: nodes };
+    const el: Growing = { kind: "element", tag, call, file, frame: this.frame, attrs, open, text: content, onclick, children: nodes, native: [], escaped: false };
     out.push(el);
     const value: Value = { k: "el", el };
-    if (children !== undefined) this.callback(children, [value, { k: "?", is: "fn" }], call, file, nodes);
+    if (children !== undefined) this.callback(children, [value, { k: "host", name: "onMount" }], call, file, nodes);
     return value;
   }
 }

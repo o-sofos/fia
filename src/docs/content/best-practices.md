@@ -81,7 +81,7 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 - Give icon-only buttons an `ariaLabel`.
 - Fia's ARIA types reject roles without required names (`listbox`, `dialog`, …) and invalid `aria-*` values. Fix the markup rather than casting.
 - Prefer native `dialog`, `details` and form validation to hand-built versions.
-- Never put `onclick` on a `div` or `span`: use `button` or `a`, which work from the keyboard.
+- Put `onclick` on a `button` or `a`, which work from the keyboard. On a container, use it only to handle clicks on the controls inside it, for example one handler for a list.
 - Give every `img` meaningful `alt` text, or `alt: ""` if it is decorative.
 - Announce changes that happen without a page load in a `role: "status"` region.
 - Fix every `[Fia W2xx]` warning, and call `expectAccessible(view)` in component tests. Then check what no tool can: tab through each screen and try it with a screen reader. See [Accessibility](guide/accessibility.md).
@@ -108,6 +108,9 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 | `throw` or `try`/`catch` in app code | Untyped failure path (`W110` / `W111`) | Return `err(...)`, wrap boundaries in `tryCatch` / `tryAsync` |
 | `title()` / `meta()` / `link()` / `base()` outside `head()`, or `head()` in `body()` | Invalid document structure (`W113`) | Call metadata tags inside `head(() => ...)` |
 | `div()` in `p()`, bare `tr()` in `table()`, `svgCircle()` outside `svg()`, nested `form()` | Parser rewrites DOM and breaks hydration (`W114`) | Follow HTML5/SVG nesting (`span()`, `tbody()`, `svg()`, `svgForeignObject()`) |
+| A plain `button` with a handler inside a `form` | It submits the form too (`W120`) | `type: "button"` |
+| `addEventListener` with `stopPropagation()` around Fia elements | Fia's handlers inside never run (`W116`) | An `on*` prop |
+| A `document` listener without `onCleanup` | One more is added on every render (`W121`) | `onCleanup(() => document.removeEventListener(...))` |
 | `button()` / `input()` inside `a()` or `button()` | Unreachable nested control (`W223`) | Move the inner control out as a sibling |
 
 In development, [`enableDiagnostics()`](errors.md#dev-diagnostics) from `fia/dev` warns about the first row, effects that write what they read, `Show` over a condition that never changes, and other mistakes the types can't catch: effects nobody disposes, writes inside computeds, elements with no parent.

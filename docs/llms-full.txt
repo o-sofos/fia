@@ -846,6 +846,13 @@ input({
 
 Handlers are typed for the element, so `e.currentTarget` needs no cast. Common events (click, input, keydown, …) are **delegated**: Fia keeps one listener per event type on the document instead of one per element. See [Performance](performance.md#event-delegation).
 
+That has two consequences:
+
+- Listeners you add yourself with `addEventListener` run before all of Fia's, and one that calls `stopPropagation()` keeps the event from every Fia handler inside its element ([W116](../errors.md#w116)). Prefer the `on*` props.
+- Handlers on SVG elements are native listeners, so they run before the handlers on the HTML around them.
+
+In a form, a `button` submits unless you say otherwise. Give the ones that only run a handler `type: "button"` ([W120](../errors.md#w120)). To handle clicks for a whole list, put one `onclick` on the `ul` and ask `event.target` which button it was: [`fia/check` follows the event](type-safety.md#events) and reports a handler that can't work.
+
 ## Lifecycle
 
 A children callback receives the element and `onMount`. Callbacks passed to `onMount` run after the element is in the document, when layout can be measured. Return a function to clean up when the element's scope is disposed.
@@ -1528,7 +1535,7 @@ Catch(
 
 ## Portal
 
-`Portal(target, render)` renders content into another element, typically `document.body` for modals, toasts and menus that must escape `overflow: hidden` or a stacking context. The content still belongs to the component that rendered it: it sees that component's [context](components.md#context), and it's removed when the component is.
+`Portal(target, render)` renders content into another element, typically `document.body` for modals, toasts and menus that must escape `overflow: hidden` or a stacking context. The content still belongs to the component that rendered it: it sees that component's [context](components.md#context), and it's removed when the component is. Events are the exception: they go up through the document, so a handler around the `Portal` doesn't hear them. Put the handler inside ([W117](../errors.md#w117)).
 
 ```ts
 const ui = $({ open: false }, "open");
@@ -2133,8 +2140,16 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W109](../errors.md#w109) | a `Result` or `Promise<Result>` discarded without handling (including `void`) |
 | [W110](../errors.md#w110) | a `throw` statement (return `err(...)` as a `Result` instead) |
 | [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead) |
+| [W112](../errors.md#w112) | a button on a page that nothing listens to |
 | [W113](../errors.md#w113) | a `<head>`-only element (`title`, `base`, `meta`, `link`) called outside `head()`, directly or via a helper function, or illegal `head()`/`body()`/`html()` nesting |
 | [W114](../errors.md#w114) | invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions) |
+| [W115](../errors.md#w115) | a handler whose event can't start on its element or anything inside it: `onfocus` on a `div`, `onclick` on a disabled button |
+| [W116](../errors.md#w116) | a native listener whose `stopPropagation()` keeps events from Fia's handlers inside it |
+| [W117](../errors.md#w117) | a handler that waits for events from a `Portal`, which renders somewhere else in the document |
+| [W118](../errors.md#w118) | `closest()` or `matches()` in a handler, with a selector nothing it covers matches |
+| [W119](../errors.md#w119) | two click handlers on one button |
+| [W120](../errors.md#w120) | a button in a form that runs its click handler and submits too |
+| [W121](../errors.md#w121) | a `document` or `window` listener a component never removes |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
@@ -2157,6 +2172,25 @@ Fia validates HTML5 and SVG 2 structure at compile time without requiring explic
 - **Strict element-level type locks.** `textarea`, `title`, `style`, and `script` reject child callbacks directly in `tsc`, `colgroup` rejects children when `span` is set, and `h1`–`h6` reject empty calls.
 
 Because invalid HTML is silently rewritten by the browser parser during SSR/prerendering, catching these at compile time prevents `W108` hydration mismatches, broken layouts, and inaccessible controls before the code runs.
+
+### Events that can't work {#events}
+
+For every handler, `fia/check` works out where it is attached, how its event travels, and which rendered elements it can start on. It follows components, their callbacks, branches, lists and portals, and it runs the handler's own code to see which events it stops and which elements it looks for. So it knows that this is right, with one handler for every item:
+
+```ts
+const items = $(Mut(["a", "b"]));
+ul({
+  onclick: (event) => {
+    if (!(event.target instanceof Element)) return;
+    const hit = event.target.closest("button");
+    if (hit) remove(hit.dataset["id"] ?? "");
+  },
+}, () => {
+  Each(() => items, (id) => li(() => button("Delete", { "data-id": id })));
+});
+```
+
+and reports a handler nothing can reach (`W115`), one an inner listener silences (`W116`), one whose events come from a `Portal` (`W117`), and one that looks for an element that isn't there (`W118`). Buttons get three more checks: that something handles the click (`W112`), that only one handler does (`W119`), and that it doesn't submit a form by accident (`W120`).
 
 ### Code that works but is slow {#fia-check-performance}
 
@@ -2716,7 +2750,7 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 - Give icon-only buttons an `ariaLabel`.
 - Fia's ARIA types reject roles without required names (`listbox`, `dialog`, …) and invalid `aria-*` values. Fix the markup rather than casting.
 - Prefer native `dialog`, `details` and form validation to hand-built versions.
-- Never put `onclick` on a `div` or `span`: use `button` or `a`, which work from the keyboard.
+- Put `onclick` on a `button` or `a`, which work from the keyboard. On a container, use it only to handle clicks on the controls inside it, for example one handler for a list.
 - Give every `img` meaningful `alt` text, or `alt: ""` if it is decorative.
 - Announce changes that happen without a page load in a `role: "status"` region.
 - Fix every `[Fia W2xx]` warning, and call `expectAccessible(view)` in component tests. Then check what no tool can: tab through each screen and try it with a screen reader. See [Accessibility](guide/accessibility.md).
@@ -2743,6 +2777,9 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 | `throw` or `try`/`catch` in app code | Untyped failure path (`W110` / `W111`) | Return `err(...)`, wrap boundaries in `tryCatch` / `tryAsync` |
 | `title()` / `meta()` / `link()` / `base()` outside `head()`, or `head()` in `body()` | Invalid document structure (`W113`) | Call metadata tags inside `head(() => ...)` |
 | `div()` in `p()`, bare `tr()` in `table()`, `svgCircle()` outside `svg()`, nested `form()` | Parser rewrites DOM and breaks hydration (`W114`) | Follow HTML5/SVG nesting (`span()`, `tbody()`, `svg()`, `svgForeignObject()`) |
+| A plain `button` with a handler inside a `form` | It submits the form too (`W120`) | `type: "button"` |
+| `addEventListener` with `stopPropagation()` around Fia elements | Fia's handlers inside never run (`W116`) | An `on*` prop |
+| A `document` listener without `onCleanup` | One more is added on every render (`W121`) | `onCleanup(() => document.removeEventListener(...))` |
 | `button()` / `input()` inside `a()` or `button()` | Unreachable nested control (`W223`) | Move the inner control out as a sibling |
 
 In development, [`enableDiagnostics()`](errors.md#dev-diagnostics) from `fia/dev` warns about the first row, effects that write what they read, `Show` over a condition that never changes, and other mistakes the types can't catch: effects nobody disposes, writes inside computeds, elements with no parent.
@@ -2857,7 +2894,12 @@ installed version of Fia differs from the docs, its type declarations win.
 is the click handler — use `button(props, () => ...)` for child elements.
 
 ### Accessibility (WCAG 2.2 AA) & valid DOM nesting
-- Use `button` for actions and `a` for navigation (never `onclick` on a `div`).
+- Use `button` for actions and `a` for navigation. `onclick` on a container is
+  only for clicks on the controls inside it (one handler for a list).
+- Events: in a `form`, give a `button` that isn't for submitting `type:
+  "button"` (`W120`). Prefer `on*` props to `addEventListener`: a native
+  `stopPropagation()` silences Fia's handlers inside (`W116`). Remove `document`
+  and `window` listeners in `onCleanup` (`W121`).
 - Give every input a `label`, icon-only buttons an `ariaLabel`, and every `img`
   real `alt` text (`""` only if decorative). Use `role: "status"` for live updates.
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
@@ -4263,12 +4305,20 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
   `li()`/`td()`/`option()`, HTML inside `svg()`, SVG shapes outside `svg()`,
   nested `form()`/`a()`/`button()`, or misordered `summary()`/`source()`/`caption()`),
   including across imported helper functions.
+- **W112**: a button on a page that nothing listens to.
+- **W115**: a handler whose event can't start on its element or inside it.
+- **W116**: a native listener that stops an event before Fia's handlers.
+- **W117**: a handler that waits for events from a `Portal`.
+- **W118**: `closest()` or `matches()` for something nothing rendered matches.
+- **W119**: two click handlers on one button; **W120**: a button that also
+  submits its form; **W121**: a `document` or `window` listener a component
+  never removes.
 - **W223**: interactive control nested inside `<a>` or `<button>`, directly
   or through helper functions (including across imported files).
 - **W210** and **W235**: headings that skip a level or come before the
   `h1`, and a second `h1`.
 
-These last four follow what components render: each call runs the
+From W112 on, the rules follow what components render: each call runs the
 component on that call's arguments, so content passed as a callback
 (`Card("Title", () => { ... })`) is checked where the component puts it.
 
@@ -4303,7 +4353,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L303)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L311)
 
 
 ### `checkFile` {#checkFile}
@@ -4340,7 +4390,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L378)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L386)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4409,7 +4459,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L398)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L406)
 
 
 ### `isErr` {#isErr}
@@ -5504,7 +5554,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L335)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L343)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -5546,7 +5596,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W114" | "W210" | "W223" | "W235" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W210" | "W223" | "W235" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -7330,9 +7380,16 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W109](#w109) | `fia/check` | Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`). |
 | [W110](#w110) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`. |
 | [W111](#w111) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. |
-| [W112](#w112) | Run time | Whether a button has a handler, form association, or command context shows on the rendered DOM. |
+| [W112](#w112) | `fia/check` | On a page `body()` or `mount()` shows, when nothing around the button could handle the click. Other buttons are reported by fia/dev. |
 | [W113](#w113) | `fia/check` | `<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting. |
 | [W114](#w114) | `fia/check` | Invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions). |
+| [W115](#w115) | `fia/check` | When the source shows everything the event could start on. |
+| [W116](#w116) | `fia/check` | When a listener added with `addEventListener` always stops the event. |
+| [W117](#w117) | `fia/check` | When only what a `Portal` renders could start the event the handler waits for. |
+| [W118](#w118) | `fia/check` | For a fixed selector, in a handler used by one element, when the source shows everything the event could start on. |
+| [W119](#w119) | `fia/check` | Anywhere in your code. |
+| [W120](#w120) | `fia/check` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
+| [W121](#w121) | `fia/check` | In a function that renders elements, when it never removes the listener. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -7646,12 +7703,16 @@ Two other causes:
 
 ### W112
 
-**A `<button>` has no behavior, so clicking it does nothing.** `enableDiagnostics()` checks each rendered button and skips ones that are `disabled`, hidden/`inert`, use `popovertarget` or `commandfor`, are `submit`/`reset` buttons associated with a `<form>`, or have a click/key handler directly or on an ancestor element. Attach a handler or give the button a wrapping context that handles it (pass `deadButtons: false` to opt out):
+**A `<button>` has no behavior, so clicking it does nothing.** A button counts as working when it has a click or key handler, on itself or on an element around it, when it submits or resets a form, or when it uses `popovertarget` or `commandfor`. Buttons that are `disabled` or hidden are skipped.
 
 ```ts
-button("Save"); // no handler or form: W112 at run time
-button("Save", save); // ✅ direct handler
+body(() => {
+  button("Cancel"); // ❌ W112: nothing listens to it
+  button("Save", save); // ✅ its own handler
+});
 ```
+
+`fia/check` reports a button on a page it can see all of. `enableDiagnostics()` checks the rest once they are rendered; pass `deadButtons: false` to turn that off.
 
 ### W113
 
@@ -7702,6 +7763,122 @@ Panel("Fine", () => span("inline"));
 Panel("Wrong", () => {
   div("block"); // ❌ W114: Panel puts it inside a <p>
 });
+```
+
+### W115
+
+**An event handler that never runs, because its event can't start there or get there.** Some events don't bubble (`focus`, `blur`, `mouseenter`, `load`): only the element they happen to hears them. Others start on certain elements only: `submit` on a form, `input` on a field, key events on what has focus. And a disabled button gets no clicks.
+
+```ts
+div({ onfocus: highlight }, () => { // ❌ W115: focus doesn't bubble
+  input({ type: "text", ariaLabel: "Name" });
+});
+
+div({ onfocusin: highlight }, () => { // ✅ focusin does
+  input({ type: "text", ariaLabel: "City" });
+});
+
+button("Save", { disabled: true }, save); // ❌ W115: disabled for good
+```
+
+### W116
+
+**A listener added with `addEventListener` stops an event before Fia sees it.** Fia handles the common events with one listener on `document` ([how events work](guide/elements.md#events)), so an event has to get there. When a native listener on the way calls `stopPropagation()`, no Fia handler for that event runs, not even on the button that was clicked:
+
+```ts
+div((el) => {
+  el.addEventListener("click", (event) => {
+    event.stopPropagation(); // ❌ W116: the button's handler never runs
+  });
+  button("Save", save);
+});
+```
+
+Use Fia's own handler, whose `stopPropagation()` stops only the handlers further out:
+
+```ts
+div({ onclick: (event) => event.stopPropagation() }, () => {
+  button("Save", save); // ✅
+});
+```
+
+Handlers on SVG elements are native listeners too, so the same goes for an `onclick` on an `svgG()` around a `svgForeignObject()` with HTML in it.
+
+### W117
+
+**A handler waits for events from its own `Portal`.** A `Portal` puts its content somewhere else in the document, and events go up through the document, not through components. Put the handler inside the `Portal`:
+
+```ts
+div({ onsubmit: pick }, () => { // ❌ W117: the form isn't inside this div
+  Portal(document.body, () => {
+    form(() => button("Choose"));
+  });
+});
+
+Portal(document.body, () => {
+  div({ onsubmit: pick }, () => { // ✅
+    form(() => button("Choose"));
+  });
+});
+```
+
+### W118
+
+**A handler looks for a selector that nothing it covers matches.** One handler on a list can serve every item, by asking which one the event came from. If no rendered element matches, `closest()` gives `null` and the handler does nothing, with no error:
+
+```ts
+const items = ["a", "b"];
+body(() => {
+  ul({
+    onclick: (event) => {
+      if (!(event.target instanceof Element)) return;
+      const hit = event.target.closest(".delete"); // ❌ W118: the class is "remove"
+      if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
+    },
+  }, () => {
+    for (const id of items) li(() => button("Delete", { class: "remove", "data-id": id }));
+  });
+});
+```
+
+### W119
+
+**An element has two click handlers, and one is dropped.** An element keeps one handler per event, and `button(text, props, handler)` uses the last argument. Call both from one function:
+
+```ts
+button("Save", { onclick: track }, save); // ❌ W119: track never runs
+button("Save", () => { track(); save(); }); // ✅
+```
+
+### W120
+
+**A button in a form runs its click handler and submits the form as well.** In HTML, a `button` in a `form` is a submit button unless its `type` says otherwise. If nothing handles the submit, the page reloads and the click's work is lost:
+
+```ts
+form({ onsubmit: save }, () => {
+  button("Add a row", addRow); // ❌ W120: also saves
+  button("Add another row", { type: "button" }, addRow); // ✅
+  button("Save", { type: "submit" });
+});
+```
+
+### W121
+
+**A component adds a listener to `document` or `window` and never removes it.** The listener outlives the component, and each time it renders there is one more. Remove it in `onCleanup`:
+
+```ts
+function Menu() {
+  const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey); // ❌ W121: stays forever
+  nav(() => a("/", "Home"));
+}
+
+function Drawer() {
+  const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  onCleanup(() => document.removeEventListener("keydown", onKey)); // ✅
+  nav(() => a("/", "Home"));
+}
 ```
 
 ## Performance

@@ -121,6 +121,13 @@ input({
 
 Handlers are typed for the element, so `e.currentTarget` needs no cast. Common events (click, input, keydown, …) are **delegated**: Fia keeps one listener per event type on the document instead of one per element. See [Performance](performance.md#event-delegation).
 
+That has two consequences:
+
+- Listeners you add yourself with `addEventListener` run before all of Fia's, and one that calls `stopPropagation()` keeps the event from every Fia handler inside its element ([W116](../errors.md#w116)). Prefer the `on*` props.
+- Handlers on SVG elements are native listeners, so they run before the handlers on the HTML around them.
+
+In a form, a `button` submits unless you say otherwise. Give the ones that only run a handler `type: "button"` ([W120](../errors.md#w120)). To handle clicks for a whole list, put one `onclick` on the `ul` and ask `event.target` which button it was: [`fia/check` follows the event](type-safety.md#events) and reports a handler that can't work.
+
 ## Lifecycle
 
 A children callback receives the element and `onMount`. Callbacks passed to `onMount` run after the element is in the document, when layout can be measured. Return a function to clean up when the element's scope is disposed.

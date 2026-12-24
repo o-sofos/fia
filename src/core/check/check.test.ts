@@ -488,6 +488,182 @@ export function Unknown(props: { ariaLabel: string }, slot: () => void, tag: "a"
   article(() => { h2(open.value ? "a" : "b"); }); // W104
 }
 `,
+  // Events: whether a handler is attached, can be reached, and covers something
+  "events.ts": `
+import { $, Mut, Each, Portal, Show, onCleanup, button, details, dialog, div, form, img, input, label, li, mount, p, section, span, summary, svg, svgCircle, ul, video } from "fia";
+
+declare const items: readonly { id: string; name: string }[];
+declare function save(): void;
+declare function log(e: Event): void;
+const open = $(Mut(false));
+
+// W115: the event can't start anywhere the handler hears it
+export function NeverRuns() {
+  div({ onfocus: () => save() }, () => { input({ ariaLabel: "Name" }); }); // W115
+  div({ onfocusin: () => save() }, () => { input({ ariaLabel: "Name" }); });
+  button("Save", { disabled: true, onclick: save }); // W115
+  button("Save", { disabled: open, onclick: save });
+  ul({ onkeydown: () => save() }, () => { li("no control"); }); // W115
+  ul({ onkeydown: () => save() }, () => { li(() => { button("a", save); }); });
+  div({ onkeydown: () => save(), tabIndex: 0 }, () => { span("focusable itself"); });
+  div({ onsubmit: () => save() }, () => { input({ ariaLabel: "x" }); }); // W115
+  div({ onsubmit: (e) => { e.preventDefault(); } }, () => { form(() => { button("Go"); }); });
+  section({ onchange: () => save() }, () => { p("no field"); }); // W115
+  section({ onplay: () => save() }, () => { video({ src: "a.mp4" }); }); // W115
+  video({ src: "a.mp4", onplay: () => save() });
+  div({ onscroll: () => save(), onmouseenter: () => save() }, () => { p("any element"); });
+  details({ ontoggle: () => save() }, () => { summary("More"); });
+  dialog({ ariaLabel: "x", onkeydown: () => save() }, () => { p("a dialog can hold focus"); });
+  img("a.png", "A", { onload: () => save() });
+}
+// Not known: a callback the caller passes may render anything
+export function Toolbar(children: () => void) {
+  div({ onkeydown: () => save() }, () => { children(); });
+}
+export function UsesToolbar() {
+  Toolbar(() => { button("a", save); });
+  Toolbar(() => { span("nothing to focus"); }); // W115
+}
+
+// W116: native listeners run before Fia's, which are on document
+export function Blocked() {
+  div((el) => {
+    el.addEventListener("click", (e) => e.stopPropagation()); // W116
+    button("Save", save);
+  });
+  div((el) => {
+    el.addEventListener("click", (e) => { if (open.value) e.stopPropagation(); });
+    button("Save", save);
+  });
+  div((el) => {
+    el.addEventListener("keydown", (e) => e.stopPropagation());
+    button("Save", save);
+  });
+  div({ onclick: (e) => e.stopPropagation() }, () => { button("Save", save); });
+  svg({ viewBox: "0 0 9 9", onclick: (e: Event) => stopIt(e) }, () => { // the call in stopIt() does it
+    svgCircle({ r: 1 });
+  });
+  div({ onclick: save }, () => {
+    svg({ viewBox: "0 0 9 9" }, () => { svgCircle({ r: 1, onclick: (e: Event) => log(e) }); });
+    button("Save", save);
+  });
+  div((el, onMount) => {
+    onMount(() => el.addEventListener("click", stopIt));
+    button("Save", save);
+  });
+}
+function stopIt(e: Event) {
+  e.stopPropagation(); // W116
+}
+
+// W117: a Portal's events don't come up through the component
+export function Portals() {
+  div({ onkeydown: () => save() }, () => { // W117
+    span("no control here");
+    Portal(document.body, () => { button("Close", save); });
+  });
+  div(() => {
+    Portal(document.body, () => { div({ onkeydown: () => save() }, () => { button("Close", save); }); });
+  });
+}
+
+// W118: a selector nothing rendered matches
+export function Selects() {
+  ul({ onclick: (e) => { if (e.target instanceof Element && e.target.matches(".delete")) save(); } }, () => { // W118
+    li(() => { button("Delete", { class: "remove" }); });
+  });
+  ul({ onclick: (e) => { if (e.target instanceof Element && e.target.matches(".delete, .remove")) save(); } }, () => {
+    li(() => { button("Delete", { class: "remove" }); });
+  });
+  ul({ onclick: (e) => { if (e.target instanceof Element && e.target.matches("[data-id]")) save(); } }, () => {
+    Each(() => items, (item) => { li(() => { button(item.name, { "data-id": item.id }); }); });
+  });
+  ul({ onclick: (e) => { if (e.target instanceof Element && e.target.closest(".outside")) save(); } }, () => { li(() => { button("ok, may be around this component"); }); });
+}
+function onList(e: Event) {
+  const { target } = e;
+  if (!(target instanceof Element)) return;
+  const hit = target.closest("button.delete"); // W118
+  if (hit) save();
+}
+function onRows(e: Event) {
+  const row = e.target instanceof Element ? e.target.closest("li") : null;
+  if (row) save();
+}
+mount(() => ul({ onclick: onList }, () => { li(() => { button("Delete", { class: { remove: open } }); }); }), document.body);
+mount(() => ul({ onclick: onRows }, () => { li(() => { button("Open"); }); }), document.body);
+
+// Shared by two lists: each has only one of the two
+function onEither(e: Event) {
+  const { target } = e;
+  if (target instanceof Element && (target.closest(".a") || target.closest(".b"))) save();
+}
+mount(() => ul({ onclick: onEither }, () => { li(() => { button("A", { class: "a" }); }); }), document.body);
+mount(() => ul({ onclick: onEither }, () => { li(() => { button("B", { class: "b" }); }); }), document.body);
+
+// W119: an element keeps one handler for each event
+export function Twice() {
+  button("Save", { onclick: save }, () => log(new Event("x"))); // W119
+  button("Save", { class: "x" }, save);
+}
+
+// W120: a button in a form submits it
+export function Submits() {
+  form({ onsubmit: (e) => { e.preventDefault(); save(); } }, () => {
+    label(() => { span("Tag"); input(); });
+    button("Add another", () => save()); // W120
+    button("Clear", { type: "button" }, () => save());
+    button("Skip", (e) => { e.preventDefault(); save(); });
+    button("Send");
+  });
+  form(() => {
+    button("Reload?", save); // W120
+  });
+  form({ action: "/search" }, () => { button("Search", save); });
+  form({ onsubmit: (e) => { e.preventDefault(); } }, () => { button("Save and track", save); });
+}
+
+// W121: a listener outside the component outlives it
+export function Shortcuts() {
+  div((el, onMount) => {
+    onMount(() => { document.addEventListener("keyup", log); }); // W121
+    onMount(() => {
+      window.addEventListener("resize", log);
+      return () => window.removeEventListener("resize", log);
+    });
+    const stop = new AbortController();
+    window.addEventListener("scroll", log, { signal: stop.signal });
+    onCleanup(() => stop.abort());
+    window.addEventListener("load", log, { once: true });
+    el.addEventListener("wheel", log);
+  });
+}
+export function startRouter() {
+  window.addEventListener("hashchange", log); // for as long as the page is open
+}
+`,
+  "idle-buttons.ts": `
+import { Show, $, Mut, button, dialog, div, form, h1, mount, ul, li } from "fia";
+declare function save(): void;
+const on = $(Mut(false));
+function Bar(action?: () => void) {
+  div(() => { button("Act", { onclick: action }); });
+}
+mount(() => div(() => {
+  h1("Page");
+  button("Nothing"); // W112
+  button("Works", save);
+  Bar(save);
+  Bar(); // W112
+  div({ onclick: save }, () => { button("The div hears it"); });
+  ul({ onclick: save }, () => { li(() => { button("Delegated"); }); });
+  form({ onsubmit: (e) => { e.preventDefault(); } }, () => { button("Submits"); button("Idle", { type: "button" }); }); // W112
+  button("Opens", { popoverTarget: "menu" });
+  div((el) => { button("Known later"); el.addEventListener("click", save); });
+  Show(on, () => { dialog({ ariaLabel: "x" }, () => { button("Close"); }); }); // W112
+}), document.body);
+export function Library() { button("The page may listen around this one"); }
+`,
   // Fia installed from JSR's npm layer: its types are declaration files (see INSTALLED below)
   "installed.ts": `
 import { $, Mut, p, ok } from "fia-installed";
@@ -596,7 +772,7 @@ export const CrossItem = () => li("x");
 `,
   "cross-nest-btn.ts": `
 import { button } from "fia";
-export const CrossBtn = () => button("Go");
+export const CrossBtn = () => button("Go", () => {});
 `,
   "cross-heading-sub.ts": `
 import { h3 } from "fia";
@@ -958,8 +1134,18 @@ describe("fia/check reports what the runtime would warn about, at compile time",
     }
     expect(messages).toEqual([]);
   }, 30_000);
+  test("W112: a button on a page that nothing listens to", () => expect(found("W112")).toEqual(expected("W112")));
+  test("W115: a handler whose event can't get to it", () => expect(found("W115")).toEqual(expected("W115")));
+  test("W116: a native stopPropagation() that silences Fia's handlers", () => expect(found("W116")).toEqual(expected("W116")));
+  test("W117: a handler waiting for events from a Portal", () => expect(found("W117")).toEqual(expected("W117")));
+  test("W118: closest() or matches() with a selector nothing matches", () => expect(found("W118")).toEqual(expected("W118")));
+  test("W119: two click handlers on one button", () => expect(found("W119")).toEqual(expected("W119")));
+  test("W120: a button that also submits its form", () => expect(found("W120")).toEqual(expected("W120")));
+  test("W121: a document or window listener that outlives its component", () => expect(found("W121")).toEqual(expected("W121")));
   test("nothing else is reported: correct code passes", () => {
-    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W113", "W114", "W210", "W223", "W235", "P301", "P302"];
+    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W210", "W223", "W235", "P301", "P302"];
+    const known = new Set(codes.flatMap(expected));
+    expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);
   });
   test("with several projects open in one API, check() reads the one it's given", async () => {

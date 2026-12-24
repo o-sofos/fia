@@ -100,7 +100,12 @@ installed version of Fia differs from the docs, its type declarations win.
 is the click handler — use `button(props, () => ...)` for child elements.
 
 ### Accessibility (WCAG 2.2 AA) & valid DOM nesting
-- Use `button` for actions and `a` for navigation (never `onclick` on a `div`).
+- Use `button` for actions and `a` for navigation. `onclick` on a container is
+  only for clicks on the controls inside it (one handler for a list).
+- Events: in a `form`, give a `button` that isn't for submitting `type:
+  "button"` (`W120`). Prefer `on*` props to `addEventListener`: a native
+  `stopPropagation()` silences Fia's handlers inside (`W116`). Remove `document`
+  and `window` listeners in `onCleanup` (`W121`).
 - Give every input a `label`, icon-only buttons an `ariaLabel`, and every `img`
   real `alt` text (`""` only if decorative). Use `role: "status"` for live updates.
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).

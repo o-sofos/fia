@@ -7,7 +7,7 @@
 
 import type { TsChecker, TsNode, TsProject, TsSourceFile, TsSymbol, TsSyntaxKind, TsType } from "./check";
 import type { QualTag } from "./nesting";
-import { UNKNOWN, declKey, lit, oneOf, type CallNode, type DeclRef, type FiaCall, type TreeFile, type Value } from "./render-tree";
+import { UNKNOWN, declKey, lit, oneOf, type CallNode, type DeclRef, type FiaCall, type GlobalListener, type TreeFile, type Value } from "./render-tree";
 
 /**
  * Fia's files that declare the types check() looks for, wherever the package
@@ -272,6 +272,20 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     if (c.target !== undefined) targets.set(call, refer(c.target));
   });
 
+  const globalListeners: GlobalListener[] = [];
+  for (const call of calls) {
+    const m = /^(?:window\.|globalThis\.)?(document|window|globalThis|addEventListener|removeEventListener)\b(?:\.(?:body|documentElement))?(?:\.(add|remove)EventListener)?$/.exec(call.expression.getText(file));
+    if (m === null || !/EventListener$/.test(libOf.get(call) ?? "")) continue;
+    const [type, , options] = call.arguments;
+    globalListeners.push({
+      does: /remove/.test(m[0]) ? "remove" : "add",
+      on: m[1] === "document" ? "document" : "window",
+      type: type?.kind === K.StringLiteral ? type.getText(file).slice(1, -1) : undefined,
+      call,
+      ends: options !== undefined && options.kind !== K.TrueKeyword && options.kind !== K.FalseKeyword && !(options.kind === K.ObjectLiteralExpression && !/\b(?:once|signal)\b|\.\.\./.test(options.getText(file))),
+    });
+  }
+
   await Promise.all(importNames.map(async (name, i) => {
     const symbol = importSymbols[i];
     if (symbol === undefined) return;
@@ -289,5 +303,5 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     }),
   ]);
 
-  return { tree: { file, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, decls }, calls, refFiles };
+  return { tree: { file, source: file.getText(file), fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, decls }, calls, refFiles };
 }

@@ -150,8 +150,16 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W109](../errors.md#w109) | a `Result` or `Promise<Result>` discarded without handling (including `void`) |
 | [W110](../errors.md#w110) | a `throw` statement (return `err(...)` as a `Result` instead) |
 | [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead) |
+| [W112](../errors.md#w112) | a button on a page that nothing listens to |
 | [W113](../errors.md#w113) | a `<head>`-only element (`title`, `base`, `meta`, `link`) called outside `head()`, directly or via a helper function, or illegal `head()`/`body()`/`html()` nesting |
 | [W114](../errors.md#w114) | invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions) |
+| [W115](../errors.md#w115) | a handler whose event can't start on its element or anything inside it: `onfocus` on a `div`, `onclick` on a disabled button |
+| [W116](../errors.md#w116) | a native listener whose `stopPropagation()` keeps events from Fia's handlers inside it |
+| [W117](../errors.md#w117) | a handler that waits for events from a `Portal`, which renders somewhere else in the document |
+| [W118](../errors.md#w118) | `closest()` or `matches()` in a handler, with a selector nothing it covers matches |
+| [W119](../errors.md#w119) | two click handlers on one button |
+| [W120](../errors.md#w120) | a button in a form that runs its click handler and submits too |
+| [W121](../errors.md#w121) | a `document` or `window` listener a component never removes |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
@@ -174,6 +182,26 @@ Fia validates HTML5 and SVG 2 structure at compile time without requiring explic
 - **Strict element-level type locks.** `textarea`, `title`, `style`, and `script` reject child callbacks directly in `tsc`, `colgroup` rejects children when `span` is set, and `h1`–`h6` reject empty calls.
 
 Because invalid HTML is silently rewritten by the browser parser during SSR/prerendering, catching these at compile time prevents `W108` hydration mismatches, broken layouts, and inaccessible controls before the code runs.
+
+### Events that can't work {#events}
+
+For every handler, `fia/check` works out where it is attached, how its event travels, and which rendered elements it can start on. It follows components, their callbacks, branches, lists and portals, and it runs the handler's own code to see which events it stops and which elements it looks for. So it knows that this is right, with one handler for every item:
+
+```ts
+declare function remove(id: string): void; // @hide
+const items = $(Mut(["a", "b"]));
+ul({
+  onclick: (event) => {
+    if (!(event.target instanceof Element)) return;
+    const hit = event.target.closest("button");
+    if (hit) remove(hit.dataset["id"] ?? "");
+  },
+}, () => {
+  Each(() => items, (id) => li(() => button("Delete", { "data-id": id })));
+});
+```
+
+and reports a handler nothing can reach (`W115`), one an inner listener silences (`W116`), one whose events come from a `Portal` (`W117`), and one that looks for an element that isn't there (`W118`). Buttons get three more checks: that something handles the click (`W112`), that only one handler does (`W119`), and that it doesn't submit a form by accident (`W120`).
 
 ### Code that works but is slow {#fia-check-performance}
 

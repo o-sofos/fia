@@ -21,7 +21,16 @@ import {
   type CallAttrHints,
   type QualTag,
 } from "./nesting";
+import { events, leaks } from "./event-rules";
 import { alternatives, declKey, truthy, type FnNode, type Frame, type Interpreter, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
+
+/** A place in a file. */
+export interface Spot {
+  readonly node: TsNode;
+  readonly file: TreeFile;
+  /** It is something a handler does, so it is the place to change even in another function of the file. */
+  readonly inHandler?: boolean;
+}
 
 /** Something wrong in a render tree. */
 export interface Finding {
@@ -30,6 +39,8 @@ export interface Finding {
   readonly at: RenderElement;
   /** The element that makes it wrong; undefined when the place itself does. */
   readonly with: RenderElement | undefined;
+  /** The code to change, when it is narrower than the element: a handler, a selector. */
+  readonly spot?: Spot | undefined;
   /** The message, given how to name an element: `Row() → tr()`. */
   readonly message: (name: (el: RenderElement) => string) => string;
 }
@@ -62,7 +73,7 @@ export class TreeRules {
     const known = this.alone.get(fn);
     if (known !== undefined) return known;
     this.alone.set(fn, new Set());
-    const found = new Set(findings(this.interpreter.renderFunction(file, fn), false).map(findingKey));
+    const found = new Set(findings(this.interpreter.renderFunction(file, fn), false, this.interpreter).map(findingKey));
     this.alone.set(fn, found);
     return found;
   }
@@ -105,7 +116,7 @@ export class TreeRules {
     };
     for (const [root, nodes] of roots) {
       const inRoot = (f: TreeFile, n: TsNode): boolean => f.file.fileName === file.file.fileName && ownerOf(n) === root;
-      for (const finding of findings(nodes, root === undefined)) {
+      for (const finding of findings(nodes, root === undefined, interpreter)) {
         const { at } = finding;
         // Both elements' calls are the same up to where their paths split: the
         // call after that brings them together, so that is the place to change
@@ -122,7 +133,8 @@ export class TreeRules {
         const key = findingKey(finding);
         const inside = finding.with !== undefined ? path.slice(0, split) : root === undefined ? [] : path;
         if (inside.some((f) => this.enclosingFunction(f.fn) === undefined && this.foundAlone(f.fnFile, f.fn).has(key))) continue;
-        const node = direct ? at.call : path[from]!.call;
+        const spot = finding.spot !== undefined && (finding.spot.inHandler === true ? finding.spot.file.file.fileName === file.file.fileName : inRoot(finding.spot.file, finding.spot.node)) ? finding.spot.node : undefined;
+        const node = spot ?? (direct ? at.call : path[from]!.call);
         const group = finding.code === "W223" ? "W114" : finding.code;
         const place = `${group}:${declKey(file.file, node)}`;
         if (done.has(place)) continue;
@@ -139,6 +151,13 @@ export class TreeRules {
         });
       }
     }
+    const rendering = (list: readonly RenderNode[]): boolean => list.some((n) => n.kind === "element" || (n.kind === "alt" ? n.branches.some(rendering) : n.kind !== "opaque" && rendering(n.body)));
+    const outermost = (n: TsNode): FnNode | undefined => {
+      let found: FnNode | undefined;
+      for (let p: TsNode | undefined = n; p !== undefined; p = p.parent) if (interpreter.isFunction(p) && roots.has(p)) found = p;
+      return found;
+    };
+    for (const leak of leaks(file, outermost, (fn) => rendering(roots.get(fn as FnNode) ?? []))) placed.push({ code: "W121", ...leak });
     return placed;
   }
 }
@@ -185,13 +204,14 @@ function headingLevel(el: RenderElement): number | undefined {
 // =============================================================================
 
 /** Every finding in a tree, in document order. `atTop`: it is what a module's top level renders. */
-export function findings(nodes: readonly RenderNode[], atTop: boolean): Finding[] {
+export function findings(nodes: readonly RenderNode[], atTop: boolean, interpreter: Interpreter): Finding[] {
   const found: Finding[] = [];
   headScopes(nodes, atTop, found);
   nesting(nodes, found);
   // At the top level each statement is on its own: an element there has no page around it (W103)
   if (atTop) for (const n of nodes) headings([n], found);
   else headings(nodes, found);
+  events(nodes, interpreter, found);
   return found;
 }
 

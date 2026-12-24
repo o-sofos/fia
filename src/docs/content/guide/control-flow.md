@@ -262,7 +262,7 @@ Catch(
 
 ## Portal
 
-`Portal(target, render)` renders content into another element, typically `document.body` for modals, toasts and menus that must escape `overflow: hidden` or a stacking context. The content still belongs to the component that rendered it: it sees that component's [context](components.md#context), and it's removed when the component is.
+`Portal(target, render)` renders content into another element, typically `document.body` for modals, toasts and menus that must escape `overflow: hidden` or a stacking context. The content still belongs to the component that rendered it: it sees that component's [context](components.md#context), and it's removed when the component is. Events are the exception: they go up through the document, so a handler around the `Portal` doesn't hear them. Put the handler inside ([W117](../errors.md#w117)).
 
 ```ts
 const ui = $({ open: false }, "open");

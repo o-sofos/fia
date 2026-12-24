@@ -35,9 +35,16 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W109](#w109) | `fia/check` | Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`). |
 | [W110](#w110) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`. |
 | [W111](#w111) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. |
-| [W112](#w112) | Run time | Whether a button has a handler, form association, or command context shows on the rendered DOM. |
+| [W112](#w112) | `fia/check` | On a page `body()` or `mount()` shows, when nothing around the button could handle the click. Other buttons are reported by fia/dev. |
 | [W113](#w113) | `fia/check` | `<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting. |
 | [W114](#w114) | `fia/check` | Invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions). |
+| [W115](#w115) | `fia/check` | When the source shows everything the event could start on. |
+| [W116](#w116) | `fia/check` | When a listener added with `addEventListener` always stops the event. |
+| [W117](#w117) | `fia/check` | When only what a `Portal` renders could start the event the handler waits for. |
+| [W118](#w118) | `fia/check` | For a fixed selector, in a handler used by one element, when the source shows everything the event could start on. |
+| [W119](#w119) | `fia/check` | Anywhere in your code. |
+| [W120](#w120) | `fia/check` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
+| [W121](#w121) | `fia/check` | In a function that renders elements, when it never removes the listener. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -355,13 +362,17 @@ Two other causes:
 
 ### W112
 
-**A `<button>` has no behavior, so clicking it does nothing.** `enableDiagnostics()` checks each rendered button and skips ones that are `disabled`, hidden/`inert`, use `popovertarget` or `commandfor`, are `submit`/`reset` buttons associated with a `<form>`, or have a click/key handler directly or on an ancestor element. Attach a handler or give the button a wrapping context that handles it (pass `deadButtons: false` to opt out):
+**A `<button>` has no behavior, so clicking it does nothing.** A button counts as working when it has a click or key handler, on itself or on an element around it, when it submits or resets a form, or when it uses `popovertarget` or `commandfor`. Buttons that are `disabled` or hidden are skipped.
 
 ```ts
 declare function save(): void; // @hide
-button("Save"); // no handler or form: W112 at run time
-button("Save", save); // ✅ direct handler
+body(() => {
+  button("Cancel"); // ❌ W112: nothing listens to it
+  button("Save", save); // ✅ its own handler
+});
 ```
+
+`fia/check` reports a button on a page it can see all of. `enableDiagnostics()` checks the rest once they are rendered; pass `deadButtons: false` to turn that off.
 
 ### W113
 
@@ -412,6 +423,133 @@ Panel("Fine", () => span("inline"));
 Panel("Wrong", () => {
   div("block"); // ❌ W114: Panel puts it inside a <p>
 });
+```
+
+### W115
+
+**An event handler that never runs, because its event can't start there or get there.** Some events don't bubble (`focus`, `blur`, `mouseenter`, `load`): only the element they happen to hears them. Others start on certain elements only: `submit` on a form, `input` on a field, key events on what has focus. And a disabled button gets no clicks.
+
+```ts
+declare function highlight(): void; // @hide
+declare function save(): void; // @hide
+div({ onfocus: highlight }, () => { // ❌ W115: focus doesn't bubble
+  input({ type: "text", ariaLabel: "Name" });
+});
+
+div({ onfocusin: highlight }, () => { // ✅ focusin does
+  input({ type: "text", ariaLabel: "City" });
+});
+
+button("Save", { disabled: true }, save); // ❌ W115: disabled for good
+```
+
+### W116
+
+**A listener added with `addEventListener` stops an event before Fia sees it.** Fia handles the common events with one listener on `document` ([how events work](guide/elements.md#events)), so an event has to get there. When a native listener on the way calls `stopPropagation()`, no Fia handler for that event runs, not even on the button that was clicked:
+
+```ts
+declare function save(): void; // @hide
+div((el) => {
+  el.addEventListener("click", (event) => {
+    event.stopPropagation(); // ❌ W116: the button's handler never runs
+  });
+  button("Save", save);
+});
+```
+
+Use Fia's own handler, whose `stopPropagation()` stops only the handlers further out:
+
+```ts
+declare function save(): void; // @hide
+div({ onclick: (event) => event.stopPropagation() }, () => {
+  button("Save", save); // ✅
+});
+```
+
+Handlers on SVG elements are native listeners too, so the same goes for an `onclick` on an `svgG()` around a `svgForeignObject()` with HTML in it.
+
+### W117
+
+**A handler waits for events from its own `Portal`.** A `Portal` puts its content somewhere else in the document, and events go up through the document, not through components. Put the handler inside the `Portal`:
+
+```ts
+declare function pick(event: Event): void; // @hide
+div({ onsubmit: pick }, () => { // ❌ W117: the form isn't inside this div
+  Portal(document.body, () => {
+    form(() => button("Choose"));
+  });
+});
+
+Portal(document.body, () => {
+  div({ onsubmit: pick }, () => { // ✅
+    form(() => button("Choose"));
+  });
+});
+```
+
+### W118
+
+**A handler looks for a selector that nothing it covers matches.** One handler on a list can serve every item, by asking which one the event came from. If no rendered element matches, `closest()` gives `null` and the handler does nothing, with no error:
+
+```ts
+declare function remove(id: string): void; // @hide
+const items = ["a", "b"];
+body(() => {
+  ul({
+    onclick: (event) => {
+      if (!(event.target instanceof Element)) return;
+      const hit = event.target.closest(".delete"); // ❌ W118: the class is "remove"
+      if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
+    },
+  }, () => {
+    for (const id of items) li(() => button("Delete", { class: "remove", "data-id": id }));
+  });
+});
+```
+
+### W119
+
+**An element has two click handlers, and one is dropped.** An element keeps one handler per event, and `button(text, props, handler)` uses the last argument. Call both from one function:
+
+```ts
+declare function save(): void; // @hide
+declare function track(): void; // @hide
+button("Save", { onclick: track }, save); // ❌ W119: track never runs
+button("Save", () => { track(); save(); }); // ✅
+```
+
+### W120
+
+**A button in a form runs its click handler and submits the form as well.** In HTML, a `button` in a `form` is a submit button unless its `type` says otherwise. If nothing handles the submit, the page reloads and the click's work is lost:
+
+```ts
+declare function addRow(): void; // @hide
+declare function save(event: SubmitEvent): void; // @hide
+form({ onsubmit: save }, () => {
+  button("Add a row", addRow); // ❌ W120: also saves
+  button("Add another row", { type: "button" }, addRow); // ✅
+  button("Save", { type: "submit" });
+});
+```
+
+### W121
+
+**A component adds a listener to `document` or `window` and never removes it.** The listener outlives the component, and each time it renders there is one more. Remove it in `onCleanup`:
+
+```ts
+declare function close(): void; // @hide
+function Menu() {
+  const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey); // ❌ W121: stays forever
+  nav(() => a("/", "Home"));
+}
+
+function Drawer() {
+  const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  onCleanup(() => document.removeEventListener("keydown", onKey)); // ✅
+  nav(() => a("/", "Home"));
+}
 ```
 
 ## Performance

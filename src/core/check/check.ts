@@ -219,7 +219,7 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W113" | "W114" | "W210" | "W223" | "W235" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W210" | "W223" | "W235" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -264,12 +264,20 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *   `li()`/`td()`/`option()`, HTML inside `svg()`, SVG shapes outside `svg()`,
  *   nested `form()`/`a()`/`button()`, or misordered `summary()`/`source()`/`caption()`),
  *   including across imported helper functions.
+ * - **W112**: a button on a page that nothing listens to.
+ * - **W115**: a handler whose event can't start on its element or inside it.
+ * - **W116**: a native listener that stops an event before Fia's handlers.
+ * - **W117**: a handler that waits for events from a `Portal`.
+ * - **W118**: `closest()` or `matches()` for something nothing rendered matches.
+ * - **W119**: two click handlers on one button; **W120**: a button that also
+ *   submits its form; **W121**: a `document` or `window` listener a component
+ *   never removes.
  * - **W223**: interactive control nested inside `<a>` or `<button>`, directly
  *   or through helper functions (including across imported files).
  * - **W210** and **W235**: headings that skip a level or come before the
  *   `h1`, and a second `h1`.
  *
- * These last four follow what components render: each call runs the
+ * From W112 on, the rules follow what components render: each call runs the
  * component on that call's arguments, so content passed as a callback
  * (`Card("Title", () => { ... })`) is checked where the component puts it.
  *
