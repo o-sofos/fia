@@ -38,7 +38,7 @@ export interface Span {
 /** A diagnostic, ready to turn into a `vscode.Diagnostic`. */
 export interface DiagnosticData extends Span {
   readonly severity: Severity;
-  /** What is wrong and how to fix it. */
+  /** What is wrong, then how to fix it. */
   readonly message: string;
   /** The problem's code, e.g. `W104`. */
   readonly code: CheckProblem["code"];
@@ -66,13 +66,32 @@ const ERRORS_PAGE = "https://o-sofos.github.io/fia/#/errors#";
 /** `[Fia W104] ... See https://.../errors#w104`: the prefix and the link fiaMessage adds. */
 const MESSAGE = /^\[Fia [WEP]\d{3}\] ([\s\S]*?)(?: See (https:\/\/\S+))?$/;
 
+/**
+ * A message with what is wrong on its own line and how to fix it below: VS
+ * Code shows it as plain text, so line breaks are the only layout there is.
+ */
+export function inParagraphs(message: string): string {
+  let quoted = false;
+  let depth = 0;
+  for (let i = 0; i < message.length; i++) {
+    const c = message[i];
+    if (c === "\n") return message;
+    if (c === '"') quoted = !quoted;
+    else if (quoted) continue;
+    else if (c === "(" || c === "{" || c === "[") depth++;
+    else if (c === ")" || c === "}" || c === "]") depth--;
+    else if (c === "." && depth === 0 && /^ [A-Z@]/.test(message.slice(i + 1, i + 3))) return `${message.slice(0, i + 1)}\n\n${message.slice(i + 2)}`;
+  }
+  return message;
+}
+
 /** A problem as an editor diagnostic. */
 export function toDiagnosticData(problem: CheckProblem, severities: SeveritySettings = DEFAULT_SEVERITIES): DiagnosticData {
   const parts = MESSAGE.exec(problem.message);
   return {
     ...spanOf(problem),
     severity: problem.code.startsWith("P") ? severities.performance : isAccessibility(problem) ? severities.accessibility : severities.mistakes,
-    message: parts?.[1] ?? problem.message,
+    message: inParagraphs(parts?.[1] ?? problem.message),
     code: problem.code,
     href: parts?.[2] ?? ERRORS_PAGE + problem.code.toLowerCase(),
     related: (problem.related ?? []).map((r) => ({ ...spanOf(r), file: r.file, message: r.message })),

@@ -13,6 +13,7 @@ div(() => {
 
 It also reports what it can't prove accessible, such as a field with no label or a click no key can make, across your components.
 
+- **Copy the answer** from the hover of anything underlined: your own line with the fix in it, and an example of the correct code. Each has a **Copy** link.
 - **Quick fixes** write the change. Where it takes your words, such as alt text, the cursor is on them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
 - **Hover an element** for its role, its accessible name, and where the name comes from.
 - **Hover a handler** for the elements it hears the event from, the control a keyboard reaches it with, and what stops the event on the way.
@@ -44,7 +45,7 @@ Fia checks a file only if its project uses Fia (`@fia/core`, whether installed f
 | Setting | Default | |
 |---|---|---|
 | `fia.check.enable` | `true` | Check files as you type |
-| `fia.check.hover` | `true` | Explain elements and handlers on hover |
+| `fia.check.hover` | `true` | Explain elements and handlers on hover, and show code to copy for each problem |
 | `fia.check.strictErrors` | `true` | Report `throw` and `try`/`catch` |
 | `fia.check.accessibility` | `strict` | `strict` reports what the source leaves open too; `proven` only what it proves wrong |
 | `fia.check.severity.accessibility` | `error` | How W2xx problems show |

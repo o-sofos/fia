@@ -63,7 +63,7 @@
         "fia.check.hover": {
           "type": "boolean",
           "default": true,
-          "description": "On hover, show an element's role and accessible name, and which elements a handler hears and how a keyboard gets to it."
+          "description": "On hover, show the corrected code to copy for each problem, an element's role and accessible name, and which elements a handler hears and how a keyboard gets to it."
         },
         "fia.check.severity.accessibility": {
           "type": "string",

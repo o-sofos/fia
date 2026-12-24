@@ -8,6 +8,7 @@
 import * as vscode from "vscode";
 import { DEFAULT_SEVERITIES, readSeverity, safeEdits, toActions, toDiagnosticData, type Severity, type SeveritySettings, type Span } from "./diagnostics";
 import type { CheckProblem } from "../../src/core/check/check";
+import { COPY_COMMAND, exampleFor, fixedCode, toMarkdown } from "./examples";
 import { createSession, type FiaSession, type SessionCheckOptions } from "./session";
 import { TS7_EXTENSION_ID, isApiModule, isAstModule, isTs7ExtensionApi, isTs7Sdk, type Ts7Sdk } from "./ts7";
 
@@ -168,11 +169,43 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     return found;
   }
 
+  /** What to write instead, for the problems at a position: under their messages, which VS Code shows as plain text. */
+  function remedies(doc: vscode.TextDocument, position: vscode.Position): { readonly text: vscode.MarkdownString; readonly range: vscode.Range } | undefined {
+    const last = checked.get(doc.uri.toString());
+    if (last === undefined || last.text !== doc.getText()) return undefined;
+    const at = new vscode.Range(position.line, position.character, position.line, position.character);
+    const here = last.problems.filter((_, i) => last.diagnostics[i]!.range.intersection(at) !== undefined);
+    const fixed = here.map((problem) => fixedCode(problem, last.text));
+    const examples = [...new Set(here.map((problem) => problem.code))].map((code, _, codes) => {
+      const example = exampleFor(code);
+      return example !== undefined && codes.length > 1 ? { ...example, title: `${example.title} for ${code}` } : example;
+    });
+    const snippets = [...fixed, ...examples].filter((s) => s !== undefined);
+    if (snippets.length === 0) return undefined;
+    const text = new vscode.MarkdownString(toMarkdown(snippets), true);
+    // The code comes from the file, so its links may copy and nothing else
+    text.isTrusted = { enabledCommands: [COPY_COMMAND] };
+    return { text, range: last.diagnostics[last.problems.indexOf(here[0]!)]!.range };
+  }
+
   async function hover(doc: vscode.TextDocument, position: vscode.Position): Promise<vscode.Hover | undefined> {
     if (session === undefined || !fiaDocuments.has(doc.uri.toString()) || !config().get<boolean>("hover", true)) return undefined;
     const said = await session.explain(doc.uri.fsPath, position.line, position.character, doc.getText()).catch((error: unknown) => void log.warn(`Hover failed: ${String(error)}`));
-    if (said === undefined) return undefined;
-    return new vscode.Hover(new vscode.MarkdownString(said.lines.join("  \n")), new vscode.Range(said.line - 1, said.column - 1, said.endLine - 1, said.endColumn - 1));
+    const remedy = remedies(doc, position);
+    if (said === undefined) return remedy === undefined ? undefined : new vscode.Hover(remedy.text, remedy.range);
+    const explained = new vscode.MarkdownString(said.lines.join("  \n"));
+    return new vscode.Hover(remedy === undefined ? explained : [remedy.text, explained], new vscode.Range(said.line - 1, said.column - 1, said.endLine - 1, said.endColumn - 1));
+  }
+
+  let hovers: vscode.Disposable | undefined;
+  /**
+   * Of the hovers for one place, VS Code shows the last registered first. So
+   * register again once the language server has its own: under an error, the
+   * code that fixes it then comes before TypeScript's long signature.
+   */
+  function showHoversFirst(): void {
+    hovers?.dispose();
+    hovers = vscode.languages.registerHoverProvider(SELECTOR, { provideHover: hover });
   }
 
   /** Each time TypeScript's language server (re)starts: open a new API session on it. */
@@ -197,6 +230,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         return;
       }
       session = next;
+      showHoversFirst();
       log.info(`Connected to TypeScript ${sdk.version}'s language server.`);
       scheduleAll(0);
     } catch (error) {
@@ -256,7 +290,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       scheduleAll(0);
     }),
     vscode.languages.registerCodeActionsProvider(SELECTOR, { provideCodeActions: actions }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix, FIX_ALL] }),
-    vscode.languages.registerHoverProvider(SELECTOR, { provideHover: hover }),
+    // Only the Copy links in a hover run it, so the Command Palette doesn't list it
+    vscode.commands.registerCommand(COPY_COMMAND, async (text: unknown) => {
+      if (typeof text !== "string") return;
+      await vscode.env.clipboard.writeText(text);
+      vscode.window.setStatusBarMessage("$(check) Fia: copied", 2000);
+    }),
     vscode.commands.registerCommand("fia.checkOpenProjects", async () => {
       const current = session;
       if (current === undefined) {
@@ -282,6 +321,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     {
       dispose: () => {
         clearTimeout(startTimer);
+        hovers?.dispose();
         for (const timer of timers.values()) clearTimeout(timer);
         void session?.close();
       },

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { CheckProblem } from "../../src/core/check/check";
-import { DEFAULT_SEVERITIES, readSeverity, safeEdits, toActions, toDiagnosticData } from "../src/diagnostics";
+import { DEFAULT_SEVERITIES, readSeverity, safeEdits, toActions, inParagraphs, toDiagnosticData } from "../src/diagnostics";
 
 const w104: CheckProblem = {
   code: "W104",
@@ -21,10 +21,15 @@ describe("a fia/check problem as an editor diagnostic", () => {
   });
   test("the message drops the [Fia W104] prefix and the link: the editor shows the code, and the code is the link", () => {
     const data = toDiagnosticData(w104);
-    expect(data.message).toBe("count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count).");
+    expect(data.message).toBe("count.value is read once while rendering, so p() shows its first value and never updates.\n\nPass the signal itself (count).");
     expect(data.code).toBe("W104");
     expect(data.href).toBe("https://o-sofos.github.io/fia/#/errors#w104");
     expect(toDiagnosticData(p302).message).toBe("rows.list is read on every iteration.\nRead it once.");
+  });
+  test("what is wrong is a paragraph of its own; a full stop in code or a name doesn't end it", () => {
+    expect(inParagraphs('img() has alt: "Dr. Who", a name. Say what it shows. Or hide it.')).toBe('img() has alt: "Dr. Who", a name.\n\nSay what it shows. Or hide it.');
+    expect(inParagraphs("Wrap it (as in label(). Then go on) now. Done.")).toBe("Wrap it (as in label(). Then go on) now.\n\nDone.");
+    expect(inParagraphs("The page has no title. (WCAG 2.4.2)")).toBe("The page has no title. (WCAG 2.4.2)");
   });
   test("a message in another shape is shown whole, and still links to its code's entry", () => {
     const data = toDiagnosticData({ ...w104, message: "something else" });

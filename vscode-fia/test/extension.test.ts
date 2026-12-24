@@ -237,6 +237,8 @@ export const App = () => main(() => {
     state.documents.push(doc);
     server!.change(app, source);
     await start();
+    // Registered once the language server is up: VS Code shows the last registered hover first
+    expect(state.hovers).toBeUndefined();
     restart(sdk());
     const diagnostics = await until(() => (diagnosticsOf(doc)?.length ?? 0) > 0 ? diagnosticsOf(doc) : undefined, "the diagnostics");
     expect(diagnostics.map((d) => [d.code?.value, d.severity])).toEqual([["W104", 1], ["W120", 1], ["W120", 1], ["W203", 0]]);
@@ -257,8 +259,22 @@ export const App = () => main(() => {
     expect(all!.edit!.files.get(doc.uri.toString())!.map((e) => e.newText)).toEqual(["count", ', { type: "button" }', ', type: "button"']);
 
     const hover = await state.hovers!.provideHover(doc, { line: 5, character: 6 });
-    expect(hover!.contents.value).toBe('`<button>` · role `button` · name "Add", from its text  \nTakes focus.');
+    expect(hover!.contents.at(-1)!.value).toBe('`<button>` · role `button` · name "Add", from its text  \nTakes focus.');
     expect(hover!.range).toEqual(new Range(5, 4, 5, 10));
+
+    // What to write instead comes first: the line with its fix, then the errors page's example, each with a Copy link
+    const [remedy] = hover!.contents;
+    expect(hover!.contents).toHaveLength(2);
+    expect(remedy!.value).toContain('```ts\nbutton("Add", { type: "button" }, () => count.value++);\n```');
+    expect(remedy!.value).toContain("**Example**");
+    expect(remedy!.isTrusted).toEqual({ enabledCommands: ["fia.copy"] });
+    expect(remedy!.supportThemeIcons).toBe(true);
+    const link = /command:fia\.copy\?(\S+) /.exec(remedy!.value)![1]!;
+    const [text] = JSON.parse(decodeURIComponent(link)) as [string];
+    await state.commands.get("fia.copy")!(text);
+    expect(state.clipboard).toBe('button("Add", { type: "button" }, () => count.value++);');
+    // Nothing wrong at main(): only what it is
+    expect((await state.hovers!.provideHover(doc, { line: 2, character: 27 }))?.contents ?? []).not.toContainEqual(expect.objectContaining({ supportThemeIcons: true }));
     state.settings.set("fia.check.hover", false);
     expect(await state.hovers!.provideHover(doc, { line: 5, character: 6 })).toBeUndefined();
 

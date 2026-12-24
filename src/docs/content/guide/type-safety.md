@@ -336,6 +336,7 @@ Fia doesn't depend on TypeScript: you pass in the compiler's API, which your pro
 
 The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information; settings change each.
 
+- **Copy the answer**: the hover of a problem shows your own line with the fix in it, and the example from the code's entry on the [errors page](../errors.md), each with a **Copy** link.
 - **Quick fixes** write the change for you: pass the signal instead of its value, add `type: "button"`, remove an ARIA attribute that does nothing. Where a fix needs your words, such as alt text, it puts the cursor on them. The last one for an accessibility rule adds the [`// @fia-allow`](#names) comment. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
 - **Related places**: an error about two pieces of code links to the other one, such as the `form()` around a button, or the value that may be `undefined`.
 - **Hover an element** for its role, its accessible name and where the name comes from: `<button> · role button · name "Remove …", from its text`.

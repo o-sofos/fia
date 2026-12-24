@@ -426,6 +426,13 @@ body(() => {
 });
 ```
 
+Give it a handler, or take it away:
+
+```ts
+declare function save(): void; // @hide
+button("Save", save);
+```
+
 `fia/check` reports a button on a page it can see all of. `enableDiagnostics()` checks the rest once they are rendered; pass `deadButtons: false` to turn that off.
 
 ### W113
@@ -446,6 +453,15 @@ html({ lang: "en" }, () => {
 });
 ```
 
+Call the helper inside `head()`:
+
+```ts
+html({ lang: "en" }, () => {
+  head(() => title("Dashboard"));
+  body(() => main(() => h1("Dashboard")));
+});
+```
+
 ### W114
 
 **Invalid HTML5 or SVG parent–child nesting.** Browsers silently rewrite invalid markup when parsing SSR/prerendered HTML (auto-closing `<p>`, injecting `<tbody>`, foster-parenting tags out of `<table>`, dropping nested `<form>`s, breaking out of `<svg>`), which causes hydration mismatches (`W108`), broken layout, and accessibility bugs. `fia/check` validates direct-child allowlists, orphan elements, phrasing-only parents (including transparent `<a>`/`<ins>`/`<del>` pass-through), forbidden ancestors, HTML↔SVG namespace boundaries, SVG internals, and ordering/cardinality (`summary`, `legend`, `figcaption`, `source`/`img`, `caption`/`thead`/`tfoot`, `hgroup`, `head`), following components wherever they are called and resetting at `Portal()`, `template()`, and `svgForeignObject()`:
@@ -459,8 +475,14 @@ table(() => {
   tr(() => th("Name")); // ❌ W114: wrap in thead(() => tr(...))
 });
 
-section(() => {
-  div("Valid"); // ✅
+```
+
+```ts
+div(() => p("Block"));
+
+table(() => {
+  thead(() => tr(() => th("Name", { scope: "col" })));
+  tbody(() => tr(() => td("Ada")));
 });
 ```
 
@@ -565,6 +587,22 @@ body(() => {
 });
 ```
 
+Ask for what the items render:
+
+```ts
+declare function remove(id: string): void; // @hide
+const files = ["a", "b"]; // @hide
+ul({
+  onclick: (event) => {
+    if (!(event.target instanceof Element)) return;
+    const hit = event.target.closest(".remove");
+    if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
+  },
+}, () => {
+  for (const id of files) li(() => button("Delete", { class: "remove", "data-id": id }));
+});
+```
+
 ### W119
 
 **An element has two click handlers, and one is dropped.** An element keeps one handler per event, and `button(text, props, handler)` uses the last argument. Call both from one function:
@@ -586,6 +624,17 @@ declare function save(event: SubmitEvent): void; // @hide
 form({ onsubmit: save }, () => {
   button("Add a row", addRow); // ❌ W120: also saves
   button("Add another row", { type: "button" }, addRow); // ✅
+  button("Save", { type: "submit" });
+});
+```
+
+Say which kind each button is:
+
+```ts
+declare function addRow(): void; // @hide
+declare function save(event: SubmitEvent): void; // @hide
+form({ onsubmit: save }, () => {
+  button("Add a row", { type: "button" }, addRow);
   button("Save", { type: "submit" });
 });
 ```
@@ -643,6 +692,16 @@ function clearNote(draft: Draft): void {
 Under `exactOptionalPropertyTypes`, `note?: string` doesn't accept `undefined`: declare it `note?: string | undefined`. To copy an object without a property, destructure it (`const { note, ...rest } = draft`). For keys that come and go, use a `Map`.
 
 Not reported: a key deleted through a variable (`delete cache[key]`) or covered only by an index signature (`Record<string, T>`), since those objects are used as dictionaries already, and an array element, which leaves a hole: filled arrays with holes measured as fast as packed ones in both engines.
+
+Declare the property `T | undefined` and set it:
+
+```ts
+type Note = { title: string; text?: string | undefined };
+
+function clearText(note: Note): void {
+  note.text = undefined;
+}
+```
 
 ### P302
 
@@ -762,13 +821,29 @@ p("Bonjour tout le monde", { lang: "fr" });
 
 **The page has no `<title>`** (WCAG 2.4.2). The title is the first thing a screen reader says and what tabs and history show. Add one with `head(() => title("My app"))` in `main.ts`, or in `index.html`. In a single-page app, keep it current as the view changes: `title()` takes a signal.
 
+```ts
+html({ lang: "en" }, () => {
+  head(() => title("My app"));
+  body(() => main(() => h1("My app")));
+});
+```
+
 ### W210
 
 **A heading skips a level**, such as an `h4` right after an `h2` (best practice, WCAG 1.3.1). Screen-reader users move around a page by its headings, and a skipped level suggests missing content. `fia/check` follows headings through components and the callbacks passed to them, so a `Card` that renders an `h2` around an `h4` you passed is reported on your `h4`. Go down one level at a time and change how a heading looks with CSS, not by picking a different level. Turn best-practice rules off with `bestPractices: false`.
 
+```ts
+h2("Billing");
+h3("Invoices"); // one level down, not h4
+```
+
 ### W211
 
 **A heading has no text** (WCAG 2.4.6). Give it text, or use a plain element if it isn't a heading.
+
+```ts
+h2("Invoices");
+```
 
 ### W212
 
@@ -825,9 +900,21 @@ label(() => {
 
 **An ARIA reference or `label for` points at an id that doesn't exist** (WCAG 1.3.1): `aria-labelledby`, `aria-describedby`, `aria-controls` and the rest. Point it at an element on the page, or render the target before the element that refers to it. A closed popup may be missing: `aria-controls` isn't checked while the element says `aria-expanded="false"` or `aria-selected="false"`.
 
+```ts
+label("Email", { htmlFor: "contact-email" });
+input({ id: "contact-email", type: "email", ariaDescribedBy: "email-help" });
+p("We only use it for receipts.", { id: "email-help" });
+```
+
 ### W218
 
 **Something focusable is inside `aria-hidden="true"`** (WCAG 4.1.2). Keyboard users tab onto it, but screen readers announce nothing. Remove `aria-hidden`, take the element out of the tab order (`tabIndex: -1`, `disabled`), or make the whole hidden region `inert`, which does both.
+
+```ts
+div({ inert: true }, () => { // no focus, and nothing announced
+  a("/pricing", "Pricing");
+});
+```
 
 ### W219
 
@@ -879,6 +966,16 @@ If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `
 
 **An element has a widget role (`button`, `link`, `checkbox`, `tab`, …) but can't take focus** (WCAG 2.1.1). Add `tabIndex: 0`, or `-1` for the inactive items of a widget that moves focus with a roving tabindex. Items whose widget uses `aria-activedescendant` aren't reported, whether the widget contains them or, like a combobox input, points at their popup with `aria-controls`.
 
+```ts
+declare function save(): void; // @hide
+button("Save", save); // has the role, the focus and the keys
+
+div({
+  role: "button", tabIndex: 0, onclick: save,
+  onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") save(); },
+}, () => span("Save"));
+```
+
 ### W222
 
 **The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. An inline `outline: none` passes when a stylesheet's `:focus` or `:focus-visible` rule for that element shows focus another way (a shadow, border or background); a border that is always there doesn't count. Keep the outline, or style a clear indicator for `:focus-visible`:
@@ -894,9 +991,23 @@ button:focus-visible {
 
 **A button or link contains another interactive element** (WCAG 4.1.2): a link inside a button, a button inside a link. Keyboards and screen readers can't reach the inner control reliably. Put the controls next to each other instead.
 
+```ts
+declare function remove(): void; // @hide
+div(() => {
+  a("/files/report", "Report");
+  button("Delete report", remove); // next to the link, not in it
+});
+```
+
 ### W224
 
-**Text doesn't contrast enough with its background** (WCAG 1.4.3). AA needs 4.5:1 for normal text and 3:1 for large text (24px, or 18.66px bold); with `level: "AAA"` the audit holds you to 7:1 and 4.5:1 (WCAG 1.4.6). The message gives the measured ratio and both colours. Check a pair with `contrastRatio()` from `fia/a11y`:
+**Text doesn't contrast enough with its background** (WCAG 1.4.3). AA needs 4.5:1 for normal text and 3:1 for large text (24px, or 18.66px bold); with `level: "AAA"` the audit holds you to 7:1 and 4.5:1 (WCAG 1.4.6). The message gives the measured ratio and both colours. Darken the text, or lighten what is behind it:
+
+```ts
+p("Updated today", { style: { color: "#595959", backgroundColor: "#ffffff" } }); // 7:1
+```
+
+Check a pair with `contrastRatio()` from `fia/a11y`:
 
 ```ts
 import { contrastRatio } from "fia/a11y";
@@ -925,6 +1036,12 @@ video({ src: "/talk.mp4", controls: true }, () => {
 
 **The viewport blocks zoom** with `user-scalable=no` or a `maximum-scale` below 2 (WCAG 1.4.4). People with low vision zoom to read. Use:
 
+```ts
+head(() => meta({ name: "viewport", content: "width=device-width, initial-scale=1" }));
+```
+
+or, in an HTML file:
+
 ```html
 <meta name="viewport" content="width=device-width, initial-scale=1">
 ```
@@ -932,6 +1049,10 @@ video({ src: "/talk.mp4", controls: true }, () => {
 ### W228
 
 **The page refreshes or redirects on a timer** with `<meta http-equiv="refresh">` (WCAG 2.2.1), which may not leave people time to finish reading. Redirect on the server, or let people choose when to move on.
+
+```ts
+button("Load new results", () => location.reload()); // people choose when
+```
 
 ### W229
 
@@ -941,9 +1062,21 @@ video({ src: "/talk.mp4", controls: true }, () => {
 
 **An `autocomplete` value isn't an autofill token** (WCAG 1.3.5), so browsers can't fill the field and assistive tech can't tell what it asks for. Use the standard tokens: `name`, `email`, `tel`, `street-address`, `postal-code`, `cc-number`, `one-time-code`, `new-password` and the rest, optionally after `shipping`/`billing` or `section-*`.
 
+```ts
+label("Email", { htmlFor: "account-email" });
+input({ id: "account-email", type: "email", autocomplete: "email" });
+```
+
 ### W231
 
 **The page has no `main` landmark** (best practice, WCAG 2.4.1), so keyboard and screen-reader users can't jump past the navigation to the content. Render `main()` around the app (`body(() => main(App))`), or mount it into `<main id="app"></main>` in `index.html`.
+
+```ts
+body(() => {
+  nav(() => a("/docs", "Docs"));
+  main(() => h1("My app"));
+});
+```
 
 ### W232
 
@@ -975,9 +1108,24 @@ Case and punctuation don't matter, and symbols such as `×` or `›` aren't text
 
 **The page has no level-1 heading (`<h1>`)** (best practice, WCAG 1.3.1), so screen-reader and keyboard users lack a clear top-level heading for the page's content. Add one `h1()` describing the main content of the page (or an element with `role: "heading"` and `ariaLevel: 1`).
 
+```ts
+main(() => {
+  h1("Invoices");
+  p("Nothing is due.");
+});
+```
+
 ### W235
 
 **The page has more than one level-1 heading (`<h1>`)** (best practice, WCAG 1.3.1). HTML has no document outline algorithm: multiple visible `<h1>` headings make the page hierarchy ambiguous for screen-reader and keyboard users. Keep one `h1()` for the page's main heading and use `h2()`–`h6()` for subsections. `fia/check` enforces this across nested elements and imported helpers (treating `Show(cond, { then, else })`, `Match()`, `if/else`, `switch`, and ternaries as mutually exclusive branches), and `fia/a11y` checks exposed headings on the rendered page. Turn best-practice rules off with `bestPractices: false`.
+
+```ts
+main(() => {
+  h1("Invoices");
+  h2("Due");
+  h2("Paid");
+});
+```
 
 ### W236
 

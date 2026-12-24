@@ -99,12 +99,14 @@ export class CodeAction {
 }
 export class MarkdownString {
   readonly value: string;
-  constructor(value: string) { this.value = value; }
+  readonly supportThemeIcons: boolean;
+  isTrusted: boolean | { readonly enabledCommands: readonly string[] } | undefined;
+  constructor(value: string, supportThemeIcons = false) { this.value = value; this.supportThemeIcons = supportThemeIcons; }
 }
 export class Hover {
-  readonly contents: MarkdownString;
+  readonly contents: readonly MarkdownString[];
   readonly range: Range;
-  constructor(contents: MarkdownString, range: Range) { this.contents = contents; this.range = range; }
+  constructor(contents: MarkdownString | readonly MarkdownString[], range: Range) { this.contents = contents instanceof MarkdownString ? [contents] : contents; this.range = range; }
 }
 export const DiagnosticSeverity = { Error: 0, Warning: 1, Information: 2, Hint: 3 } as const;
 export const ProgressLocation = { Notification: 15 } as const;
@@ -165,6 +167,8 @@ export interface FakeState {
   /** The answer the next message gets (the button the user clicks). */
   answers: (string | undefined)[];
   executed: { command: string; args: unknown[] }[];
+  /** What was copied last. */
+  clipboard: string | undefined;
   commands: Map<string, (...args: unknown[]) => unknown>;
   log: string[];
   extensions: Map<string, { activate(): Promise<unknown> }>;
@@ -185,6 +189,7 @@ export function freshState(): FakeState {
     messages: [],
     answers: [],
     executed: [],
+    clipboard: undefined,
     commands: new Map(),
     log: [],
     extensions: new Map(),
@@ -210,8 +215,10 @@ export function fakeVscode(state: () => FakeState): Record<string, unknown> {
       createOutputChannel: () => ({ info: logger("info"), warn: logger("warn"), error: logger("error"), dispose() {} }),
       showInformationMessage: message,
       showWarningMessage: message,
+      setStatusBarMessage: () => ({ dispose() {} }),
       withProgress: (_options: unknown, task: () => Promise<unknown>) => task(),
     },
+    env: { clipboard: { writeText: (text: string) => { state().clipboard = text; return Promise.resolve(); } } },
     languages: {
       registerCodeActionsProvider: (_selector: unknown, provider: CodeActions) => {
         state().codeActions = provider;
