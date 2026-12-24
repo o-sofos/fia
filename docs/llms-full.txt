@@ -9119,6 +9119,7 @@ Fia is developed in the open at [github.com/o-sofos/fia](https://github.com/o-so
 | `src/docs/content/*.md` | Every page, as Markdown. Readable on GitHub as-is. |
 | `src/docs/content/pages.ts` | The page list and sidebar order |
 | `src/docs/demos/*.ts` | Live demos embedded with `:::demo <name>` |
+| `src/docs/page.ts` | The page around the site, rendered to `docs/index.html` |
 | `src/docs/ui`, `src/docs/lib` | The site itself, written in Fia |
 | `scripts/build-docs.ts` | Builds the site into `docs/` (GitHub Pages) |
 | `scripts/check-docs.ts` | The docs gate |

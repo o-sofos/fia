@@ -131,6 +131,7 @@ How the site is built:
 
 - `src/docs/content/*.md`: every page as Markdown; `src/docs/content/pages.ts` lists them in sidebar order. Pages link to each other with relative `.md` paths, so they also read correctly on GitHub.
 - `src/docs/demos/*.ts`: live demos embedded with `:::demo <name>`, type-checked like library code and shown with their source.
+- `src/docs/page.ts`: the page around the site (head tags, `#app`, what shows without JavaScript), written in Fia too. `scripts/build-docs.ts` renders it to `docs/index.html` with `renderToString`.
 - `src/docs/ui`, `src/docs/lib`: the site itself, written in Fia (Markdown renderer, hash router, search, layout). `scripts/build-docs.ts` bundles it into `docs/` and injects facts from the repo (`__SITE__`: version from jsr.json, size budgets, the extracted API, demo sources). It also writes `docs/llms.txt` and `docs/llms-full.txt` for coding agents.
 - `bun run check:docs` (CI, stop hook) fails when: a `ts` sample doesn't type-check (fences marked `nocheck` are skipped; lines ending in `// @hide` and `// @ts-expect-error` are checked but not shown) or fails `fia/check` (a deliberate mistake ends its line with `// ❌ W104: why`, and must then be reported), a link or `:::demo` is broken, a page isn't listed, a public export lacks JSDoc (or, for functions and values, an `@example`) or isn't mentioned in any guide, any export has an empty description, an entry point has no `@module` doc, or `docs/` differs from a fresh build.
 

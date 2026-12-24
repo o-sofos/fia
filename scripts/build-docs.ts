@@ -14,10 +14,13 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, watch, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join, resolve, sep } from "path";
+import { Window } from "happy-dom";
+import { renderToString } from "../src/core/server/server";
 import { SECTIONS } from "../src/docs/content/pages";
 import { apiMarkdown } from "../src/docs/lib/api-md";
 import { visibleCode } from "../src/docs/lib/markdown";
 import { buildPages } from "../src/docs/lib/site-model";
+import { Page } from "../src/docs/page";
 import type { SiteData } from "../src/docs/site-data";
 import { ROOT, extractApi } from "./docs/api";
 
@@ -93,8 +96,18 @@ function llmsFiles(site: SiteData, api: string): { index: string; full: string }
   return { index: index.join("\n"), full };
 }
 
-/** Build the site into `outDir` (default docs/). Throws on a bundling error. */
-export async function buildDocs(outDir = join(ROOT, "docs"), extraHead = ""): Promise<void> {
+/** index.html: the page in src/docs/page.ts, rendered to HTML. */
+async function shell(preview: boolean): Promise<string> {
+  const window = new Window();
+  try {
+    return `<!doctype html>\n${renderToString(() => Page(preview), { window })}\n`;
+  } finally {
+    await window.happyDOM.close();
+  }
+}
+
+/** Build the site into `outDir` (default docs/); `preview` adds the reload script. Throws on a bundling error. */
+export async function buildDocs(outDir = join(ROOT, "docs"), preview = false): Promise<void> {
   const site = siteData();
   // Bundle first, so a failed build leaves the previous docs/ in place
   const bundleDir = mkdtempSync(join(tmpdir(), "fia-docs-bundle-"));
@@ -116,8 +129,7 @@ export async function buildDocs(outDir = join(ROOT, "docs"), extraHead = ""): Pr
     rmSync(bundleDir, { recursive: true, force: true });
   }
 
-  const html = read("src/docs/index.html").replace("</head>", `${extraHead}</head>`);
-  writeFileSync(join(outDir, "index.html"), html);
+  writeFileSync(join(outDir, "index.html"), await shell(preview));
   cpSync(join(ROOT, "src/docs/styles.css"), join(outDir, "styles.css"));
   cpSync(join(ROOT, "src/docs/assets"), join(outDir, "assets"), {
     recursive: true,
@@ -134,10 +146,9 @@ if (import.meta.main) {
   const serve = process.argv.includes("--serve");
   // Serving builds elsewhere so docs/ never ships the reload script
   const outDir = serve ? join(tmpdir(), "fia-docs-dev") : join(ROOT, "docs");
-  const reload = `<script>new WebSocket("ws://" + location.host + "/_reload").onmessage = () => location.reload();</script>`;
 
   const t0 = performance.now();
-  await buildDocs(outDir, serve ? reload : "");
+  await buildDocs(outDir, serve);
   console.log(`${serve ? outDir : "docs/"} built in ${Math.round(performance.now() - t0)}ms`);
 
   if (serve) {
@@ -173,7 +184,7 @@ if (import.meta.main) {
       clearTimeout(timer);
       timer = setTimeout(async () => {
         try {
-          await buildDocs(outDir, reload);
+          await buildDocs(outDir, true);
           server.publish("reload", "reload");
           console.log("rebuilt");
         } catch (e) {

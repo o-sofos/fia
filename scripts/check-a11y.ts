@@ -17,9 +17,10 @@ import { join } from "path";
 import { apiPage, siteData } from "./build-docs";
 import { ROOT } from "./docs/api";
 
-GlobalRegistrator.register({ url: "http://localhost/" });
+// The page names main.js and styles.css; they are loaded from src/docs below
+GlobalRegistrator.register({ url: "http://localhost/", settings: { handleDisabledFileLoadingAsSuccess: true } });
 
-// What the build inlines as __SITE__, and the page shell from src/docs/index.html
+// What the build inlines as __SITE__
 (globalThis as { __SITE__?: unknown }).__SITE__ = siteData();
 // The site fetches the API reference (docs/api.md) when #/api opens; serve it
 // here, or hold the answer back to audit the page while it loads and fails
@@ -31,12 +32,14 @@ globalThis.fetch = Object.assign(
     String(input).endsWith("api.md") ? apiResponse() : realFetch(input, init),
   realFetch,
 );
-document.documentElement.lang = "en";
-document.title = "Fia";
+// The page itself, from src/docs/page.ts. Scripts are on here, so a browser
+// wouldn't render what is in noscript
+const { Page } = await import("../src/docs/page");
+Page(false);
+for (const el of Array.from(document.querySelectorAll("noscript"))) el.replaceChildren();
 const style = document.createElement("style");
 style.textContent = readFileSync(join(ROOT, "src/docs/styles.css"), "utf8");
 document.head.appendChild(style);
-document.body.innerHTML = '<div id="app"></div>';
 
 const { audit } = await import("../src/core/a11y/audit");
 const { SECTIONS } = await import("../src/docs/content/pages");
