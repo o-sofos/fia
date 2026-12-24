@@ -1052,6 +1052,12 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
   including across imported helper functions.
 - **W223**: interactive control nested inside `<a>` or `<button>`, directly
   or through helper functions (including across imported files).
+- **W210** and **W235**: headings that skip a level or come before the
+  `h1`, and a second `h1`.
+
+These last four follow what components render: each call runs the
+component on that call's arguments, so content passed as a callback
+(`Card("Title", () => { ... })`) is checked where the component puts it.
 
 And the performance mistakes, which only this check reports:
 
@@ -1084,7 +1090,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L327)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L303)
 
 
 ### `checkFile` {#checkFile}
@@ -1121,7 +1127,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L402)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L378)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -1190,7 +1196,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L426)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L398)
 
 
 ### `isErr` {#isErr}
@@ -2285,7 +2291,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L359)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L335)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -2314,7 +2320,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L184)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L194)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -2345,7 +2351,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L205)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L215)
 
 
 ### `Child` {#Child}
@@ -3714,7 +3720,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L160)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L163)
 
 
 ### `TsApi70` {#TsApi70}
@@ -3728,7 +3734,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L148)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L151)
 
 
 ### `TsApi71` {#TsApi71}
@@ -3742,7 +3748,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L154)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L157)
 
 
 ### `TsChecker` {#TsChecker}
@@ -3755,6 +3761,8 @@ interface TsChecker {
   getSymbolAtLocation(nodes: readonly TsNode[]): Promise<readonly (TsSymbol | undefined)[]>;
   /** The type arguments of a generic type reference, e.g. `T` in `Promise<T>`. */
   getTypeArguments(type: TsType): Promise<readonly TsType[]>;
+  /** A type's call signatures (`kind` 0) or construct signatures (1). */
+  getSignaturesOfType(type: TsType, kind: number): Promise<readonly unknown[]>;
   /** Follow all aliases to the original target symbol. */
   getAliasedSymbol(symbol: TsSymbol): Promise<TsSymbol>;
   /** Whether the symbol is the checker's unknown sentinel (e.g. an unresolved alias). */
@@ -3764,7 +3772,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L113)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L114)
 
 
 ### `TsNode` {#TsNode}
@@ -3788,7 +3796,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L57)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L44)
 
 
 ### `TsProject` {#TsProject}
@@ -3809,7 +3817,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L127)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L130)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -3825,7 +3833,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L140)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L143)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -3843,7 +3851,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L73)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L60)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -3861,7 +3869,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L83)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L70)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -3869,6 +3877,13 @@ Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/s
 ```ts nocheck
 type TsSyntaxKind = Readonly<
   Record<
+    | "ArrayBindingPattern" | "ArrayLiteralExpression" | "AsExpression" | "CaseBlock" | "CatchClause"
+    | "ClassDeclaration" | "ClassExpression" | "EqualsEqualsEqualsToken" | "ExclamationEqualsEqualsToken" | "ExclamationToken"
+    | "FalseKeyword" | "ImportDeclaration" | "InterfaceDeclaration" | "LabeledStatement" | "MinusToken"
+    | "NewExpression" | "NoSubstitutionTemplateLiteral" | "NonNullExpression" | "NullKeyword" | "NumericLiteral"
+    | "ObjectBindingPattern" | "PlusToken" | "SatisfiesExpression" | "ShorthandPropertyAssignment" | "SpreadAssignment"
+    | "SpreadElement" | "TemplateExpression" | "TrueKeyword" | "TypeAliasDeclaration" | "VariableDeclarationList"
+    | "VariableStatement"
     | "Identifier" | "PropertyAccessExpression" | "CallExpression" | "BinaryExpression"
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
     | "FunctionDeclaration" | "MethodDeclaration" | "Constructor" | "GetAccessor" | "SetAccessor"
@@ -3890,7 +3905,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L163)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L166)
 
 
 ### `TsType` {#TsType}
@@ -3905,6 +3920,20 @@ interface TsType {
   getAliasSymbol(): Promise<TsSymbol | undefined>;
   /** Whether this type is a union type (`A | B`). */
   isUnionType(): this is TsUnionType;
+  /** Whether this type is an intersection (`A & B`). */
+  isIntersectionType(): boolean;
+  /** Whether this type is an object type: an interface, a class, an array, a function. */
+  isObjectType(): boolean;
+  /** Whether this type is a string literal (`"p"`). */
+  isStringLiteralType(): this is TsType & { readonly value: string };
+  /** Whether this type is a number literal (`2`). */
+  isNumberLiteralType(): this is TsType & { readonly value: number };
+  /** Whether this type is built in: `string`, `undefined`, `true`. */
+  isIntrinsicType(): this is TsType & { readonly intrinsicName: string };
+  /** Whether this type is a template literal type (`` `item-${number}` ``). */
+  isTemplateLiteralType(): boolean;
+  /** Whether this type is a string mapping type (`Uppercase<T>`). */
+  isStringMappingType(): boolean;
   /** Whether this type is a generic type reference (e.g. `Promise<T>`). */
   isTypeReference(): boolean;
 }
@@ -3912,7 +3941,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L93)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L80)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -3926,7 +3955,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L107)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L108)
 
 
 ### `TypedEvent` {#TypedEvent}

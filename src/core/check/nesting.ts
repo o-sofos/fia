@@ -82,62 +82,6 @@ export const ALL_TRAITS = [
   T_SVG_SHAPE,
 ] as const;
 
-// =============================================================================
-// NAME NORMALIZATION (Fia export name → DOM localName)
-// =============================================================================
-
-const HTML_NAME_ALIASES: Readonly<Record<string, string>> = {
-  var_: "var",
-};
-
-const SVG_NAME_ALIASES: Readonly<Record<string, string>> = {
-  svgSwitch: "switch",
-  svgMask: "mask",
-  svgFilter: "filter",
-  svgSet: "set",
-  svgTitle: "title",
-  svgG: "g",
-  svgDefs: "defs",
-  svgSymbol: "symbol",
-  svgUse: "use",
-  svgImage: "image",
-  svgForeignObject: "foreignObject",
-  svgRect: "rect",
-  svgCircle: "circle",
-  svgEllipse: "ellipse",
-  svgLine: "line",
-  svgPolyline: "polyline",
-  svgPolygon: "polygon",
-  svgPath: "path",
-  svgText: "text",
-  svgTspan: "tspan",
-  svgTextPath: "textPath",
-  svgLinearGradient: "linearGradient",
-  svgRadialGradient: "radialGradient",
-  svgStop: "stop",
-  svgPattern: "pattern",
-  svgClipPath: "clipPath",
-  svgMarker: "marker",
-  svgFeGaussianBlur: "feGaussianBlur",
-  svgFeDropShadow: "feDropShadow",
-  svgFeBlend: "feBlend",
-  svgFeColorMatrix: "feColorMatrix",
-  svgFeOffset: "feOffset",
-  svgFeMerge: "feMerge",
-  svgFeMergeNode: "feMergeNode",
-  svgAnimate: "animate",
-  svgAnimateMotion: "animateMotion",
-  svgAnimateTransform: "animateTransform",
-  svgDesc: "desc",
-  svgMetadata: "metadata",
-};
-
-/** Resolve a Fia element export name and namespace to its qualified DOM tag. */
-export function resolveQualTag(ns: TagNs, exportName: string): QualTag {
-  const local = ns === "svg" ? (SVG_NAME_ALIASES[exportName] ?? exportName) : (HTML_NAME_ALIASES[exportName] ?? exportName);
-  return `${ns}:${local}`;
-}
-
 /** Human-readable element label, e.g. `"<table>"` or `"<svg:circle>"`. */
 export function formatTag(q: QualTag): string {
   return q.startsWith("svg:") ? `<${q.slice(4)}>` : `<${q.slice(5)}>`;

@@ -190,7 +190,7 @@ html({ lang: "en" }, () => {
     base("https://example.com/");
     link({ rel: "stylesheet", href: "/app.css" });
     Show(() => true, () => meta({ name: "robots", content: "index" }));
-    pageMeta();
+    pageMeta(); // W114
     body(() => {}); // W113
     html(() => {}); // W113
   });
@@ -375,6 +375,118 @@ html({ lang: "en" }, () => {
   });
   body(() => div("ok"));
 });
+`,
+  // The render tree: components run with their arguments and callbacks
+  "tree-card.ts": `
+import { article, h2, h3, div } from "fia";
+export function Card(heading: string, children: () => void) {
+  article(() => {
+    h2(heading);
+    children();
+  });
+}
+export function Titled(level: 2 | 3, text: string) {
+  if (level === 2) return h2(text);
+  return h3(text);
+}
+export const Slot = ({ body, footer }: { body: () => void; footer?: () => void }) => {
+  div(() => {
+    body();
+    footer?.();
+  });
+};
+export const layout = { Row: (cells: () => void) => div(cells) };
+`,
+  "render-tree.ts": `
+import { $, Mut, Each, Show, a, article, button, div, h1, h2, h3, h4, input, li, main, p, span, td, tr, ul, p as Text, div as Box } from "fia";
+import { Card, Slot, Titled, layout } from "./tree-card";
+import * as cards from "./tree-card";
+
+const open = $(Mut(false));
+const names = ["a", "b"];
+
+// A callback's content goes where the component calls it
+export function Callback() {
+  main(() => {
+    h1("Title");
+    Card("One", () => h3("fine"));
+    Card("Two", () => h4("too deep")); // W210
+    Card("Three", () => { li("orphan"); }); // W114
+    cards.Card("Four", () => h1("again")); // W235
+  });
+}
+export function CallbackInLink() {
+  a({ href: "/x" }, () => {
+    Slot({ body: () => span("ok") });
+    Slot({ body: () => { button("no"); } }); // W223
+    Slot({ body: () => span("ok"), footer: () => { button("no"); } }); // W223
+    layout.Row(() => { input({ ariaLabel: "x" }); }); // W223
+  });
+}
+// The argument decides which branch runs
+export function Arguments() {
+  main(() => {
+    h1("Title");
+    Titled(2, "ok");
+    Titled(3, "ok");
+  });
+  main(() => {
+    h1("Other"); // W235
+    Titled(3, "skips h2"); // W210
+  });
+}
+// An imported name can be anything: the type says which tag it is
+export function Renamed() {
+  Text(() => {
+    Box("no"); // W114
+    Text("no"); // W114
+  });
+}
+// Components declared inside a component, and passed by name
+export function Local() {
+  const Cell = (text: string) => td(text);
+  const Item = () => li("x");
+  tr(() => { Cell("ok"); });
+  div(() => {
+    Cell("no"); // W114
+  });
+  ul(Item);
+  div(Item); // W114
+}
+// Loops, lists and early returns
+export function Repeats(items: readonly string[], empty: boolean) {
+  ul(() => {
+    for (const item of items) li(item);
+    names.forEach((n) => li(n));
+    names.map((n) => span(n)); // W114
+    Each(() => items, (item) => { p(item); }); // W114
+  });
+  if (empty) {
+    h1("Nothing here");
+    return;
+  }
+  h1("Items");
+}
+// Elements created later still have rules
+export function Later() {
+  button("Add", () => {
+    p(() => { div("no"); }); // W114
+  });
+}
+// A component that calls itself ends
+export function Tree(depth: number) {
+  ul(() => { li(() => { span(String(depth)); Tree(depth - 1); }); });
+}
+// A callback written at the top level belongs to the call it is in
+Card("Top", () => { li("orphan"); }); // W114
+// Optional and unknown parts are not guessed at
+export function Unknown(props: { ariaLabel: string }, slot: () => void, tag: "a" | "b") {
+  a({ href: "/x" }, () => { slot(); });
+  a({ href: "/x" }, () => { input({ type: "hidden" }); });
+  Show(open, { then: () => h1("On"), else: () => h1(tag) });
+  div(() => { input(props); });
+  article(() => { h2(open.value ? "a" : "b"); }); // W104
+}
 `,
   // Fia installed from JSR's npm layer: its types are declaration files (see INSTALLED below)
   "installed.ts": `

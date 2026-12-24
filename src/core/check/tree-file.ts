@@ -1,0 +1,293 @@
+/**
+ * Reads what {@link Interpreter} needs to know about a source file from the
+ * TypeScript compiler: which calls are Fia's, where names are declared, and
+ * what the types say about values. Requests are batched, one of each kind per
+ * file, and answers about a type are kept for the whole project.
+ */
+
+import type { TsChecker, TsNode, TsProject, TsSourceFile, TsSymbol, TsSyntaxKind, TsType } from "./check";
+import type { QualTag } from "./nesting";
+import { UNKNOWN, declKey, lit, oneOf, type CallNode, type DeclRef, type FiaCall, type TreeFile, type Value } from "./render-tree";
+
+/**
+ * Fia's files that declare the types check() looks for, wherever the package
+ * is installed: the TypeScript source (a checkout, or JSR for Deno), or the
+ * declaration files JSR's npm layer ships (`_dist/src/core/...d.ts`).
+ */
+export const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|result\/result|svg\/svg|mount|elements\/\w+)(?:\.d)?\.ts$/i;
+/** Fia's other modules with functions that run a callback. */
+const FIA_HELPER_FILE = /(?:^|\/)core\/(?:reactivity\/reactivity|context\/context|result\/result)(?:\.d)?\.ts$/i;
+const LIB_FILE = /(?:^|\/)lib\.[\w.]+\.d\.ts$/;
+const CONTROL = new Set(["Show", "Each", "Match", "Portal"]);
+const MOUNT = new Set(["mount", "hydrate"]);
+const HEAD_ONLY_FACTORIES = new Set(["TitleElementFactory", "BaseElementFactory", "LinkElementFactory", "MetaElementFactory"]);
+const SHARED_FACTORIES = new Set(["StyleElementFactory", "ScriptElementFactory", "TemplateElementFactory"]);
+
+/** Files check() reads: not dependencies, declaration files or Fia itself. */
+export function defaultInclude(fileName: string): boolean {
+  return !fileName.includes("/node_modules/") && !FIA_FILE.test(fileName) && !fileName.endsWith(".d.ts");
+}
+
+/**
+ * Which Fia function a callee is, from the symbol of its type: a function's
+ * own symbol (`$e`, `Show`), or the interface an element factory is
+ * declared with (`TextElementFactory<"p">`). Types survive imports, renames
+ * and globals, so this finds `p` however it got into scope.
+ */
+function classify(symbol: TsSymbol): FiaCall | undefined {
+  const file = FIA_FILE.exec(symbol.declarations[0]?.path ?? "")?.[1];
+  if (file === undefined) return undefined;
+  if (file === "reactivity/reactivity") return symbol.name === "$e" ? "effect" : symbol.name === "$" ? "signal" : undefined;
+  if (file === "control/control") return CONTROL.has(symbol.name) ? "control" : undefined;
+  if (file === "mount") return MOUNT.has(symbol.name) ? "mount" : undefined;
+  if (symbol.name === "DocumentElementFactory") return "document";
+  if (HEAD_ONLY_FACTORIES.has(symbol.name)) return "headOnly";
+  if (SHARED_FACTORIES.has(symbol.name)) return "shared";
+  return symbol.name.endsWith("ElementFactory") ? "element" : undefined;
+}
+
+/** What a callee's type says, once per type. */
+interface Callee {
+  readonly kind: FiaCall | undefined;
+  readonly factory: string | undefined;
+  readonly tag: QualTag | undefined;
+  readonly helper: string | undefined;
+  readonly lib: string | undefined;
+  readonly target: DeclRef | undefined;
+}
+
+const NOTHING: Callee = { kind: undefined, factory: undefined, tag: undefined, helper: undefined, lib: undefined, target: undefined };
+
+/** Answers about types, shared by every file of a project. */
+export class TypeFacts {
+  private readonly checker: TsChecker;
+  private readonly project: TsProject;
+  private readonly K: TsSyntaxKind;
+  private readonly symbols = new Map<number, Promise<TsSymbol | undefined>>();
+  private readonly values = new Map<number, Promise<Value>>();
+  private readonly callees = new Map<number, Promise<Callee>>();
+
+  constructor(project: TsProject, K: TsSyntaxKind) {
+    this.project = project;
+    this.checker = project.checker;
+    this.K = K;
+  }
+
+  symbolOf(type: TsType): Promise<TsSymbol | undefined> {
+    let known = this.symbols.get(type.id);
+    if (known === undefined) this.symbols.set(type.id, (known = type.getSymbol()));
+    return known;
+  }
+
+  calleeOf(type: TsType | undefined): Promise<Callee> {
+    if (type === undefined) return Promise.resolve(NOTHING);
+    let known = this.callees.get(type.id);
+    if (known === undefined) this.callees.set(type.id, (known = this.readCallee(type)));
+    return known;
+  }
+
+  private async readCallee(type: TsType): Promise<Callee> {
+    const symbol = await this.symbolOf(type);
+    const decl = symbol?.declarations[0];
+    if (symbol === undefined || decl === undefined) return NOTHING;
+    const kind = classify(symbol);
+    if (kind === "control") return { ...NOTHING, kind, factory: symbol.name };
+    if (kind === "element" || kind === "headOnly" || kind === "shared" || kind === "document") {
+      return { ...NOTHING, kind, factory: symbol.name, tag: await this.readTag(type, symbol) };
+    }
+    if (kind !== undefined) return { ...NOTHING, kind };
+    if (LIB_FILE.test(decl.path)) return { ...NOTHING, lib: symbol.name };
+    if (FIA_HELPER_FILE.test(decl.path)) return { ...NOTHING, helper: symbol.name };
+    if (!defaultInclude(decl.path)) return NOTHING;
+    return { ...NOTHING, target: await this.refOf(symbol) };
+  }
+
+  /** The tag a factory creates: `TextElementFactory<"p">`'s argument, or the one its name says. */
+  private async readTag(type: TsType, symbol: TsSymbol): Promise<QualTag | undefined> {
+    const svg = /\/svg\/svg(?:\.d)?\.ts$/i.test(symbol.declarations[0]?.path ?? "");
+    if (type.isTypeReference()) {
+      const [arg] = await this.checker.getTypeArguments(type);
+      if (arg?.isStringLiteralType() === true) return `${svg ? "svg" : "html"}:${arg.value}`;
+    }
+    const name = symbol.name.replace(/ElementFactory$/, "").toLowerCase();
+    return name === "anchor" ? "html:a" : name === "" ? undefined : `html:${name}`;
+  }
+
+  /** The function or variable in the project a symbol stands for. */
+  async refOf(symbol: TsSymbol): Promise<DeclRef | undefined> {
+    const K = this.K;
+    const decl = symbol.declarations[0];
+    if (decl === undefined || !defaultInclude(decl.path)) return undefined;
+    const wanted = new Set([K.FunctionDeclaration, K.ArrowFunction, K.FunctionExpression, K.VariableDeclaration, K.ExportAssignment, K.MethodDeclaration]);
+    if (!wanted.has(decl.kind)) return undefined;
+    const node = await decl.resolve();
+    const file = node !== undefined ? await this.project.program.getSourceFile(decl.path) : undefined;
+    if (node === undefined || file === undefined || file.isDeclarationFile) return undefined;
+    return { fileName: file.fileName, key: declKey(file, node) };
+  }
+
+  valueOf(type: TsType | undefined): Promise<Value> {
+    if (type === undefined) return Promise.resolve(UNKNOWN);
+    let known = this.values.get(type.id);
+    if (known === undefined) {
+      this.values.set(type.id, Promise.resolve(UNKNOWN)); // a type that contains itself
+      known = this.readValue(type);
+      this.values.set(type.id, known);
+    }
+    return known;
+  }
+
+  private async readValue(type: TsType): Promise<Value> {
+    if (type.isUnionType()) {
+      const members = await type.getTypes();
+      if (members.length > 40) return UNKNOWN;
+      const values: Value[] = [];
+      for (const m of members) values.push(await this.valueOf(m));
+      return oneOf(values);
+    }
+    if (type.isStringLiteralType() || type.isNumberLiteralType()) return lit(type.value);
+    if (type.isIntrinsicType()) {
+      switch (type.intrinsicName) {
+        case "string": return { k: "str" };
+        case "number": return { k: "num" };
+        case "boolean": return { k: "bool" };
+        case "true": return lit(true);
+        case "false": return lit(false);
+        case "null": return lit(null);
+        case "undefined":
+        case "void": return lit(undefined);
+        default: return UNKNOWN;
+      }
+    }
+    if (type.isTemplateLiteralType() || type.isStringMappingType()) return { k: "str" };
+    if (type.isIntersectionType()) return { k: "?", is: "obj" };
+    if (!type.isObjectType()) return UNKNOWN;
+    const symbol = await this.symbolOf(type);
+    const path = symbol?.declarations[0]?.path ?? "";
+    if ((symbol?.name === "Signal" || symbol?.name === "WritableSignal") && FIA_FILE.test(path)) {
+      const [of] = type.isTypeReference() ? await this.checker.getTypeArguments(type) : [];
+      return { k: "sig", of: await this.valueOf(of), writable: symbol.name === "WritableSignal" };
+    }
+    if ((symbol?.name === "Array" || symbol?.name === "ReadonlyArray") && LIB_FILE.test(path)) {
+      const [of] = await this.checker.getTypeArguments(type);
+      return { k: "arr", item: await this.valueOf(of) };
+    }
+    const callable = (await this.checker.getSignaturesOfType(type, 0)).length > 0;
+    return { k: "?", is: callable ? "fn" : "obj" };
+  }
+}
+
+/** A file's facts, with the other project files it refers to. */
+export interface ReadFile {
+  readonly tree: TreeFile;
+  readonly calls: readonly CallNode[];
+  readonly refFiles: ReadonlySet<string>;
+}
+
+interface Named extends TsNode { readonly name?: TsNode }
+
+/** Read a file's facts. */
+export async function readTreeFile(file: TsSourceFile, project: TsProject, K: TsSyntaxKind, facts: TypeFacts): Promise<ReadFile> {
+  const checker = project.checker;
+  const calls: CallNode[] = [];
+  const typed: TsNode[] = [];
+  const importNames: TsNode[] = [];
+  const decls = new Map<string, TsNode>();
+  const add = (n: TsNode): void => { decls.set(declKey(file, n), n); };
+
+  const visit = (n: TsNode): void => {
+    switch (n.kind) {
+      case K.CallExpression:
+        calls.push(n as CallNode);
+        break;
+      case K.FunctionDeclaration:
+      case K.ArrowFunction:
+      case K.FunctionExpression:
+      case K.MethodDeclaration:
+      case K.ExportAssignment:
+        add(n);
+        break;
+      case K.VariableDeclaration:
+      case K.Parameter:
+      case K.BindingElement: {
+        if (n.kind === K.VariableDeclaration) add(n);
+        const name = (n as Named).name;
+        if (name?.kind === K.Identifier) typed.push(name);
+        break;
+      }
+      case K.ImportSpecifier:
+      case K.ImportClause:
+      case K.NamespaceImport: {
+        const name = (n as Named).name;
+        if (name !== undefined) importNames.push(name);
+        break;
+      }
+      case K.PropertyAccessExpression:
+      case K.ElementAccessExpression:
+      case K.NewExpression: {
+        const p = n.parent;
+        const inner = p !== undefined && (p.kind === K.PropertyAccessExpression || p.kind === K.ElementAccessExpression || p.kind === K.CallExpression) && (p as CallNode).expression === n;
+        if (!inner) typed.push(n);
+        break;
+      }
+      // A type's own nodes hold no values
+      case K.InterfaceDeclaration:
+      case K.TypeAliasDeclaration:
+        return;
+    }
+    n.forEachChild(visit);
+  };
+  file.forEachChild(visit);
+
+  const fia = new Map<CallNode, FiaCall>();
+  const tagOf = new Map<CallNode, QualTag>();
+  const factoryOf = new Map<CallNode, string>();
+  const helperOf = new Map<CallNode, string>();
+  const libOf = new Map<CallNode, string>();
+  const targets = new Map<CallNode, DeclRef>();
+  const imports = new Map<TsNode, DeclRef>();
+  const types = new Map<TsNode, Value>();
+  const refFiles = new Set<string>();
+  const refer = (ref: DeclRef): DeclRef => {
+    if (ref.fileName !== file.fileName) refFiles.add(ref.fileName);
+    return ref;
+  };
+
+  // Every request about this file at once: the server answers in order
+  const [calleeTypes, importSymbols, nodeTypes, callTypes] = await Promise.all([
+    calls.length > 0 ? checker.getTypeAtLocation(calls.map((c) => c.expression)) : [],
+    importNames.length > 0 ? checker.getSymbolAtLocation(importNames) : [],
+    typed.length > 0 ? checker.getTypeAtLocation(typed) : [],
+    calls.length > 0 ? checker.getTypeAtLocation(calls) : [],
+  ]);
+
+  const callees = await Promise.all(calls.map((_, i) => facts.calleeOf(calleeTypes[i])));
+  calls.forEach((call, i) => {
+    const c = callees[i]!;
+    if (c.kind !== undefined) fia.set(call, c.kind);
+    if (c.factory !== undefined) factoryOf.set(call, c.factory);
+    if (c.tag !== undefined) tagOf.set(call, c.tag);
+    if (c.helper !== undefined) helperOf.set(call, c.helper);
+    if (c.lib !== undefined) libOf.set(call, c.lib);
+    if (c.target !== undefined) targets.set(call, refer(c.target));
+  });
+
+  await Promise.all(importNames.map(async (name, i) => {
+    const symbol = importSymbols[i];
+    if (symbol === undefined) return;
+    const target = await checker.getAliasedSymbol(symbol);
+    const ref = await facts.refOf(target);
+    if (ref !== undefined) imports.set(name, refer(ref));
+  }));
+
+  await Promise.all([
+    ...typed.map(async (n, i) => { types.set(n, await facts.valueOf(nodeTypes[i])); }),
+    ...calls.map(async (c, i) => {
+      // Elements and control flow have their own values
+      const kind = fia.get(c);
+      if (kind === undefined || kind === "signal") types.set(c, await facts.valueOf(callTypes[i]));
+    }),
+  ]);
+
+  return { tree: { file, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, decls }, calls, refFiles };
+}

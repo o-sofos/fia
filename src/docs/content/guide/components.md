@@ -52,7 +52,7 @@ Badge({ count: $(Mut(0)) });
 
 ## Children
 
-A layout component takes a callback and calls it where the content goes, just like the element functions do:
+A layout component takes a callback and calls it where the content goes, just like the element functions do. [`fia/check`](type-safety.md#fia-check) follows it, so content that isn't allowed where the component puts it is an error at compile time:
 
 ```ts
 function Card(props: { title: string }, children: () => void) {

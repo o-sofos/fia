@@ -798,7 +798,7 @@ Badge({ count: $(Mut(0)) });
 
 ## Children
 
-A layout component takes a callback and calls it where the content goes, just like the element functions do:
+A layout component takes a callback and calls it where the content goes, just like the element functions do. [\`fia/check\`](type-safety.md#fia-check) follows it, so content that isn't allowed where the component puts it is an error at compile time:
 
 \`\`\`ts
 function Card(props: { title: string }, children: () => void) {
@@ -1932,7 +1932,7 @@ html({ lang: "en" }, () => {
 
 ### W114
 
-**Invalid HTML5 or SVG parent–child nesting.** Browsers silently rewrite invalid markup when parsing SSR/prerendered HTML (auto-closing \`<p>\`, injecting \`<tbody>\`, foster-parenting tags out of \`<table>\`, dropping nested \`<form>\`s, breaking out of \`<svg>\`), which causes hydration mismatches (\`W108\`), broken layout, and accessibility bugs. \`fia/check\` validates direct-child allowlists, orphan elements, phrasing-only parents (including transparent \`<a>\`/\`<ins>\`/\`<del>\` pass-through), forbidden ancestors, HTML↔SVG namespace boundaries, SVG internals, and ordering/cardinality (\`summary\`, \`legend\`, \`figcaption\`, \`source\`/\`img\`, \`caption\`/\`thead\`/\`tfoot\`, \`hgroup\`, \`head\`), propagating through helper functions while resetting at \`Portal()\`, \`template()\`, and \`svgForeignObject()\`:
+**Invalid HTML5 or SVG parent–child nesting.** Browsers silently rewrite invalid markup when parsing SSR/prerendered HTML (auto-closing \`<p>\`, injecting \`<tbody>\`, foster-parenting tags out of \`<table>\`, dropping nested \`<form>\`s, breaking out of \`<svg>\`), which causes hydration mismatches (\`W108\`), broken layout, and accessibility bugs. \`fia/check\` validates direct-child allowlists, orphan elements, phrasing-only parents (including transparent \`<a>\`/\`<ins>\`/\`<del>\` pass-through), forbidden ancestors, HTML↔SVG namespace boundaries, SVG internals, and ordering/cardinality (\`summary\`, \`legend\`, \`figcaption\`, \`source\`/\`img\`, \`caption\`/\`thead\`/\`tfoot\`, \`hgroup\`, \`head\`), following components wherever they are called and resetting at \`Portal()\`, \`template()\`, and \`svgForeignObject()\`:
 
 \`\`\`ts
 p(() => {
@@ -1945,6 +1945,22 @@ table(() => {
 
 section(() => {
   div("Valid"); // ✅
+});
+\`\`\`
+
+Components are checked with the arguments of each call, so content you pass as a callback is checked where the component puts it, and the error is on the line that puts it there:
+
+\`\`\`ts
+function Panel(name: string, children: () => void) {
+  p(() => {
+    span(name);
+    children();
+  });
+}
+
+Panel("Fine", () => span("inline"));
+Panel("Wrong", () => {
+  div("block"); // ❌ W114: Panel puts it inside a <p>
 });
 \`\`\`
 
@@ -2085,7 +2101,7 @@ p("Bonjour tout le monde", { lang: "fr" });
 
 ### W210
 
-**A heading skips a level**, such as an \`h4\` right after an \`h2\` (best practice, WCAG 1.3.1). Screen-reader users move around a page by its headings, and a skipped level suggests missing content. Go down one level at a time and change how a heading looks with CSS, not by picking a different level. Turn best-practice rules off with \`bestPractices: false\`.
+**A heading skips a level**, such as an \`h4\` right after an \`h2\` (best practice, WCAG 1.3.1). Screen-reader users move around a page by its headings, and a skipped level suggests missing content. \`fia/check\` follows headings through components and the callbacks passed to them, so a \`Card\` that renders an \`h2\` around an \`h4\` you passed is reported on your \`h4\`. Go down one level at a time and change how a heading looks with CSS, not by picking a different level. Turn best-practice rules off with \`bestPractices: false\`.
 
 ### W211
 
