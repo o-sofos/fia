@@ -12,7 +12,7 @@ type AriaIdReference = string;
 type AriaIdReferenceList = string;
 type AriaUndefineable<T extends string> = T | "undefined";
 
-export type AriaHasPopupValue = AriaBoolean | "menu" | "listbox" | "tree" | "grid" | "dialog" | "non-modal-dialog";
+export type AriaHasPopupValue = AriaBoolean | "menu" | "listbox" | "tree" | "grid" | "dialog";
 
 interface AriaStateValueMap {
 	// Simple boolean
@@ -26,7 +26,7 @@ interface AriaStateValueMap {
 
 	// Boolean with undefined
 	"aria-expanded": AriaUndefineable<AriaBoolean>;
-	"aria-grabbed": AriaUndefineable<AriaBoolean> | "deprecated";
+	"aria-grabbed": AriaUndefineable<AriaBoolean>;
 	"aria-hidden": AriaUndefineable<AriaBoolean>;
 
 	// Enumerated

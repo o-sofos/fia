@@ -82,8 +82,8 @@ export type Value =
   | { readonly k: "fn"; readonly fn: Closure }
   /** An object literal; `open` when a spread or a computed key may add properties. */
   | { readonly k: "obj"; readonly props: ReadonlyMap<string, PropValue>; readonly open: boolean }
-  /** An array; each item is one of `items`' values. */
-  | { readonly k: "arr"; readonly item: Value }
+  /** An array; each item is one of `items`' values. `single`: it has one item at most. */
+  | { readonly k: "arr"; readonly item: Value; readonly single?: boolean }
   /** A signal of a value. */
   | { readonly k: "sig"; readonly of: Value; readonly writable: boolean }
   /** An element the page renders. */
@@ -211,7 +211,7 @@ export interface RenderBranches { readonly kind: "alt"; readonly branches: reado
 /** Content that may not be there: an `if` without `else`, `Show` with one branch. */
 export interface RenderOptional { readonly kind: "opt"; readonly body: readonly RenderNode[] }
 /** Content rendered any number of times: `Each`, `.map()`, a loop. */
-export interface RenderRepeat { readonly kind: "repeat"; readonly body: readonly RenderNode[] }
+export interface RenderRepeat { readonly kind: "repeat"; readonly body: readonly RenderNode[]; /** Whether it is once at most: its list has one item. */ readonly single?: boolean }
 /** Content rendered into another part of the document: `Portal`, `mount`, and what an effect or `onMount` creates. */
 export interface RenderDetached { readonly kind: "detached"; readonly call: CallNode; readonly file: TreeFile; readonly via: "Portal" | "mount" | "later"; readonly frame: Frame | undefined; readonly body: readonly RenderNode[] }
 /** Something that may render content the source doesn't show. */
@@ -271,6 +271,8 @@ export interface TreeFile {
   readonly types: ReadonlyMap<TsNode, Value>;
   /** Its calls that add or remove a listener on `document` or `window`. */
   readonly globalListeners: readonly GlobalListener[];
+  /** Whether it sets `document.title`. */
+  readonly setsTitle: boolean;
   /** The file's functions and variables, by {@link declKey}. */
   readonly decls: ReadonlyMap<string, TsNode>;
 }
@@ -557,8 +559,10 @@ export class Interpreter {
             else for (const d of list.declarations) this.bindUnknown(file, d, env);
           } else this.eval(file, n.initializer, env, into);
         }
+        let single = false;
         if (n.expression !== undefined) {
           const items = this.eval(file, n.expression, env, into);
+          single = n.kind === K.ForOfStatement && items.k === "arr" && items.single === true;
           const list = n.initializer as Partial<ListNode> | undefined;
           const loopVar = n.kind === K.ForOfStatement ? list?.declarations?.[0] : undefined;
           if (loopVar !== undefined && items.k === "arr") this.bind(file, loopVar, items.item, env, into);
@@ -566,7 +570,7 @@ export class Interpreter {
         if (n.condition !== undefined) this.eval(file, n.condition, env, nodes);
         const inner = this.maybe(() => this.runStatements(file, [n.statement], env, nodes));
         done.returns.push(...inner.returns);
-        this.push(into, { kind: "repeat", body: nodes });
+        this.push(into, { kind: "repeat", body: nodes, single });
         if (inner.returns.length > 0) absorb({ returns: [], ends: false, mayEnd: true });
       } else if (this.isFunction(s) || s.kind === K.ClassDeclaration) {
         // Runs only when called
@@ -808,7 +812,7 @@ export class Interpreter {
       case K.ObjectLiteralExpression:
         return this.evalObject(file, node as ObjectNode, env, out);
       case K.ArrayLiteralExpression:
-        return { k: "arr", item: oneOf((node as ArrayNode).elements.map((e) => {
+        return { k: "arr", single: (node as ArrayNode).elements.length < 2 && !(node as ArrayNode).elements.some((e) => e.kind === K.SpreadElement), item: oneOf((node as ArrayNode).elements.map((e) => {
           if (e.kind !== K.SpreadElement) return this.eval(file, e, env, out);
           const inner = this.eval(file, (e as ExpressionHolder).expression, env, out);
           return inner.k === "arr" ? inner.item : UNKNOWN;
@@ -1274,11 +1278,29 @@ export class Interpreter {
       if (caller === undefined && !this.isArgument(fn)) return token(true);
       const call = caller?.call ?? (fn.parent as CallNode);
       const others = call.arguments.filter((a) => !this.isWithin(fn, a));
+      // An item is the same one in every list of the same items: tabs, and their panels
+      const list = d === fn.parameters[0] ? this.listOf(caller?.file ?? file, call) : undefined;
+      if (list !== undefined) {
+        const of = this.origin(caller?.file ?? file, list, caller?.parent ?? frame, depth + 1);
+        return path.reduce((o, key) => this.originOfProperty(o, key), { key: `\u0001item of ${of.key.replace(/[\u0001\u0002]/g, "|")}\u0002`, fromCaller: of.fromCaller });
+      }
       return token(others.some((a) => this.origin(caller?.file ?? file, a, caller?.parent ?? frame, depth + 1).fromCaller));
     }
     const arg = caller.call.arguments[fn.parameters.indexOf(d as BindingNode)];
     if (arg === undefined || arg.kind === K.SpreadElement) return token();
     return path.reduce((o, key) => this.originOfProperty(o, key), this.origin(caller.file, arg, caller.parent, depth + 1));
+  }
+
+  /** What `Each(list, item => ...)` or `list.map(item => ...)` goes through. */
+  private listOf(file: TreeFile, call: CallNode): TsNode | undefined {
+    const K = this.K;
+    const { expression } = call;
+    let list: TsNode | undefined;
+    if (file.fia.get(call) === "control" && expression.getText(file.file).split(".").pop() === "Each") list = call.arguments[0];
+    else if (expression.kind === K.PropertyAccessExpression && /^(?:map|forEach|flatMap)$/.test((expression as AccessNode).name.getText(file.file)) && file.libOf.get(call) !== undefined) list = (expression as AccessNode).expression;
+    // Each(() => items, ...)
+    while (list !== undefined && this.isFunction(list) && list.body !== undefined && list.body.kind !== K.Block) list = list.body;
+    return list !== undefined && this.isFunction(list) ? undefined : list;
   }
 
   /** Whether a callee is a parameter of its function, or a property of one. */
@@ -1339,9 +1361,10 @@ export class Interpreter {
       if (fn !== undefined) {
         const body: RenderNode[] = [];
         const from = name === "from" ? args[0] : receiver;
-        const item = from?.k === "arr" ? from.item : from?.k === "sig" && from.of.k === "arr" ? from.of.item : UNKNOWN;
+        const list = from?.k === "sig" ? from.of : from;
+        const item = list?.k === "arr" ? list.item : UNKNOWN;
         const result = this.callback(fn, name.startsWith("reduce") ? [UNKNOWN, item, NUMBER] : [item, NUMBER], call, file, body);
-        this.push(out, { kind: "repeat", body });
+        this.push(out, { kind: "repeat", body, single: list?.k === "arr" && list.single === true });
         if (name === "map" || name === "flatMap" || name === "from") return { k: "arr", item: result };
         if (name === "filter") return receiver ?? UNKNOWN;
       }
@@ -1363,7 +1386,7 @@ export class Interpreter {
       const body: RenderNode[] = [];
       const list = items?.k === "sig" ? items.of : items;
       this.callback(args[1], [list?.k === "arr" ? list.item : UNKNOWN, NUMBER], call, file, body);
-      this.push(out, { kind: "repeat", body });
+      this.push(out, { kind: "repeat", body, single: list?.k === "arr" && list.single === true });
       return UNDEFINED;
     }
     const last = args[2] ?? args[1];

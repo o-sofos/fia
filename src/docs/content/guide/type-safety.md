@@ -51,7 +51,9 @@ div({
 ```ts
 const open = $(Mut(false)); // @hide
 button({ textContent: "Menu", ariaExpanded: $(() => (open.value ? "true" : "false")), ariaHasPopup: "menu" });
-div({ role: "listbox", ariaLabel: "Fruits" });
+div({ role: "listbox", ariaLabel: "Fruits", tabIndex: 0 }, () => {
+  div("Apple", { role: "option", ariaSelected: true });
+});
 ```
 
 `img` requires `alt` the same way. The types catch what can be known from one call. [`fia/check`](#names) follows names and labels through your components, and the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast.
@@ -166,8 +168,13 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W203](../errors.md#w203), [W204](../errors.md#w204) | a button or link that has, or may have, no accessible name |
 | [W205](../errors.md#w205) | a form field that has, or may have, no label |
 | [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
+| [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
+| [W213](../errors.md#w213), [W225](../errors.md#w225), [W227](../errors.md#w227), [W228](../errors.md#w228) | a table without headers, a video without captions, a page that can't be zoomed or refreshes itself |
+| [W214](../errors.md#w214), [W217](../errors.md#w217), [W241](../errors.md#w241) | an id used twice, a reference to an id nothing has, a label for nothing |
+| [W218](../errors.md#w218) | a control that can take focus while hidden from screen readers |
+| [W222](../errors.md#w222), [W224](../errors.md#w224) | a style in the source that removes the focus outline, or makes text unreadable |
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
@@ -256,6 +263,21 @@ button({ onclick: save }, (el) => iconFont(el));
 ```
 
 An `@fia-allow` with no reason, or with nothing left to allow, is an error itself ([W122](../errors.md#w122)). To adopt the rules step by step in an existing app, pass `accessibility: "proven"` to `check()`: it then reports only names that are certainly missing.
+
+### Roles, ids and pages {#structure}
+
+The same strictness holds for structure. A `tab` must be in a `tablist`, a `listbox` must have options, an ARIA attribute must fit its element's role, and everything `ariaControls`, `ariaDescribedBy` or `htmlFor` points at must exist. The rules come from [WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/) and [ARIA in HTML](https://www.w3.org/TR/html-aria/). Ids are compared by what they are made of, so tabs and their panels may come from two lists:
+
+```ts
+declare const tabs: readonly { id: string; name: string }[]; // @hide
+declare function select(id: string): void; // @hide
+div({ role: "tablist", ariaLabel: "Account" }, () => {
+  Each(tabs, (t) => button(t.name, { role: "tab", id: `tab-${t.id}`, ariaControls: `panel-${t.id}` }, () => select(t.id)));
+});
+Each(tabs, (t) => div({ role: "tabpanel", id: `panel-${t.id}`, ariaLabelledBy: `tab-${t.id}` }, () => p(t.name)));
+```
+
+Colours and focus outlines mostly live in CSS files, which the check doesn't read. There it reports only what the source itself proves wrong, and the [audit](accessibility.md) checks the rest in the rendered page.
 
 ### Code that works but is slow {#fia-check-performance}
 

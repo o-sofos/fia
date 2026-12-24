@@ -80,7 +80,7 @@ Props set DOM properties or attributes, by name. Fia knows which names are prope
 
 ```ts
 const active = $(Mut(false)); // @hide
-div({
+section({
   id: "panel",
   class: { panel: true, active },
   style: { display: "flex", gap: "1rem" },
@@ -149,7 +149,7 @@ For resources tied to a component rather than an element, use [`onCleanup`](reac
 At the top level of `main.ts`, `html`, `head` and `body` don't create new elements: they render into the page's own. The page's language, title, metadata and content all come from TypeScript:
 
 ```ts
-import { $, Mut, html, head, body, title, meta, h1, button } from "fia";
+import { $, Mut, html, head, body, title, meta, main, h1, button } from "fia";
 
 const count = $(Mut(0));
 const label = $(() => `Clicked ${count.value} times`);
@@ -161,8 +161,10 @@ html({ lang: "en" }, () => {
     meta({ property: "og:title", content: "A counter" });
   });
   body({ class: "app" }, () => {
-    h1("Counter");
-    button({ textContent: label, onclick: () => count.value++ });
+    main(() => {
+      h1("Counter");
+      button({ textContent: label, onclick: () => count.value++ });
+    });
   });
 });
 ```
@@ -189,7 +191,7 @@ head(() => {
   meta({ name: "color-scheme", content: "light dark" });
   meta({ name: "theme-color", content: "#ffffff", media: "(prefers-color-scheme: light)" });
   meta({ name: "theme-color", content: "#111111", media: "(prefers-color-scheme: dark)" });
-  meta({ httpEquiv: "refresh", content: "30; url=/next" });
+  meta({ httpEquiv: "content-security-policy", content: "default-src 'self'" });
   style({ body: { margin: 0, padding: "1rem" } }, { media: "screen" });
   script({ type: "importmap" }, { imports: { fia: "/esm/fia.js" } });
   script({ type: "application/ld+json" }, { "@context": "https://schema.org", "@type": "WebSite", name: "My app" });

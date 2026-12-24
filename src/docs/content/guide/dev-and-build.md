@@ -3,11 +3,11 @@
 A Fia app needs no HTML file. `html()`, `head()` and `body()` at the top level of `main.ts` say what goes in the page (see [Elements](elements.md#the-page-html-head-and-body)), and `fia/build` generates the rest: it serves the app while you work and builds it for production. Import CSS from `main.ts` (`import "./style.css"`) and the bundler adds it to the page.
 
 ```ts title="src/main.ts"
-import { body, h1, head, html, title } from "fia";
+import { body, h1, head, html, main, title } from "fia";
 
 html({ lang: "en" }, () => {
   head(() => title("My app"));
-  body(() => h1("Hello, Fia!"));
+  body(() => main(() => h1("Hello, Fia!")));
 });
 ```
 

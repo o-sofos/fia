@@ -4,6 +4,8 @@
  * (`fia/check`). Data only: nothing here touches the DOM.
  */
 
+import { ELEMENT_ROLES, GLOBAL_ATTRS, NO_ARIA, ROLE_ATTRS, ROLE_CONTEXT, ROLE_OWNS, UNNAMED_ELEMENTS, UNNAMED_ROLES } from "./aria-tables";
+
 /** A set of space-separated words. */
 export const words = (s: string): Set<string> => new Set(s.split(" "));
 
@@ -110,10 +112,10 @@ export const WIDGET_ROLES = /*#__PURE__*/ words(
   "button link checkbox switch radio slider spinbutton textbox searchbox combobox tab menuitem menuitemcheckbox menuitemradio treeitem option gridcell scrollbar",
 );
 
-export const AUTOFILL = /*#__PURE__*/ words(
+const AUTOFILL = /*#__PURE__*/ words(
   "name honorific-prefix given-name additional-name family-name honorific-suffix nickname email username new-password current-password one-time-code organization-title organization street-address address-line1 address-line2 address-line3 address-level4 address-level3 address-level2 address-level1 country country-name postal-code cc-name cc-given-name cc-additional-name cc-family-name cc-number cc-exp cc-exp-month cc-exp-year cc-csc cc-type transaction-currency transaction-amount language bday bday-day bday-month bday-year sex url photo tel tel-country-code tel-national tel-area-code tel-local tel-local-prefix tel-local-suffix tel-extension impp",
 );
-export const AUTOFILL_PREFIX = /*#__PURE__*/ words("shipping billing home work mobile fax pager");
+const AUTOFILL_PREFIX = /*#__PURE__*/ words("shipping billing home work mobile fax pager");
 
 const PLACEHOLDER_ALT = /*#__PURE__*/ words(
   "image img photo picture graphic icon spacer untitled placeholder alt logo.png image.png photo.jpg",
@@ -200,8 +202,129 @@ export function implicitRoleOf(tag: string, attr: (name: string) => string | und
       return "separator";
     case "fieldset":
     case "details":
+    case "optgroup":
       return "group";
+    case "article":
+      return "article";
+    case "thead":
+    case "tbody":
+    case "tfoot":
+      return "rowgroup";
+    case "search":
+      return "search";
+    case "output":
+      return "status";
     default:
       return /^h[1-6]$/.test(tag) ? "heading" : "generic";
   }
+}
+
+/** Reads an attribute of an element: its value, or undefined when it isn't there. */
+export type ReadAttr = (name: string) => string | undefined;
+
+/** An element's row in ARIA in HTML: `a[href]`, `input[checkbox]`, `div`. */
+function rowOf(tag: string, attr: ReadAttr): string {
+  const has = (name: string): boolean => attr(name) !== undefined;
+  if (tag === "a" || tag === "area") return has("href") ? `${tag}[href]` : tag;
+  if (tag === "img") return attr("alt") === "" ? "img[decorative]" : tag;
+  if (tag === "select") return implicitRoleOf(tag, attr) === "listbox" ? "select[list]" : tag;
+  if (tag !== "input") return tag;
+  const type = (attr("type") ?? "text").toLowerCase();
+  if (has("list") && ["text", "search", "tel", "url", "email"].includes(type)) return "input[list]";
+  return `input[${type}]` in ELEMENT_ROLES ? `input[${type}]` : "input[text]";
+}
+
+/**
+ * The roles an HTML element may be given; undefined when it may have any.
+ * `around` is the role of the list around a `li`, or of the table around a
+ * cell or row: in anything else they are plain elements.
+ */
+export function allowedRoles(tag: string, attr: ReadAttr, around?: string): ReadonlySet<string> | undefined {
+  if (tag === "li" && around !== undefined && around !== "list") return undefined;
+  if ((tag === "td" || tag === "th" || tag === "tr") && around !== undefined && !TABLES.has(around)) return undefined;
+  const roles = ELEMENT_ROLES[rowOf(tag, attr)];
+  return roles === undefined || roles === "*" ? undefined : words(roles);
+}
+
+const TABLES = /*#__PURE__*/ words("table grid treegrid");
+
+/** Every ARIA attribute the tables of WAI-ARIA 1.2 know: later ones (aria-description) aren't judged. */
+const KNOWN_ATTRS = /*#__PURE__*/ words(`${GLOBAL_ATTRS} ${/*#__PURE__*/ Object.values(ROLE_ATTRS).join(" ")}`);
+const EVERY_ROLE = /*#__PURE__*/ words(GLOBAL_ATTRS);
+
+/** Whether a role supports an ARIA attribute. */
+export function supports(role: string, attribute: string): boolean {
+  return EVERY_ROLE.has(attribute) || !KNOWN_ATTRS.has(attribute) || (ROLE_ATTRS[role]?.split(" ").includes(attribute) ?? false);
+}
+
+const PLAIN = /*#__PURE__*/ words(NO_ARIA);
+
+/** Why an element can't have an ARIA attribute whatever its role; undefined when it can. */
+export function refuses(tag: string, attr: ReadAttr, attribute: string): string | undefined {
+  if (PLAIN.has(rowOf(tag, attr))) return attribute === "aria-hidden" && ["br", "picture", "wbr", "img"].includes(tag) ? undefined : "takes no ARIA attributes";
+  if (attribute === "aria-hidden" && tag === "body" && attr(attribute) === "true") return "holds the whole page, which this hides from screen readers";
+  const type = attr("type")?.toLowerCase();
+  if (attribute === "aria-checked" && tag === "input" && (type === "checkbox" || type === "radio")) return "tells screen readers itself whether it is checked, with checked";
+  return undefined;
+}
+
+const NAMELESS_ROLES = /*#__PURE__*/ words(UNNAMED_ROLES);
+const NAMELESS_ELEMENTS = /*#__PURE__*/ words(UNNAMED_ELEMENTS);
+
+/** Whether an element can't have a name, so an `aria-label` on it is ignored. `role` is its `role` attribute's. */
+export function cantBeNamed(tag: string, role: string | undefined, attr: ReadAttr): boolean {
+  return role !== undefined ? NAMELESS_ROLES.has(role) || role === "none" : NAMELESS_ELEMENTS.has(rowOf(tag, attr));
+}
+
+/** The roles one of which must be around an element with this role; undefined when any place will do. */
+export const contextOf = (role: string): readonly string[] | undefined => ROLE_CONTEXT[role]?.split(" ");
+
+/** The roles one of which an element with this role must contain; undefined when it needs none. */
+export const ownsOf = (role: string): readonly string[] | undefined => ROLE_OWNS[role]?.split(" ");
+
+/** Whether what is in an element belongs to the element around it: it has no meaning of its own. */
+export const isTransparent = (role: string): boolean => role === "generic" || role === "none" || role === "presentation";
+
+/** Roles that may group the children of a widget: a `group` of options, a `rowgroup` of rows. */
+export const GROUPS = /*#__PURE__*/ words("group rowgroup");
+
+/** Landmarks people jump between by name when there is more than one. */
+export const LANDMARKS = /*#__PURE__*/ words("banner complementary contentinfo form main navigation region search");
+
+/** Form controls a `label` can label. */
+export const LABELABLE = /*#__PURE__*/ words("button input meter output progress select textarea");
+
+/** Why a link goes nowhere: `"#"`; undefined when it goes somewhere. */
+export function goesNowhere(href: string): string | undefined {
+  const to = href.trim();
+  if (to === "") return "an empty href, which reloads the page";
+  if (to === "#") return 'href: "#", which jumps to the top of the page';
+  return /^javascript:/i.test(to) ? "a javascript: href, which isn't a place" : undefined;
+}
+
+/** What in a viewport `meta` stops people from zooming to 200%. */
+export function blocksZoom(content: string): string | undefined {
+  const scalable = /user-scalable\s*=\s*(?:no|0)\b/i.exec(content);
+  if (scalable !== null) return scalable[0];
+  const max = /maximum-scale\s*=\s*([\d.]+)/i.exec(content);
+  return max !== null && Number(max[1]) < 2 ? max[0] : undefined;
+}
+
+/** The delay in seconds of a refresh `meta` that leaves people too little time; undefined when it is fine. */
+export function refreshDelay(content: string): number | undefined {
+  const seconds = Number.parseFloat(content);
+  return seconds > 0 && seconds < 72000 ? seconds : undefined;
+}
+
+/** Whether a `track` gives captions; without a `kind` it is subtitles. */
+export const isCaptions = (kind: string | undefined): boolean => ["captions", "subtitles"].includes((kind ?? "subtitles").toLowerCase());
+
+/** Whether an `autocomplete` value is one browsers know: `email`, `shipping postal-code`. */
+export function validAutofill(autocomplete: string): boolean {
+  const value = autocomplete.trim().toLowerCase();
+  if (value === "on" || value === "off" || value === "") return true;
+  const tokens = value.split(/\s+/);
+  if (tokens[tokens.length - 1] === "webauthn") tokens.pop();
+  const field = tokens.pop();
+  return field !== undefined && AUTOFILL.has(field) && tokens.every((t) => t.startsWith("section-") || AUTOFILL_PREFIX.has(t));
 }

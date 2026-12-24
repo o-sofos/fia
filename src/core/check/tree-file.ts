@@ -195,8 +195,14 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
   const decls = new Map<string, TsNode>();
   const add = (n: TsNode): void => { decls.set(declKey(file, n), n); };
 
+  let setsTitle = false;
   const visit = (n: TsNode): void => {
     switch (n.kind) {
+      case K.BinaryExpression: {
+        const { left, operatorToken } = n as TsNode & { readonly left: TsNode; readonly operatorToken: TsNode };
+        if (operatorToken.kind === K.EqualsToken && left.kind === K.PropertyAccessExpression && /^(?:window\.)?document\.title$/.test(left.getText(file))) setsTitle = true;
+        break;
+      }
       case K.CallExpression:
         calls.push(n as CallNode);
         break;
@@ -303,5 +309,5 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     }),
   ]);
 
-  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, decls }, calls, refFiles };
+  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, setsTitle, decls }, calls, refFiles };
 }

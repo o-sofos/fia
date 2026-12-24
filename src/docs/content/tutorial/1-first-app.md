@@ -9,15 +9,17 @@ You need a project with Fia installed; [Installation](../installation.md#your-fi
 Every HTML tag has a function with the same name. Calling it creates the element and appends it to the current parent:
 
 ```ts
-import { body, h1, p } from "fia";
+import { body, h1, main, p } from "fia";
 
 body(() => {
-  h1("My tasks");
-  p("Nothing is reactive yet.");
+  main(() => {
+    h1("My tasks");
+    p("Nothing is reactive yet.");
+  });
 });
 ```
 
-`body()` renders into the page's own `<body>`. Everything created inside its callback is appended to it, and every element takes a callback the same way: pass a **children callback** to nest, and everything created inside it is appended to the new element.
+`body()` renders into the page's own `<body>`. Everything created inside its callback is appended to it, and every element takes a callback the same way: pass a **children callback** to nest, as `main()` does here, and everything created inside it is appended to the new element.
 
 ```ts
 div({ class: "tasks" }, () => {

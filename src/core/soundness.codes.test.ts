@@ -76,35 +76,43 @@ const GATES: Readonly<Record<string, Gate>> = {
   W204: { by: "check", note: "`a()` and `a(href)` are compiler errors." },
   W205: { by: "check", note: "Follows ids and labels through components and lists." },
   W206: { by: "check", note: "`iframe` without `title` is a compiler error." },
-  W207: { by: "compiler", note: "`html()` requires `lang`. The audit reports a page with its own HTML file, and a value that isn't a language." },
-  W208: { by: "audit", note: "" },
-  W209: { by: "audit", note: "" },
+  W207: { by: "compiler", note: "`html()` requires `lang`. `fia/check` reports a value that isn't a language, and the audit a page with its own HTML file." },
+  W208: { by: "check", note: "For a `lang` written in the source." },
+  W209: { by: "check", note: "When the source has a `head()`. The audit reports a page with its own HTML file." },
   W210: { by: "check", note: "In the headings one component renders, with the components it calls. The audit reports the whole page." },
   W211: { by: "check", note: "`h1()` to `h6()` with no arguments are compiler errors." },
-  W212: { by: "audit", note: "" },
-  W213: { by: "audit", note: "" },
-  W214: { by: "audit", note: "" },
-  W215: { by: "audit", note: "The types reject roles, attributes and values ARIA doesn't have." },
-  W216: { by: "audit", note: "The types require them where the role is written with its other props." },
-  W217: { by: "audit", note: "" },
-  W218: { by: "audit", note: "" },
+  W212: { by: "audit", note: "`fia/check` reports the same mistakes as W114." },
+  W213: { by: "check", note: "Including rows that components and lists render." },
+  W214: { by: "check", note: "Including an id a list repeats." },
+  W215: { by: "compiler", note: "Values from outside the program are checked by the audit." },
+  W216: { by: "compiler", note: "When the role is written in the element's props." },
+  W217: { by: "check", note: "Follows ids through components, lists and portals." },
+  W218: { by: "check", note: "Including a region that is hidden only at times." },
   W219: { by: "audit", note: "" },
   W220: { by: "compiler", note: "`tabIndex` is `0` or `-1`." },
   W221: { by: "audit", note: "" },
-  W222: { by: "audit", note: "Most focus styles are in CSS files." },
+  W222: { by: "check", note: "For a rule in `style()`. The audit reads CSS files." },
   W223: { by: "check", note: "Including through components." },
-  W224: { by: "audit", note: "Most colours are in CSS files." },
-  W225: { by: "audit", note: "" },
+  W224: { by: "check", note: "For colours in one element's `style`. The audit reads CSS files." },
+  W225: { by: "check", note: "" },
   W226: { by: "compiler", note: "`autoplay` requires `muted`." },
-  W227: { by: "audit", note: "" },
-  W228: { by: "audit", note: "" },
+  W227: { by: "check", note: "The audit reports a page with its own HTML file." },
+  W228: { by: "check", note: "" },
   W229: { by: "audit", note: "" },
-  W230: { by: "audit", note: "" },
-  W231: { by: "audit", note: "" },
+  W230: { by: "check", note: "For a value written in the source." },
+  W231: { by: "check", note: "When the source has a `body()`. The audit reports a page with its own HTML file." },
   W232: { by: "check", note: "The types require a name on roles such as `dialog` and `listbox`." },
   W233: { by: "check", note: "When the source shows the name and the visible text." },
-  W234: { by: "audit", note: "" },
+  W234: { by: "check", note: "When the source has a `body()`. The audit reports a page with its own HTML file." },
   W235: { by: "check", note: "When both headings are always on the page together. The audit reports the rest." },
+  W236: { by: "check", note: "" },
+  W237: { by: "check", note: "" },
+  W238: { by: "check", note: "An attribute ARIA doesn't have is a compiler error." },
+  W239: { by: "check", note: "Follows roles through components." },
+  W240: { by: "check", note: "Follows roles through components." },
+  W241: { by: "check", note: "" },
+  W242: { by: "check", note: "" },
+  W243: { by: "check", note: "In what one component renders, with the components it calls. The audit reports the whole page." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
   P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
 };
@@ -383,4 +391,14 @@ test("W220: a positive tabIndex", () => {
 test("W226: autoplay with sound", () => {
   // @ts-expect-error autoplay needs muted
   expect(audited(() => video({ src: "/a.mp4", autoplay: true }, () => track({ kind: "captions", src: "/a.vtt" })))).toContain("[Fia W226]");
+});
+
+test("W215: a role ARIA doesn't have", () => {
+  // @ts-expect-error there is no such role
+  expect(audited(() => div({ role: "buton" }, () => p("x")))).toContain("[Fia W215]");
+});
+
+test("W216: a role without the state it requires", () => {
+  // @ts-expect-error a checkbox needs ariaChecked
+  expect(audited(() => div({ role: "checkbox", ariaLabel: "Agree", tabIndex: 0 }))).toContain("[Fia W216]");
 });

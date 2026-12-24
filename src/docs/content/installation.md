@@ -65,15 +65,17 @@ With Deno, map the name in `deno.json`:
 A Fia app can be one file. At the top level of `main.ts`, `html()`, `head()` and `body()` render the page itself, so there's no HTML to write:
 
 ```ts title="main.ts"
-import { $, Mut, body, button, h1, head, html, title } from "fia";
+import { $, Mut, body, button, h1, head, html, main, title } from "fia";
 
 const count = $(Mut(0));
 
 html({ lang: "en" }, () => {
   head(() => title("Hello, Fia!"));
   body(() => {
-    h1("Hello, Fia!");
-    button({ textContent: $(() => `Clicked ${count.value} times`), onclick: () => count.value++ });
+    main(() => {
+      h1("Hello, Fia!");
+      button({ textContent: $(() => `Clicked ${count.value} times`), onclick: () => count.value++ });
+    });
   });
 });
 ```

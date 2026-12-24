@@ -17,11 +17,12 @@ import { fiaMessage } from "../errors";
 import { hasHandler } from "../events/events";
 import {
   ARIA_ATTRS,
-  AUTOFILL,
-  AUTOFILL_PREFIX,
   FOCUS_ROLES,
+  GROUPS,
   INT,
+  LABELABLE,
   LABELLED_ROLES,
+  LANDMARKS,
   LANG,
   NAMED_ROLES,
   NAME_FROM_CONTENT,
@@ -29,11 +30,24 @@ import {
   REQUIRED_ATTRS,
   ROLES,
   WIDGET_ROLES,
+  allowedRoles,
   alphanumeric,
+  blocksZoom,
+  cantBeNamed,
+  contextOf,
+  goesNowhere,
   implicitRoleOf,
+  isCaptions,
+  isTransparent,
+  ownsOf,
   poorAlt,
+  refreshDelay,
+  refuses,
+  supports,
+  validAutofill,
   words,
 } from "./aria-data";
+import { blend, hex, parseColor, ratio, type RGBA } from "./color";
 
 /** A WCAG conformance level. */
 export type WcagLevel = "A" | "AA" | "AAA";
@@ -81,9 +95,6 @@ export interface AuditOptions {
   /** Rule ids or codes to skip, e.g. `["color-contrast"]` or `["W224"]`. */
   disable?: readonly string[];
 }
-
-/** A colour as red, green, blue (0–255) and alpha (0–1). */
-type RGBA = [number, number, number, number];
 
 /** What a rule sees during one audit run: the elements, cached styles, and where to report. */
 interface Ctx {
@@ -141,8 +152,69 @@ function explicitRole(el: Element): string | undefined {
   return undefined;
 }
 
+const reader = (el: Element) => (name: string): string | undefined => attr(el, name) ?? undefined;
+
 function implicitRole(el: Element): string {
-  return implicitRoleOf(tag(el), (name) => attr(el, name) ?? undefined);
+  return implicitRoleOf(tag(el), reader(el));
+}
+
+/** The role of the list around an `li`, or of the table around a cell or row. */
+function roleAround(el: Element): string | undefined {
+  const name = tag(el);
+  const around = name === "li" ? el.parentElement : name === "td" || name === "th" || name === "tr" ? el.closest("table") : null;
+  return around !== null ? roleOf(around) : undefined;
+}
+
+/** The role an element has where it is: an `li` in a `tablist` is a plain element. */
+function roleHere(el: Element): string {
+  const role = explicitRole(el);
+  if (role !== undefined) return role;
+  const around = roleAround(el);
+  if (tag(el) === "li" && around !== undefined && around !== "list") return "generic";
+  if (tag(el) !== "li" && around !== undefined && !["table", "grid", "treegrid"].includes(around)) return "generic";
+  return implicitRole(el);
+}
+
+/** The nearest element around `el` that has a role of its own, or the one that owns it with `aria-owns`. */
+function parentRole(el: Element): string | undefined {
+  const id = attr(el, "id");
+  if (id) {
+    for (const owner of (el.getRootNode() as Document | ShadowRoot | Element).querySelectorAll("[aria-owns]")) {
+      if (attr(owner, "aria-owns")!.split(/\s+/).includes(id)) return roleHere(owner);
+    }
+  }
+  for (let up = el.parentElement; up !== null; up = up.parentElement) {
+    const role = roleHere(up);
+    if (!isTransparent(role)) return role;
+  }
+  return undefined;
+}
+
+/** The elements with a role of their own that belong to `el`: through plain elements, and through groups. */
+function owned(el: Element): Element[] {
+  const inside = (e: Element): Element[] => [...e.children].flatMap((c) => {
+    if (hiddenFromAT(c)) return [];
+    const role = roleHere(c);
+    return isTransparent(role) || GROUPS.has(role) ? inside(c) : [c];
+  });
+  const ids = attr(el, "aria-owns")?.split(/\s+/).filter(Boolean) ?? [];
+  return [...inside(el), ...ids.flatMap((id) => { const found = byId(el, id); return found !== null ? [found] : []; })];
+}
+
+/** The landmark an element is; undefined when it isn't one. */
+function landmark(el: Element): string | undefined {
+  const role = explicitRole(el);
+  if (role !== undefined) return LANDMARKS.has(role) && (role !== "form" && role !== "region" || accessibleName(el)) ? role : undefined;
+  switch (tag(el)) {
+    case "main": return "main";
+    case "nav": return "navigation";
+    case "search": return "search";
+    case "aside": return el.closest("article, section") === null || accessibleName(el) ? "complementary" : undefined;
+    case "section": return accessibleName(el) ? "region" : undefined;
+    case "form": return accessibleName(el) ? "form" : undefined;
+    case "header": case "footer": return el.parentElement?.closest("article, aside, main, nav, section") ? undefined : tag(el) === "header" ? "banner" : "contentinfo";
+    default: return undefined;
+  }
 }
 
 /** An `outline` that draws nothing. */
@@ -397,76 +469,6 @@ export function accessibleName(el: Element): string {
 }
 
 // ── Colour ──────────────────────────────────────────────────────────────────
-
-const NAMED_COLORS: Record<string, string> = {
-  black: "000000", white: "ffffff", red: "ff0000", green: "008000", blue: "0000ff", yellow: "ffff00",
-  gray: "808080", grey: "808080", silver: "c0c0c0", maroon: "800000", purple: "800080", fuchsia: "ff00ff",
-  magenta: "ff00ff", lime: "00ff00", olive: "808000", navy: "000080", teal: "008080", aqua: "00ffff",
-  cyan: "00ffff", orange: "ffa500", lightgray: "d3d3d3", lightgrey: "d3d3d3", darkgray: "a9a9a9",
-  darkgrey: "a9a9a9", dimgray: "696969", dimgrey: "696969", gainsboro: "dcdcdc", whitesmoke: "f5f5f5",
-  pink: "ffc0cb", brown: "a52a2a", gold: "ffd700", darkblue: "00008b", darkred: "8b0000",
-  darkgreen: "006400", lightblue: "add8e6", lightyellow: "ffffe0", beige: "f5f5dc", ivory: "fffff0",
-};
-
-/** Parses hex, rgb()/rgba(), hsl()/hsla() and common named colours. */
-function parseColor(input: string): RGBA | undefined {
-  let v = input.trim().toLowerCase();
-  if (!v) return undefined;
-  if (v === "transparent") return [0, 0, 0, 0];
-  const named = NAMED_COLORS[v];
-  if (named) v = `#${named}`;
-  if (v.startsWith("#")) {
-    let hex = v.slice(1);
-    if (hex.length === 3 || hex.length === 4) hex = [...hex].map((c) => c + c).join("");
-    if (!/^[0-9a-f]{6}(?:[0-9a-f]{2})?$/.test(hex)) return undefined;
-    const n = (i: number): number => Number.parseInt(hex.slice(i, i + 2), 16);
-    return [n(0), n(2), n(4), hex.length === 8 ? n(6) / 255 : 1];
-  }
-  const m = /^(rgba?|hsla?)\((.*)\)$/.exec(v);
-  if (!m) return undefined;
-  const parts = m[2]!.split(/[\s,/]+/).filter(Boolean);
-  if (parts.length < 3) return undefined;
-  const num = (p: string, scale: number): number => (p.endsWith("%") ? (Number.parseFloat(p) / 100) * scale : Number.parseFloat(p));
-  const alpha = parts[3] === undefined ? 1 : num(parts[3], 1);
-  let rgb: [number, number, number];
-  if (m[1]!.startsWith("rgb")) {
-    rgb = [num(parts[0]!, 255), num(parts[1]!, 255), num(parts[2]!, 255)];
-  } else {
-    const h = ((Number.parseFloat(parts[0]!) % 360) + 360) % 360;
-    const s = num(parts[1]!, 1);
-    const l = num(parts[2]!, 1);
-    const k = (n: number): number => (n + h / 30) % 12;
-    const a = s * Math.min(l, 1 - l);
-    const f = (n: number): number => 255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)));
-    rgb = [f(0), f(8), f(4)];
-  }
-  const out: RGBA = [rgb[0], rgb[1], rgb[2], alpha];
-  return out.some(Number.isNaN) ? undefined : out;
-}
-
-function blend(top: RGBA, bottom: RGBA): RGBA {
-  const a = top[3] + bottom[3] * (1 - top[3]);
-  if (a === 0) return [0, 0, 0, 0];
-  const c = (i: number): number => (top[i]! * top[3] + bottom[i]! * bottom[3] * (1 - top[3])) / a;
-  return [c(0), c(1), c(2), a];
-}
-
-function luminance(c: RGBA): number {
-  const ch = (v: number): number => {
-    const s = v / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * ch(c[0]) + 0.7152 * ch(c[1]) + 0.0722 * ch(c[2]);
-}
-
-function ratio(a: RGBA, b: RGBA): number {
-  const la = luminance(a);
-  const lb = luminance(b);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
-const hex = (c: RGBA): string =>
-  `#${[c[0], c[1], c[2]].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
 
 /**
  * The WCAG contrast ratio between two CSS colours, from 1 (none) to 21
@@ -919,7 +921,7 @@ const RULES: readonly RuleDef[] = [
     check(ctx) {
       each(ctx, (el) => tag(el) === "video" && !has(el, "muted"), (el) => {
         const tracks = el.querySelectorAll("track");
-        if (![...tracks].some((t) => ["captions", "subtitles"].includes((attr(t, "kind") ?? "").toLowerCase()))) {
+        if (![...tracks].some((t) => isCaptions(attr(t, "kind") ?? undefined))) {
           ctx.report(el, 'is a video with no captions. Add a captions track inside it: track({ kind: "captions", src: "talk.vtt", srclang: "en", label: "English" }); mark a silent or decorative video muted.');
         }
       });
@@ -940,11 +942,9 @@ const RULES: readonly RuleDef[] = [
     check(ctx) {
       if (!ctx.whole) return;
       for (const meta of ctx.doc.querySelectorAll('meta[name="viewport"]')) {
-        const content = (attr(meta, "content") ?? "").toLowerCase();
-        const scalable = /user-scalable\s*=\s*(no|0)\b/.test(content);
-        const max = /maximum-scale\s*=\s*([\d.]+)/.exec(content);
-        if (scalable || (max && Number(max[1]) < 2)) {
-          ctx.report(meta, `blocks zooming (${scalable ? "user-scalable=no" : `maximum-scale=${max![1]}`}). Let people zoom to at least 200%: <meta name="viewport" content="width=device-width, initial-scale=1">.`);
+        const blocks = blocksZoom(attr(meta, "content") ?? "");
+        if (blocks !== undefined) {
+          ctx.report(meta, `blocks zooming (${blocks}). Let people zoom to at least 200%: <meta name="viewport" content="width=device-width, initial-scale=1">.`);
         }
       }
     },
@@ -955,8 +955,8 @@ const RULES: readonly RuleDef[] = [
     check(ctx) {
       for (const meta of ctx.doc.querySelectorAll("meta[http-equiv]")) {
         if ((attr(meta, "http-equiv") ?? "").toLowerCase() !== "refresh") continue;
-        const seconds = Number.parseFloat(attr(meta, "content") ?? "");
-        if (seconds > 0 && seconds < 72000) {
+        const seconds = refreshDelay(attr(meta, "content") ?? "");
+        if (seconds !== undefined) {
           ctx.report(meta, `refreshes or redirects the page after ${seconds} seconds, which may not leave people time to finish reading. Redirect on the server, or let people choose when to move on.`);
         }
       }
@@ -976,14 +976,8 @@ const RULES: readonly RuleDef[] = [
     title: "Autocomplete uses valid autofill tokens",
     check(ctx) {
       each(ctx, (el) => ["input", "select", "textarea"].includes(tag(el)) && has(el, "autocomplete"), (el) => {
-        const value = attr(el, "autocomplete")!.trim().toLowerCase();
-        const tokens = value.split(/\s+/).filter(Boolean);
-        if (tokens[tokens.length - 1] === "webauthn") tokens.pop();
-        const field = tokens.pop();
-        const valid =
-          value === "on" || value === "off" || value === "" ||
-          (field !== undefined && AUTOFILL.has(field) && tokens.every((t) => t.startsWith("section-") || AUTOFILL_PREFIX.has(t)));
-        if (!valid) {
+        const value = attr(el, "autocomplete")!.trim();
+        if (!validAutofill(value)) {
           ctx.report(el, `has autocomplete="${q(value)}", which isn't an autofill token, so browsers and assistive tech can't fill it in. Use a standard token such as "email", "name", "street-address", "tel" or "one-time-code".`);
         }
       });
@@ -1053,7 +1047,113 @@ const RULES: readonly RuleDef[] = [
       }
     },
   },
+  {
+    code: "W236", id: "aria-allowed-role", wcag: "4.1.2", level: "best-practice",
+    title: "Elements have a role they may have",
+    check(ctx) {
+      each(ctx, (el) => ROLES.has(explicitRole(el) ?? "") && el.namespaceURI === "http://www.w3.org/1999/xhtml", (el) => {
+        const role = explicitRole(el)!;
+        const allowed = allowedRoles(tag(el), reader(el), roleAround(el));
+        if (allowed === undefined || allowed.has(role) || implicitRole(el) === role) return;
+        ctx.report(el, `has role="${role}", which a <${tag(el)}> can't have${allowed.size > 0 ? ` (it can be ${[...allowed].join(", ")})` : ""}. The role hides what the element is and does. Remove it, or put it on a div or the element made for it.`);
+      });
+    },
+  },
+  {
+    code: "W237", id: "aria-name-allowed", wcag: "4.1.2", level: "A",
+    title: "Only elements that can have a name are given one",
+    check(ctx) {
+      each(ctx, (el) => attr(el, "aria-label")?.trim() || has(el, "aria-labelledby") ? cantBeNamed(tag(el), explicitRole(el), reader(el)) : false, (el) => {
+        const role = explicitRole(el);
+        const name = has(el, "aria-labelledby") ? "aria-labelledby" : "aria-label";
+        ctx.report(el, `has ${name}, but ${role !== undefined ? `role="${role}"` : `a plain <${tag(el)}>`} can't have a name, so screen readers may ignore it. Put the words in its text, or give it a role that has a name (role: "img", "group" or "region").`);
+      });
+    },
+  },
+  {
+    code: "W238", id: "aria-allowed-attr", wcag: "4.1.2", level: "A",
+    title: "ARIA attributes fit the element's role",
+    check(ctx) {
+      each(ctx, (el) => el.namespaceURI === "http://www.w3.org/1999/xhtml", (el) => {
+        const role = roleHere(el);
+        for (const { name } of el.attributes) {
+          if (ARIA_ATTRS[name] === undefined) continue;
+          const why = refuses(tag(el), reader(el), name);
+          if (why !== undefined) ctx.report(el, `has ${name}, but <${tag(el)}> ${why}. Remove it.`);
+          else if (!role.includes("-") && !supports(role, name)) ctx.report(el, `has ${name}, which ${role === "generic" ? "means nothing on an element with no role" : `role "${role}" doesn't support`}, so screen readers ignore it. Put it on the element it describes, or give this one the role that has it.`);
+        }
+      });
+    },
+  },
+  {
+    code: "W239", id: "aria-required-parent", wcag: "1.3.1", level: "A",
+    title: "Roles are inside the role they belong to",
+    check(ctx) {
+      each(ctx, (el) => contextOf(explicitRole(el) ?? "") !== undefined, (el) => {
+        const role = explicitRole(el)!;
+        const around = parentRole(el);
+        const context = contextOf(role)!;
+        if (around !== undefined && context.includes(around)) return;
+        ctx.report(el, `has role="${role}", which means something only directly inside ${list(context)}; it is ${around !== undefined ? `inside a ${around}` : "in none"}. Put it there (plain elements in between are fine), or use another element.`);
+      });
+    },
+  },
+  {
+    code: "W240", id: "aria-required-children", wcag: "1.3.1", level: "A",
+    title: "Roles contain what they are made of",
+    check(ctx) {
+      each(ctx, (el) => ownsOf(explicitRole(el) ?? "") !== undefined && attr(el, "aria-busy") !== "true", (el) => {
+        const role = explicitRole(el)!;
+        const needs = ownsOf(role)!;
+        const items = owned(el);
+        const wrong = items.find((c) => !needs.includes(roleHere(c)) && WIDGET_ROLES.has(roleHere(c)));
+        // It may be waiting for its data
+        if (items.length === 0 && el.children.length === 0) return;
+        if (wrong !== undefined) ctx.report(el, `has role="${role}" with a ${roleHere(wrong)} (<${tag(wrong)}>) in it, which screen readers don't expect there. A ${role} is made of ${list(needs)}: give it that role, or move it out.`);
+        else if (!items.some((c) => needs.includes(roleHere(c)))) ctx.report(el, `has role="${role}" but contains no ${list(needs)}, so screen readers announce an empty ${role}. Give its items that role, or remove the role.`);
+      });
+    },
+  },
+  {
+    code: "W241", id: "label-control", wcag: "1.3.1", level: "A",
+    title: "Labels label a control",
+    check(ctx) {
+      each(ctx, (el) => tag(el) === "label" && !has(el, "for"), (el) => {
+        if ([...el.querySelectorAll("*")].some((c) => LABELABLE.has(tag(c)) && attr(c, "type") !== "hidden")) return;
+        ctx.report(el, "is a label for nothing: it has no for, and no form control inside it. Put the control in it, or point it at one: label({ htmlFor: \"email\" }, ...). For text that isn't a label use span().");
+      });
+    },
+  },
+  {
+    code: "W242", id: "link-href", wcag: "4.1.2", level: "best-practice",
+    title: "Links go somewhere",
+    check(ctx) {
+      each(ctx, (el) => tag(el) === "a" && has(el, "href") && (explicitRole(el) ?? "link") === "link", (el) => {
+        const why = goesNowhere(attr(el, "href")!);
+        if (why !== undefined) ctx.report(el, `is a link with ${why}. Screen readers announce a link, and people expect to go somewhere: give it a real address (#top for the top of the page), or use button() for an action.`);
+      });
+    },
+  },
+  {
+    code: "W243", id: "landmark-unique", wcag: "1.3.1", level: "best-practice",
+    title: "Landmarks can be told apart",
+    check(ctx) {
+      const seen = new Map<string, Element>();
+      each(ctx, (el) => landmark(el) !== undefined, (el) => {
+        const role = landmark(el)!;
+        const name = accessibleName(el);
+        const key = `${role} ${name.toLowerCase()}`;
+        if (seen.has(key)) ctx.report(el, `is another ${role} landmark ${name ? `named "${q(name)}"` : "with no name"}, so people who jump between landmarks can't tell them apart. ${["main", "banner", "contentinfo"].includes(role) ? "Keep one per page." : `Name each one: ariaLabel: "Main", ariaLabel: "Breadcrumb".`}`);
+        else seen.set(key, el);
+      });
+    },
+  },
 ];
+
+/** `a, b or c`. */
+function list(items: readonly string[]): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
+}
 
 /**
  * The text a sighted user sees as the control's label: its rendered text

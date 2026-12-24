@@ -166,10 +166,10 @@ import { $, Mut, html, head, body, body as page, title, h1 } from "fia";
 const theme = $(Mut("light"));
 html({ lang: "en" }, () => {
   head(() => title("No index.html"));
-  body(() => h1("html(), head() and body() belong at the top level"));
+  body(() => h1("html(), head() and body() belong at the top level")); // W231
 });
 head(() => title("also without html()"));
-page({ class: theme.value }, () => h1("still a render read")); // W104
+page({ class: theme.value }, () => h1("still a render read")); // W104 W231
 `,
   "head-scope.ts": `
 import { html, head, body, title, meta, link, base, style, script, div, h1, Show } from "fia";
@@ -191,14 +191,14 @@ html({ lang: "en" }, () => {
     link({ rel: "stylesheet", href: "/app.css" });
     Show(() => true, () => meta({ name: "robots", content: "index" }));
     pageMeta(); // W114
-    body(() => {}); // W113
+    body(() => {}); // W113 W231 W234
     html({ lang: "en" }, () => {}); // W113
   });
-  body(() => {
+  body(() => { // W231
     h1("Page");
     style("p { color: red; }");
     script("console.log('ok')");
-    head(); // W113
+    head(); // W113 W209
     html({ lang: "en" }, () => {}); // W113
     title("Wrong"); // W113
     div(() => {
@@ -282,11 +282,11 @@ export function BadNesting() {
         div("transparent section ok");
       });
     });
-    table(() => {
+    table(() => { // W213
       tr(() => td("bare tr")); // W114
       div("foster"); // W114
     });
-    table(() => {
+    table(() => { // W213
       tbody(() => {
         Row("valid helper row");
         tr(() => {
@@ -335,7 +335,7 @@ export function BadNesting() {
       img("/hero.jpg", "Hero");
       source({ srcset: "/hero.avif" }); // W114
     });
-    label(() => {
+    label(() => { // W241
       span("ok");
       div("bad label child"); // W114
     });
@@ -373,7 +373,7 @@ html({ lang: "en" }, () => {
       p("bad in head noscript"); // W114
     });
   });
-  body(() => div("ok"));
+  body(() => div("ok")); // W231 W234
 });
 `,
   // The render tree: components run with their arguments and callbacks
@@ -430,7 +430,7 @@ export function Arguments() {
     Titled(2, "ok");
     Titled(3, "ok");
   });
-  main(() => {
+  main(() => { // W243
     h1("Other"); // W235
     Titled(3, "skips h2"); // W210
   });
@@ -509,8 +509,8 @@ export function NeverRuns() {
   div({ onsubmit: () => save() }, () => { input({ ariaLabel: "x" }); }); // W115
   div({ onsubmit: (e) => { e.preventDefault(); } }, () => { form(() => { button("Go"); }); });
   section({ onchange: () => save() }, () => { p("no field"); }); // W115
-  section({ onplay: () => save() }, () => { video({ src: "a.mp4" }); }); // W115
-  video({ src: "a.mp4", onplay: () => save() });
+  section({ onplay: () => save() }, () => { video({ src: "a.mp4" }); }); // W115 W225
+  video({ src: "a.mp4", onplay: () => save() }); // W225
   div({ onscroll: () => save(), onmouseenter: () => save() }, () => { p("any element"); });
   details({ ontoggle: () => save() }, () => { summary("More"); });
   dialog({ ariaLabel: "x", onkeydown: () => save() }, () => { p("a dialog can hold focus"); });
@@ -687,7 +687,7 @@ export function Names() {
   input({ type: "button", onclick: save }); // W203
   label("Name", { htmlFor: "name" });
   input({ type: "text", id: "name" });
-  label("Mail", { htmlFor: "mial" });
+  label("Mail", { htmlFor: "mial" }); // W217
   input({ type: "email", id: "mail" }); // W205
   label(() => { span("Age"); input({ type: "number" }); });
   label(() => { input({ type: "number" }); }); // W205
@@ -699,7 +699,7 @@ export function Names() {
   textarea({ ariaLabelledBy: "nothing" }); // W205
   select({ ariaLabel: "Size" }, () => { option("S"); });
   Each(words, (word) => { const id = \`f-\${word}\`; label(word, { htmlFor: id }); input({ type: "text", id }); });
-  Each(words, (word) => { label(word, { htmlFor: word }); input({ type: "text", id: \`f-\${word}\` }); }); // W205
+  Each(words, (word) => { label(word, { htmlFor: word }); input({ type: "text", id: \`f-\${word}\` }); }); // W205 W214
   // Images, frames and drawings
   img({ src: "/a.png", alt: "" });
   img("/a.png", "IMG_2034.jpg"); // W202
@@ -762,6 +762,152 @@ export function Trigger(children: () => void) { button({ type: "submit" }, () =>
 export function Never(props: { label?: string }) { button({ ariaLabel: props.label, type: "submit" }, () => {}); } // W203
 export function NoOne() { input({ type: "text" }); } // W205
 export function Both() { NoOne(); }
+`,
+  "structure.ts": `
+import {
+  $, Mut, Each, Match, Portal, Show, a, article, aside, button, dialog, div, footer, h1, h2, header, input, label, li, main, map, nav, ol, option, p, section, select,
+  span, style, svg, svgPath, table, tbody, td, th, thead, title, body, head, html, meta, tr, track, ul, video, output,
+} from "fia";
+import { Frame, Panel, Tab, Tabs } from "./structure-parts";
+declare const tabs: readonly { id: string; name: string }[];
+declare const words: string[];
+declare const user: { id: string; help?: string };
+declare function go(): void;
+declare function lib(el: Element): void;
+const open = $(Mut(false));
+const active = $(Mut("a"));
+export function Roles() {
+  // W236: a role the element can't have
+  main({ role: "group" }, () => { p("x"); }); // W236
+  ul(() => { li({ role: "listitem" }, () => { p("x"); }); });
+  ol(() => { li({ role: "button", tabIndex: 0 }, () => { p("x"); }); }); // W236
+  button("Dark", { role: "switch", ariaChecked: true }, go);
+  // W237: a name where none is read
+  span("4 stars", { ariaLabel: "4 out of 5" }); // W237
+  div({ ariaLabel: "Tools" }, () => { p("x"); }); // W237
+  div({ role: "group", ariaLabel: "Tools" }, () => { p("x"); });
+  section({ ariaLabel: "Tools" }, () => { p("x"); });
+  div({ ariaLabel: "" }, () => { p("x"); });
+  Frame({ role: "group" });
+  Frame({}); // W237
+  // W238: an attribute the role doesn't support
+  button("One", { ariaSelected: true }, go); // W238
+  div({ ariaExpanded: true }, () => { p("x"); }); // W238
+  button("More", { ariaExpanded: open }, go);
+  p("x", { ariaLive: "polite", ariaBusy: open });
+  label(() => { span("Dark"); input({ type: "checkbox", ariaChecked: true }); }); // W238
+  // W239 and W240: roles that belong together
+  div(() => { button("One", { role: "tab" }, go); }); // W239
+  div({ role: "tablist" }, () => { button("One", { role: "tab" }, go); });
+  ul({ role: "tablist" }, () => { li(() => { button("One", { role: "tab" }, go); }); });
+  div({ role: "listbox", ariaLabel: "Size" }, () => { Each(words, (w) => { div(w, { role: "option", tabIndex: -1 }); }); });
+  div({ role: "listbox", ariaLabel: "Size" }, () => { div({ role: "group", ariaLabel: "Small" }, () => { div("S", { role: "option", tabIndex: -1 }); }); });
+  div({ role: "menu", ariaLabel: "File" }, () => { button("Open", go); }); // W240
+  div({ role: "menu", ariaLabel: "File" }, () => { button("Open", { role: "menuitem" }, go); div({ role: "separator" }); });
+  div({ role: "tablist" }, () => { p("no tabs"); }); // W240
+  div({ role: "tablist" }, (el) => { lib(el); }); // W240
+  Tabs(() => { Tab("One"); });
+  Tabs(() => { p("none"); }); // W240
+  Tab("alone"); // W239
+}
+export function Labels() {
+  label("Name"); // W241
+  label(() => { span("Name"); input({ type: "hidden" }); }); // W241
+  label(() => { span("Name"); input({ type: "text" }); });
+  label(() => { span("Size"); select(() => { option("S"); }); });
+}
+export function Links() {
+  a("#", "Open"); // W242
+  a({ href: "javascript:void(0)" }, () => { span("Open"); }); // W242
+  a("", "Open"); // W242
+  a("#top", "Top");
+  a("#/", "Home");
+  a("#", "Delete", { role: "button", onclick: go });
+}
+export function Tables() {
+  table(() => { tbody(() => { tr(() => td("1")); }); }); // W213
+  table(() => { thead(() => { tr(() => th("N")); }); tbody(() => { tr(() => td("1")); }); });
+  table({ role: "presentation" }, () => { tbody(() => { tr(() => td("1")); }); });
+  table(() => { tbody(() => { Each(words, (w) => { tr(() => { th(w); td("1"); }); }); }); });
+}
+export function Landmarks() {
+  nav(() => { a("/", "Home"); });
+  nav(() => { a("/a", "A"); }); // W243
+  nav({ ariaLabel: "Breadcrumb" }, () => { a("/b", "B"); });
+  Show(open, { then: () => { aside(() => { p("a"); }); }, else: () => { aside(() => { p("b"); }); } });
+  header(() => { h1("Page"); });
+  article(() => { header(() => { h2("Post"); }); footer(() => { p("x"); }); });
+  footer(() => { p("x"); });
+}
+export function Ids() {
+  p("One", { id: "one" });
+  p("Two", { id: "one" }); // W214
+  Match(active, { a: () => { p("A", { id: "panel" }); }, _: () => { p("B", { id: "panel" }); } });
+  Each(words, () => { p("x", { id: "row" }); }); // W214
+  Each(words, (w) => { p(w, { id: \`row-\${w}\` }); });
+  for (const w of ["just one"]) p(w, { id: "single" });
+  Panel("left");
+  Panel("right");
+  Panel("left"); // W214
+  Panel(user.id);
+}
+export function References() {
+  button("Go", { ariaDescribedBy: "nope" }, go); // W217
+  button("Go", { ariaDescribedBy: "hint" }, go);
+  p("Hint", { id: "hint" });
+  button("Menu", { ariaExpanded: open, ariaControls: "menu" }, go);
+  Show(open, () => { ul({ id: "menu" }, () => { li("x"); }); });
+  button("Pop", { ariaExpanded: open, ariaControls: "pop" }, go);
+  Portal(document.body, () => { div({ id: "pop" }, () => { p("x"); }); });
+  div({ role: "tablist" }, () => { Each(tabs, (t) => { button(t.name, { role: "tab", id: \`tab-\${t.id}\`, ariaControls: \`panel-\${t.id}\` }, go); }); });
+  Each(tabs, (t) => { div({ role: "tabpanel", id: \`panel-\${t.id}\`, ariaLabelledBy: \`tab-\${t.id}\` }, () => { p("x"); }); });
+  div({ role: "tablist" }, () => { Each(tabs, (t) => { button(t.name, { role: "tab", ariaControls: \`pane-\${t.id}\` }, go); }); }); // W217
+  input({ ariaLabel: "City", role: "combobox", ariaExpanded: open, ariaControls: "cities", ariaActiveDescendant: $(() => \`city-\${active.value}\`) });
+  div({ role: "listbox", id: "cities", ariaLabel: "Cities" }, () => { Each(words, (w) => { div(w, { role: "option", id: \`city-\${w}\`, tabIndex: -1 }); }); });
+}
+export function HiddenFocus() {
+  div({ ariaHidden: true }, () => { button("X", go); }); // W218
+  div({ ariaHidden: true }, () => { button("X", { tabIndex: -1 }, go); });
+  div({ ariaHidden: true, inert: true }, () => { button("X", go); });
+  div({ ariaHidden: $(() => !open.value) }, () => { a("/", "Home"); }); // W218
+  div({ hidden: $(() => !open.value) }, () => { a("/", "Home"); });
+}
+export function Media() {
+  video({ src: "/a.mp4", controls: true }); // W225
+  video({ src: "/a.mp4", muted: true });
+  video({ src: "/a.mp4", controls: true }, () => { track({ kind: "captions", src: "/a.vtt", srclang: "en", label: "English" }); });
+  p("Bonjour", { lang: "fr_FR" }); // W208
+  input({ type: "text", ariaLabel: "City", autocomplete: "shipping town" }); // W230
+  input({ type: "text", ariaLabel: "City", autocomplete: "shipping address-level2" });
+  p("Bonjour", { lang: "fr" });
+  p("Grey", { style: { color: "#999999", backgroundColor: "#ffffff" } }); // W224
+  p("Grey", { style: { color: "#555555", backgroundColor: "#ffffff" } });
+  style("button:focus { outline: none; }"); // W222
+  style("button:focus { outline: none; box-shadow: 0 0 0 2px blue; }");
+  style(".card { outline: none; }");
+}
+export function BadPage() {
+  html({ lang: "english!" }, () => { // W207
+    head(() => { // W209
+      meta({ name: "viewport", content: "width=device-width, user-scalable=no" }); // W227
+      meta({ httpEquiv: "refresh", content: "5; url=/next" }); // W228
+    });
+    body(() => { p("No main, no heading"); }); // W231 W234
+  });
+}
+export function GoodPage() {
+  html({ lang: "en-GB" }, () => {
+    head(() => { title("Good"); meta({ name: "viewport", content: "width=device-width, initial-scale=1" }); });
+    body(() => { main(() => { Match(active, { a: () => { h1("A"); }, _: () => { h1("B"); } }); output("x"); }); });
+  });
+}
+`,
+  "structure-parts.ts": `
+import { button, div, p } from "fia";
+export function Frame(props: { role?: "group" }) { div({ role: props.role ?? "generic", ariaLabel: "Tools" }, () => { p("x"); }); }
+export function Tabs(children: () => void) { div({ role: "tablist" }, () => { children(); }); }
+export function Tab(name: string) { button(name, { role: "tab" }, () => {}); }
+export function Panel(id: string) { div({ id }, () => { p("x"); }); }
 `,
   "idle-buttons.ts": `
 import { Show, $, Mut, button, dialog, div, form, h1, mount, ul, li } from "fia";
@@ -944,7 +1090,7 @@ export function NestedDupH1() {
 
 // Cross-file duplicate h1, nested cross-file order, and skipped level
 export function CrossFileFlow() {
-  body(() => {
+  body(() => { // W231
     CrossH1A();
     section(() => {
       CrossH1B(); // W235
@@ -1019,7 +1165,7 @@ function InternalDup() {
   h1("Two"); // W235
 }
 export function CallsInternalDup() {
-  body(() => {
+  body(() => { // W231
     InternalDup();
   });
 }
@@ -1049,13 +1195,13 @@ import { crossAdd } from "./cross-clean-util";
 
 export function crossValid() {
   html({ lang: "en" }, () => {
-    head(() => {
+    head(() => { // W209
       link({ rel: "icon", href: "/favicon.ico" });
       meta({ name: "description", content: String(crossAdd(1, 2)) });
       barreledSeo();
       SeoNs.crossSeo();
     });
-    body(() => {
+    body(() => { // W231
       div(() => {
         h1("Ok");
       });
@@ -1065,10 +1211,10 @@ export function crossValid() {
 
 export function crossBad() {
   html({ lang: "en" }, () => {
-    head(() => {
+    head(() => { // W209
       meta({ name: "description", content: "ok" });
     });
-    body(() => {
+    body(() => { // W231
       App(); // W113
       AnonApp(); // W113
       IdApp(); // W113
@@ -1167,12 +1313,12 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** Every `// W1xx` marker in the fixtures, as "file:line code". */
+/** Every `// W1xx` marker (or `// W1xx W2xx`) in the fixtures, as "file:line code". */
 function expected(code: string): string[] {
   const marks: string[] = [];
   for (const [name, source] of Object.entries(FIXTURES)) {
     source.split("\n").forEach((line, i) => {
-      if (line.endsWith(`// ${code}`)) marks.push(`${name}:${i + 1} ${code}`);
+      if (/\/\/ ((?:[WP]\d{3} ?)+)$/.exec(line)?.[1]?.split(" ").includes(code) === true) marks.push(`${name}:${i + 1} ${code}`);
     });
   }
   return marks.sort();
@@ -1273,8 +1419,32 @@ describe("fia/check reports what the runtime would warn about, at compile time",
   test("W211: a heading that may be empty", () => expect(found("W211")).toEqual(expected("W211")));
   test("W232: a dialog or widget that may have no name", () => expect(found("W232")).toEqual(expected("W232")));
   test("W233: a name without the text people see", () => expect(found("W233")).toEqual(expected("W233")));
+  test("W207: a page whose language isn't one", () => expect(found("W207")).toEqual(expected("W207")));
+  test("W208: a passage whose language isn't one", () => expect(found("W208")).toEqual(expected("W208")));
+  test("W209: a page with no title", () => expect(found("W209")).toEqual(expected("W209")));
+  test("W213: a data table with no header cells", () => expect(found("W213")).toEqual(expected("W213")));
+  test("W214: an id that is used twice", () => expect(found("W214")).toEqual(expected("W214")));
+  test("W217: a reference to an id nothing has", () => expect(found("W217")).toEqual(expected("W217")));
+  test("W218: a control that can take focus while hidden", () => expect(found("W218")).toEqual(expected("W218")));
+  test("W222: a style that removes the focus outline", () => expect(found("W222")).toEqual(expected("W222")));
+  test("W224: text too close to its background", () => expect(found("W224")).toEqual(expected("W224")));
+  test("W225: a video with no captions", () => expect(found("W225")).toEqual(expected("W225")));
+  test("W227: a viewport that stops zooming", () => expect(found("W227")).toEqual(expected("W227")));
+  test("W228: a page that refreshes by itself", () => expect(found("W228")).toEqual(expected("W228")));
+  test("W230: an autocomplete value browsers don't know", () => expect(found("W230")).toEqual(expected("W230")));
+  test("W231: a page with no main landmark", () => expect(found("W231")).toEqual(expected("W231")));
+  test("W234: a page with no h1", () => expect(found("W234")).toEqual(expected("W234")));
+  test("W236: a role the element can't have", () => expect(found("W236")).toEqual(expected("W236")));
+  test("W237: a name on an element that can't have one", () => expect(found("W237")).toEqual(expected("W237")));
+  test("W238: an ARIA attribute the role doesn't support", () => expect(found("W238")).toEqual(expected("W238")));
+  test("W239: a role outside the one it belongs to", () => expect(found("W239")).toEqual(expected("W239")));
+  test("W240: a role without the parts it is made of", () => expect(found("W240")).toEqual(expected("W240")));
+  test("W241: a label for nothing", () => expect(found("W241")).toEqual(expected("W241")));
+  test("W242: a link that goes nowhere", () => expect(found("W242")).toEqual(expected("W242")));
+  test("W243: two landmarks nobody can tell apart", () => expect(found("W243")).toEqual(expected("W243")));
   test("nothing else is reported: correct code passes", () => {
-    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302"];
+    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
+      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);

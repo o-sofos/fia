@@ -12,6 +12,7 @@ import { LABELLED_ROLES, NAMED_ROLES, alphanumeric, poorAlt } from "../a11y/aria
 import { present, type Place } from "./event-rules";
 import { Names, fixed, hidden, rolesOf, type Text } from "./names";
 import type { Interpreter, RenderElement } from "./render-tree";
+import { structure } from "./structure";
 import type { Finding } from "./tree-rules";
 
 /** The rules' WCAG 2.2 success criteria, for messages. */
@@ -49,6 +50,8 @@ function needs(el: RenderElement): Needs | undefined {
 /** Check the elements of one tree. */
 export function accessibility(places: readonly Place[], interpreter: Interpreter, found: Finding[]): void {
   const names = new Names(places, interpreter);
+  /** Elements whose name is reported. */
+  const unnamed = new Set<RenderElement>();
 
   for (const place of places) {
     const { el } = place;
@@ -60,9 +63,11 @@ export function accessibility(places: readonly Place[], interpreter: Interpreter
     labelInName(el);
     graphics(place);
   }
+  structure(places, names, interpreter, unnamed, found);
 
   function named(el: RenderElement, need: Needs, name: Text): void {
     if (name.some === true) return;
+    unnamed.add(el);
     const wcag = `(WCAG ${WCAG[need.code]})`;
     const { open } = name;
     found.push({

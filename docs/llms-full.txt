@@ -129,15 +129,17 @@ With Deno, map the name in `deno.json`:
 A Fia app can be one file. At the top level of `main.ts`, `html()`, `head()` and `body()` render the page itself, so there's no HTML to write:
 
 ```ts
-import { $, Mut, body, button, h1, head, html, title } from "fia";
+import { $, Mut, body, button, h1, head, html, main, title } from "fia";
 
 const count = $(Mut(0));
 
 html({ lang: "en" }, () => {
   head(() => title("Hello, Fia!"));
   body(() => {
-    h1("Hello, Fia!");
-    button({ textContent: $(() => `Clicked ${count.value} times`), onclick: () => count.value++ });
+    main(() => {
+      h1("Hello, Fia!");
+      button({ textContent: $(() => `Clicked ${count.value} times`), onclick: () => count.value++ });
+    });
   });
 });
 ```
@@ -245,15 +247,17 @@ You need a project with Fia installed; [Installation](../installation.md#your-fi
 Every HTML tag has a function with the same name. Calling it creates the element and appends it to the current parent:
 
 ```ts
-import { body, h1, p } from "fia";
+import { body, h1, main, p } from "fia";
 
 body(() => {
-  h1("My tasks");
-  p("Nothing is reactive yet.");
+  main(() => {
+    h1("My tasks");
+    p("Nothing is reactive yet.");
+  });
 });
 ```
 
-`body()` renders into the page's own `<body>`. Everything created inside its callback is appended to it, and every element takes a callback the same way: pass a **children callback** to nest, and everything created inside it is appended to the new element.
+`body()` renders into the page's own `<body>`. Everything created inside its callback is appended to it, and every element takes a callback the same way: pass a **children callback** to nest, as `main()` does here, and everything created inside it is appended to the new element.
 
 ```ts
 div({ class: "tasks" }, () => {
@@ -806,7 +810,7 @@ Props set DOM properties or attributes, by name. Fia knows which names are prope
 - `on*` props are event handlers (see below).
 
 ```ts
-div({
+section({
   id: "panel",
   class: { panel: true, active },
   style: { display: "flex", gap: "1rem" },
@@ -875,7 +879,7 @@ For resources tied to a component rather than an element, use [`onCleanup`](reac
 At the top level of `main.ts`, `html`, `head` and `body` don't create new elements: they render into the page's own. The page's language, title, metadata and content all come from TypeScript:
 
 ```ts
-import { $, Mut, html, head, body, title, meta, h1, button } from "fia";
+import { $, Mut, html, head, body, title, meta, main, h1, button } from "fia";
 
 const count = $(Mut(0));
 const label = $(() => `Clicked ${count.value} times`);
@@ -887,8 +891,10 @@ html({ lang: "en" }, () => {
     meta({ property: "og:title", content: "A counter" });
   });
   body({ class: "app" }, () => {
-    h1("Counter");
-    button({ textContent: label, onclick: () => count.value++ });
+    main(() => {
+      h1("Counter");
+      button({ textContent: label, onclick: () => count.value++ });
+    });
   });
 });
 ```
@@ -915,7 +921,7 @@ head(() => {
   meta({ name: "color-scheme", content: "light dark" });
   meta({ name: "theme-color", content: "#ffffff", media: "(prefers-color-scheme: light)" });
   meta({ name: "theme-color", content: "#111111", media: "(prefers-color-scheme: dark)" });
-  meta({ httpEquiv: "refresh", content: "30; url=/next" });
+  meta({ httpEquiv: "content-security-policy", content: "default-src 'self'" });
   style({ body: { margin: 0, padding: "1rem" } }, { media: "screen" });
   script({ type: "importmap" }, { imports: { fia: "/esm/fia.js" } });
   script({ type: "application/ld+json" }, { "@context": "https://schema.org", "@type": "WebSite", name: "My app" });
@@ -1772,7 +1778,7 @@ ARIA props take only the values the spec allows, and roles get the attributes th
 
 ## At compile time
 
-Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia/check`](type-safety.md#names) works out what your components render and checks names and labels there. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
+Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia/check`](type-safety.md#names) works out what your components render and checks it there: names and labels, roles and what belongs in them, ids and what points at them, headings, tables, landmarks and the page itself. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
 
 ## While you develop
 
@@ -1887,6 +1893,14 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W233](../errors.md#w233) | `label-in-name` | 2.5.3 A | A control's accessible name contains its visible label |
 | [W234](../errors.md#w234) | `page-has-heading-one` | 1.3.1, best practice | The page has a level-1 heading |
 | [W235](../errors.md#w235) | `multiple-h1` | 1.3.1, best practice | The page has at most one level-1 heading |
+| [W236](../errors.md#w236) | `aria-allowed-role` | 4.1.2, best practice | Elements have a role they may have |
+| [W237](../errors.md#w237) | `aria-name-allowed` | 4.1.2 A | Only elements that can have a name are given one |
+| [W238](../errors.md#w238) | `aria-allowed-attr` | 4.1.2 A | ARIA attributes fit the element's role |
+| [W239](../errors.md#w239) | `aria-required-parent` | 1.3.1 A | Roles such as `tab` and `option` are inside the role they belong to |
+| [W240](../errors.md#w240) | `aria-required-children` | 1.3.1 A | Roles such as `tablist` and `menu` contain what they are made of |
+| [W241](../errors.md#w241) | `label-control` | 1.3.1 A | Labels label a control |
+| [W242](../errors.md#w242) | `link-href` | 4.1.2, best practice | Links go somewhere |
+| [W243](../errors.md#w243) | `landmark-unique` | 1.3.1, best practice | Landmarks of a kind have different names |
 
 Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks. A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
 
@@ -2062,7 +2076,9 @@ div({
 
 ```ts
 button({ textContent: "Menu", ariaExpanded: $(() => (open.value ? "true" : "false")), ariaHasPopup: "menu" });
-div({ role: "listbox", ariaLabel: "Fruits" });
+div({ role: "listbox", ariaLabel: "Fruits", tabIndex: 0 }, () => {
+  div("Apple", { role: "option", ariaSelected: true });
+});
 ```
 
 `img` requires `alt` the same way. The types catch what can be known from one call. [`fia/check`](#names) follows names and labels through your components, and the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast.
@@ -2174,8 +2190,13 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W203](../errors.md#w203), [W204](../errors.md#w204) | a button or link that has, or may have, no accessible name |
 | [W205](../errors.md#w205) | a form field that has, or may have, no label |
 | [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
+| [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
+| [W213](../errors.md#w213), [W225](../errors.md#w225), [W227](../errors.md#w227), [W228](../errors.md#w228) | a table without headers, a video without captions, a page that can't be zoomed or refreshes itself |
+| [W214](../errors.md#w214), [W217](../errors.md#w217), [W241](../errors.md#w241) | an id used twice, a reference to an id nothing has, a label for nothing |
+| [W218](../errors.md#w218) | a control that can take focus while hidden from screen readers |
+| [W222](../errors.md#w222), [W224](../errors.md#w224) | a style in the source that removes the focus outline, or makes text unreadable |
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
@@ -2259,6 +2280,19 @@ button({ onclick: save }, (el) => iconFont(el));
 
 An `@fia-allow` with no reason, or with nothing left to allow, is an error itself ([W122](../errors.md#w122)). To adopt the rules step by step in an existing app, pass `accessibility: "proven"` to `check()`: it then reports only names that are certainly missing.
 
+### Roles, ids and pages {#structure}
+
+The same strictness holds for structure. A `tab` must be in a `tablist`, a `listbox` must have options, an ARIA attribute must fit its element's role, and everything `ariaControls`, `ariaDescribedBy` or `htmlFor` points at must exist. The rules come from [WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/) and [ARIA in HTML](https://www.w3.org/TR/html-aria/). Ids are compared by what they are made of, so tabs and their panels may come from two lists:
+
+```ts
+div({ role: "tablist", ariaLabel: "Account" }, () => {
+  Each(tabs, (t) => button(t.name, { role: "tab", id: `tab-${t.id}`, ariaControls: `panel-${t.id}` }, () => select(t.id)));
+});
+Each(tabs, (t) => div({ role: "tabpanel", id: `panel-${t.id}`, ariaLabelledBy: `tab-${t.id}` }, () => p(t.name)));
+```
+
+Colours and focus outlines mostly live in CSS files, which the check doesn't read. There it reports only what the source itself proves wrong, and the [audit](accessibility.md) checks the rest in the rendered page.
+
 ### Code that works but is slow {#fia-check-performance}
 
 `fia/check` also fails the build on code that is correct but provably slow, and says what to change:
@@ -2319,11 +2353,11 @@ Each problem has `line`, `column`, `endLine` and `endColumn` (1-based, the end j
 A Fia app needs no HTML file. `html()`, `head()` and `body()` at the top level of `main.ts` say what goes in the page (see [Elements](elements.md#the-page-html-head-and-body)), and `fia/build` generates the rest: it serves the app while you work and builds it for production. Import CSS from `main.ts` (`import "./style.css"`) and the bundler adds it to the page.
 
 ```ts
-import { body, h1, head, html, title } from "fia";
+import { body, h1, head, html, main, title } from "fia";
 
 html({ lang: "en" }, () => {
   head(() => title("My app"));
-  body(() => h1("Hello, Fia!"));
+  body(() => main(() => h1("Hello, Fia!")));
 });
 ```
 
@@ -2979,7 +3013,13 @@ is the click handler — use `button(props, () => ...)` for child elements.
 - Give every input a `label` (`W205`), icon-only buttons an `ariaLabel`
   (`W203`), dialogs a name (`W232`), every `iframe` a `title`, and every `img`
   real `alt` text (`""` only if decorative). An `svg` is either `ariaHidden:
-  true` or `role: "img"` with an `ariaLabel` (`W201`). Use `role: "status"` for live updates.
+  true` or `role: "img"` with an `ariaLabel` (`W201`).
+- Prefer native elements to roles. With roles, `fia/check` holds you to the spec:
+  `tab` in `tablist` (`W239`, `W240`), ARIA attributes only where the role has
+  them (`W238`), `ariaLabel` only on elements that can be named, so not a plain
+  `div` or `span` (`W237`), and every id you point at exists (`W217`) and is
+  unique, also in lists (`W214`). Links go somewhere: no `href: "#"` (`W242`).
+- A page has one `main`, one `h1` and a `title` (`W231`, `W234`, `W209`). Use `role: "status"` for live updates.
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).
@@ -4306,7 +4346,7 @@ const close = button({ "aria-label": "Close dialog" }, () => span("×"));
 accessibleName(close); // "Close dialog"
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L395)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L467)
 
 
 ### `andThen` {#andThen}
@@ -4358,7 +4398,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1156)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1256)
 
 
 ### `check` {#check}
@@ -4422,6 +4462,12 @@ run time. The accessibility rules ask for proof instead, unless
   (`ariaLabel: user.nickname ?? ""`). What a component
   leaves to its caller is reported at the call that doesn't settle it.
 - **W233**: an accessible name that leaves out the visible text.
+- **W213**, **W214**, **W217**, **W218**, **W225** and **W236** to **W243**:
+  roles, ARIA attributes, ids, tables, media, links and landmarks.
+- **W207** to **W209**, **W227**, **W228**, **W231** and **W234**: the page's
+  language, title, zoom, `main` and `h1`.
+- **W222** and **W224**: a focus outline or a contrast that a style in the
+  source certainly breaks.
 - **W122**: a `// @fia-allow W203: reason` comment, which allows one
   accessibility rule on the next line, without a reason or a problem.
 
@@ -4444,7 +4490,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L330)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L336)
 
 
 ### `checkFile` {#checkFile}
@@ -4481,7 +4527,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L397)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L403)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4507,7 +4553,7 @@ contrastRatio("#767676", "#ffffff"); // 4.54: passes AA
 contrastRatio("#999", "white");      // 2.85: fails
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L487)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L489)
 
 
 ### `err` {#err}
@@ -4550,7 +4596,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L422)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L428)
 
 
 ### `isErr` {#isErr}
@@ -5395,7 +5441,7 @@ interface A11yRule {
 
 What an audit rule checks.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L42)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L56)
 
 
 ### `A11yViolation` {#A11yViolation}
@@ -5419,7 +5465,7 @@ interface A11yViolation {
 
 One accessibility problem found by {@link audit}.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L56)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L70)
 
 
 ### `AnchorElementFactory` {#AnchorElementFactory}
@@ -5495,7 +5541,7 @@ interface AuditOptions {
 
 Options for {@link audit}.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L72)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L86)
 
 
 ### `BaseElementFactory` {#BaseElementFactory}
@@ -5641,7 +5687,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L352)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L358)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -5690,7 +5736,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W210" | "W211" | "W223" | "W232" | "W233" | "W235" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -7421,7 +7467,7 @@ type WcagLevel = "A" | "AA" | "AAA";
 
 A WCAG conformance level.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L39)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L53)
 
 
 ### `WritableSignal` {#WritableSignal}
@@ -7532,35 +7578,43 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W204](#w204) | `fia/check` | `a()` and `a(href)` are compiler errors. |
 | [W205](#w205) | `fia/check` | Follows ids and labels through components and lists. |
 | [W206](#w206) | `fia/check` | `iframe` without `title` is a compiler error. |
-| [W207](#w207) | Compiler | `html()` requires `lang`. The audit reports a page with its own HTML file, and a value that isn't a language. |
-| [W208](#w208) | Audit |  |
-| [W209](#w209) | Audit |  |
+| [W207](#w207) | Compiler | `html()` requires `lang`. `fia/check` reports a value that isn't a language, and the audit a page with its own HTML file. |
+| [W208](#w208) | `fia/check` | For a `lang` written in the source. |
+| [W209](#w209) | `fia/check` | When the source has a `head()`. The audit reports a page with its own HTML file. |
 | [W210](#w210) | `fia/check` | In the headings one component renders, with the components it calls. The audit reports the whole page. |
 | [W211](#w211) | `fia/check` | `h1()` to `h6()` with no arguments are compiler errors. |
-| [W212](#w212) | Audit |  |
-| [W213](#w213) | Audit |  |
-| [W214](#w214) | Audit |  |
-| [W215](#w215) | Audit | The types reject roles, attributes and values ARIA doesn't have. |
-| [W216](#w216) | Audit | The types require them where the role is written with its other props. |
-| [W217](#w217) | Audit |  |
-| [W218](#w218) | Audit |  |
+| [W212](#w212) | Audit | `fia/check` reports the same mistakes as W114. |
+| [W213](#w213) | `fia/check` | Including rows that components and lists render. |
+| [W214](#w214) | `fia/check` | Including an id a list repeats. |
+| [W215](#w215) | Compiler | Values from outside the program are checked by the audit. |
+| [W216](#w216) | Compiler | When the role is written in the element's props. |
+| [W217](#w217) | `fia/check` | Follows ids through components, lists and portals. |
+| [W218](#w218) | `fia/check` | Including a region that is hidden only at times. |
 | [W219](#w219) | Audit |  |
 | [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. |
 | [W221](#w221) | Audit |  |
-| [W222](#w222) | Audit | Most focus styles are in CSS files. |
+| [W222](#w222) | `fia/check` | For a rule in `style()`. The audit reads CSS files. |
 | [W223](#w223) | `fia/check` | Including through components. |
-| [W224](#w224) | Audit | Most colours are in CSS files. |
-| [W225](#w225) | Audit |  |
+| [W224](#w224) | `fia/check` | For colours in one element's `style`. The audit reads CSS files. |
+| [W225](#w225) | `fia/check` |  |
 | [W226](#w226) | Compiler | `autoplay` requires `muted`. |
-| [W227](#w227) | Audit |  |
-| [W228](#w228) | Audit |  |
+| [W227](#w227) | `fia/check` | The audit reports a page with its own HTML file. |
+| [W228](#w228) | `fia/check` |  |
 | [W229](#w229) | Audit |  |
-| [W230](#w230) | Audit |  |
-| [W231](#w231) | Audit |  |
+| [W230](#w230) | `fia/check` | For a value written in the source. |
+| [W231](#w231) | `fia/check` | When the source has a `body()`. The audit reports a page with its own HTML file. |
 | [W232](#w232) | `fia/check` | The types require a name on roles such as `dialog` and `listbox`. |
 | [W233](#w233) | `fia/check` | When the source shows the name and the visible text. |
-| [W234](#w234) | Audit |  |
+| [W234](#w234) | `fia/check` | When the source has a `body()`. The audit reports a page with its own HTML file. |
 | [W235](#w235) | `fia/check` | When both headings are always on the page together. The audit reports the rest. |
+| [W236](#w236) | `fia/check` |  |
+| [W237](#w237) | `fia/check` |  |
+| [W238](#w238) | `fia/check` | An attribute ARIA doesn't have is a compiler error. |
+| [W239](#w239) | `fia/check` | Follows roles through components. |
+| [W240](#w240) | `fia/check` | Follows roles through components. |
+| [W241](#w241) | `fia/check` |  |
+| [W242](#w242) | `fia/check` |  |
+| [W243](#w243) | `fia/check` | In what one component renders, with the components it calls. The audit reports the whole page. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -7750,7 +7804,9 @@ const total = $(() => todos.list.length); // ✅ derive it
 
 ```ts
 body(() => {
-  p("inside the page"); // ✅ appended to <body>
+  main(() => {
+    h1("My app"); // ✅ inside the page
+  });
 });
 ```
 
@@ -7878,8 +7934,11 @@ Two other causes:
 
 ```ts
 body(() => {
-  button("Cancel"); // ❌ W112: nothing listens to it
-  button("Save", save); // ✅ its own handler
+  main(() => {
+    h1("Settings");
+    button("Cancel"); // ❌ W112: nothing listens to it
+    button("Save", save); // ✅ its own handler
+  });
 });
 ```
 
@@ -7898,6 +7957,7 @@ html({ lang: "en" }, () => {
   head(() => seo("Dashboard")); // ✅ valid inside head()
   body(() => {
     seo("Oops"); // ❌ W113: head-only helper called inside body()
+    main(() => h1("Dashboard"));
   });
 });
 ```
@@ -7912,7 +7972,7 @@ p(() => {
 });
 
 table(() => {
-  tr(() => td("1")); // ❌ W114: wrap in tbody(() => tr(...))
+  tr(() => th("Name")); // ❌ W114: wrap in thead(() => tr(...))
 });
 
 section(() => {
@@ -8000,14 +8060,17 @@ Portal(document.body, () => {
 ```ts
 const items = ["a", "b"];
 body(() => {
-  ul({
-    onclick: (event) => {
-      if (!(event.target instanceof Element)) return;
-      const hit = event.target.closest(".delete"); // ❌ W118: the class is "remove"
-      if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
-    },
-  }, () => {
-    for (const id of items) li(() => button("Delete", { class: "remove", "data-id": id }));
+  main(() => {
+    h1("Files");
+    ul({
+      onclick: (event) => {
+        if (!(event.target instanceof Element)) return;
+        const hit = event.target.closest(".delete"); // ❌ W118: the class is "remove"
+        if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
+      },
+    }, () => {
+      for (const id of items) li(() => button("Delete", { class: "remove", "data-id": id }));
+    });
   });
 });
 ```
@@ -8184,7 +8247,7 @@ iframe({ src: "https://maps.example.com/office", title: "Map of our office" });
 
 ```ts
 html({ lang: "en" }, () => {
-  body(() => h1("Hello"));
+  body(() => main(() => h1("Hello")));
 });
 ```
 
@@ -8399,6 +8462,82 @@ Case and punctuation don't matter, and symbols such as `×` or `›` aren't text
 ### W235
 
 **The page has more than one level-1 heading (`<h1>`)** (best practice, WCAG 1.3.1). HTML has no document outline algorithm: multiple visible `<h1>` headings make the page hierarchy ambiguous for screen-reader and keyboard users. Keep one `h1()` for the page's main heading and use `h2()`–`h6()` for subsections. `fia/check` enforces this across nested elements and imported helpers (treating `Show(cond, { then, else })`, `Match()`, `if/else`, `switch`, and ternaries as mutually exclusive branches), and `fia/a11y` checks exposed headings on the rendered page. Turn best-practice rules off with `bestPractices: false`.
+
+### W236
+
+**An element has a role it can't have.** The role replaces what the element is, and some replacements make no sense: a `main` with `role: "button"` hides the page's content behind a control. [ARIA in HTML](https://www.w3.org/TR/html-aria/) lists the roles each element may have. Remove the role, or put it on a `div`, or use the element made for it:
+
+```ts
+div({ role: "group", ariaLabel: "Formatting" }, () => { button("Bold", save); });
+button("Dark mode", { role: "switch", ariaChecked: true }, save); // a button may be a switch
+```
+
+### W237
+
+**A name on an element that can't have one** (WCAG 4.1.2). Screen readers read a plain `div`, `span` or `p` by its text, and may ignore its `ariaLabel`. Put the words in the text, or give the element a role that has a name:
+
+```ts
+span({ role: "img", ariaLabel: "4 out of 5 stars" }, () => span("★★★★☆"));
+div({ role: "group", ariaLabel: "Text size" }, () => { button("A", () => {}); });
+```
+
+### W238
+
+**An ARIA attribute the element's role doesn't support** (WCAG 4.1.2), so screen readers ignore it. Usually it is on the wrong element: `ariaExpanded` goes on the button that opens a panel, not on the panel, and `ariaSelected` belongs to a `tab` or `option`, while a toggle button has `ariaPressed`. Native checkboxes and radio buttons say themselves whether they are checked, so they take `checked` instead of `ariaChecked`.
+
+```ts
+button("Filters", { ariaExpanded: open, ariaControls: "filters", onclick: () => { open.value = !open.value; } });
+Show(open, () => div({ id: "filters" }, () => p("…")));
+button("Bold", { ariaPressed: true, onclick: () => {} });
+```
+
+### W239
+
+**A role outside the one it belongs to** (WCAG 1.3.1). A `tab` means something only in a `tablist`, an `option` in a `listbox`, a `row` in a table or grid. Plain elements may be in between, but nothing with a role of its own:
+
+```ts
+div({ role: "tablist", ariaLabel: "Account" }, () => {
+  button("Profile", { role: "tab", ariaSelected: true }, () => show("profile"));
+  button("Billing", { role: "tab", ariaSelected: false }, () => show("billing"));
+});
+```
+
+### W240
+
+**A role without the parts it is made of** (WCAG 1.3.1). A `menu` has menu items, a `tablist` has tabs and a `listbox` has options; without them a screen reader announces an empty widget. A plain button in a menu is reported too, because it can't be reached the way menu items are. Give the items their role, or drop the role around them: a list of links needs no `menu`.
+
+```ts
+nav({ ariaLabel: "Main" }, () => {
+  ul(() => { li(() => a("/docs", "Docs")); });
+});
+```
+
+### W241
+
+**A label that labels nothing** (WCAG 1.3.1). Clicking it does nothing, and the field next to it has no name. Put the control inside the label, or point the label at its id. A label can't name a custom widget: give that an `ariaLabelledBy` instead, and use a `span` for its text.
+
+```ts
+label("Email", { htmlFor: "work-email" });
+input({ id: "work-email", type: "email" });
+```
+
+### W242
+
+**A link that goes nowhere.** `href: "#"` jumps to the top of the page and a `javascript:` address isn't a place, but screen readers still announce a link, and people try to open it in a new tab. Use `button()` for an action, and `"#top"` when the top of the page is really meant:
+
+```ts
+button("Help", openHelp);
+a("#top", "Back to top");
+```
+
+### W243
+
+**Two landmarks people can't tell apart.** Screen readers list a page's landmarks, so two `nav` elements with no name are announced alike. Name each one after what it holds, without the word "navigation", and keep a single `main`, page `header` and page `footer`:
+
+```ts
+nav({ ariaLabel: "Main" }, () => a("/docs", "Docs"));
+nav({ ariaLabel: "Breadcrumb" }, () => a("/", "Home"));
+```
 
 ---
 

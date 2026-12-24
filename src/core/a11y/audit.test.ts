@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { audit, accessibleName, contrastRatio, A11Y_RULES, type AuditOptions } from "./audit";
 import {
-  a, b, button, dd, dialog, div, dl, dt, form, h1, h2, h4, iframe, img, input, kbd, label, li, main, nav, option, p,
+  a, b, button, dd, dialog, div, dl, dt, form, h1, h2, h4, header, iframe, img, input, kbd, label, li, main, nav, option, p,
   section, select, span, table, tbody, td, textarea, th, thead, tr, track, ul, video,
 } from "../elements/elements";
 import { circle as svgCircle, svg, text as svgText } from "../svg/svg";
@@ -399,7 +399,7 @@ describe("audit: ARIA", () => {
     expect(audit(el.container).map((v) => v.code)).toEqual(["W215"]);
     el.dispose();
     expect(codes(() => button("B", { "aria-pressed": "yes" } as never))).toEqual(["W215"]);
-    expect(codes(() => div("x", { "aria-level": "two" } as never))).toEqual(["W215"]);
+    expect(codes(() => div("x", { role: "heading", "aria-level": "two" } as never))).toEqual(["W215"]);
     expect(codes(() => button("B", { "aria-pressed": "mixed" }))).toEqual([]);
   });
 
@@ -576,5 +576,70 @@ describe("audit: media, motion and forms", () => {
   test("disable skips rules by id or code", () => {
     expect(codes(() => button({}), { disable: ["button-name"] })).toEqual([]);
     expect(codes(() => button({}), { disable: ["W203"] })).toEqual([]);
+  });
+});
+
+describe("audit: roles, landmarks and links", () => {
+  /** Props the types reject: the audit also sees HTML that Fia didn't make. */
+  const raw = (props: Record<string, string | number | boolean>) => props as never;
+
+  test("W236: a role the element can't have", () => {
+    expect(codes(() => main(raw({ role: "button", tabindex: 0 }), () => p("Save")))).toEqual(["W236"]);
+    expect(codes(() => input(raw({ type: "text", role: "button", "aria-label": "Go" })))).toEqual(["W236"]);
+    expect(codes(() => ul(raw({ role: "tablist" }), () => { li(() => button("One", raw({ role: "tab" }))); }))).toEqual([]);
+    expect(codes(() => button("Dark", raw({ role: "switch", "aria-checked": "true" })))).toEqual([]);
+    expect(codes(() => ul(() => { li("x", raw({ role: "listitem" })); }))).toEqual([]);
+  });
+
+  test("W237: a name on an element that can't have one", () => {
+    expect(codes(() => span("4 stars", raw({ "aria-label": "4 out of 5" })))).toEqual(["W237"]);
+    expect(codes(() => div(raw({ "aria-label": "Tools" }), () => p("x")))).toEqual(["W237"]);
+    expect(codes(() => div(raw({ role: "group", "aria-label": "Tools" }), () => p("x")))).toEqual([]);
+    expect(codes(() => section(raw({ "aria-label": "Tools" }), () => p("x")))).toEqual([]);
+    expect(codes(() => div(raw({ "aria-label": "" }), () => p("x")))).toEqual([]);
+  });
+
+  test("W238: an attribute the role doesn't support", () => {
+    expect(codes(() => button("One", raw({ "aria-selected": "true" })))).toEqual(["W238"]);
+    expect(codes(() => div(raw({ "aria-expanded": "true" }), () => p("x")))).toEqual(["W238"]);
+    expect(codes(() => label(() => { span("Dark"); input(raw({ type: "checkbox", "aria-checked": "true" })); }))).toEqual(["W238"]);
+    expect(codes(() => label(() => { span("Dark"); input(raw({ type: "checkbox", "aria-describedby": "" })); }))).toEqual([]);
+    expect(codes(() => button("One", raw({ "aria-expanded": "true", "aria-description": "Opens a menu" })))).toEqual([]);
+    expect(codes(() => p("x", raw({ "aria-live": "polite", "aria-busy": "true" })))).toEqual([]);
+  });
+
+  test("W239: a role outside the one it belongs to", () => {
+    expect(codes(() => div(() => button("One", raw({ role: "tab" }))))).toEqual(["W239"]);
+    expect(codes(() => div(raw({ role: "listbox", "aria-label": "Size" }), () => nav(() => div("S", raw({ role: "option", tabindex: 0 })))))).toContain("W239");
+    expect(codes(() => div(raw({ role: "listbox", "aria-label": "Size" }), () => div(raw({ role: "group", "aria-label": "Small" }), () => div(() => div("S", raw({ role: "option", tabindex: 0 }))))))).toEqual([]);
+    expect(codes(() => { div(raw({ role: "tablist", "aria-owns": "one" })); div(() => button("One", raw({ role: "tab", id: "one" }))); })).toEqual([]);
+  });
+
+  test("W240: a role without the parts it is made of", () => {
+    expect(codes(() => div(raw({ role: "tablist" }), () => button("One")))).toEqual(["W240"]);
+    expect(codes(() => ul(raw({ role: "menu", "aria-label": "File" }), () => li("Open")))).toEqual(["W240"]);
+    expect(codes(() => ul(raw({ role: "menu", "aria-label": "File" }), () => { li(() => button("Open", raw({ role: "menuitem" }))); li(raw({ role: "separator" })); }))).toEqual([]);
+    expect(codes(() => div(raw({ role: "listbox", "aria-label": "Size" })))).toEqual([]);
+    expect(codes(() => ul(raw({ role: "list" }), () => li("One")))).toEqual([]);
+  });
+
+  test("W241: a label for nothing", () => {
+    expect(codes(() => label("Name"))).toEqual(["W241"]);
+    expect(codes(() => label(() => { span("Name"); input(raw({ type: "hidden" })); }))).toEqual(["W241"]);
+    expect(codes(() => label(() => { span("Name"); input({ type: "text" }); }))).toEqual([]);
+  });
+
+  test("W242: a link that goes nowhere", () => {
+    expect(codes(() => a("#", "Open"))).toEqual(["W242"]);
+    expect(codes(() => a("javascript:void(0)", "Open"))).toEqual(["W242"]);
+    expect(codes(() => a("", "Open"))).toEqual(["W242"]);
+    expect(codes(() => { a("#top", "Top"); a("#/", "Home"); })).toEqual([]);
+  });
+
+  test("W243: two landmarks alike", () => {
+    expect(codes(() => { nav(() => a("/", "Home")); nav(() => a("/a", "A")); })).toEqual(["W243"]);
+    expect(codes(() => { nav(raw({ "aria-label": "Main" }), () => a("/", "Home")); nav(raw({ "aria-label": "Breadcrumb" }), () => a("/a", "A")); })).toEqual([]);
+    expect(codes(() => { header(() => p("x")); section(() => header(() => p("y"))); })).toEqual([]);
+    expect(codes(() => { header(() => p("x")); header(() => p("y")); })).toEqual(["W243"]);
   });
 });
