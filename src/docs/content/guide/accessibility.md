@@ -4,7 +4,8 @@ Fia checks accessibility at every stage: the types reject inaccessible markup as
 
 | Stage | What checks it | What it catches |
 |---|---|---|
-| Writing code | The types | Images without `alt`, invalid ARIA values, roles missing a required name or state |
+| Writing code | The types | Images without `alt`, frames without a title, pages without a language, invalid ARIA values, roles missing a required name or state |
+| Writing code | [`fia/check`](type-safety.md#names) | Buttons, links, fields, headings and dialogs that aren't sure to have a name, through your components |
 | Developing | `enableDiagnostics()` from `fia/dev` | Every rule below, live in the console, after each DOM change |
 | Testing | `expectAccessible()` from `fia/testing` | Every rule below, as a failing test |
 | Anywhere | `audit()` from `fia/a11y` | Every rule below, as data |
@@ -26,7 +27,28 @@ img({ src: "/divider.svg", alt: "" }); // decorative
 img({ src: "/team.jpg" });
 ```
 
+These don't compile either:
+
+```ts
+// @ts-expect-error - a button needs content or a name
+button();
+// @ts-expect-error - so does a link
+a("/pricing");
+// @ts-expect-error - a frame needs a title
+iframe({ src: "/map" });
+// @ts-expect-error - a page needs a language
+html({ class: "dark" });
+// @ts-expect-error - a positive tabIndex breaks the focus order
+button("Next", { tabIndex: 2 });
+// @ts-expect-error - sound may not start by itself: add muted
+video({ src: "/intro.mp4", autoplay: true });
+```
+
 ARIA props take only the values the spec allows, and roles get the attributes they require. A `listbox`, `dialog` or `slider` without a name doesn't compile, nor does a `checkbox` role without `aria-checked`. See [Type safety](type-safety.md#aria).
+
+## At compile time
+
+Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia/check`](type-safety.md#names) works out what your components render and checks names and labels there. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
 
 ## While you develop
 
@@ -105,11 +127,11 @@ accessibleName(document.querySelector("button")!); // "Close dialog"
 
 ## The rules
 
-Each rule links to its entry on the [errors page](../errors.md#accessibility), which explains the problem and the fix.
+Each rule links to its entry on the [errors page](../errors.md#accessibility), which explains the problem and the fix. The page also lists [which of them fail the build](../errors.md#caught-by) before the page ever renders.
 
 | Code | Rule | WCAG | What it requires |
 |---|---|---|---|
-| [W201](../errors.md#w201) | `img-alt` | 1.1.1 A | Images, image buttons, image-map areas and `role="img"` have a text alternative |
+| [W201](../errors.md#w201) | `img-alt` | 1.1.1 A | Images, image buttons, image-map areas and `role="img"` have a text alternative; drawings have one or are hidden |
 | [W202](../errors.md#w202) | `alt-text-quality` | 1.1.1 A | Alt text isn't a file name or a placeholder word |
 | [W203](../errors.md#w203) | `button-name` | 4.1.2 A | Buttons have an accessible name |
 | [W204](../errors.md#w204) | `link-name` | 2.4.4 A | Links have an accessible name |
@@ -147,7 +169,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 
 Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks. A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
 
-## What no tool can check
+## What no tool can check {#by-hand}
 
 An automated audit catches the mistakes a machine can see. Many WCAG criteria need a person's judgement, and passing the audit is where testing starts, not where it ends. Before you ship, check by hand:
 

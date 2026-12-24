@@ -517,6 +517,26 @@ interface RoleRequiredAttributes {
 	switch: "aria-checked";
 }
 
+/**
+ * Props HTML leaves optional, but without which the element can't be
+ * accessible: a frame, an image button or an image-map link with no name, a
+ * page with no language, sound that starts by itself.
+ */
+type NativeRequirements<K, P> =
+	K extends "iframe"
+		? "title" | "aria-label" | "aria-labelledby" extends Exclude<"title" | "aria-label" | "aria-labelledby", ProvidedAria<P> | keyof P>
+			? { title: string | Signal<string> }
+			: unknown
+		: K extends "input"
+		? P extends { type: "image" } ? ("alt" extends keyof P ? unknown : { alt: string | Signal<string> }) : unknown
+		: K extends "area"
+		? P extends { href: unknown } ? ("alt" extends keyof P ? unknown : { alt: string | Signal<string> }) : unknown
+		: K extends "html"
+		? "lang" extends keyof P ? unknown : { lang: string | Signal<string> }
+		: K extends "audio" | "video"
+		? P extends { autoplay: false } ? unknown : P extends { autoplay: unknown } ? { muted: true | Signal<boolean> } : unknown
+		: unknown;
+
 /** Elements whose native semantics already supply an attribute */
 interface NativelySupplied {
 	"aria-checked": "input";
@@ -568,13 +588,14 @@ type NeedsName<K, R, Has, P> = R extends AuthorNamedRole
 	: false;
 
 /**
- * Required ARIA props for the literal role in P on element K, as an object type
+ * Required props for element K with props P: what the element itself needs to
+ * be accessible, and the ARIA props of the literal role in P, as an object type
  * to intersect with the props parameter: a missing requirement surfaces as
  * "Property '"aria-checked"' is missing in type ...". Resolves to `unknown`
  * when nothing is missing.
  */
-export type AriaRoleRequirements<K, P> = [RoleOf<P>] extends [never]
+export type AriaRoleRequirements<K, P> = NativeRequirements<K, P> & ([RoleOf<P>] extends [never]
 	? unknown
 	: {
 		[N in MissingRequired<K, RoleOf<P>, ProvidedAria<P>>]: AriaInput<AriaAttributeValue<N & AriaAttributeName>> | Signal<AriaInput<AriaAttributeValue<N & AriaAttributeName>>>;
-	} & (true extends NeedsName<K, RoleOf<P>, ProvidedAria<P>, P> ? { "aria-label": string | Signal<string> } : unknown);
+	} & (true extends NeedsName<K, RoleOf<P>, ProvidedAria<P>, P> ? { "aria-label": string | Signal<string> } : unknown));

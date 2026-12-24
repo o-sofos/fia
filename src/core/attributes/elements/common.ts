@@ -176,8 +176,8 @@ export interface GlobalAttributes {
     ariaRowIndexText?: AriaProp<"aria-rowindextext">;
 
     // Accessibility (Legacy)
-    /** Indicates if the element can take input focus. */
-    tabIndex?: Bindable<number>;
+    /** Whether the element takes focus: `0` in page order, `-1` only from code. A higher number would put it before the rest of the page (WCAG 2.4.3). */
+    tabIndex?: Bindable<0 | -1>;
 
     // Editing
     /** Indicates whether the element is editable. */
@@ -233,6 +233,11 @@ export interface GlobalAttributes {
     // Anchor positioning (new)
     anchor?: Bindable<string>;
 }
+
+/** The role and ARIA props every element accepts, HTML or SVG: `role`, `ariaLabel`, `"aria-label"`, … */
+export type AccessibilityProps =
+    & Pick<GlobalAttributes, Extract<keyof GlobalAttributes, `aria${string}`> | "role">
+    & AriaAttributes;
 
 /**
  * Data attributes (data-*) - allows any custom data attributes

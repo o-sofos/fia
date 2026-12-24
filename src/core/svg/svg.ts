@@ -9,6 +9,7 @@
 
 import { getCurrentExecutionContext, pushExecutionContext, popExecutionContext, hydration, type ExecutionContext } from "../context/context";
 import { effect, type Signal, isSignal, type MaybeSignal } from "../reactivity/reactivity";
+import type { AccessibilityProps } from "../attributes/elements/common";
 import type { PreciseEventHandlers, TypedEvent } from "../attributes/html-attributes";
 
 
@@ -185,12 +186,12 @@ interface SVGPresentationAttributes {
 // SVG CORE ATTRIBUTES
 // =============================================================================
 
-/** Attributes every SVG element accepts: `id`, `class`, `style`, `tabindex` and language. */
-interface SVGCoreAttributes {
+/** Attributes every SVG element accepts: `id`, `class`, `style`, `tabindex`, language, `role` and ARIA. */
+interface SVGCoreAttributes extends AccessibilityProps {
     id?: MaybeSignal<string>;
     class?: MaybeSignal<string>;
     style?: MaybeSignal<string>;
-    tabindex?: MaybeSignal<number>;
+    tabindex?: MaybeSignal<0 | -1>;
     lang?: MaybeSignal<string>;
     "xml:lang"?: MaybeSignal<string>;
     "xml:space"?: MaybeSignal<"default" | "preserve">;
@@ -971,14 +972,6 @@ export interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
 const SVG_NS = "http://www.w3.org/2000/svg";
 const XLINK_NS = "http://www.w3.org/1999/xlink";
 
-class SVGCaptureContext implements ExecutionContext {
-    nodes: Node[] = [];
-    appendChild(node: Node): Node {
-        this.nodes.push(node);
-        return node;
-    }
-}
-
 /**
  * Map of camelCase to kebab-case for presentation attributes
  */
@@ -1035,38 +1028,35 @@ const SMIL_EVENTS: Record<string, string> = {
 
 function applySVGProps(element: SVGElement, props: Record<string, unknown>): void {
     for (const [key, value] of Object.entries(props)) {
-        if (value === null || value === undefined) continue;
-
         if (key.startsWith("on") && typeof value === "function") {
             const name = key.slice(2).toLowerCase();
             element.addEventListener(SMIL_EVENTS[name] ?? name, value as EventListener);
-        } else if (isSignal(value)) {
-            effect(() => {
-                const attrName = CAMEL_TO_KEBAB[key] ?? key;
-                if (key.startsWith("xlink:")) {
-                    element.setAttributeNS(XLINK_NS, key, String((value as Signal<unknown>).value));
-                } else {
-                    element.setAttribute(attrName, String((value as Signal<unknown>).value));
-                }
-            });
-        } else {
-            const attrName = CAMEL_TO_KEBAB[key] ?? key;
-            if (key.startsWith("xlink:")) {
-                element.setAttributeNS(XLINK_NS, key, String(value));
-            } else {
-                element.setAttribute(attrName, String(value));
-            }
+            continue;
         }
+        // ariaLabelledBy → aria-labelledby, as on HTML elements
+        const attrName = CAMEL_TO_KEBAB[key] ?? (/^aria[A-Z]/.test(key) ? `aria-${key.slice(4).toLowerCase()}` : key);
+        const set = (v: unknown): void => {
+            if (v === null || v === undefined) element.removeAttribute(attrName);
+            else element.setAttributeNS(key.startsWith("xlink:") ? XLINK_NS : null, attrName, String(v));
+        };
+        if (isSignal(value)) effect(() => set(value.value));
+        else set(value);
     }
 }
 
-function isSVGPropsObject(value: unknown): value is Record<string, unknown> {
-    return (
-        typeof value === "object" &&
-        value !== null &&
-        !Array.isArray(value) &&
-        !isSignal(value)
-    );
+/** Run a children callback, and append what it creates once it is done. */
+function renderSVGChildren(element: SVGElement, children: () => void, adopted: boolean): void {
+    const nodes: Node[] = [];
+    const captureCtx: ExecutionContext = { appendChild: (node) => (nodes.push(node), node) };
+    // Hydrating: adopted children stay in place, new ones are captured
+    if (adopted) hydration?.share(captureCtx, element);
+    pushExecutionContext(captureCtx);
+    try {
+        children();
+    } finally {
+        popExecutionContext();
+    }
+    for (const node of nodes) element.appendChild(node);
 }
 
 function createSVGElement<K extends keyof SVGElementPropsMap>(
@@ -1085,7 +1075,7 @@ function createSVGElement<K extends keyof SVGElementPropsMap>(
 
         if (typeof arg1 === "function") {
             childrenFn = arg1;
-        } else if (isSVGPropsObject(arg1)) {
+        } else if (arg1) {
             props = arg1 as Record<string, unknown>;
             if (typeof arg2 === "function") {
                 childrenFn = arg2;
@@ -1097,18 +1087,7 @@ function createSVGElement<K extends keyof SVGElementPropsMap>(
         }
 
         if (childrenFn) {
-            const captureCtx = new SVGCaptureContext();
-            // Hydrating: adopted children stay in place, new ones are captured
-            if (claimed !== null) hydration?.share(captureCtx, element);
-            pushExecutionContext(captureCtx);
-            try {
-                childrenFn();
-            } finally {
-                popExecutionContext();
-            }
-            for (const node of captureCtx.nodes) {
-                element.appendChild(node);
-            }
+            renderSVGChildren(element, childrenFn, claimed !== null);
         }
 
         if (claimed === null) getCurrentExecutionContext().appendChild(element);
@@ -1154,7 +1133,7 @@ function createSVGTextElement<K extends keyof SVGElementPropsMap>(
             setSVGText(element, String(arg1));
         } else if (isSignal(arg1)) {
             effect(() => setSVGText(element, String(arg1.value)));
-        } else if (isSVGPropsObject(arg1)) {
+        } else if (arg1) {
             applySVGProps(element, arg1 as Record<string, unknown>);
 
             if (typeof arg2 === "string" || typeof arg2 === "number") {
@@ -1162,17 +1141,7 @@ function createSVGTextElement<K extends keyof SVGElementPropsMap>(
             } else if (isSignal(arg2)) {
                 effect(() => setSVGText(element, String(arg2.value)));
             } else if (typeof arg2 === "function") {
-                const captureCtx = new SVGCaptureContext();
-                if (claimed !== null) hydration?.share(captureCtx, element);
-                pushExecutionContext(captureCtx);
-                try {
-                    arg2();
-                } finally {
-                    popExecutionContext();
-                }
-                for (const node of captureCtx.nodes) {
-                    element.appendChild(node);
-                }
+                renderSVGChildren(element, arg2, claimed !== null);
             }
         }
 

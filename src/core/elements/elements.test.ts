@@ -13,7 +13,7 @@ describe("Element System - Unified API", () => {
 
         it("should create various empty elements", () => {
             expect(span().tagName).toBe("SPAN");
-            expect(button().tagName).toBe("BUTTON");
+            expect(button({}).tagName).toBe("BUTTON");
             expect(p().tagName).toBe("P");
         });
     });
@@ -537,8 +537,9 @@ describe("Element System - Unified API", () => {
     });
 
     describe("a (Anchor) Shorthand", () => {
-        it("should create anchor with href only", () => {
-            const el = a("/home");
+        it("should create an anchor with href only for untyped callers", () => {
+            // @ts-expect-error a link needs text
+            const el: HTMLAnchorElement = a("/home");
             expect(el.getAttribute("href")).toBe("/home");
             expect(el.tagName).toBe("A");
         });

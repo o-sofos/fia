@@ -60,8 +60,8 @@ installed version of Fia differs from the docs, its type declarations win.
 ### Element overloads
 | Element | Overloads |
 |---|---|
-| `a` | `a()`, `a(children)`, `a(href)`, `a(href, text)`, `a(props)`, `a(props, children)`, `a(href, text, props)` |
-| `button` | `button()`, `button(children)`, `button(text)`, `button(text, onclick)`, `button(props)`, `button(props, children)`, `button(text, props)`, `button(text, props, onclick)` |
+| `a` | `a(children)`, `a(href, text)`, `a(props)`, `a(props, children)`, `a(href, text, props)` |
+| `button` | `button(children)`, `button(text)`, `button(text, onclick)`, `button(props)`, `button(props, children)`, `button(text, props)`, `button(text, props, onclick)` |
 | `h1`, `p`, `span`, `div` | `el()`, `el(children)`, `el(text)`, `el(text, children)`, `el(props)`, `el(props, children)`, `el(text, props)`, `el(text, props, children)` |
 
 `a(href, props)` is not in the TypeScript overloads; pass `href` inside `props`
@@ -75,8 +75,13 @@ is the click handler — use `button(props, () => ...)` for child elements.
   "button"` (`W120`). Prefer `on*` props to `addEventListener`: a native
   `stopPropagation()` silences Fia's handlers inside (`W116`). Remove `document`
   and `window` listeners in `onCleanup` (`W121`).
-- Give every input a `label`, icon-only buttons an `ariaLabel`, and every `img`
-  real `alt` text (`""` only if decorative). Use `role: "status"` for live updates.
+- `fia/check` rejects what it can't prove accessible: a name that may be
+  empty or missing needs a real fallback (`user.nick ?? user.name`, not `?? ""`). Fix the cause; don't
+  add `// @fia-allow`.
+- Give every input a `label` (`W205`), icon-only buttons an `ariaLabel`
+  (`W203`), dialogs a name (`W232`), every `iframe` a `title`, and every `img`
+  real `alt` text (`""` only if decorative). An `svg` is either `ariaHidden:
+  true` or `role: "img"` with an `ariaLabel` (`W201`). Use `role: "status"` for live updates.
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).

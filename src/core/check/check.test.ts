@@ -192,14 +192,14 @@ html({ lang: "en" }, () => {
     Show(() => true, () => meta({ name: "robots", content: "index" }));
     pageMeta(); // W114
     body(() => {}); // W113
-    html(() => {}); // W113
+    html({ lang: "en" }, () => {}); // W113
   });
   body(() => {
     h1("Page");
     style("p { color: red; }");
     script("console.log('ok')");
     head(); // W113
-    html(() => {}); // W113
+    html({ lang: "en" }, () => {}); // W113
     title("Wrong"); // W113
     div(() => {
       meta({ name: "description", content: "Wrong" }); // W113
@@ -299,7 +299,7 @@ export function BadNesting() {
     a({ href: "/items/1" }, () => {
       span("Item");
       DeleteBtn(); // W223
-      a("/nested"); // W114
+      a("/nested", "Nested"); // W114
     });
     button(() => {
       button("inner"); // W114
@@ -320,11 +320,11 @@ export function BadNesting() {
         p("bad in dl div"); // W114
       });
     });
-    select(() => {
+    select({ ariaLabel: "Letter" }, () => {
       option("a");
       optgroup(() => {
         option("b");
-        optgroup(); // W114
+        optgroup({ label: "More" }); // W114
       });
     });
     details(() => {
@@ -352,7 +352,7 @@ export function BadNesting() {
         svgG(); // W114
       });
     });
-    button({ onclick: () => {} }, () => {
+    button({ ariaLabel: "Open", onclick: () => {} }, () => {
       Portal(document.body, () => {
         dialog({ ariaLabel: "Confirm" }, () => button("Close", () => {}));
       });
@@ -481,10 +481,10 @@ export function Tree(depth: number) {
 Card("Top", () => { li("orphan"); }); // W114
 // Optional and unknown parts are not guessed at
 export function Unknown(props: { ariaLabel: string }, slot: () => void, tag: "a" | "b") {
-  a({ href: "/x" }, () => { slot(); });
-  a({ href: "/x" }, () => { input({ type: "hidden" }); });
+  a({ href: "/x", ariaLabel: "x" }, () => { slot(); });
+  a({ href: "/x", ariaLabel: "x" }, () => { input({ type: "hidden" }); });
   Show(open, { then: () => h1("On"), else: () => h1(tag) });
-  div(() => { input(props); });
+  div(() => { input({ ...props, title: "x" }); });
   article(() => { h2(open.value ? "a" : "b"); }); // W104
 }
 `,
@@ -540,11 +540,11 @@ export function Blocked() {
     button("Save", save);
   });
   div({ onclick: (e) => e.stopPropagation() }, () => { button("Save", save); });
-  svg({ viewBox: "0 0 9 9", onclick: (e: Event) => stopIt(e) }, () => { // the call in stopIt() does it
+  svg({ role: "img", ariaLabel: "Map", viewBox: "0 0 9 9", onclick: (e: Event) => stopIt(e) }, () => { // the call in stopIt() does it
     svgCircle({ r: 1 });
   });
   div({ onclick: save }, () => {
-    svg({ viewBox: "0 0 9 9" }, () => { svgCircle({ r: 1, onclick: (e: Event) => log(e) }); });
+    svg({ role: "img", ariaLabel: "Map", viewBox: "0 0 9 9" }, () => { svgCircle({ r: 1, onclick: (e: Event) => log(e) }); });
     button("Save", save);
   });
   div((el, onMount) => {
@@ -626,7 +626,7 @@ export function Submits() {
 // W121: a listener outside the component outlives it
 export function Shortcuts() {
   div((el, onMount) => {
-    onMount(() => { document.addEventListener("keyup", log); }); // W121
+    onMount(() => { document.addEventListener("visibilitychange", log); }); // W121
     onMount(() => {
       window.addEventListener("resize", log);
       return () => window.removeEventListener("resize", log);
@@ -641,6 +641,127 @@ export function Shortcuts() {
 export function startRouter() {
   window.addEventListener("hashchange", log); // for as long as the page is open
 }
+`,
+  "names.ts": `
+import { $, Mut, Each, Portal, Show, a, area, button, dialog, div, fieldset, form, h2, iframe, img, input, label, legend, li, map, mount, p, select, span, svg, svgPath, svgTitle, textarea, ul, option } from "fia";
+import { Field, IconButton, Row, SearchBox, Trigger } from "./names-parts";
+declare const user: { name: string; nick?: string; bio: string | null; avatar?: string };
+declare const words: string[];
+declare function save(): void;
+declare function lib(el: Element): void;
+const busy = $(Mut(false));
+const title = $(Mut("Save"));
+export function Names() {
+  // Buttons and links
+  button({ onclick: save }, () => {}); // W203
+  button("", save); // W203
+  button("  ", save); // W203
+  button("Save", save);
+  button(user.name, save);
+  button(title, save);
+  button(user.nick ?? "Profile", save);
+  button({ ariaLabel: user.nick, onclick: save }, () => span("×", { ariaHidden: true })); // W203
+  button({ ariaLabel: user.nick, onclick: save }, () => span("Open"));
+  button({ onclick: save }, () => span("×", { ariaHidden: true })); // W203
+  button({ onclick: save }, () => { svg({ ariaHidden: true }, () => svgPath({ d: "M0 0" })); }); // W203
+  button({ onclick: save }, () => { svg(() => { svgTitle("Close"); svgPath({ d: "M0 0" }); }); });
+  button({ onclick: save }, () => { img("/x.png", "Close"); });
+  button({ onclick: save }, () => { img("/x.png", ""); }); // W203
+  button({ onclick: save }, () => { Show(busy, () => span("Saving")); }); // W203
+  button({ onclick: save }, () => { Show(busy, { then: () => span("Saving"), else: () => span("Save") }); });
+  button({ onclick: save }, () => { if (user.nick) span(user.nick); else span("No name"); });
+  button({ onclick: save }, () => { for (const w of words) span(w); }); // W203
+  button({ onclick: save, textContent: "Save" });
+  button({ onclick: save, title: "Save" }, () => {});
+  button({ onclick: save }, (el) => { lib(el); }); // W203
+  a({ href: "/" }, () => {}); // W204
+  a({ href: "/" }, () => img("/logo.svg", "Home"));
+  a({ href: "/" }, () => img({ src: "/logo.svg", alt: user.avatar ?? "" })); // W204
+  a("/", "Home");
+  // Fields
+  input({ type: "text" }); // W205
+  input({ type: "text", placeholder: "Name" }); // W205
+  input({ type: "text", ariaLabel: "Name" });
+  input({ type: "hidden" });
+  input({ type: "submit" });
+  input({ type: "button", onclick: save }); // W203
+  label("Name", { htmlFor: "name" });
+  input({ type: "text", id: "name" });
+  label("Mail", { htmlFor: "mial" });
+  input({ type: "email", id: "mail" }); // W205
+  label(() => { span("Age"); input({ type: "number" }); });
+  label(() => { input({ type: "number" }); }); // W205
+  Show(busy, () => label("Sometimes", { htmlFor: "some" }));
+  input({ type: "text", id: "some" }); // W205
+  Show(busy, () => { label("Both", { htmlFor: "both" }); input({ type: "text", id: "both" }); });
+  p("Notes", { id: "notes-title" });
+  textarea({ ariaLabelledBy: "notes-title" });
+  textarea({ ariaLabelledBy: "nothing" }); // W205
+  select({ ariaLabel: "Size" }, () => { option("S"); });
+  Each(words, (word) => { const id = \`f-\${word}\`; label(word, { htmlFor: id }); input({ type: "text", id }); });
+  Each(words, (word) => { label(word, { htmlFor: word }); input({ type: "text", id: \`f-\${word}\` }); }); // W205
+  // Images, frames and drawings
+  img({ src: "/a.png", alt: "" });
+  img("/a.png", "IMG_2034.jpg"); // W202
+  img("/a.png", "image"); // W202
+  svg(() => svgPath({ d: "M0 0" })); // W201
+  svg({ ariaHidden: true }, () => svgPath({ d: "M0 0" }));
+  svg({ role: "img", ariaLabel: "Sales" }, () => svgPath({ d: "M0 0" }));
+  div({ role: "img", ariaLabel: "" }); // W201
+  iframe({ src: "/map", title: "" }); // W206
+  iframe({ src: "/map", title: "Map" });
+  // Headings, dialogs and widgets
+  h2({}, () => {}); // W211
+  h2(user.bio ?? "About");
+  dialog(() => { p("Sure?"); }); // W232
+  dialog({ ariaLabelledBy: "sure" }, () => { h2("Sure?", { id: "sure" }); });
+  div({ role: "checkbox", ariaChecked: false, tabIndex: 0 }, () => {}); // W232
+  div({ role: "checkbox", ariaChecked: false, tabIndex: 0 }, () => { span("Dark"); });
+  // What people see is in the name
+  button("Delete", { ariaLabel: "Remove item" }, save); // W233
+  button("Delete", { ariaLabel: "Delete item" }, save);
+  button("×", { ariaLabel: "Close" }, save);
+  button(user.name, { ariaLabel: \`Open \${user.name}\` }, save);
+  button(user.name, { ariaLabel: "Open" }, save); // W233
+  button($(() => (busy.value ? "Hide" : "Show")), { ariaLabel: $(() => (busy.value ? "Hide menu" : "Show menu")) }, save);
+  // Hidden content needs no name
+  div({ hidden: true }, () => { input({ type: "text" }); });
+  div({ ariaHidden: true }, () => { button("", { tabIndex: -1 }, save); });
+}
+export function Uses() {
+  const id = "city";
+  label("City", { htmlFor: id });
+  Field(id);
+  label(() => { span("Street"); SearchBox(); });
+  SearchBox(); // W205
+  IconButton("Close", save);
+  IconButton("", save); // W203
+  Row({ label: "Edit" });
+  Row({}); // W203
+  Trigger(() => span("Menu"));
+  Trigger(() => span("•", { ariaHidden: true })); // W203
+}
+// @fia-allow W203: the icon font reads its own name
+export const Allowed = () => button({ onclick: save }, () => {});
+export function Escapes() {
+  // @fia-allow W203: named by the icon font
+  button({ onclick: save }, () => {});
+  // @fia-allow W203: it has text, so there is nothing to allow // W122
+  button("Fine", save);
+  button("Fine", save);
+}
+`,
+  "names-parts.ts": `
+import { a, button, div, input, label, span } from "fia";
+export function Field(id: string) { div(() => { input({ type: "text", id }); }); }
+export function SearchBox() { input({ type: "search" }); }
+export function IconButton(name: string, onPress: () => void) { button({ ariaLabel: name, onclick: onPress }, () => span("×", { ariaHidden: true })); }
+export function Row(props: { label?: string }) { button({ ariaLabel: props.label, type: "submit" }, () => {}); }
+export function Trigger(children: () => void) { button({ type: "submit" }, () => { children(); }); }
+// Nothing calls these, or no caller names them: reported here
+export function Never(props: { label?: string }) { button({ ariaLabel: props.label, type: "submit" }, () => {}); } // W203
+export function NoOne() { input({ type: "text" }); } // W205
+export function Both() { NoOne(); }
 `,
   "idle-buttons.ts": `
 import { Show, $, Mut, button, dialog, div, form, h1, mount, ul, li } from "fia";
@@ -1142,8 +1263,18 @@ describe("fia/check reports what the runtime would warn about, at compile time",
   test("W119: two click handlers on one button", () => expect(found("W119")).toEqual(expected("W119")));
   test("W120: a button that also submits its form", () => expect(found("W120")).toEqual(expected("W120")));
   test("W121: a document or window listener that outlives its component", () => expect(found("W121")).toEqual(expected("W121")));
+  test("W122: an @fia-allow without a reason, or with nothing to allow", () => expect(found("W122")).toEqual(expected("W122")));
+  test("W201: an image or drawing with no text alternative", () => expect(found("W201")).toEqual(expected("W201")));
+  test("W202: alt text that is a file name or a placeholder", () => expect(found("W202")).toEqual(expected("W202")));
+  test("W203: a button that may have no name", () => expect(found("W203")).toEqual(expected("W203")));
+  test("W204: a link that may have no name", () => expect(found("W204")).toEqual(expected("W204")));
+  test("W205: a field that may have no label", () => expect(found("W205")).toEqual(expected("W205")));
+  test("W206: a frame with no title", () => expect(found("W206")).toEqual(expected("W206")));
+  test("W211: a heading that may be empty", () => expect(found("W211")).toEqual(expected("W211")));
+  test("W232: a dialog or widget that may have no name", () => expect(found("W232")).toEqual(expected("W232")));
+  test("W233: a name without the text people see", () => expect(found("W233")).toEqual(expected("W233")));
   test("nothing else is reported: correct code passes", () => {
-    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W210", "W223", "W235", "P301", "P302"];
+    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);

@@ -39,7 +39,7 @@ function TaskInput(props: { onAdd: (title: string) => void }) {
       },
     },
     () => {
-      input({ type: "text", value: draft, oninput: (e) => (draft.value = e.currentTarget.value) });
+      input({ type: "text", ariaLabel: "New task", value: draft, oninput: (e) => (draft.value = e.currentTarget.value) });
       button({ type: "submit", textContent: "Add" });
     },
   );

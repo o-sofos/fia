@@ -40,7 +40,7 @@ function classify(symbol: TsSymbol): FiaCall | undefined {
   if (file === "reactivity/reactivity") return symbol.name === "$e" ? "effect" : symbol.name === "$" ? "signal" : undefined;
   if (file === "control/control") return CONTROL.has(symbol.name) ? "control" : undefined;
   if (file === "mount") return MOUNT.has(symbol.name) ? "mount" : undefined;
-  if (symbol.name === "DocumentElementFactory") return "document";
+  if (symbol.name === "DocumentElementFactory" || symbol.name === "HtmlElementFactory") return "document";
   if (HEAD_ONLY_FACTORIES.has(symbol.name)) return "headOnly";
   if (SHARED_FACTORIES.has(symbol.name)) return "shared";
   return symbol.name.endsWith("ElementFactory") ? "element" : undefined;
@@ -303,5 +303,5 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     }),
   ]);
 
-  return { tree: { file, source: file.getText(file), fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, decls }, calls, refFiles };
+  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, decls }, calls, refFiles };
 }

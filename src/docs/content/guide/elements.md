@@ -62,7 +62,7 @@ button("Save", { type: "button" }, (e) => {
 Elements that can't have children (`input`, `img`, `br`, `hr`, `meta`, `link`, …) take props only:
 
 ```ts
-input({ type: "email", placeholder: "you@example.com", required: true });
+input({ type: "email", ariaLabel: "Email", required: true });
 img({ src: "/photo.jpg", alt: "A photo", loading: "lazy" });
 hr();
 ```
@@ -112,6 +112,7 @@ Event handlers are props named `on` + the event name, in lower case:
 ```ts
 input({
   type: "text",
+  ariaLabel: "Search",
   oninput: (e) => console.log(e.currentTarget.value), // e.currentTarget: HTMLInputElement
   onkeydown: (e) => {
     if (e.key === "Escape") e.currentTarget.blur();

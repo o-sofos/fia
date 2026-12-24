@@ -32,7 +32,8 @@ Show(open, () => p("Here are the details."));
 ```ts
 const name = $(Mut(""));
 
-input({ type: "text", placeholder: "Your name", value: name, oninput: (e) => (name.value = e.currentTarget.value) });
+label("Your name", { htmlFor: "name" });
+input({ id: "name", type: "text", value: name, oninput: (e) => (name.value = e.currentTarget.value) });
 p($(() => `Hello, ${name.value || "stranger"}!`));
 ```
 
@@ -62,8 +63,10 @@ form(
     },
   },
   () => {
-    input({ type: "email", value: $(() => form$.email), oninput: (e) => (form$.email = e.currentTarget.value) });
-    input({ type: "password", value: $(() => form$.password), oninput: (e) => (form$.password = e.currentTarget.value) });
+    label("Email", { htmlFor: "email" });
+    input({ id: "email", type: "email", value: $(() => form$.email), oninput: (e) => (form$.email = e.currentTarget.value) });
+    label("Password", { htmlFor: "password" });
+    input({ id: "password", type: "password", value: $(() => form$.password), oninput: (e) => (form$.password = e.currentTarget.value) });
     button({ type: "submit", textContent: "Sign in", disabled: $(() => !valid.value) });
   },
 );
@@ -122,6 +125,7 @@ const add = () => {
 
 div(() => {
   input({
+    ariaLabel: "New task",
     value: $(() => state.draft),
     oninput: (e) => (state.draft = e.currentTarget.value),
     onkeydown: (e) => e.key === "Enter" && add(),
@@ -177,7 +181,7 @@ const users = resource(query, (q, signal) =>
   fetch(`/api/users?q=${encodeURIComponent(q)}`, { signal }).then((r) => r.json() as Promise<string[]>),
 );
 
-input({ type: "search", placeholder: "Search users", oninput: (e) => (query.value = e.currentTarget.value) });
+input({ type: "search", ariaLabel: "Search users", oninput: (e) => (query.value = e.currentTarget.value) });
 button("Reload", () => users.refetch());
 
 Match(users, "status", {

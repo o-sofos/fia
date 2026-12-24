@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { $, Mut } from "../reactivity/reactivity";
 import { animate, circle, g, path, rect, svg, text } from "./svg";
 
 describe("SVG events", () => {
@@ -26,6 +27,26 @@ describe("SVG events", () => {
         const c = circle({ r: 5, onclick: () => clicks++ });
         c.dispatchEvent(new Event("click"));
         expect(clicks).toBe(1);
+    });
+});
+
+describe("SVG accessibility props", () => {
+    it("takes role and ARIA props in both spellings", () => {
+        const chart = svg({ role: "img", ariaLabel: "Sales by month", "aria-describedby": "note" });
+        expect(chart.getAttribute("role")).toBe("img");
+        expect(chart.getAttribute("aria-label")).toBe("Sales by month");
+        expect(chart.getAttribute("aria-describedby")).toBe("note");
+        expect(svg({ ariaHidden: true }).getAttribute("aria-hidden")).toBe("true");
+        // @ts-expect-error not a role
+        svg({ role: "picture" });
+    });
+
+    it("follows a signal, and removes the attribute while it is undefined", () => {
+        const label = $(Mut<string | undefined>("Down"));
+        const el = svg({ role: "img", ariaLabelledBy: "t", ariaLabel: label });
+        expect(el.getAttribute("aria-label")).toBe("Down");
+        label.value = undefined;
+        expect(el.hasAttribute("aria-label")).toBe(false);
     });
 });
 

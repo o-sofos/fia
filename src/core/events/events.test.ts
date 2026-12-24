@@ -83,7 +83,7 @@ describe("href/src shorthands", () => {
         const view = render(() => {
             a("about", "About");
             a("?page=2", "Next");
-            a("//cdn.example.com/x");
+            a("//cdn.example.com/x", "CDN");
         });
         expect(view.all("a").map((el) => el.getAttribute("href"))).toEqual(["about", "?page=2", "//cdn.example.com/x"]);
         expect(view.all("a")[0]!.textContent).toBe("About");

@@ -7,7 +7,8 @@
  * compiler's own type information and reports each one with the same code the
  * runtime would warn with (W101, W102, W103, W104, W106), so they fail the
  * build instead of showing up in the browser. It also reports code that works
- * but is provably slow (P301, P302), with the change that makes it fast.
+ * but is provably slow (P301, P302), with the change that makes it fast, and code
+ * it can't prove accessible (W2xx).
  *
  * Fia stays dependency-free: you pass in the TypeScript compiler's API
  * (TypeScript 7.0's `typescript/unstable/async` or 7.1's `typescript/async`),
@@ -31,7 +32,7 @@
 
 import { fiaMessage } from "../errors";
 import { Interpreter, type CallNode, type TreeFile } from "./render-tree";
-import { FIA_FILE, TypeFacts, defaultInclude, readTreeFile, type ReadFile } from "./tree-file";
+import { FIA_FILE, TypeFacts, defaultInclude, readTreeFile } from "./tree-file";
 import { TreeRules } from "./tree-rules";
 
 // =============================================================================
@@ -62,6 +63,8 @@ export interface TsSourceFile extends TsNode {
   readonly fileName: string;
   /** Whether it is a `.d.ts` file. */
   readonly isDeclarationFile: boolean;
+  /** Its whole text. */
+  readonly text: string;
   /** A 0-based line and column for a position in the file. */
   getLineAndCharacterOfPosition(position: number): { readonly line: number; readonly character: number };
 }
@@ -209,6 +212,13 @@ export interface CheckOptions {
    * `false` to opt out. `W109` (discarded `Result`) is always on.
    */
   readonly strictErrors?: boolean;
+  /**
+   * How sure an accessibility rule (`W2xx`) must be. `"strict"`, the default,
+   * also reports what the source leaves open, such as a label that may be
+   * `undefined`, so what passes is proven. `"proven"` reports only what the
+   * source shows to be wrong.
+   */
+  readonly accessibility?: "strict" | "proven";
 }
 
 /** One mistake found by {@link check}. */
@@ -219,7 +229,7 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W210" | "W223" | "W235" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W210" | "W211" | "W223" | "W232" | "W233" | "W235" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -289,9 +299,18 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *   (or array callback) in an effect or computed, though nothing in the loop
  *   writes it: read it once before the loop.
  *
- * It reports only what it can prove from the source, so it never flags
- * correct code; `enableDiagnostics()` in `fia/dev` still catches the cases
- * that only show at run time.
+ * These report only what the source proves, so they never flag correct code;
+ * `enableDiagnostics()` in `fia/dev` still catches the cases that only show at
+ * run time. The accessibility rules ask for proof instead, unless
+ * `accessibility` is `"proven"`:
+ *
+ * - **W201** to **W206**, **W211** and **W232**: an image, button, link,
+ *   field, frame, heading, dialog or widget whose name is missing, or may be
+ *   (`ariaLabel: user.nickname ?? ""`). What a component
+ *   leaves to its caller is reported at the call that doesn't settle it.
+ * - **W233**: an accessible name that leaves out the visible text.
+ * - **W122**: a `// @fia-allow W203: reason` comment, which allows one
+ *   accessibility rule on the next line, without a reason or a problem.
  *
  * @param options - The TypeScript API, its `SyntaxKind` enum, and the tsconfig to check
  * @returns The problems found, in file and position order
@@ -318,21 +337,11 @@ export async function check(options: CheckOptions): Promise<CheckProblem[]> {
     const wanted = "/" + config.replace(/^\.\//, "");
     const project = snapshot.getProjects().find((p) => p.configFileName === config || p.configFileName?.endsWith(wanted) === true);
     if (project === undefined) throw new Error(`fia/check: TypeScript opened no project for ${config}`);
-    const fileNames = await project.program.getSourceFileNames();
-    // Fia's own source (core/ and testing/) is wherever its reactivity module is (a checkout mapped with `paths` included)
-    const fiaRoots = fileNames.flatMap((f) => {
-      const base = /^(.*\/)core\/reactivity\/reactivity(?:\.d)?\.ts$/.exec(f)?.[1];
-      return base !== undefined ? [`${base}core/`, `${base}testing/`] : [];
-    });
-    const include = options.include ?? ((f: string) => defaultInclude(f) && !fiaRoots.some((root) => f.startsWith(root)));
-    const cache = newCache(project, options.SyntaxKind);
+    const K = options.SyntaxKind;
+    const { sources, files } = await readProject(project, K, options.include);
+    const rules = new TreeRules(new Interpreter(K, files), { strict: options.accessibility !== "proven" });
     const problems: CheckProblem[] = [];
-    for (const fileName of fileNames) {
-      if (!include(fileName)) continue;
-      const file = await project.program.getSourceFile(fileName);
-      if (file === undefined || file.isDeclarationFile) continue;
-      problems.push(...(await checkSource(file, project, options.SyntaxKind, options.strictErrors !== false, cache)));
-    }
+    for (const file of sources) problems.push(...(await checkSource(file, project, K, options.strictErrors !== false, files.get(file.fileName)!, rules)));
     return problems;
   } finally {
     await snapshot.dispose();
@@ -356,6 +365,8 @@ export interface CheckFileOptions {
    * and `try`/`catch` statements (W111). Default `true`; set to `false` to opt out.
    */
   readonly strictErrors?: boolean;
+  /** As in {@link CheckOptions.accessibility}. */
+  readonly accessibility?: "strict" | "proven";
 }
 
 /**
@@ -387,7 +398,12 @@ export async function checkFile(options: CheckFileOptions): Promise<CheckProblem
   if (!defaultInclude(options.file)) return [];
   const file = await options.project.program.getSourceFile(options.file);
   if (file === undefined || file.isDeclarationFile) return [];
-  return checkSource(file, options.project, options.SyntaxKind, options.strictErrors !== false, newCache(options.project, options.SyntaxKind));
+  const { project, SyntaxKind: K } = options;
+  const { files } = await readProject(project, K, undefined);
+  const tree = files.get(file.fileName);
+  if (tree === undefined) return [];
+  const rules = new TreeRules(new Interpreter(K, files), { strict: options.accessibility !== "proven" });
+  return checkSource(file, project, K, options.strictErrors !== false, tree, rules);
 }
 
 /**
@@ -451,34 +467,39 @@ interface Access {
   readonly write: boolean;
 }
 
-/** What check() keeps while it goes through a project: each file read, and answers about types. */
-interface ProjectCache { readonly files: Map<string, Promise<ReadFile>>; readonly facts: TypeFacts }
-
-function newCache(project: TsProject, K: TsSyntaxKind): ProjectCache {
-  return { files: new Map(), facts: new TypeFacts(project, K) };
-}
-
-/** Read `file` and every project file it refers to, directly or not. */
-async function readWithReferences(file: TsSourceFile, project: TsProject, K: TsSyntaxKind, cache: ProjectCache): Promise<{ readonly own: ReadFile; readonly files: ReadonlyMap<string, TreeFile> }> {
-  const read = (f: TsSourceFile): Promise<ReadFile> => {
-    let known = cache.files.get(f.fileName);
-    if (known === undefined) cache.files.set(f.fileName, (known = readTreeFile(f, project, K, cache.facts)));
-    return known;
-  };
-  const own = await read(file);
-  const files = new Map<string, TreeFile>([[file.fileName, own.tree]]);
-  let next = [...own.refFiles];
-  while (next.length > 0) {
-    const found = await Promise.all(next.map(async (name) => {
-      const f = await project.program.getSourceFile(name);
-      return f === undefined || f.isDeclarationFile ? undefined : read(f);
+/**
+ * Read a project's files: the ones to check, and every file they refer to.
+ * All of them come first, because whether a component is right can depend on
+ * what calls it.
+ */
+async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileName: string) => boolean) | undefined): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile> }> {
+  const fileNames = await project.program.getSourceFileNames();
+  // Fia's own source (core/ and testing/) is wherever its reactivity module is (a checkout mapped with `paths` included)
+  const fiaRoots = fileNames.flatMap((f) => {
+    const base = /^(.*\/)core\/reactivity\/reactivity(?:\.d)?\.ts$/.exec(f)?.[1];
+    return base !== undefined ? [`${base}core/`, `${base}testing/`] : [];
+  });
+  const wanted = fileNames.filter(include ?? ((f: string) => defaultInclude(f) && !fiaRoots.some((root) => f.startsWith(root))));
+  const facts = new TypeFacts(project, K);
+  const sources: TsSourceFile[] = [];
+  const files = new Map<string, TreeFile>();
+  const asked = new Set(wanted);
+  for (let next = wanted; next.length > 0;) {
+    const own = next === wanted;
+    const read = await Promise.all(next.map(async (name) => {
+      const file = await project.program.getSourceFile(name);
+      return file === undefined || file.isDeclarationFile ? undefined : { file, ...(await readTreeFile(file, project, K, facts)) };
     }));
     const more = new Set<string>();
-    for (const f of found) if (f !== undefined) files.set(f.tree.file.fileName, f.tree);
-    for (const f of found) for (const name of f?.refFiles ?? []) if (!files.has(name)) more.add(name);
+    for (const r of read) {
+      if (r === undefined) continue;
+      if (own) sources.push(r.file);
+      files.set(r.file.fileName, r.tree);
+      for (const name of r.refFiles) if (!asked.has(name)) { asked.add(name); more.add(name); }
+    }
     next = [...more];
   }
-  return { own, files };
+  return { sources, files };
 }
 
 function isFnKind(K: TsSyntaxKind, n: TsNode): boolean {
@@ -492,7 +513,8 @@ async function checkSource(
   project: TsProject,
   K: TsSyntaxKind,
   strictErrors: boolean,
-  cache: ProjectCache,
+  tree: TreeFile,
+  rules: TreeRules,
 ): Promise<CheckProblem[]> {
   const checker = project.checker;
   const isCall = (n: TsNode): n is CallNode => n.kind === K.CallExpression;
@@ -514,7 +536,46 @@ async function checkSource(
       endLine: end.line + 1, endColumn: end.character + 1, message: fiaMessage(code, message),
     });
   };
-  const sorted = (): CheckProblem[] => problems.sort((a, b) => a.line - b.line || a.column - b.column);
+  const sorted = (list: CheckProblem[]): CheckProblem[] => list.sort((a, b) => a.line - b.line || a.column - b.column);
+  /**
+   * The problems that stay once `// @fia-allow W203: reason` comments are
+   * applied. One stands on its own line above the code, and is a problem
+   * itself (W122) when it allows nothing.
+   */
+  const allowed = (): CheckProblem[] => {
+    const lines = tree.source.split("\n");
+    let offset = 0;
+    lines.forEach((line, i) => {
+      const m = /^(\s*)\/\/\s*@fia-allow\b[ \t]*([^\s:]*):?[ \t]*(.*)$/.exec(line);
+      const at = offset;
+      offset += line.length + 1;
+      if (m === null || inText(at)) return;
+      const code = m[2]!;
+      const reason = m[3]!.trim();
+      let next = i + 1;
+      while (next < lines.length && /^\s*(?:\/\/.*)?$/.test(lines[next]!)) next++;
+      const own = problems.filter((p) => p.code === code && p.line === next + 1);
+      const say = (message: string): void => {
+        problems.push({ code: "W122", file: file.fileName, line: i + 1, column: m[1]!.length + 1, endLine: i + 1, endColumn: line.length + 1, message: fiaMessage("W122", message) });
+      };
+      if (!/^W2\d\d$/.test(code)) say(`@fia-allow names the accessibility rule it allows: // @fia-allow W203: why this is accessible anyway. ${code === "" ? "This one names none." : `${code} can't be allowed: it is reported only when the code can't work.`}`);
+      else if (reason === "") say(`@fia-allow ${code} gives no reason. Say why this is accessible anyway, so the next reader can check it: // @fia-allow ${code}: the reason.`);
+      else if (own.length > 0) for (const p of own) problems.splice(problems.indexOf(p), 1);
+      else if (rules.strict) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`);
+    });
+    return sorted(problems);
+  };
+  /** Whether a position is inside a string or template, where a comment is text. */
+  const inText = (pos: number): boolean => {
+    let found = false;
+    const visit = (n: TsNode): void => {
+      if (found || n.getStart(file) > pos || n.end <= pos) return;
+      if (n.kind === K.NoSubstitutionTemplateLiteral || n.kind === K.TemplateExpression) found = true;
+      else n.forEachChild(visit);
+    };
+    file.forEachChild(visit);
+    return found;
+  };
   const text = (node: TsNode): string => node.getText(file);
 
   // 1. Every call, signal-shaped access, delete, discarded expression, and (in strict mode) throw/try
@@ -668,13 +729,12 @@ async function checkSource(
       report("P301", node, `${text(node)} removes a property its type declares, so V8 stops using the object's hidden class and stores it as a dictionary: every later read or write of ${text(object)}'s properties is slower. Assign undefined instead (under exactOptionalPropertyTypes, declare it ${name}?: T | undefined), copy it without the property (const { ${name}, ...rest } = ${text(object)}), or use a Map for keys that come and go.`);
     }
   }
-  if (calls.length === 0) return sorted();
+  if (calls.length === 0) return allowed();
 
-  // 2. What this file and the files it refers to render
-  const { own, files } = await readWithReferences(file, project, K, cache);
-  const { fia } = own.tree;
-  for (const { code, node, message } of new TreeRules(new Interpreter(K, files)).check(own.tree)) report(code, node, message);
-  if (fia.size === 0) return sorted();
+  // 2. What this file renders
+  const { fia } = tree;
+  for (const { code, node, message } of rules.check(tree)) report(code, node, message);
+  if (fia.size === 0) return allowed();
 
   // 3. Which accesses are on a writable signal (one batched request)
   const signalAccesses = accesses.filter((a) => !(isCall(a.node) && fia.has(a.node)));
@@ -751,7 +811,7 @@ async function checkSource(
   }
 
   await checkLoopReads();
-  return sorted();
+  return allowed();
 
   /**
    * P302: a signal or store property read on every iteration of a loop in an

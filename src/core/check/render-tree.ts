@@ -148,6 +148,8 @@ export interface Frame {
   readonly fnFile: TreeFile;
   /** The callee as written: `Card`, `Seo.tags`. */
   readonly name: string;
+  /** Whether the call's arguments are the function's; false for a callback Fia calls with its own. */
+  readonly direct: boolean;
   readonly parent: Frame | undefined;
 }
 
@@ -166,7 +168,7 @@ export interface RenderElement {
   /** Whether it may have more attributes than `attrs` (a spread the source doesn't resolve). */
   readonly open: boolean;
   /** Its text argument, if it has one. */
-  readonly text: Value | undefined;
+  readonly text: PropValue | undefined;
   /** The click handler passed as an argument: `button("Save", save)`. */
   readonly onclick: PropValue | undefined;
   readonly children: readonly RenderNode[];
@@ -314,6 +316,16 @@ const EVENT_STEPS = new Set(["preventDefault", "stopPropagation", "stopImmediate
 /** Fia functions that run their callback at once, in the current parent. */
 const INLINE = new Set(["fragment", "batch", "untrack", "root", "runWithOwner", "tryCatch"]);
 
+/** What an expression is made of; see {@link Interpreter.origin}. */
+export interface Origin {
+  /** Its text, with tokens (between U+0001 and U+0002) for the parts the source doesn't fix. */
+  readonly key: string;
+  /** Whether it depends on what the component is called with. */
+  readonly fromCaller: boolean;
+  /** The properties of an object literal. */
+  readonly props?: ReadonlyMap<string, () => Origin>;
+}
+
 interface Scope { readonly names: ReadonlyMap<string, TsNode> }
 /** The parts of a {@link RenderElement} that later code adds to. */
 interface Growing extends RenderElement { readonly native: NativeListener[]; escaped: boolean }
@@ -336,6 +348,8 @@ export class Interpreter {
   private sure = true;
   /** Whether an `onMount` callback is running. */
   private late = false;
+  /** Running functions that called themselves. */
+  private readonly recursed = new Set<TsNode>();
   /** What the handler being traced does. */
   private steps: HandlerStep[] | undefined;
 
@@ -993,16 +1007,17 @@ export class Interpreter {
     return d?.name !== undefined && d.kind === this.K.VariableDeclaration ? d.name.getText(fn.file.file) : "children";
   }
 
-  private isWithin(node: TsNode, ancestor: TsNode): boolean {
+  isWithin(node: TsNode, ancestor: TsNode): boolean {
     for (let n: TsNode | undefined = node; n !== undefined; n = n.parent) if (n === ancestor) return true;
     return false;
   }
 
   /** Run `fn` unless it is already running or the budget is spent. With a name, it is a component call. */
-  private guarded(fn: Closure, args: readonly Value[], call: CallNode, file: TreeFile, out: RenderNode[], name: string | undefined): Value {
+  private guarded(fn: Closure, args: readonly Value[], call: CallNode, file: TreeFile, out: RenderNode[], name: string | undefined, direct = false): Value {
     let repeats = 0;
     for (let f = this.frame; f !== undefined; f = f.parent) if (f.fn === fn.node && ++repeats >= 1) break;
     if (repeats > 0 && name !== undefined) {
+      this.recursed.add(fn.node);
       out.push({ kind: "opaque", call, file, frame: this.frame, why: "recursion" });
       return UNKNOWN;
     }
@@ -1011,9 +1026,12 @@ export class Interpreter {
       return UNKNOWN;
     }
     const frame = this.frame;
-    if (name !== undefined) this.frame = { call, file, fn: fn.node, fnFile: fn.file, name, parent: frame };
+    if (name !== undefined) this.frame = { call, file, fn: fn.node, fnFile: fn.file, name, direct, parent: frame };
     this.depth++;
+    const start = out.length;
     const value = this.run(fn, args, out);
+    // A function that renders nothing itself renders nothing by calling itself
+    if (name !== undefined && this.recursed.delete(fn.node) && onlyRecursion(out.slice(start))) out.length = start;
     this.depth--;
     this.frame = frame;
     return value;
@@ -1072,12 +1090,12 @@ export class Interpreter {
     const fns = alternatives(target).filter((v) => v.k === "fn");
     if (fns.length > 0) {
       const alts = alternatives(target);
-      if (alts.length === 1) return this.refine(file, call, this.guarded(fns[0]!.fn, values, call, file, out, name));
+      if (alts.length === 1) return this.refine(file, call, this.guarded(fns[0]!.fn, values, call, file, out, name, true));
       const branches: RenderNode[][] = [];
       const results: Value[] = [];
       for (const a of alts) {
         const branch: RenderNode[] = [];
-        if (a.k === "fn") results.push(this.guarded(a.fn, values, call, file, branch, name));
+        if (a.k === "fn") results.push(this.guarded(a.fn, values, call, file, branch, name, true));
         else if (a.k === "?") branch.push({ kind: "opaque", call, file, frame: this.frame, why: "param" });
         branches.push(branch);
       }
@@ -1087,7 +1105,7 @@ export class Interpreter {
     if (optional && target.k === "lit") return UNDEFINED;
     const ref = file.targets.get(call);
     const declared = ref !== undefined ? this.evalRef(ref) : undefined;
-    if (declared?.k === "fn") return this.refine(file, call, this.guarded(declared.fn, values, call, file, out, name));
+    if (declared?.k === "fn") return this.refine(file, call, this.guarded(declared.fn, values, call, file, out, name, true));
     const result = file.types.get(call) ?? UNKNOWN;
     for (const v of values) this.escape(v);
     if (this.steps !== undefined && values.some((v) => alternatives(v).some((a) => a.k === "event"))) this.step(call, file, { does: "lost" });
@@ -1102,6 +1120,165 @@ export class Interpreter {
     let cur = n;
     while (cur.kind === K.ParenthesizedExpression || cur.kind === K.NonNullExpression || cur.kind === K.AsExpression) cur = (cur as ExpressionHolder).expression;
     return cur;
+  }
+
+  // ── Where values come from ─────────────────────────────────────────────────
+
+  private readonly frameKeys = new WeakMap<Frame, number>();
+  private frameCount = 0;
+
+  private frameKey(frame: Frame | undefined): number {
+    if (frame === undefined) return 0;
+    let key = this.frameKeys.get(frame);
+    if (key === undefined) this.frameKeys.set(frame, (key = ++this.frameCount));
+    return key;
+  }
+
+  /** The component call, from `frame` outwards, whose function `node` is written in. */
+  frameAround(file: TreeFile, node: TsNode, frame: Frame | undefined): Frame | undefined {
+    for (let f = frame; f !== undefined; f = f.parent) if (f.fnFile === file && this.isWithin(node, f.fn)) return f;
+    return undefined;
+  }
+
+  /**
+   * What an expression is made of, so two of them can be compared: text it
+   * fixes as written, and for each other part a token that is equal only for
+   * the same variable, parameter or call, in the same run of the component.
+   * Parameters are followed to the arguments of the call. A signal and its
+   * value have the same token.
+   */
+  origin(file: TreeFile, node: TsNode, frame: Frame | undefined, depth = 0): Origin {
+    const K = this.K;
+    const n = this.unwrap(node);
+    const at = this.frameAround(file, n, frame);
+    const token = (fromCaller = false): Origin => ({ key: `\u0001${file.file.fileName}:${declKey(file.file, n)}@${this.frameKey(at)}\u0002`, fromCaller });
+    if (depth > 24) return token();
+    const go = (m: TsNode, f: TreeFile = file, fr: Frame | undefined = at ?? frame): Origin => this.origin(f, m, fr, depth + 1);
+    const join = (parts: readonly Origin[]): Origin => ({ key: parts.map((p) => p.key).join(""), fromCaller: parts.some((p) => p.fromCaller) });
+    const plain = (key: string): Origin => ({ key, fromCaller: false });
+    /** Any part of `m` that depends on the caller. */
+    const depends = (m: TsNode): boolean => {
+      let found = false;
+      const visit = (c: TsNode): void => {
+        if (found || this.isFunction(c) && c !== m) return;
+        if (c.kind === K.Identifier && this.isReference(c)) found = go(c).fromCaller;
+        else c.forEachChild(visit);
+      };
+      visit(m);
+      return found;
+    };
+    switch (n.kind) {
+      case K.StringLiteral:
+      case K.NoSubstitutionTemplateLiteral:
+      case K.NumericLiteral:
+        return plain((n as TextNode).text);
+      case K.TemplateExpression: {
+        const t = n as TemplateNode;
+        return join([plain(t.head.text), ...t.templateSpans.flatMap((s) => [go(s.expression), plain(s.literal.text)])]);
+      }
+      case K.BinaryExpression: {
+        const b = n as BinaryNode;
+        if (b.operatorToken.kind === K.PlusToken) return join([go(b.left), go(b.right)]);
+        break;
+      }
+      case K.ObjectLiteralExpression: {
+        const props = new Map<string, () => Origin>();
+        for (const p of (n as ObjectNode).properties) {
+          const key = p.name !== undefined ? this.propertyKey(file, p.name) : undefined;
+          if (p.kind === K.SpreadAssignment || key === undefined) props.clear();
+          else props.set(key, () => go(p));
+        }
+        return { ...token(depends(n)), props };
+      }
+      case K.PropertyAssignment: {
+        const init = (n as BindingNode).initializer;
+        return init !== undefined ? go(init) : token();
+      }
+      case K.ShorthandPropertyAssignment: return this.originOfName(file, (n as BindingNode).name!, at ?? frame, depth + 1);
+      case K.PropertyAccessExpression: {
+        const a = n as AccessNode;
+        const name = a.name.getText(file.file);
+        if (name === "value") return go(a.expression);
+        return this.originOfProperty(go(a.expression), name);
+      }
+      case K.CallExpression: {
+        const c = n as CallNode;
+        const kind = file.fia.get(c);
+        const helper = file.helperOf.get(c);
+        const [first] = c.arguments;
+        if (kind === "signal" && first !== undefined && this.isFunction(first) && first.body !== undefined && first.body.kind !== K.Block) return go(first.body);
+        if (helper === "Mut") break;
+        if (kind === undefined && helper === undefined && c.arguments.length === 0 && file.targets.get(c) === undefined && file.libOf.get(c) === undefined && c.expression.kind === K.Identifier) {
+          // Calling a signal reads it
+          const callee = go(c.expression);
+          if (file.types.get(c.expression)?.k === "sig") return callee;
+        }
+        break;
+      }
+      case K.Identifier: return this.originOfName(file, n, at ?? frame, depth + 1);
+    }
+    return token(depends(n));
+  }
+
+  /** Whether an identifier names a value, rather than a property. */
+  private isReference(id: TsNode): boolean {
+    const p = id.parent;
+    if (p?.kind === this.K.PropertyAccessExpression) return (p as AccessNode).name !== id;
+    if (p?.kind === this.K.PropertyAssignment) return (p as BindingNode).name !== id;
+    return true;
+  }
+
+  private originOfProperty(object: Origin, name: string): Origin {
+    const found = object.props?.get(name);
+    return found?.() ?? { key: `${object.key.slice(0, -1)}.${name}\u0002`, fromCaller: object.fromCaller };
+  }
+
+  private originOfName(file: TreeFile, id: TsNode, frame: Frame | undefined, depth: number): Origin {
+    const K = this.K;
+    const decl = this.declarationOf(file, id);
+    if (decl === undefined) return { key: `\u0001${id.getText(file.file)}\u0002`, fromCaller: false };
+    const at = this.frameAround(file, decl, frame);
+    const token = (fromCaller = false): Origin => ({ key: `\u0001${file.file.fileName}:${declKey(file.file, decl)}@${this.frameKey(at)}\u0002`, fromCaller });
+    if (depth > 24) return token();
+    const imported = file.imports.get(decl);
+    if (imported !== undefined) return { key: `\u0001${imported.fileName}:${imported.key}@0\u0002`, fromCaller: false };
+    if (decl.kind === K.VariableDeclaration) {
+      const d = decl as BindingNode;
+      if (d.initializer === undefined || decl.parent === undefined || !this.isConst(file, decl.parent)) return token();
+      const from = this.origin(file, d.initializer, at ?? frame, depth + 1);
+      // What a call gives may differ each time, but the name always means the same one
+      return from.key.startsWith("\u0001") && from.key.indexOf("\u0002") === from.key.length - 1 && this.unwrap(d.initializer).kind === K.CallExpression && file.fia.get(this.unwrap(d.initializer) as CallNode) !== "signal" ? { ...token(from.fromCaller), ...(from.props !== undefined ? { props: from.props } : {}) } : from;
+    }
+    // A parameter, or a name destructured from one
+    const path: string[] = [];
+    let d: TsNode | undefined = decl;
+    while (d !== undefined && d.kind !== K.Parameter) {
+      if (d.kind === K.BindingElement) {
+        const el = d as BindingNode;
+        const key = el.dotDotDotToken !== undefined || d.parent?.kind === K.ArrayBindingPattern ? undefined : this.propertyKey(file, el.propertyName ?? el.name!);
+        if (key === undefined) return token(true);
+        path.unshift(key);
+      } else if (d.kind === K.VariableDeclaration) {
+        const init = (d as BindingNode).initializer;
+        if (init === undefined) return token();
+        return path.reduce((o, key) => this.originOfProperty(o, key), this.origin(file, init, at ?? frame, depth + 1));
+      }
+      d = d.parent;
+    }
+    if (d === undefined) return token();
+    const fn = d.parent as FnNode | undefined;
+    if (fn === undefined || !this.isFunction(fn)) return token();
+    const caller = at !== undefined && at.fn === fn ? at : undefined;
+    if (caller === undefined || !caller.direct) {
+      // A component run by itself; or a callback, which depends on what its call is given
+      if (caller === undefined && !this.isArgument(fn)) return token(true);
+      const call = caller?.call ?? (fn.parent as CallNode);
+      const others = call.arguments.filter((a) => !this.isWithin(fn, a));
+      return token(others.some((a) => this.origin(caller?.file ?? file, a, caller?.parent ?? frame, depth + 1).fromCaller));
+    }
+    const arg = caller.call.arguments[fn.parameters.indexOf(d as BindingNode)];
+    if (arg === undefined || arg.kind === K.SpreadElement) return token();
+    return path.reduce((o, key) => this.originOfProperty(o, key), this.origin(caller.file, arg, caller.parent, depth + 1));
   }
 
   /** Whether a callee is a parameter of its function, or a property of one. */
@@ -1146,7 +1323,9 @@ export class Interpreter {
         const el = on.el as Growing;
         const [type, handler, options] = args;
         if (name === "addEventListener" && type !== undefined && handler !== undefined) el.native.push({ type, handler, options, call, file, frame: this.frame, sure: this.sure && receiver?.k === "el", late: this.late });
-        else if (CHANGES.has(name)) el.escaped = true;
+        else if (name === "setAttribute" && this.sure && receiver?.k === "el" && type?.k === "lit" && typeof type.v === "string" && !type.v.startsWith("on") && handler !== undefined) {
+          (el.attrs as Map<string, PropValue>).set(type.v.toLowerCase(), { value: handler, node: call.arguments[1]!, file });
+        } else if (CHANGES.has(name)) el.escaped = true;
       } else if (on.k === "event" && EVENT_STEPS.has(name)) this.step(call, file, { does: name as "preventDefault" });
       else if (on.k === "dom" && (name === "closest" || name === "matches")) {
         const selector = args[0]?.k === "lit" && typeof args[0].v === "string" ? args[0].v : undefined;
@@ -1226,7 +1405,7 @@ export class Interpreter {
     const factory = file.factoryOf.get(call) ?? "";
     const attrs = new Map<string, PropValue>();
     let open = false;
-    let content: Value | undefined;
+    let content: PropValue | undefined;
     let onclick: PropValue | undefined;
     let children: Value | undefined;
     const at = (i: number): TsNode => call.arguments[i] ?? call;
@@ -1260,7 +1439,7 @@ export class Interpreter {
         if (second === "props") props(b!);
         else if (second !== "none") {
           if (factory === "ImgElementFactory") attrs.set("alt", { value: b!, node: at(1), file });
-          else content = b;
+          else content = { value: b!, node: at(1), file };
           if (c !== undefined) props(c);
         }
       } else if (first === "props" || first === "?") {
@@ -1272,12 +1451,12 @@ export class Interpreter {
       props(a!);
       const second = shape(b);
       // svg text elements take their text after the props
-      if (second === "text") content = b;
+      if (second === "text") content = { value: b!, node: at(1), file };
       else children = b;
     } else if (first !== "none") {
       if (first === "?" && factory === "ElementFactory") { open = true; children = b; }
       else {
-        content = a;
+        content = { value: a!, node: at(0), file };
         const second = shape(b);
         let fn = c;
         let fnAt = 2;
@@ -1297,6 +1476,11 @@ export class Interpreter {
     if (children !== undefined) this.callback(children, [value, { k: "host", name: "onMount" }], call, file, nodes);
     return value;
   }
+}
+
+/** Whether nodes hold nothing but functions calling themselves. */
+function onlyRecursion(nodes: readonly RenderNode[]): boolean {
+  return nodes.every((n) => (n.kind === "opaque" ? n.why === "recursion" : n.kind === "alt" ? n.branches.every(onlyRecursion) : n.kind !== "element" && onlyRecursion(n.body)));
 }
 
 function text(n: TsNode, file: TreeFile): string {

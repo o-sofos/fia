@@ -969,7 +969,7 @@ const close = button({ "aria-label": "Close dialog" }, () => span("×"));
 accessibleName(close); // "Close dialog"
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L554)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L395)
 
 
 ### `andThen` {#andThen}
@@ -1021,7 +1021,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1318)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1156)
 
 
 ### `check` {#check}
@@ -1075,9 +1075,18 @@ And the performance mistakes, which only this check reports:
   (or array callback) in an effect or computed, though nothing in the loop
   writes it: read it once before the loop.
 
-It reports only what it can prove from the source, so it never flags
-correct code; `enableDiagnostics()` in `fia/dev` still catches the cases
-that only show at run time.
+These report only what the source proves, so they never flag correct code;
+`enableDiagnostics()` in `fia/dev` still catches the cases that only show at
+run time. The accessibility rules ask for proof instead, unless
+`accessibility` is `"proven"`:
+
+- **W201** to **W206**, **W211** and **W232**: an image, button, link,
+  field, frame, heading, dialog or widget whose name is missing, or may be
+  (`ariaLabel: user.nickname ?? ""`). What a component
+  leaves to its caller is reported at the call that doesn't settle it.
+- **W233**: an accessible name that leaves out the visible text.
+- **W122**: a `// @fia-allow W203: reason` comment, which allows one
+  accessibility rule on the next line, without a reason or a problem.
 
 **Parameters**
 
@@ -1098,7 +1107,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L311)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L330)
 
 
 ### `checkFile` {#checkFile}
@@ -1135,7 +1144,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L386)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L397)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -1161,7 +1170,7 @@ contrastRatio("#767676", "#ffffff"); // 4.54: passes AA
 contrastRatio("#999", "white");      // 2.85: fails
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L646)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L487)
 
 
 ### `err` {#err}
@@ -1204,7 +1213,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L406)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L422)
 
 
 ### `isErr` {#isErr}
@@ -2049,7 +2058,7 @@ interface A11yRule {
 
 What an audit rule checks.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L23)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L42)
 
 
 ### `A11yViolation` {#A11yViolation}
@@ -2073,23 +2082,16 @@ interface A11yViolation {
 
 One accessibility problem found by {@link audit}.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L37)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L56)
 
 
 ### `AnchorElementFactory` {#AnchorElementFactory}
 
 ```ts nocheck
 interface AnchorElementFactory {
-  /** Create an empty anchor */
-  (): HTMLAnchorElement;
-
-
   /** Create anchor with children callback only */
   (children: ChildrenCallback<HTMLAnchorElement>): HTMLAnchorElement;
 
-
-  /** Create anchor with href shorthand */
-  (href: string): HTMLAnchorElement;
 
   /** Create anchor with href and text shorthand */
   (href: string, text: TextContent): HTMLAnchorElement;
@@ -2116,9 +2118,10 @@ interface AnchorElementFactory {
 ```
 
 Factory for anchor elements with href/text shorthand.
-Overloads: a(), a(href), a(href, text), a(href, text, props), plus existing patterns
+Overloads: a(href, text), a(href, text, props), a(props), a(children), a(props, children).
+Every form gives the link content: a link with no text has no name (WCAG 2.4.4).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/AnchorElementFactory.ts#L21)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/AnchorElementFactory.ts#L22)
 
 
 ### `AssignableString` {#AssignableString}
@@ -2155,7 +2158,7 @@ interface AuditOptions {
 
 Options for {@link audit}.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L53)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L72)
 
 
 ### `BaseElementFactory` {#BaseElementFactory}
@@ -2294,12 +2297,14 @@ interface CheckFileOptions {
    * and `try`/`catch` statements (W111). Default `true`; set to `false` to opt out.
    */
   readonly strictErrors?: boolean;
+  /** As in {@link CheckOptions.accessibility}. */
+  readonly accessibility?: "strict" | "proven";
 }
 ```
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L343)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L352)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -2323,12 +2328,19 @@ interface CheckOptions {
    * `false` to opt out. `W109` (discarded `Result`) is always on.
    */
   readonly strictErrors?: boolean;
+  /**
+   * How sure an accessibility rule (`W2xx`) must be. `"strict"`, the default,
+   * also reports what the source leaves open, such as a label that may be
+   * `undefined`, so what passes is proven. `"proven"` reports only what the
+   * source shows to be wrong.
+   */
+  readonly accessibility?: "strict" | "proven";
 }
 ```
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L194)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L197)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -2341,7 +2353,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W210" | "W223" | "W235" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W210" | "W211" | "W223" | "W232" | "W233" | "W235" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -2359,7 +2371,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L215)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L225)
 
 
 ### `Child` {#Child}
@@ -2428,7 +2440,7 @@ interface ColgroupElementFactory {
 Factory for `<colgroup>`: matches {@link ElementFactory} except children
 callbacks are rejected when `span` is provided (WHATWG content model).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L117)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L128)
 
 
 ### `Context` {#Context}
@@ -2584,7 +2596,7 @@ html({ lang: "en" }, () => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L37)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L38)
 
 
 ### `DOMPropertyKey` {#DOMPropertyKey}
@@ -2831,6 +2843,47 @@ What importing an HTML file gives in Bun (`HTMLBundle`): a page `serve` can rout
 Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L47)
 
 
+### `HtmlElementFactory` {#HtmlElementFactory}
+
+```ts nocheck
+interface HtmlElementFactory {
+  /** Create or render into `<html>`; `lang` is its language, e.g. `"en"`. */
+  <const P extends LooseElementProps<"html">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"html">, "html">,
+    children?: ChildrenCallback<SmartElement<"html", P>>,
+  ): SmartElement<"html", P>;
+}
+```
+
+The type of `html`: a {@link DocumentElementFactory} that always takes
+props, because a page has to declare its language (WCAG 3.1.1).
+
+```ts nocheck
+html({ lang: "en" }, () => {
+  body(() => h1("Hello"));
+});
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L51)
+
+
+### `IframeElementFactory` {#IframeElementFactory}
+
+```ts nocheck
+interface IframeElementFactory {
+  /** Create a frame; `title` says what it holds. */
+  <const P extends LooseElementProps<"iframe">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"iframe">, "iframe">,
+  ): SmartElement<"iframe", P>;
+}
+```
+
+The type of `iframe`: like {@link ElementFactory}, but always with props,
+because a frame needs a `title` (WCAG 4.1.2).
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L114)
+
+
 ### `ImgElementFactory` {#ImgElementFactory}
 
 ```ts nocheck
@@ -2889,9 +2942,6 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 interface InteractiveElementFactory<
   K extends keyof HTMLElementTagNameMap,
 > {
-  /** Create an empty element */
-  (): E<K>;
-
   /** Create element with children callback only */
   (children: ChildrenCallback<E<K>>): E<K>;
 
@@ -2930,12 +2980,13 @@ interface InteractiveElementFactory<
 Factory for interactive elements with text + handler shorthand.
 Adds: el(text), el(text, onclick), el(text, props), el(text, props, onclick)
 
+There is no empty form: a button or option with no text has no name.
 After text, a function is the click handler. To give the element children
 as well, use the props form: `button({ class: "icon" }, () => { … })`.
 
 Elements: button, summary, option, optgroup
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L31)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L32)
 
 
 ### `JsonLd` {#JsonLd}
@@ -3467,7 +3518,7 @@ interface SVGAnimationEventHandlers<E extends Element = SVGElement> {
 
 SMIL timing events on animate/animateMotion/animateTransform/set
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L240)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L241)
 
 
 ### `SVGElementFactory` {#SVGElementFactory}
@@ -3485,7 +3536,7 @@ An SVG container element factory (`svg`, `g`, `defs`, …): call it with
 props, a children callback, both, or nothing. Creates the element in the
 SVG namespace and appends it to the current parent.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L943)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L944)
 
 
 ### `SVGElementOf` {#SVGElementOf}
@@ -3498,7 +3549,7 @@ type SVGElementOf<K extends keyof SVGElementPropsMap> = K extends keyof SVGEleme
 
 The DOM element type for an SVG tag (SVGCircleElement for "circle", ...)
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L929)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L930)
 
 
 ### `SVGEventHandlers` {#SVGEventHandlers}
@@ -3510,7 +3561,7 @@ type SVGEventHandlers<E extends Element = SVGElement> = PreciseEventHandlers<E>;
 UI event handlers for an SVG element: the same map as HTML elements
 (SVGElementEventMap = element + global event maps), element-typed.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L237)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L238)
 
 
 ### `SVGProps` {#SVGProps}
@@ -3523,7 +3574,7 @@ type SVGProps<K extends keyof SVGElementPropsMap> = SVGElementPropsMap[K] &
 
 Props for an SVG tag: its attributes plus element-typed event handlers
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L934)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L935)
 
 
 ### `SVGTextElementFactory` {#SVGTextElementFactory}
@@ -3541,7 +3592,7 @@ interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
 An SVG element factory for elements that hold text (`text`, `tspan`,
 `title`, …): pass the text (or a signal of it) with or without props.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L959)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L960)
 
 
 ### `SVGVoidElementFactory` {#SVGVoidElementFactory}
@@ -3554,7 +3605,7 @@ interface SVGVoidElementFactory<K extends keyof SVGElementPropsMap> {
 
 An SVG element factory that takes props only (`circle`, `rect`, `path`, …).
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L951)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L952)
 
 
 ### `TemplateElementFactory` {#TemplateElementFactory}
@@ -3728,7 +3779,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L163)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L166)
 
 
 ### `TsApi70` {#TsApi70}
@@ -3742,7 +3793,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L151)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L154)
 
 
 ### `TsApi71` {#TsApi71}
@@ -3756,7 +3807,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L157)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L160)
 
 
 ### `TsChecker` {#TsChecker}
@@ -3780,7 +3831,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L114)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L117)
 
 
 ### `TsNode` {#TsNode}
@@ -3804,7 +3855,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L44)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L45)
 
 
 ### `TsProject` {#TsProject}
@@ -3825,7 +3876,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L130)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L133)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -3841,7 +3892,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L143)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L146)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -3852,6 +3903,8 @@ interface TsSourceFile extends TsNode {
   readonly fileName: string;
   /** Whether it is a `.d.ts` file. */
   readonly isDeclarationFile: boolean;
+  /** Its whole text. */
+  readonly text: string;
   /** A 0-based line and column for a position in the file. */
   getLineAndCharacterOfPosition(position: number): { readonly line: number; readonly character: number };
 }
@@ -3859,7 +3912,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L60)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L61)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -3877,7 +3930,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L70)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L73)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -3913,7 +3966,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L166)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L169)
 
 
 ### `TsType` {#TsType}
@@ -3949,7 +4002,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L80)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L83)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -3963,7 +4016,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L108)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L111)
 
 
 ### `TypedEvent` {#TypedEvent}
@@ -4031,7 +4084,7 @@ type WcagLevel = "A" | "AA" | "AAA";
 
 A WCAG conformance level.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L20)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L39)
 
 
 ### `WritableSignal` {#WritableSignal}

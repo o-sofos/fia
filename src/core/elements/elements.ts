@@ -583,7 +583,7 @@ import type {
   ColorFunction,
   ColorMix,
 } from "../css/properties/visual";
-import { createElement, type ColgroupElementFactory, type ElementFactory } from "./ElementFactory";
+import { createElement, type ColgroupElementFactory, type ElementFactory, type IframeElementFactory } from "./ElementFactory";
 import {
   createTextElement,
   type HeadingElementFactory,
@@ -608,6 +608,7 @@ import {
   createHeadElement,
   createHtmlElement,
   type DocumentElementFactory,
+  type HtmlElementFactory,
 } from "./DocumentElementFactory";
 import {
   createBaseElement,
@@ -643,6 +644,8 @@ export type {
   AnchorElementFactory,
   ImgElementFactory,
   DocumentElementFactory,
+  HtmlElementFactory,
+  IframeElementFactory,
   TitleElementFactory,
   BaseElementFactory,
   LinkElementFactory,
@@ -1239,7 +1242,7 @@ export const video = /*#__PURE__*/ createElement("video") as ElementFactory<"vid
 /** Creates `<picture>`: an image with alternative sources for different displays. */
 export const picture = /*#__PURE__*/ createElement("picture") as ElementFactory<"picture">;
 /** Creates `<iframe>`: a nested browsing context. */
-export const iframe = /*#__PURE__*/ createElement("iframe") as ElementFactory<"iframe">;
+export const iframe = /*#__PURE__*/ createElement("iframe") as IframeElementFactory;
 /** Creates `<object>`: an external resource, such as a plugin. */
 export const object = /*#__PURE__*/ createElement("object") as ElementFactory<"object">;
 /** Creates `<canvas>`: a canvas for scripted 2D or WebGL drawing. */
@@ -1298,7 +1301,7 @@ export const head = /*#__PURE__*/ createHeadElement() as DocumentElementFactory<
  * });
  * ```
  */
-export const html = /*#__PURE__*/ createHtmlElement() as DocumentElementFactory<"html">;
+export const html = /*#__PURE__*/ createHtmlElement() as HtmlElementFactory;
 /** Creates `<hgroup>`: a heading grouped with subtitles or taglines. */
 export const hgroup = /*#__PURE__*/ createElement("hgroup") as ElementFactory<"hgroup">;
 

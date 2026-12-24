@@ -1,5 +1,5 @@
 import { a, blockquote, div, h1, h2, h3, h4, hr, li, ol, p, table, tbody, td, th, thead, tr, ul } from "fia";
-import { parseInline, type Block, type CalloutKind, type Inline } from "../lib/markdown";
+import { parseInline, plainText, type Block, type CalloutKind, type Inline } from "../lib/markdown";
 import { resolveLink } from "../lib/links";
 import { CodeBlock } from "./code";
 import { Demo } from "./demo";
@@ -58,10 +58,12 @@ function Heading(level: number, text: string, id: string, slug: string) {
       a({ class: "anchor", href: `#/${slug}#${id}`, ariaLabel: "Link to this section", textContent: "#" });
     }
   };
-  if (level === 1) h1({ id, class: "page-title" }, content);
-  else if (level === 2) h2({ id }, content);
-  else if (level === 3) h3({ id }, content);
-  else h4({ id }, content);
+  // Named by its text alone, without the "Link to this section" inside it
+  const ariaLabel = plainText(text);
+  if (level === 1) h1({ id, class: "page-title", ariaLabel }, content);
+  else if (level === 2) h2({ id, ariaLabel }, content);
+  else if (level === 3) h3({ id, ariaLabel }, content);
+  else h4({ id, ariaLabel }, content);
 }
 
 /** Render parsed Markdown into the current context */

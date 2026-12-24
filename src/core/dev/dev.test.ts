@@ -269,7 +269,7 @@ describe("dev diagnostics: accessibility (W2xx)", () => {
   }
 
   test("reports violations after render, with the element as subject", async () => {
-    const { view, seen, codes, off } = await a11y(() => button());
+    const { view, seen, codes, off } = await a11y(() => button({}));
     expect(codes()).toEqual(["W203"]);
     const d = seen.find((x) => x.code === "W203")!;
     expect(d.subject).toBe(view.get("button"));
@@ -279,7 +279,7 @@ describe("dev diagnostics: accessibility (W2xx)", () => {
   });
 
   test("re-audits after DOM changes and reports each element once", async () => {
-    const { view, codes, off } = await a11y(() => button());
+    const { view, codes, off } = await a11y(() => button({}));
     view.get("button").setAttribute("data-x", "1");
     const extra = document.createElement("img");
     view.container.appendChild(extra);
@@ -290,12 +290,12 @@ describe("dev diagnostics: accessibility (W2xx)", () => {
   });
 
   test("a11y: false turns it off; options pass through to the audit", async () => {
-    const quiet = await a11y(() => button(), { a11y: false });
+    const quiet = await a11y(() => button({}), { a11y: false });
     expect(quiet.codes()).toEqual([]);
     quiet.off();
     quiet.view.dispose();
 
-    const skip = await a11y(() => button(), { a11y: { disable: ["button-name"] } });
+    const skip = await a11y(() => button({}), { a11y: { disable: ["button-name"] } });
     expect(skip.codes()).toEqual([]);
     skip.off();
     skip.view.dispose();
@@ -305,7 +305,7 @@ describe("dev diagnostics: accessibility (W2xx)", () => {
     const seen: Diagnostic[] = [];
     const off = enableDiagnostics({ onWarning: (d) => seen.push(d) });
     off();
-    const view = render(() => button());
+    const view = render(() => button({}));
     await wait(150);
     expect(seen).toEqual([]);
     view.dispose();

@@ -186,7 +186,7 @@ describe("html() at the top level", () => {
 
   test("a div inside a top-level html() makes body() inside it a new element again", () => {
     let inner: HTMLElement | undefined;
-    html(() => {
+    html({ lang: "en" }, () => {
       body(() => {
         div(() => {
           inner = body();

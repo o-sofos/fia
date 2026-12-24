@@ -334,8 +334,8 @@ Pass a signal where an element expects text or a prop value, and Fia keeps that 
 ```ts
 const draft = $(Mut(""));
 
-p(draft);                                  // text follows the signal
-input({ value: draft, placeholder: "…" }); // so does the value property
+p(draft);                                 // text follows the signal
+input({ ariaLabel: "Task", value: draft }); // so does the value property
 ```
 
 ## Derive values
@@ -361,6 +361,7 @@ const draft = $(Mut(""));
 
 input({
   type: "text",
+  ariaLabel: "New task",
   value: draft,
   oninput: (e) => (draft.value = e.currentTarget.value), // e.currentTarget: HTMLInputElement
 });
@@ -595,7 +596,7 @@ function TaskInput(props: { onAdd: (title: string) => void }) {
       },
     },
     () => {
-      input({ type: "text", value: draft, oninput: (e) => (draft.value = e.currentTarget.value) });
+      input({ type: "text", ariaLabel: "New task", value: draft, oninput: (e) => (draft.value = e.currentTarget.value) });
       button({ type: "submit", textContent: "Add" });
     },
   );
@@ -788,7 +789,7 @@ button("Save", { type: "button" }, (e) => {
 Elements that can't have children (`input`, `img`, `br`, `hr`, `meta`, `link`, …) take props only:
 
 ```ts
-input({ type: "email", placeholder: "you@example.com", required: true });
+input({ type: "email", ariaLabel: "Email", required: true });
 img({ src: "/photo.jpg", alt: "A photo", loading: "lazy" });
 hr();
 ```
@@ -837,6 +838,7 @@ Event handlers are props named `on` + the event name, in lower case:
 ```ts
 input({
   type: "text",
+  ariaLabel: "Search",
   oninput: (e) => console.log(e.currentTarget.value), // e.currentTarget: HTMLInputElement
   onkeydown: (e) => {
     if (e.key === "Escape") e.currentTarget.blur();
@@ -1130,7 +1132,7 @@ Anywhere an element accepts a value, it accepts a signal of that value. Fia then
 const name = $(Mut("Ada"));
 p(name);                                       // text
 p($(() => `Hello, ${name.value}!`));           // derived text
-input({ value: name, oninput: (e) => (name.value = e.currentTarget.value) });
+input({ ariaLabel: "Name", value: name, oninput: (e) => (name.value = e.currentTarget.value) });
 ```
 
 Pass the signal itself, not `name.value`: `p(name.value)` reads once and renders a constant.
@@ -1733,7 +1735,8 @@ Fia checks accessibility at every stage: the types reject inaccessible markup as
 
 | Stage | What checks it | What it catches |
 |---|---|---|
-| Writing code | The types | Images without `alt`, invalid ARIA values, roles missing a required name or state |
+| Writing code | The types | Images without `alt`, frames without a title, pages without a language, invalid ARIA values, roles missing a required name or state |
+| Writing code | [`fia/check`](type-safety.md#names) | Buttons, links, fields, headings and dialogs that aren't sure to have a name, through your components |
 | Developing | `enableDiagnostics()` from `fia/dev` | Every rule below, live in the console, after each DOM change |
 | Testing | `expectAccessible()` from `fia/testing` | Every rule below, as a failing test |
 | Anywhere | `audit()` from `fia/a11y` | Every rule below, as data |
@@ -1754,7 +1757,22 @@ img({ src: "/divider.svg", alt: "" }); // decorative
 img({ src: "/team.jpg" });
 ```
 
+These don't compile either:
+
+```ts
+button();
+a("/pricing");
+iframe({ src: "/map" });
+html({ class: "dark" });
+button("Next", { tabIndex: 2 });
+video({ src: "/intro.mp4", autoplay: true });
+```
+
 ARIA props take only the values the spec allows, and roles get the attributes they require. A `listbox`, `dialog` or `slider` without a name doesn't compile, nor does a `checkbox` role without `aria-checked`. See [Type safety](type-safety.md#aria).
+
+## At compile time
+
+Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia/check`](type-safety.md#names) works out what your components render and checks names and labels there. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
 
 ## While you develop
 
@@ -1830,11 +1848,11 @@ accessibleName(document.querySelector("button")!); // "Close dialog"
 
 ## The rules
 
-Each rule links to its entry on the [errors page](../errors.md#accessibility), which explains the problem and the fix.
+Each rule links to its entry on the [errors page](../errors.md#accessibility), which explains the problem and the fix. The page also lists [which of them fail the build](../errors.md#caught-by) before the page ever renders.
 
 | Code | Rule | WCAG | What it requires |
 |---|---|---|---|
-| [W201](../errors.md#w201) | `img-alt` | 1.1.1 A | Images, image buttons, image-map areas and `role="img"` have a text alternative |
+| [W201](../errors.md#w201) | `img-alt` | 1.1.1 A | Images, image buttons, image-map areas and `role="img"` have a text alternative; drawings have one or are hidden |
 | [W202](../errors.md#w202) | `alt-text-quality` | 1.1.1 A | Alt text isn't a file name or a placeholder word |
 | [W203](../errors.md#w203) | `button-name` | 4.1.2 A | Buttons have an accessible name |
 | [W204](../errors.md#w204) | `link-name` | 2.4.4 A | Links have an accessible name |
@@ -1872,7 +1890,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 
 Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks. A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
 
-## What no tool can check
+## What no tool can check {#by-hand}
 
 An automated audit catches the mistakes a machine can see. Many WCAG criteria need a person's judgement, and passing the audit is where testing starts, not where it ends. Before you ship, check by hand:
 
@@ -2002,8 +2020,8 @@ Fia is designed so that the compiler catches UI mistakes: a typo in a prop, a wr
 Each element function knows its tag, so props are checked against that element's attributes and properties:
 
 ```ts
-input({ type: "email", required: true, maxLength: 120 });
-a({ href: "/docs", target: "_blank", rel: "noopener" });
+input({ type: "email", ariaLabel: "Email", required: true, maxLength: 120 });
+a({ href: "/docs", target: "_blank", rel: "noopener", textContent: "Docs" });
 
 img({ src: "/a.png", href: "/b" }); // ❌ img has no href
 ```
@@ -2016,6 +2034,7 @@ Handlers are typed for the element they're on. `e.currentTarget` is that element
 
 ```ts
 input({
+  ariaLabel: "Search",
   oninput: (e) => console.log(e.currentTarget.value),     // HTMLInputElement
   onkeydown: (e) => console.log(e.key),                    // KeyboardEvent
 });
@@ -2046,7 +2065,7 @@ button({ textContent: "Menu", ariaExpanded: $(() => (open.value ? "true" : "fals
 div({ role: "listbox", ariaLabel: "Fruits" });
 ```
 
-`img` requires `alt` the same way. The types catch what can be known from one call; the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast, labels and keyboard access.
+`img` requires `alt` the same way. The types catch what can be known from one call. [`fia/check`](#names) follows names and labels through your components, and the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast.
 
 ## Immutability in the types
 
@@ -2150,8 +2169,14 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W119](../errors.md#w119) | two click handlers on one button |
 | [W120](../errors.md#w120) | a button in a form that runs its click handler and submits too |
 | [W121](../errors.md#w121) | a `document` or `window` listener a component never removes |
+| [W122](../errors.md#w122) | an `@fia-allow` comment with no reason, or with nothing to allow |
+| [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button or drawing with no text alternative, or with a file name as one |
+| [W203](../errors.md#w203), [W204](../errors.md#w204) | a button or link that has, or may have, no accessible name |
+| [W205](../errors.md#w205) | a form field that has, or may have, no label |
+| [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
+| [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
 All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw` and `try`/`catch`.
@@ -2160,7 +2185,7 @@ All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `st
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
 ```
 
-It only reports what it can prove from the source, so correct code never fails it. Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. All `fia/check` rules run strictly at compile time with **zero runtime overhead** in production bundles; `enableDiagnostics()` from `fia/dev` still catches the cases the source alone can't show.
+The `W1xx` and `P3xx` rules only report what they can prove from the source, so correct code never fails them. The accessibility rules are [stricter](#names). Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. All `fia/check` rules run strictly at compile time with **zero runtime overhead** in production bundles; `enableDiagnostics()` from `fia/dev` still catches the cases the source alone can't show.
 
 ### Valid DOM nesting & implicit scopes {#dom-nesting}
 
@@ -2191,6 +2216,48 @@ ul({
 ```
 
 and reports a handler nothing can reach (`W115`), one an inner listener silences (`W116`), one whose events come from a `Portal` (`W117`), and one that looks for an element that isn't there (`W118`). Buttons get three more checks: that something handles the click (`W112`), that only one handler does (`W119`), and that it doesn't submit a form by accident (`W120`).
+
+### Names and labels {#names}
+
+Every button, link, field, image, frame, heading and dialog needs a name that assistive technology can announce. For these rules `fia/check` doesn't wait for a proven mistake: it asks for proof that the name is there. TypeScript treats `undefined` the same way. Code passes when the source shows the name, and otherwise the error says what is missing:
+
+```ts
+button(user.name, open); // ✅ a string is your text
+button({ ariaLabel: user.nickname ?? "", onclick: open }, photo); // ❌ W203: silences the compiler, not the problem
+button({ ariaLabel: user.nickname ?? user.name, onclick: open }, photo); // ✅
+```
+
+```text
+src/Card.ts:4:1 - error W203: [Fia W203] Can't prove that button() has an accessible name: aria-label may be empty. Give it text (button("Save", save)), or ariaLabel when it shows only an icon. (WCAG 4.1.2) ...
+```
+
+It computes names as browsers do, from labels, `ariaLabelledBy`, `ariaLabel`, alt text and content, and follows them through your components. When a component leaves the name to its caller, the call that doesn't give one is reported, not the component:
+
+```ts
+function IconButton(name: string, onPress: () => void) {
+  button({ ariaLabel: name, onclick: onPress }, () => span("×", { ariaHidden: true }));
+}
+function SearchBox() {
+  input({ type: "search" });
+}
+function App() {
+  IconButton("Close", () => {});
+  IconButton("", () => {}); // ❌ W203: no name
+  label(() => { span("Search"); SearchBox(); });
+  SearchBox(); // ❌ W205: no label around this one
+}
+```
+
+An empty string is a mistake, except as the `alt` of a decorative image. A `string` counts as text, because no compiler can tell whether it is a good name: [check that by hand](accessibility.md#by-hand).
+
+Sometimes you know something the source can't show. Say so in a comment on the line above, with the rule and the reason:
+
+```ts
+// @fia-allow W203: the icon font gives each icon an accessible name
+button({ onclick: save }, (el) => iconFont(el));
+```
+
+An `@fia-allow` with no reason, or with nothing left to allow, is an error itself ([W122](../errors.md#w122)). To adopt the rules step by step in an existing app, pass `accessibility: "proven"` to `check()`: it then reports only names that are certainly missing.
 
 ### Code that works but is slow {#fia-check-performance}
 
@@ -2623,7 +2690,7 @@ SVG elements live in their own entry point, `fia/svg`, because several SVG tag n
 ```ts
 import { svg, circle, path } from "fia/svg";
 
-svg({ width: 120, height: 120, viewBox: "0 0 120 120" }, () => {
+svg({ width: 120, height: 120, viewBox: "0 0 120 120", role: "img", ariaLabel: "Done" }, () => {
   circle({ cx: 60, cy: 60, r: 50, fill: "none", stroke: "currentColor", strokeWidth: 4 });
   path({ d: "M40 60 L55 75 L82 45", fill: "none", stroke: "currentColor", strokeWidth: 6 });
 });
@@ -2637,7 +2704,7 @@ svg({ width: 120, height: 120, viewBox: "0 0 120 120" }, () => {
 import { div, svg, svgCircle } from "fia";
 
 div({ class: "badge" }, () => {
-  svg({ width: 16, height: 16, viewBox: "0 0 16 16" }, () => {
+  svg({ width: 16, height: 16, viewBox: "0 0 16 16", ariaHidden: true }, () => {
     svgCircle({ cx: 8, cy: 8, r: 6, fill: "currentColor" });
   });
 });
@@ -2653,11 +2720,17 @@ import { svg, rect } from "fia/svg";
 
 const value = $(Mut(40));
 
-svg({ width: 200, height: 20, viewBox: "0 0 200 20" }, () => {
+svg({ width: 200, height: 20, viewBox: "0 0 200 20", role: "img", ariaLabel: $(() => `${value.value}%`) }, () => {
   rect({ x: 0, y: 0, width: 200, height: 20, fill: "#eee" });
   rect({ x: 0, y: 0, width: $(() => value.value * 2), height: 20, fill: "teal" });
 });
 ```
+
+## Say what a drawing shows {#accessibility}
+
+A screen reader can't tell an icon from a chart, so every `svg()` says which it is. Give one that shows something `role: "img"` and an `ariaLabel`, and one that only decorates `ariaHidden: true`. Inside a button or link, neither is needed: the control's own name is what's read. [`fia/check`](type-safety.md#names) reports a drawing that says nothing ([W201](../errors.md#w201)).
+
+SVG elements take `role` and every ARIA prop, spelled as on HTML elements (`ariaLabel` or `"aria-label"`).
 
 ## Names
 
@@ -2885,8 +2958,8 @@ installed version of Fia differs from the docs, its type declarations win.
 ### Element overloads
 | Element | Overloads |
 |---|---|
-| `a` | `a()`, `a(children)`, `a(href)`, `a(href, text)`, `a(props)`, `a(props, children)`, `a(href, text, props)` |
-| `button` | `button()`, `button(children)`, `button(text)`, `button(text, onclick)`, `button(props)`, `button(props, children)`, `button(text, props)`, `button(text, props, onclick)` |
+| `a` | `a(children)`, `a(href, text)`, `a(props)`, `a(props, children)`, `a(href, text, props)` |
+| `button` | `button(children)`, `button(text)`, `button(text, onclick)`, `button(props)`, `button(props, children)`, `button(text, props)`, `button(text, props, onclick)` |
 | `h1`, `p`, `span`, `div` | `el()`, `el(children)`, `el(text)`, `el(text, children)`, `el(props)`, `el(props, children)`, `el(text, props)`, `el(text, props, children)` |
 
 `a(href, props)` is not in the TypeScript overloads; pass `href` inside `props`
@@ -2900,8 +2973,13 @@ is the click handler — use `button(props, () => ...)` for child elements.
   "button"` (`W120`). Prefer `on*` props to `addEventListener`: a native
   `stopPropagation()` silences Fia's handlers inside (`W116`). Remove `document`
   and `window` listeners in `onCleanup` (`W121`).
-- Give every input a `label`, icon-only buttons an `ariaLabel`, and every `img`
-  real `alt` text (`""` only if decorative). Use `role: "status"` for live updates.
+- `fia/check` rejects what it can't prove accessible: a name that may be
+  empty or missing needs a real fallback (`user.nick ?? user.name`, not `?? ""`). Fix the cause; don't
+  add `// @fia-allow`.
+- Give every input a `label` (`W205`), icon-only buttons an `ariaLabel`
+  (`W203`), dialogs a name (`W232`), every `iframe` a `title`, and every `img`
+  real `alt` text (`""` only if decorative). An `svg` is either `ariaHidden:
+  true` or `role: "img"` with an `ariaLabel` (`W201`). Use `role: "status"` for live updates.
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).
@@ -2941,8 +3019,8 @@ package directly instead of guessing from docs examples:
 - `npx tsc --noEmit` passes in strict mode. Fix errors at their cause.
 - Fia's check passes, if the project has one (apps from `bun create fia` run
   `scripts/fia-check.ts` in `bun run check`). It reports, as `W1xx` errors, the
-  mistakes that type-check but misbehave, like `p(count.value)`, and as `P3xx`
-  errors code that works but is slow, like a signal read inside a `.map()`
+  mistakes that type-check but misbehave, like `p(count.value)`, as `W2xx`
+  errors what isn't proven accessible, and as `P3xx` errors code that works but is slow, like a signal read inside a `.map()`
   callback in a computed: read it once before the loop.
 - The tests pass: `npm test`.
 ```
@@ -3055,7 +3133,8 @@ Show(open, () => p("Here are the details."));
 ```ts
 const name = $(Mut(""));
 
-input({ type: "text", placeholder: "Your name", value: name, oninput: (e) => (name.value = e.currentTarget.value) });
+label("Your name", { htmlFor: "name" });
+input({ id: "name", type: "text", value: name, oninput: (e) => (name.value = e.currentTarget.value) });
 p($(() => `Hello, ${name.value || "stranger"}!`));
 ```
 
@@ -3085,8 +3164,10 @@ form(
     },
   },
   () => {
-    input({ type: "email", value: $(() => form$.email), oninput: (e) => (form$.email = e.currentTarget.value) });
-    input({ type: "password", value: $(() => form$.password), oninput: (e) => (form$.password = e.currentTarget.value) });
+    label("Email", { htmlFor: "email" });
+    input({ id: "email", type: "email", value: $(() => form$.email), oninput: (e) => (form$.email = e.currentTarget.value) });
+    label("Password", { htmlFor: "password" });
+    input({ id: "password", type: "password", value: $(() => form$.password), oninput: (e) => (form$.password = e.currentTarget.value) });
     button({ type: "submit", textContent: "Sign in", disabled: $(() => !valid.value) });
   },
 );
@@ -3145,6 +3226,7 @@ const add = () => {
 
 div(() => {
   input({
+    ariaLabel: "New task",
     value: $(() => state.draft),
     oninput: (e) => (state.draft = e.currentTarget.value),
     onkeydown: (e) => e.key === "Enter" && add(),
@@ -3200,7 +3282,7 @@ const users = resource(query, (q, signal) =>
   fetch(`/api/users?q=${encodeURIComponent(q)}`, { signal }).then((r) => r.json() as Promise<string[]>),
 );
 
-input({ type: "search", placeholder: "Search users", oninput: (e) => (query.value = e.currentTarget.value) });
+input({ type: "search", ariaLabel: "Search users", oninput: (e) => (query.value = e.currentTarget.value) });
 button("Reload", () => users.refetch());
 
 Match(users, "status", {
@@ -4224,7 +4306,7 @@ const close = button({ "aria-label": "Close dialog" }, () => span("×"));
 accessibleName(close); // "Close dialog"
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L554)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L395)
 
 
 ### `andThen` {#andThen}
@@ -4276,7 +4358,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1318)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1156)
 
 
 ### `check` {#check}
@@ -4330,9 +4412,18 @@ And the performance mistakes, which only this check reports:
   (or array callback) in an effect or computed, though nothing in the loop
   writes it: read it once before the loop.
 
-It reports only what it can prove from the source, so it never flags
-correct code; `enableDiagnostics()` in `fia/dev` still catches the cases
-that only show at run time.
+These report only what the source proves, so they never flag correct code;
+`enableDiagnostics()` in `fia/dev` still catches the cases that only show at
+run time. The accessibility rules ask for proof instead, unless
+`accessibility` is `"proven"`:
+
+- **W201** to **W206**, **W211** and **W232**: an image, button, link,
+  field, frame, heading, dialog or widget whose name is missing, or may be
+  (`ariaLabel: user.nickname ?? ""`). What a component
+  leaves to its caller is reported at the call that doesn't settle it.
+- **W233**: an accessible name that leaves out the visible text.
+- **W122**: a `// @fia-allow W203: reason` comment, which allows one
+  accessibility rule on the next line, without a reason or a problem.
 
 **Parameters**
 
@@ -4353,7 +4444,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L311)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L330)
 
 
 ### `checkFile` {#checkFile}
@@ -4390,7 +4481,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L386)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L397)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4416,7 +4507,7 @@ contrastRatio("#767676", "#ffffff"); // 4.54: passes AA
 contrastRatio("#999", "white");      // 2.85: fails
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L646)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L487)
 
 
 ### `err` {#err}
@@ -4459,7 +4550,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L406)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L422)
 
 
 ### `isErr` {#isErr}
@@ -5304,7 +5395,7 @@ interface A11yRule {
 
 What an audit rule checks.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L23)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L42)
 
 
 ### `A11yViolation` {#A11yViolation}
@@ -5328,23 +5419,16 @@ interface A11yViolation {
 
 One accessibility problem found by {@link audit}.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L37)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L56)
 
 
 ### `AnchorElementFactory` {#AnchorElementFactory}
 
 ```ts
 interface AnchorElementFactory {
-  /** Create an empty anchor */
-  (): HTMLAnchorElement;
-
-
   /** Create anchor with children callback only */
   (children: ChildrenCallback<HTMLAnchorElement>): HTMLAnchorElement;
 
-
-  /** Create anchor with href shorthand */
-  (href: string): HTMLAnchorElement;
 
   /** Create anchor with href and text shorthand */
   (href: string, text: TextContent): HTMLAnchorElement;
@@ -5371,9 +5455,10 @@ interface AnchorElementFactory {
 ```
 
 Factory for anchor elements with href/text shorthand.
-Overloads: a(), a(href), a(href, text), a(href, text, props), plus existing patterns
+Overloads: a(href, text), a(href, text, props), a(props), a(children), a(props, children).
+Every form gives the link content: a link with no text has no name (WCAG 2.4.4).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/AnchorElementFactory.ts#L21)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/AnchorElementFactory.ts#L22)
 
 
 ### `AssignableString` {#AssignableString}
@@ -5410,7 +5495,7 @@ interface AuditOptions {
 
 Options for {@link audit}.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L53)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L72)
 
 
 ### `BaseElementFactory` {#BaseElementFactory}
@@ -5549,12 +5634,14 @@ interface CheckFileOptions {
    * and `try`/`catch` statements (W111). Default `true`; set to `false` to opt out.
    */
   readonly strictErrors?: boolean;
+  /** As in {@link CheckOptions.accessibility}. */
+  readonly accessibility?: "strict" | "proven";
 }
 ```
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L343)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L352)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -5578,12 +5665,19 @@ interface CheckOptions {
    * `false` to opt out. `W109` (discarded `Result`) is always on.
    */
   readonly strictErrors?: boolean;
+  /**
+   * How sure an accessibility rule (`W2xx`) must be. `"strict"`, the default,
+   * also reports what the source leaves open, such as a label that may be
+   * `undefined`, so what passes is proven. `"proven"` reports only what the
+   * source shows to be wrong.
+   */
+  readonly accessibility?: "strict" | "proven";
 }
 ```
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L194)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L197)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -5596,7 +5690,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W210" | "W223" | "W235" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W210" | "W211" | "W223" | "W232" | "W233" | "W235" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -5614,7 +5708,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L215)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L225)
 
 
 ### `Child` {#Child}
@@ -5683,7 +5777,7 @@ interface ColgroupElementFactory {
 Factory for `<colgroup>`: matches {@link ElementFactory} except children
 callbacks are rejected when `span` is provided (WHATWG content model).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L117)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L128)
 
 
 ### `Context` {#Context}
@@ -5839,7 +5933,7 @@ html({ lang: "en" }, () => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L37)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L38)
 
 
 ### `DOMPropertyKey` {#DOMPropertyKey}
@@ -6086,6 +6180,47 @@ What importing an HTML file gives in Bun (`HTMLBundle`): a page `serve` can rout
 Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L47)
 
 
+### `HtmlElementFactory` {#HtmlElementFactory}
+
+```ts
+interface HtmlElementFactory {
+  /** Create or render into `<html>`; `lang` is its language, e.g. `"en"`. */
+  <const P extends LooseElementProps<"html">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"html">, "html">,
+    children?: ChildrenCallback<SmartElement<"html", P>>,
+  ): SmartElement<"html", P>;
+}
+```
+
+The type of `html`: a {@link DocumentElementFactory} that always takes
+props, because a page has to declare its language (WCAG 3.1.1).
+
+```ts
+html({ lang: "en" }, () => {
+  body(() => h1("Hello"));
+});
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L51)
+
+
+### `IframeElementFactory` {#IframeElementFactory}
+
+```ts
+interface IframeElementFactory {
+  /** Create a frame; `title` says what it holds. */
+  <const P extends LooseElementProps<"iframe">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"iframe">, "iframe">,
+  ): SmartElement<"iframe", P>;
+}
+```
+
+The type of `iframe`: like {@link ElementFactory}, but always with props,
+because a frame needs a `title` (WCAG 4.1.2).
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L114)
+
+
 ### `ImgElementFactory` {#ImgElementFactory}
 
 ```ts
@@ -6144,9 +6279,6 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 interface InteractiveElementFactory<
   K extends keyof HTMLElementTagNameMap,
 > {
-  /** Create an empty element */
-  (): E<K>;
-
   /** Create element with children callback only */
   (children: ChildrenCallback<E<K>>): E<K>;
 
@@ -6185,12 +6317,13 @@ interface InteractiveElementFactory<
 Factory for interactive elements with text + handler shorthand.
 Adds: el(text), el(text, onclick), el(text, props), el(text, props, onclick)
 
+There is no empty form: a button or option with no text has no name.
 After text, a function is the click handler. To give the element children
 as well, use the props form: `button({ class: "icon" }, () => { … })`.
 
 Elements: button, summary, option, optgroup
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L31)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L32)
 
 
 ### `JsonLd` {#JsonLd}
@@ -6722,7 +6855,7 @@ interface SVGAnimationEventHandlers<E extends Element = SVGElement> {
 
 SMIL timing events on animate/animateMotion/animateTransform/set
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L240)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L241)
 
 
 ### `SVGElementFactory` {#SVGElementFactory}
@@ -6740,7 +6873,7 @@ An SVG container element factory (`svg`, `g`, `defs`, …): call it with
 props, a children callback, both, or nothing. Creates the element in the
 SVG namespace and appends it to the current parent.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L943)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L944)
 
 
 ### `SVGElementOf` {#SVGElementOf}
@@ -6753,7 +6886,7 @@ type SVGElementOf<K extends keyof SVGElementPropsMap> = K extends keyof SVGEleme
 
 The DOM element type for an SVG tag (SVGCircleElement for "circle", ...)
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L929)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L930)
 
 
 ### `SVGEventHandlers` {#SVGEventHandlers}
@@ -6765,7 +6898,7 @@ type SVGEventHandlers<E extends Element = SVGElement> = PreciseEventHandlers<E>;
 UI event handlers for an SVG element: the same map as HTML elements
 (SVGElementEventMap = element + global event maps), element-typed.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L237)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L238)
 
 
 ### `SVGProps` {#SVGProps}
@@ -6778,7 +6911,7 @@ type SVGProps<K extends keyof SVGElementPropsMap> = SVGElementPropsMap[K] &
 
 Props for an SVG tag: its attributes plus element-typed event handlers
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L934)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L935)
 
 
 ### `SVGTextElementFactory` {#SVGTextElementFactory}
@@ -6796,7 +6929,7 @@ interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
 An SVG element factory for elements that hold text (`text`, `tspan`,
 `title`, …): pass the text (or a signal of it) with or without props.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L959)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L960)
 
 
 ### `SVGVoidElementFactory` {#SVGVoidElementFactory}
@@ -6809,7 +6942,7 @@ interface SVGVoidElementFactory<K extends keyof SVGElementPropsMap> {
 
 An SVG element factory that takes props only (`circle`, `rect`, `path`, …).
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L951)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L952)
 
 
 ### `TemplateElementFactory` {#TemplateElementFactory}
@@ -6983,7 +7116,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L163)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L166)
 
 
 ### `TsApi70` {#TsApi70}
@@ -6997,7 +7130,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L151)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L154)
 
 
 ### `TsApi71` {#TsApi71}
@@ -7011,7 +7144,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L157)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L160)
 
 
 ### `TsChecker` {#TsChecker}
@@ -7035,7 +7168,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L114)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L117)
 
 
 ### `TsNode` {#TsNode}
@@ -7059,7 +7192,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L44)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L45)
 
 
 ### `TsProject` {#TsProject}
@@ -7080,7 +7213,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L130)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L133)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -7096,7 +7229,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L143)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L146)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -7107,6 +7240,8 @@ interface TsSourceFile extends TsNode {
   readonly fileName: string;
   /** Whether it is a `.d.ts` file. */
   readonly isDeclarationFile: boolean;
+  /** Its whole text. */
+  readonly text: string;
   /** A 0-based line and column for a position in the file. */
   getLineAndCharacterOfPosition(position: number): { readonly line: number; readonly character: number };
 }
@@ -7114,7 +7249,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L60)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L61)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -7132,7 +7267,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L70)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L73)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -7168,7 +7303,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L166)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L169)
 
 
 ### `TsType` {#TsType}
@@ -7204,7 +7339,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L80)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L83)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -7218,7 +7353,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L108)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L111)
 
 
 ### `TypedEvent` {#TypedEvent}
@@ -7286,7 +7421,7 @@ type WcagLevel = "A" | "AA" | "AAA";
 
 A WCAG conformance level.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L20)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L39)
 
 
 ### `WritableSignal` {#WritableSignal}
@@ -7390,12 +7525,48 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W119](#w119) | `fia/check` | Anywhere in your code. |
 | [W120](#w120) | `fia/check` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
 | [W121](#w121) | `fia/check` | In a function that renders elements, when it never removes the listener. |
+| [W122](#w122) | `fia/check` | A comment that allows a rule must give a reason, and must have something to allow. |
+| [W201](#w201) | `fia/check` | `img` without `alt` is a compiler error. The audit reports images built by hand. |
+| [W202](#w202) | `fia/check` | For alt text written in the source. The audit reports the rest. |
+| [W203](#w203) | `fia/check` | `button()` with no arguments is a compiler error. |
+| [W204](#w204) | `fia/check` | `a()` and `a(href)` are compiler errors. |
+| [W205](#w205) | `fia/check` | Follows ids and labels through components and lists. |
+| [W206](#w206) | `fia/check` | `iframe` without `title` is a compiler error. |
+| [W207](#w207) | Compiler | `html()` requires `lang`. The audit reports a page with its own HTML file, and a value that isn't a language. |
+| [W208](#w208) | Audit |  |
+| [W209](#w209) | Audit |  |
+| [W210](#w210) | `fia/check` | In the headings one component renders, with the components it calls. The audit reports the whole page. |
+| [W211](#w211) | `fia/check` | `h1()` to `h6()` with no arguments are compiler errors. |
+| [W212](#w212) | Audit |  |
+| [W213](#w213) | Audit |  |
+| [W214](#w214) | Audit |  |
+| [W215](#w215) | Audit | The types reject roles, attributes and values ARIA doesn't have. |
+| [W216](#w216) | Audit | The types require them where the role is written with its other props. |
+| [W217](#w217) | Audit |  |
+| [W218](#w218) | Audit |  |
+| [W219](#w219) | Audit |  |
+| [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. |
+| [W221](#w221) | Audit |  |
+| [W222](#w222) | Audit | Most focus styles are in CSS files. |
+| [W223](#w223) | `fia/check` | Including through components. |
+| [W224](#w224) | Audit | Most colours are in CSS files. |
+| [W225](#w225) | Audit |  |
+| [W226](#w226) | Compiler | `autoplay` requires `muted`. |
+| [W227](#w227) | Audit |  |
+| [W228](#w228) | Audit |  |
+| [W229](#w229) | Audit |  |
+| [W230](#w230) | Audit |  |
+| [W231](#w231) | Audit |  |
+| [W232](#w232) | `fia/check` | The types require a name on roles such as `dialog` and `listbox`. |
+| [W233](#w233) | `fia/check` | When the source shows the name and the visible text. |
+| [W234](#w234) | Audit |  |
+| [W235](#w235) | `fia/check` | When both headings are always on the page together. The audit reports the rest. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
-**Compiler** means `tsc` rejects the code. **`fia/check`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)).
+**Compiler** means `tsc` rejects the code. **`fia/check`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)). **Audit** means the [accessibility audit](guide/accessibility.md) finds it in the rendered page, while you develop and in tests.
 
-Fia's tests hold this table to the truth: each Compiler row has a test whose failing line the type checker must reject and the runtime must reject with the same code, and each `fia/check` row has a test that runs the TypeScript compiler on code with that mistake.
+Fia's tests hold this table to the truth: each Compiler row has a test whose failing line the type checker must reject and the runtime must reject with the same code, each `fia/check` row has a test that runs the TypeScript compiler on code with that mistake, and each Audit row has a test on a page with that mistake.
 
 > [!TIP]
 > Coding agents: search this page for the code in an error message. Each entry names the cause and the fix to apply where the state is declared, not where it fails.
@@ -7881,6 +8052,17 @@ function Drawer() {
 }
 ```
 
+### W122
+
+**An `@fia-allow` comment has no reason, or allows nothing.** `// @fia-allow W203: reason` on the line above a statement tells `fia/check` that you know better than one accessibility rule there. It is an escape hatch like a type cast, so it must say why the code is accessible anyway. One that no longer has an error under it must go:
+
+```ts
+// @fia-allow W203: the icon font gives each icon an accessible name
+button({ onclick: save }, (el) => iconFont(el));
+```
+
+Only accessibility rules (`W2xx`) can be allowed. The `W1xx` codes report code that can't work, so there is nothing to allow.
+
 ## Performance
 
 The `P3xx` codes mark code that works but is provably slow. Only [`fia/check`](guide/type-safety.md#fia-check-performance) reports them, at compile time, so they fail `bun run check` in apps made with `bun create fia`. A rule is here only when a real engine measurably slows down and the source alone proves the code triggers it. The numbers below are from Node 22 (V8, as in Chrome and Edge) and Bun (JavaScriptCore, as in Safari).
@@ -7928,7 +8110,7 @@ When each row of a rendered list asks "am I selected?", [`selector()`](guide/rea
 
 ## Accessibility
 
-The `W2xx` warnings come from Fia's accessibility audit, which checks the rendered page against WCAG 2.2 AA. You see them in three places: live in the console while you develop (`enableDiagnostics()` runs the audit after every DOM change), as test failures from `expectAccessible()`, and from `audit()` in `fia/a11y` if you call it yourself. Each message names the element, what is wrong, how to fix it and the WCAG success criterion. [Accessibility](guide/accessibility.md) explains how the audit works and what it can't check.
+The `W2xx` codes are accessibility problems, held against WCAG 2.2 AA. [`fia/check`](guide/type-safety.md#names) reports what the source can settle, as errors, before the code runs. Fia's accessibility audit checks the rendered page for all of them. You see its warnings in three places: live in the console while you develop (`enableDiagnostics()` runs the audit after every DOM change), as test failures from `expectAccessible()`, and from `audit()` in `fia/a11y` if you call it yourself. Each message names the element, what is wrong, how to fix it and the WCAG success criterion. [Accessibility](guide/accessibility.md) explains how the audit works and what it can't check.
 
 ```text
 [Fia W203] <button class="icon"> has no accessible name, so screen readers announce only "button". Give it text (button("Save", onSave)), or an aria-label for an icon-only button: button({ "aria-label": "Close" }, () => icon()). (WCAG 4.1.2) See https://o-sofos.github.io/fia/#/errors#w203
@@ -7936,9 +8118,13 @@ The `W2xx` warnings come from Fia's accessibility audit, which checks the render
 
 ### W201
 
-**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this warning for images built by hand, cast, or given `role="img"` with no name.
+**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this for images built by hand, cast, or given `role="img"` with no name.
+
+A drawing (`svg`) needs a decision too, because nothing in it says whether it matters: hide decoration with `ariaHidden: true`, and give a drawing that shows something `role: "img"` and a name. Inside a button or a link that has its own name, a drawing needs neither.
 
 ```ts
+svg({ viewBox: "0 0 8 8", ariaHidden: true }, () => svgCircle({ cx: 4, cy: 4, r: 4 })); // decorative
+svg({ viewBox: "0 0 8 8", role: "img", ariaLabel: "Online" }, () => svgCircle({ cx: 4, cy: 4, r: 4 }));
 img({ src: "/team.jpg", alt: "The team at the 2025 offsite" });
 img({ src: "/divider.svg", alt: "" }); // decorative
 span({ role: "img", ariaLabel: "4 out of 5 stars" }, () => span("★★★★☆"));

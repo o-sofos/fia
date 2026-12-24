@@ -24,8 +24,8 @@ Pass a signal where an element expects text or a prop value, and Fia keeps that 
 ```ts
 const draft = $(Mut(""));
 
-p(draft);                                  // text follows the signal
-input({ value: draft, placeholder: "…" }); // so does the value property
+p(draft);                                 // text follows the signal
+input({ ariaLabel: "Task", value: draft }); // so does the value property
 ```
 
 ## Derive values
@@ -51,6 +51,7 @@ const draft = $(Mut(""));
 
 input({
   type: "text",
+  ariaLabel: "New task",
   value: draft,
   oninput: (e) => (draft.value = e.currentTarget.value), // e.currentTarget: HTMLInputElement
 });

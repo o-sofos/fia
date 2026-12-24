@@ -2,7 +2,7 @@
  * Type tests for ARIA props. Checked by `bun run test:types`.
  */
 import { expect, test } from "bun:test";
-import { button, div, input, span } from "../elements/elements";
+import { area, audio, button, div, html, iframe, input, span, video } from "../elements/elements";
 import { $, Mut } from "../reactivity/reactivity";
 
 // --- Kebab-case and camelCase both work, typed from the same maps -----------
@@ -75,6 +75,42 @@ div({ role: "img", title: "Chart of sales" });
 // @ts-expect-error - img role needs a name
 span({ role: "img" });
 button("Menu", { role: "combobox", ariaExpanded: false, ariaControls: "list" }); // button is labelable via content
+
+// --- What an element needs to be accessible ----------------------------------------
+// @ts-expect-error - a frame needs a title
+iframe({ src: "/map" });
+// @ts-expect-error - a frame needs a title
+iframe();
+iframe({ src: "/map", title: "Map of our office" });
+iframe({ src: "/map", ariaLabel: "Map of our office" });
+// @ts-expect-error - an image button needs alt
+input({ type: "image", src: "/go.png" });
+input({ type: "image", src: "/go.png", alt: "Search" });
+// @ts-expect-error - an image-map link needs alt
+area({ href: "/north", coords: "0,0,9,9" });
+area({ href: "/north", coords: "0,0,9,9", alt: "North" });
+area({ coords: "0,0,9,9" }); // links nowhere
+const typeOnlyPage = () => {
+  // @ts-expect-error - a page needs a language
+  html({}, () => {});
+  // @ts-expect-error - a page needs a language
+  html(() => {});
+  html({ lang: "en" }, () => {});
+  html({ lang: $(Mut("en")), class: "dark" });
+};
+void typeOnlyPage;
+// @ts-expect-error - sound that starts by itself
+video({ src: "/a.mp4", autoplay: true });
+// @ts-expect-error - muted: false doesn't help
+audio({ src: "/a.mp3", autoplay: true, muted: false });
+video({ src: "/a.mp4", autoplay: true, muted: true });
+video({ src: "/a.mp4", autoplay: false });
+video({ src: "/a.mp4", controls: true });
+// @ts-expect-error - a positive tabIndex jumps the queue
+div({ tabIndex: 1 });
+div({ tabIndex: 0 });
+const asTab = $(Mut(false));
+div({ tabIndex: $(() => (asTab.value ? 0 : -1)) });
 
 // --- Roles: non-literal roles can't be checked ------------------------------------
 const asSwitch = $(Mut(false));

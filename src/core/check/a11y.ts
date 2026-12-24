@@ -1,0 +1,136 @@
+/**
+ * The accessibility rules of `fia/check`, on the render tree.
+ *
+ * They are strict: an element passes when the source proves it right. One the
+ * source proves wrong is a violation; one it leaves open is reported too, and
+ * the message says what is missing. What the caller of a component can still
+ * settle (a label around it, the text it passes) is marked
+ * {@link Finding.fromCaller}, and reported where the component is used.
+ */
+
+import { LABELLED_ROLES, NAMED_ROLES, alphanumeric, poorAlt } from "../a11y/aria-data";
+import { present, type Place } from "./event-rules";
+import { Names, fixed, hidden, rolesOf, type Text } from "./names";
+import type { Interpreter, RenderElement } from "./render-tree";
+import type { Finding } from "./tree-rules";
+
+/** The rules' WCAG 2.2 success criteria, for messages. */
+const WCAG = {
+  W201: "1.1.1", W202: "1.1.1", W203: "4.1.2", W204: "2.4.4", W205: "3.3.2", W206: "4.1.2", W211: "2.4.6", W232: "4.1.2", W233: "2.5.3",
+} as const;
+
+const NATIVE_FIELDS = new Set(["html:input", "html:select", "html:textarea"]);
+const ACTION_INPUTS = new Set(["hidden", "submit", "reset", "button", "image"]);
+
+/** An element that must have a name: the rule, what to call it, and how to name it. */
+interface Needs { readonly code: keyof typeof WCAG; readonly what: string; readonly fix: string }
+
+function needs(el: RenderElement): Needs | undefined {
+  const roles = rolesOf(el);
+  const type = fixed(el, "type")?.toLowerCase();
+  const is = (tag: string): boolean => el.tag === `html:${tag}`;
+  const role = (r: string): boolean => roles.includes(r);
+  if (is("input") && type === "image") return { code: "W201", what: "alt text", fix: 'Name the action: alt: "Search".' };
+  if (is("area") && present(el, "href") !== false) return { code: "W201", what: "alt text", fix: "Name where it links: alt: \"North region\"." };
+  if (is("iframe")) return { code: "W206", what: "a title", fix: 'Say what it holds: title: "Map of our office".' };
+  if (NATIVE_FIELDS.has(el.tag)) {
+    if (is("input") && type !== undefined && ACTION_INPUTS.has(type)) return type === "button" ? { code: "W203", what: "an accessible name", fix: 'Give it a value: value: "Save".' } : undefined;
+    return { code: "W205", what: "a label", fix: `Wrap it in label(), point one at it (label({ htmlFor: "email" }, "Email") and id: "email"), or add ariaLabel.${el.attrs.has("placeholder") ? " A placeholder isn't a label: it disappears as soon as people type." : ""}` };
+  }
+  if (role("button") && !is("summary")) return { code: "W203", what: "an accessible name", fix: 'Give it text (button("Save", save)), or ariaLabel when it shows only an icon.' };
+  if (role("link")) return { code: "W204", what: "an accessible name", fix: 'Give it text (a("/pricing", "Pricing")), or ariaLabel when it shows only an icon.' };
+  if (role("heading")) return { code: "W211", what: "text", fix: "Give it text, or use a plain element if it isn't a heading." };
+  if (role("img") && !is("img")) return { code: "W201", what: "an accessible name", fix: `Add ariaLabel${el.tag === "svg:svg" ? " or a svgTitle()" : ""} saying what it shows, or ariaHidden: true if it is decoration.` };
+  const named = roles.find((r) => NAMED_ROLES.has(r));
+  if (named !== undefined && (is("dialog") || el.attrs.has("role"))) return { code: "W232", what: "an accessible name", fix: named === "option" || named === "treeitem" || named === "tab" || named.startsWith("menuitem") ? "Give it text or ariaLabel." : "Point ariaLabelledBy at the id of its visible title, or add ariaLabel." };
+  return undefined;
+}
+
+/** Check the elements of one tree. */
+export function accessibility(places: readonly Place[], interpreter: Interpreter, found: Finding[]): void {
+  const names = new Names(places, interpreter);
+
+  for (const place of places) {
+    const { el } = place;
+    // Content of a <template> isn't on the page, and hidden content isn't read
+    if (place.ancestors.some((a) => a.tag === "html:template") || hidden(el) === true || place.ancestors.some((a) => hidden(a) === true)) continue;
+    altText(el);
+    const need = needs(el);
+    if (need !== undefined) named(el, need, names.name(el, need.code !== "W205"));
+    labelInName(el);
+    graphics(place);
+  }
+
+  function named(el: RenderElement, need: Needs, name: Text): void {
+    if (name.some === true) return;
+    const wcag = `(WCAG ${WCAG[need.code]})`;
+    const { open } = name;
+    found.push({
+      code: need.code, at: el, with: undefined, unproven: name.some === undefined, fromCaller: names.fromCaller(name),
+      message: (say) => (name.some === false || open === undefined
+        ? `${say(el)} has no ${need.what.replace(/^an? /, "")}. ${need.fix} ${wcag}`
+        : `Can't prove that ${say(el)} has ${need.what}: ${open.says}. ${need.fix} ${wcag}`),
+    });
+  }
+
+  /** W201 and W202: an image's alt text. */
+  function altText(el: RenderElement): void {
+    if (el.tag !== "html:img") return;
+    const alt = fixed(el, "alt");
+    if (alt !== undefined) {
+      const poor = alt.trim() !== "" ? poorAlt(alt) : undefined;
+      if (poor !== undefined) found.push({ code: "W202", at: el, with: undefined, message: (say) => `${say(el)} has alt: ${JSON.stringify(alt)}, which is ${poor}, not a description. Say what the image shows or does ("Sales doubled in 2025"), or use alt: "" if it is decoration. (WCAG 1.1.1)` });
+      return;
+    }
+    const there = present(el, "alt");
+    if (there === true || el.attrs.has("role")) return;
+    const name = names.name(el);
+    if (name.some === true) return;
+    const p = el.attrs.get("alt");
+    found.push({
+      code: "W201", at: el, with: undefined, unproven: there === undefined, fromCaller: p !== undefined && interpreter.origin(p.file, p.node, el.frame).fromCaller,
+      message: (say) => `${there === false ? `${say(el)} has no alt text` : `Can't prove that ${say(el)} has alt text: it may be undefined`}. Say what the image shows or does: alt: "Company logo". For decoration, use alt: "". (WCAG 1.1.1)`,
+    });
+  }
+
+  /** W201: a drawing says what it shows, or is marked as decoration. */
+  function graphics(place: Place): void {
+    const { el } = place;
+    if (el.tag !== "svg:svg" || el.attrs.has("role") || place.ancestors.some((a) => a.tag === "svg:svg")) return;
+    // A control has its own name, and its content isn't read separately
+    if (place.ancestors.some((a) => rolesOf(a).some((r) => r === "button" || r === "link" || r === "img" || LABELLED_ROLES.has(r)))) return;
+    const name = names.name(el);
+    if (name.some === true || names.visible(el).some === true) return;
+    found.push({
+      code: "W201", at: el, with: undefined, unproven: true, fromCaller: names.fromCaller(name),
+      message: (say) => `Can't tell whether ${say(el)} is decoration. If it is, add ariaHidden: true. If it shows something, add role: "img" and ariaLabel saying what. (WCAG 1.1.1)`,
+    });
+  }
+
+  /** W233: people say the text they see to press a control, so its name must contain that text. */
+  function labelInName(el: RenderElement): void {
+    if (!rolesOf(el).some((r) => LABELLED_ROLES.has(r)) || (!el.attrs.has("aria-label") && !el.attrs.has("aria-labelledby"))) return;
+    const seen = names.visible(el);
+    const name = names.name(el);
+    if (name.forms === undefined || seen.forms === undefined) return;
+    const spoken = name.forms.map(alphanumeric).filter((f) => f !== "");
+    if (spoken.length === 0) return;
+    // Symbols and single characters (×, ›, an icon glyph) aren't text labels
+    const missing = seen.forms.map((f) => ({ form: f.replace(/\s+/g, " ").trim(), text: alphanumeric(f) })).filter(({ text }) => text.length >= 2 && !spoken.some((s) => s.includes(text)));
+    if (missing.length === 0 || name.forms.some((f) => f.includes("\u0001"))) return;
+    const said = name.forms.map((f) => f.trim()).find((f) => f !== "") ?? "";
+    const shown = missing.find(({ form }) => !form.includes("\u0001"))?.form;
+    if (shown === undefined) {
+      const open = el.text !== undefined ? interpreter.origin(el.text.file, el.text.node, el.frame).fromCaller : false;
+      found.push({
+        code: "W233", at: el, with: undefined, unproven: true, fromCaller: open,
+        message: (say) => `Can't prove that the accessible name of ${say(el)} contains the text it shows: the text varies, and the name is always "${said}". People who control the page by voice say what they see. Remove the ariaLabel, or put the same text in it. (WCAG 2.5.3)`,
+      });
+      return;
+    }
+    found.push({
+      code: "W233", at: el, with: undefined,
+      message: (say) => `${say(el)} shows "${shown}" but its accessible name is "${said}". People who control the page by voice say what they see. Remove the ariaLabel so the text names it, or start it with the visible text: ariaLabel: "${shown}, ${said}". (WCAG 2.5.3)`,
+    });
+  }
+}

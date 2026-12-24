@@ -29,7 +29,7 @@ bun run eval --agent 'claude -p {prompt} --permission-mode acceptEdits' --runs 3
 #   --out dir          where results go (default evals/results/)
 ```
 
-A run **passes** when every hidden check passes, `tsc --noEmit` passes in strict mode (the checks are type-checked too, so they enforce the `App` signature), `fia/check` reports nothing, Fia raised no warning or error while the checks ran, and the agent's code has no type escapes (`any`, `as unknown as`, `@ts-` directives). The agent's own tests and the time taken are recorded but don't decide the result.
+A run **passes** when every hidden check passes, `tsc --noEmit` passes in strict mode (the checks are type-checked too, so they enforce the `App` signature), `fia/check` reports nothing, Fia raised no warning or error while the checks ran, and the agent's code has no type escapes (`any`, `as unknown as`, `@ts-` directives, `@fia-allow` comments). The agent's own tests and the time taken are recorded but don't decide the result.
 
 ### Compiled but failed at run time
 

@@ -187,7 +187,7 @@ async function score(dir: string, task: string, run: number, started: number, ap
     (n, f) => n + findEscapes(relative(dir, f), readFileSync(f, "utf8")).length,
     0,
   );
-  if (escapes > 0) notes.push(`${escapes} type escape(s) (any, as unknown as, @ts-)`);
+  if (escapes > 0) notes.push(`${escapes} escape(s) (any, as unknown as, @ts-, @fia-allow)`);
 
   const works = hasApp && hidden.ok && checks.failed === 0 && checks.passed > 0 && runtime.length === 0;
   const compiled = hasApp && tsc.ok && fiaCheck.length === 0;

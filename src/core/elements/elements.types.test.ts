@@ -219,11 +219,11 @@ img({ src: "/test.png", loading: "lazy" });
 // ANCHOR SHORTHAND VALID USAGE
 // =============================================================================
 
-// href only
+// a link with no content has no name (W204)
+// @ts-expect-error - an href alone
 a("/home");
-a("https://example.com");
-a("#section");
-a("mailto:test@example.com");
+// @ts-expect-error - nothing at all
+a();
 
 // href + text
 a("/about", "About Us");
@@ -281,6 +281,7 @@ div({ class: "wrapper" }, () => {
   p("content");
 });
 
+// @ts-expect-error - a button with no content has no name (W203)
 button();
 button({ onclick: () => { } });
 button(() => {

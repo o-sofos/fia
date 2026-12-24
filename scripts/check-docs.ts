@@ -310,13 +310,16 @@ await time("samples", async () => {
       const name = problem.file.split(/[\\/]/).pop()!;
       const sample = files.get(name);
       if (!sample) continue;
-      const line = readFileSync(problem.file, "utf8").split("\n")[problem.line - 1] ?? "";
+      const lines = readFileSync(problem.file, "utf8").split("\n");
+      const line = lines[problem.line - 1] ?? "";
       if (line.includes(`❌ ${problem.code}`)) found.add(`${name}:${problem.line}:${problem.code}`);
+      // The types reject the line already: that is the point of it
+      else if (lines[problem.line - 2]?.includes("@ts-expect-error")) continue;
       else fail(where(sample.page, sample.line + problem.line), `sample fails fia/check: ${problem.message} (if the mistake is the point, end the line with // ❌ ${problem.code}: why)`);
     }
     for (const [name, sample] of files) {
       readFileSync(join(dir, name), "utf8").split("\n").forEach((text, i) => {
-        const code = /❌ ((?:W1|P3)\d\d)\b/.exec(text)?.[1];
+        const code = /❌ ((?:W[12]|P3)\d\d)\b/.exec(text)?.[1];
         if (code !== undefined && !found.has(`${name}:${i + 1}:${code}`)) {
           fail(where(sample.page, sample.line + i + 1), `sample marks a line "❌ ${code}" but fia/check doesn't report ${code} there`);
         }

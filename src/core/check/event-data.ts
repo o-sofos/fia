@@ -51,6 +51,9 @@ export function bubbles(type: string): boolean { return !NO_BUBBLE.has(type); }
 /** The event to use instead of one that doesn't bubble. */
 export const BUBBLING_TWIN: Readonly<Record<string, string>> = { focus: "focusin", blur: "focusout" };
 
+/** What pressing something with a mouse or finger fires. */
+export const PRESS: ReadonlySet<string> = new Set(["click", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend"]);
+
 /** Events a click or a tap makes, or that a control reacts to: a button that hears one does something. */
 export const ACTIVATION: ReadonlySet<string> = new Set([
   "click", "dblclick", "auxclick", "contextmenu", "mousedown", "mouseup", "pointerdown", "pointerup",

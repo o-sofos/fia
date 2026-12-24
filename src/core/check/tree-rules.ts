@@ -21,7 +21,8 @@ import {
   type CallAttrHints,
   type QualTag,
 } from "./nesting";
-import { events, leaks } from "./event-rules";
+import { accessibility } from "./a11y";
+import { events, layOut, leaks } from "./event-rules";
 import { alternatives, declKey, truthy, type FnNode, type Frame, type Interpreter, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 
 /** A place in a file. */
@@ -41,6 +42,10 @@ export interface Finding {
   readonly with: RenderElement | undefined;
   /** The code to change, when it is narrower than the element: a handler, a selector. */
   readonly spot?: Spot | undefined;
+  /** Whether the source leaves it open, rather than proving it wrong. */
+  readonly unproven?: boolean;
+  /** Whether what calls the component could still settle it. */
+  readonly fromCaller?: boolean;
   /** The message, given how to name an element: `Row() → tr()`. */
   readonly message: (name: (el: RenderElement) => string) => string;
 }
@@ -61,22 +66,53 @@ const frames = (el: RenderElement): Frame[] => {
   return list.reverse();
 };
 
-/** Runs the rules on every function of a file, and places what they find. */
+function countCalls(nodes: readonly RenderNode[], times = new Map<string, number>()): Map<string, number> {
+  for (const n of nodes) {
+    if (n.kind === "alt") for (const b of n.branches) countCalls(b, times);
+    else if (n.kind === "element") {
+      const key = elementKey(n);
+      times.set(key, (times.get(key) ?? 0) + 1);
+      countCalls(n.children, times);
+    } else if (n.kind !== "opaque") countCalls(n.body, times);
+  }
+  return times;
+}
+
+/** One function run by itself, or a file's top-level statements. */
+interface Root {
+  readonly file: TreeFile;
+  /** Undefined for the top-level statements. */
+  readonly fn: FnNode | undefined;
+  readonly nodes: readonly RenderNode[];
+  readonly found: readonly Finding[];
+  /** The findings by {@link findingKey}: one for each time it renders the element. */
+  readonly keys: ReadonlyMap<string, readonly Finding[]>;
+  /** How many times it renders each element call. */
+  readonly times: ReadonlyMap<string, number>;
+  /** Every function it runs. */
+  readonly runs: ReadonlySet<TsNode>;
+}
+
+/** What {@link TreeRules} reports. */
+export interface TreeRulesOptions {
+  /** Report accessibility the source leaves open too, not only what it proves wrong. */
+  readonly strict: boolean;
+}
+
+/** Runs the rules on every function of a project, and places what they find. */
 export class TreeRules {
   private readonly interpreter: Interpreter;
-  private readonly alone = new Map<TsNode, ReadonlySet<string>>();
+  private readonly options: TreeRulesOptions;
+  private readonly roots = new Map<TreeFile, ReadonlyMap<FnNode | undefined, Root>>();
+  private callers: Map<TsNode, Set<Root>> | undefined;
 
-  constructor(interpreter: Interpreter) { this.interpreter = interpreter; }
-
-  /** What a function's own check reports, as keys: a caller doesn't repeat it. */
-  private foundAlone(file: TreeFile, fn: FnNode): ReadonlySet<string> {
-    const known = this.alone.get(fn);
-    if (known !== undefined) return known;
-    this.alone.set(fn, new Set());
-    const found = new Set(findings(this.interpreter.renderFunction(file, fn), false, this.interpreter).map(findingKey));
-    this.alone.set(fn, found);
-    return found;
+  constructor(interpreter: Interpreter, options: TreeRulesOptions = { strict: true }) {
+    this.interpreter = interpreter;
+    this.options = options;
   }
+
+  /** Whether it also reports what the source leaves open. */
+  get strict(): boolean { return this.options.strict; }
 
   /** Whether a function is declared or assigned to a name, so other code can call it. */
   private isNamed(fn: FnNode): boolean {
@@ -88,36 +124,93 @@ export class TreeRules {
     return undefined;
   }
 
-  check(file: TreeFile): PlacedFinding[] {
-    const interpreter = this.interpreter;
-    const placed: PlacedFinding[] = [];
-    const done = new Set<string>();
+  private run(file: TreeFile, fn: FnNode | undefined): Root {
+    const { interpreter } = this;
+    const before = new Set(interpreter.executed);
+    interpreter.executed.clear();
+    const nodes = fn === undefined ? interpreter.renderModule(file) : interpreter.renderFunction(file, fn);
+    const runs = new Set(interpreter.executed);
+    for (const f of before) interpreter.executed.add(f);
+    const found = findings(nodes, fn === undefined, interpreter).filter((f) => this.options.strict || f.unproven !== true);
+    return { file, fn, nodes, found, keys: Map.groupBy(found, findingKey), times: countCalls(nodes), runs };
+  }
 
-    // Each function outside any other is run by itself; so are the top-level statements
-    const roots = new Map<FnNode | undefined, RenderNode[]>();
+  /** The functions of a file that are checked by themselves, and its top-level statements. */
+  private rootsOf(file: TreeFile): ReadonlyMap<FnNode | undefined, Root> {
+    const known = this.roots.get(file);
+    if (known !== undefined) return known;
+    const { interpreter } = this;
+    const roots = new Map<FnNode | undefined, Root>();
+    this.roots.set(file, roots);
     interpreter.visited.clear();
     interpreter.executed.clear();
-    roots.set(undefined, interpreter.renderModule(file));
+    roots.set(undefined, this.run(file, undefined));
     const inline = new Set(interpreter.executed); // a callback written in a top-level call belongs to that call
     for (const n of file.decls.values()) {
-      if (interpreter.isFunction(n) && this.enclosingFunction(n) === undefined && (this.isNamed(n) || !inline.has(n))) roots.set(n, interpreter.renderFunction(file, n));
+      if (interpreter.isFunction(n) && this.enclosingFunction(n) === undefined && (this.isNamed(n) || !inline.has(n))) roots.set(n, this.run(file, n));
     }
     // Callbacks nothing here runs (event handlers, effects) may still create elements
     for (const [call, kind] of file.fia) {
       if (kind === "effect" || kind === "signal" || kind === "mount" || interpreter.visited.has(call)) continue;
       let start: FnNode | undefined;
       for (let fn = this.enclosingFunction(call); fn !== undefined; fn = this.enclosingFunction(fn)) if (!interpreter.executed.has(fn)) start = fn;
-      if (start !== undefined) roots.set(start, interpreter.renderFunction(file, start));
+      if (start !== undefined) roots.set(start, this.run(file, start));
     }
+    return roots;
+  }
+
+  /** The other roots that run `fn`. */
+  private callersOf(root: Root): readonly Root[] {
+    if (root.fn === undefined) return [];
+    if (this.callers === undefined) {
+      this.callers = new Map();
+      for (const file of this.interpreter.files.values()) {
+        for (const r of this.rootsOf(file).values()) {
+          for (const fn of r.runs) {
+            const list = this.callers.get(fn) ?? new Set<Root>();
+            this.callers.set(fn, list.add(r));
+          }
+        }
+      }
+    }
+    return [...(this.callers.get(root.fn) ?? [])].filter((r) => r !== root);
+  }
+
+  /**
+   * Whether a finding is the root's own to report. One its callers could
+   * settle isn't when some caller does; then each of the others reports it
+   * where it calls the component.
+   */
+  private reports(root: Root, key: string, seen: ReadonlySet<Root> = new Set()): boolean {
+    const found = root.keys.get(key);
+    if (found === undefined) return false;
+    if (found.some((f) => f.fromCaller !== true) || seen.has(root)) return true;
+    const callers = this.callersOf(root);
+    if (callers.length === 0) return true;
+    const next = new Set([...seen, root]);
+    // A caller settles it when even one of its uses is right
+    const element = elementKey(found[0]!.at);
+    return callers.every((c) => (c.keys.get(key)?.length ?? 0) >= (c.times.get(element) ?? 0) && this.reports(c, key, next));
+  }
+
+  private rootOf(file: TreeFile, fn: FnNode): Root | undefined { return this.rootsOf(file).get(fn); }
+
+  check(file: TreeFile): PlacedFinding[] {
+    const interpreter = this.interpreter;
+    const placed: PlacedFinding[] = [];
+    const done = new Set<string>();
+    const roots = this.rootsOf(file);
 
     const ownerOf = (n: TsNode): FnNode | undefined => {
       for (let p: TsNode | undefined = n; p !== undefined; p = p.parent) if (interpreter.isFunction(p) && roots.has(p)) return p;
       return undefined;
     };
-    for (const [root, nodes] of roots) {
-      const inRoot = (f: TreeFile, n: TsNode): boolean => f.file.fileName === file.file.fileName && ownerOf(n) === root;
-      for (const finding of findings(nodes, root === undefined, interpreter)) {
+    for (const [fn, root] of roots) {
+      const inRoot = (f: TreeFile, n: TsNode): boolean => f.file.fileName === file.file.fileName && ownerOf(n) === fn;
+      for (const finding of root.found) {
         const { at } = finding;
+        const key = findingKey(finding);
+        if (finding.fromCaller === true && !this.reports(root, key)) continue;
         // Both elements' calls are the same up to where their paths split: the
         // call after that brings them together, so that is the place to change
         const path = frames(at);
@@ -130,9 +223,11 @@ export class TreeRules {
         if (!direct && from === -1) from = here.lastIndexOf(true);
         if (!direct && from === -1) continue;
         // Reported by the function both elements are in, when it is checked by itself
-        const key = findingKey(finding);
-        const inside = finding.with !== undefined ? path.slice(0, split) : root === undefined ? [] : path;
-        if (inside.some((f) => this.enclosingFunction(f.fn) === undefined && this.foundAlone(f.fnFile, f.fn).has(key))) continue;
+        const inside = finding.with !== undefined ? path.slice(0, split) : path;
+        if (inside.some((f) => {
+          const inner = this.enclosingFunction(f.fn) === undefined && f.fn !== fn ? this.rootOf(f.fnFile, f.fn) : undefined;
+          return inner !== undefined && this.reports(inner, key);
+        })) continue;
         const spot = finding.spot !== undefined && (finding.spot.inHandler === true ? finding.spot.file.file.fileName === file.file.fileName : inRoot(finding.spot.file, finding.spot.node)) ? finding.spot.node : undefined;
         const node = spot ?? (direct ? at.call : path[from]!.call);
         const group = finding.code === "W223" ? "W114" : finding.code;
@@ -157,7 +252,7 @@ export class TreeRules {
       for (let p: TsNode | undefined = n; p !== undefined; p = p.parent) if (interpreter.isFunction(p) && roots.has(p)) found = p;
       return found;
     };
-    for (const leak of leaks(file, outermost, (fn) => rendering(roots.get(fn as FnNode) ?? []))) placed.push({ code: "W121", ...leak });
+    for (const leak of leaks(file, outermost, (fn) => rendering(roots.get(fn as FnNode)?.nodes ?? []))) placed.push({ code: "W121", ...leak });
     return placed;
   }
 }
@@ -211,7 +306,9 @@ export function findings(nodes: readonly RenderNode[], atTop: boolean, interpret
   // At the top level each statement is on its own: an element there has no page around it (W103)
   if (atTop) for (const n of nodes) headings([n], found);
   else headings(nodes, found);
-  events(nodes, interpreter, found);
+  const places = layOut(nodes);
+  events(places, interpreter, found);
+  accessibility(places, interpreter, found);
   return found;
 }
 

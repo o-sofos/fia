@@ -23,6 +23,7 @@ export function Icon(name: IconName, size = 18) {
   const el = svg(
     {
       class: "icon",
+      ariaHidden: true, // decorative: buttons carry the label
       width: size,
       height: size,
       viewBox: "0 0 24 24",
@@ -36,6 +37,5 @@ export function Icon(name: IconName, size = 18) {
       svgPath({ d: name === "github" ? GITHUB : PATHS[name] });
     },
   );
-  el.setAttribute("aria-hidden", "true"); // decorative: buttons carry the label
   return el;
 }

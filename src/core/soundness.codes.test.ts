@@ -9,6 +9,8 @@
  * - "check": `fia/check` reports it at compile time, from the TypeScript
  *   compiler's types. Its witness is the test of that code in
  *   check/check.test.ts, which runs the real compiler on fixtures.
+ * - "audit": the accessibility audit finds it in the rendered page. Its
+ *   witness is the test of that code in a11y/audit.test.ts.
  * - "runtime": no type can see the cause (it lives in the DOM, the component
  *   tree or the environment). The note says why, and the witness test shows
  *   the runtime catching it.
@@ -23,15 +25,16 @@ import { join, resolve } from "node:path";
 import { build, dev, type BuildRuntime } from "./build/build";
 import { Each, Match, Portal, Show } from "./control/control";
 import { enableDiagnostics } from "./dev/dev";
-import { button, div, li, p, span } from "./elements/elements";
+import { audit } from "./a11y/audit";
+import { button, div, html, li, p, span, track, video } from "./elements/elements";
 import { hydrate, mount } from "./mount";
 import { $, Mut } from "./reactivity/reactivity";
 import { renderToString } from "./server/server";
 import { render } from "../testing/mod";
 
-type Gate = { readonly by: "compiler" | "check" | "runtime"; readonly note: string };
+type Gate = { readonly by: "compiler" | "check" | "audit" | "runtime"; readonly note: string };
 
-/** Every E, W0xx, W1xx and P3xx code on the errors page, with what catches it first. */
+/** Every code on the errors page, with what catches it first. */
 const GATES: Readonly<Record<string, Gate>> = {
   E001: { by: "compiler", note: "" },
   E002: { by: "compiler", note: "" },
@@ -66,19 +69,56 @@ const GATES: Readonly<Record<string, Gate>> = {
   W119: { by: "check", note: "Anywhere in your code." },
   W120: { by: "check", note: "When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit." },
   W121: { by: "check", note: "In a function that renders elements, when it never removes the listener." },
+  W122: { by: "check", note: "A comment that allows a rule must give a reason, and must have something to allow." },
+  W201: { by: "check", note: "`img` without `alt` is a compiler error. The audit reports images built by hand." },
+  W202: { by: "check", note: "For alt text written in the source. The audit reports the rest." },
+  W203: { by: "check", note: "`button()` with no arguments is a compiler error." },
+  W204: { by: "check", note: "`a()` and `a(href)` are compiler errors." },
+  W205: { by: "check", note: "Follows ids and labels through components and lists." },
+  W206: { by: "check", note: "`iframe` without `title` is a compiler error." },
+  W207: { by: "compiler", note: "`html()` requires `lang`. The audit reports a page with its own HTML file, and a value that isn't a language." },
+  W208: { by: "audit", note: "" },
+  W209: { by: "audit", note: "" },
+  W210: { by: "check", note: "In the headings one component renders, with the components it calls. The audit reports the whole page." },
+  W211: { by: "check", note: "`h1()` to `h6()` with no arguments are compiler errors." },
+  W212: { by: "audit", note: "" },
+  W213: { by: "audit", note: "" },
+  W214: { by: "audit", note: "" },
+  W215: { by: "audit", note: "The types reject roles, attributes and values ARIA doesn't have." },
+  W216: { by: "audit", note: "The types require them where the role is written with its other props." },
+  W217: { by: "audit", note: "" },
+  W218: { by: "audit", note: "" },
+  W219: { by: "audit", note: "" },
+  W220: { by: "compiler", note: "`tabIndex` is `0` or `-1`." },
+  W221: { by: "audit", note: "" },
+  W222: { by: "audit", note: "Most focus styles are in CSS files." },
+  W223: { by: "check", note: "Including through components." },
+  W224: { by: "audit", note: "Most colours are in CSS files." },
+  W225: { by: "audit", note: "" },
+  W226: { by: "compiler", note: "`autoplay` requires `muted`." },
+  W227: { by: "audit", note: "" },
+  W228: { by: "audit", note: "" },
+  W229: { by: "audit", note: "" },
+  W230: { by: "audit", note: "" },
+  W231: { by: "audit", note: "" },
+  W232: { by: "check", note: "The types require a name on roles such as `dialog` and `listbox`." },
+  W233: { by: "check", note: "When the source shows the name and the visible text." },
+  W234: { by: "audit", note: "" },
+  W235: { by: "check", note: "When both headings are always on the page together. The audit reports the rest." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
   P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
 };
 
-const BY_LABEL = { compiler: "Compiler", check: "`fia/check`", runtime: "Run time" } as const;
+const BY_LABEL = { compiler: "Compiler", check: "`fia/check`", audit: "Audit", runtime: "Run time" } as const;
 
 const errorsPage = readFileSync(resolve(import.meta.dir, "../docs/content/errors.md"), "utf8");
 const ownSource = readFileSync(import.meta.path, "utf8");
 const checkSource = readFileSync(resolve(import.meta.dir, "check/check.test.ts"), "utf8");
+const auditSource = readFileSync(resolve(import.meta.dir, "a11y/audit.test.ts"), "utf8");
 
 describe("every error code is classified, and the errors page says the same", () => {
-  test("GATES lists exactly the E, W0xx, W1xx and P3xx codes on the errors page", () => {
-    const documented = [...errorsPage.matchAll(/^### ([EW][01]\d\d|P3\d\d)$/gm)].map((m) => m[1]!);
+  test("GATES lists exactly the codes on the errors page", () => {
+    const documented = [...errorsPage.matchAll(/^### ([EWP]\d{3})$/gm)].map((m) => m[1]!);
     expect(Object.keys(GATES).sort()).toEqual(documented.sort());
   });
 
@@ -96,6 +136,10 @@ describe("every error code is classified, and the errors page says the same", ()
     for (const [code, gate] of Object.entries(GATES)) {
       if (gate.by === "check") {
         expect(checkSource.includes(`test("${code}: `), `${code} has no fia/check test in check/check.test.ts`).toBe(true);
+        continue;
+      }
+      if (gate.by === "audit") {
+        expect(auditSource.includes(`test("${code}: `), `${code} has no audit test in a11y/audit.test.ts`).toBe(true);
         continue;
       }
       const start = ownSource.indexOf(`test("${code}: `);
@@ -306,4 +350,37 @@ test("W112: a button with no handler or wrapping context", async () => {
     view.dispose();
   }
   expect(codes.join("\n")).toContain("[Fia W112]");
+});
+
+/** The first message the accessibility audit gives for a rendered UI. */
+function audited(ui: () => unknown): string {
+  const view = render(ui);
+  try {
+    return audit(view.container)[0]?.message ?? "";
+  } finally {
+    view.dispose();
+  }
+}
+
+test("W207: html() without a language", () => {
+  const lang = document.documentElement.getAttribute("lang");
+  document.documentElement.removeAttribute("lang");
+  try {
+    // @ts-expect-error lang is required
+    html({});
+    const message = audit(document).find((v) => v.code === "W207")?.message;
+    expect(message).toContain("[Fia W207]");
+  } finally {
+    if (lang !== null) document.documentElement.setAttribute("lang", lang);
+  }
+});
+
+test("W220: a positive tabIndex", () => {
+  // @ts-expect-error tabIndex is 0 or -1
+  expect(audited(() => button("Go", { tabIndex: 3 }))).toContain("[Fia W220]");
+});
+
+test("W226: autoplay with sound", () => {
+  // @ts-expect-error autoplay needs muted
+  expect(audited(() => video({ src: "/a.mp4", autoplay: true }, () => track({ kind: "captions", src: "/a.vtt" })))).toContain("[Fia W226]");
 });

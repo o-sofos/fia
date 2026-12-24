@@ -45,12 +45,48 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W119](#w119) | `fia/check` | Anywhere in your code. |
 | [W120](#w120) | `fia/check` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
 | [W121](#w121) | `fia/check` | In a function that renders elements, when it never removes the listener. |
+| [W122](#w122) | `fia/check` | A comment that allows a rule must give a reason, and must have something to allow. |
+| [W201](#w201) | `fia/check` | `img` without `alt` is a compiler error. The audit reports images built by hand. |
+| [W202](#w202) | `fia/check` | For alt text written in the source. The audit reports the rest. |
+| [W203](#w203) | `fia/check` | `button()` with no arguments is a compiler error. |
+| [W204](#w204) | `fia/check` | `a()` and `a(href)` are compiler errors. |
+| [W205](#w205) | `fia/check` | Follows ids and labels through components and lists. |
+| [W206](#w206) | `fia/check` | `iframe` without `title` is a compiler error. |
+| [W207](#w207) | Compiler | `html()` requires `lang`. The audit reports a page with its own HTML file, and a value that isn't a language. |
+| [W208](#w208) | Audit |  |
+| [W209](#w209) | Audit |  |
+| [W210](#w210) | `fia/check` | In the headings one component renders, with the components it calls. The audit reports the whole page. |
+| [W211](#w211) | `fia/check` | `h1()` to `h6()` with no arguments are compiler errors. |
+| [W212](#w212) | Audit |  |
+| [W213](#w213) | Audit |  |
+| [W214](#w214) | Audit |  |
+| [W215](#w215) | Audit | The types reject roles, attributes and values ARIA doesn't have. |
+| [W216](#w216) | Audit | The types require them where the role is written with its other props. |
+| [W217](#w217) | Audit |  |
+| [W218](#w218) | Audit |  |
+| [W219](#w219) | Audit |  |
+| [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. |
+| [W221](#w221) | Audit |  |
+| [W222](#w222) | Audit | Most focus styles are in CSS files. |
+| [W223](#w223) | `fia/check` | Including through components. |
+| [W224](#w224) | Audit | Most colours are in CSS files. |
+| [W225](#w225) | Audit |  |
+| [W226](#w226) | Compiler | `autoplay` requires `muted`. |
+| [W227](#w227) | Audit |  |
+| [W228](#w228) | Audit |  |
+| [W229](#w229) | Audit |  |
+| [W230](#w230) | Audit |  |
+| [W231](#w231) | Audit |  |
+| [W232](#w232) | `fia/check` | The types require a name on roles such as `dialog` and `listbox`. |
+| [W233](#w233) | `fia/check` | When the source shows the name and the visible text. |
+| [W234](#w234) | Audit |  |
+| [W235](#w235) | `fia/check` | When both headings are always on the page together. The audit reports the rest. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
-**Compiler** means `tsc` rejects the code. **`fia/check`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)).
+**Compiler** means `tsc` rejects the code. **`fia/check`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)). **Audit** means the [accessibility audit](guide/accessibility.md) finds it in the rendered page, while you develop and in tests.
 
-Fia's tests hold this table to the truth: each Compiler row has a test whose failing line the type checker must reject and the runtime must reject with the same code, and each `fia/check` row has a test that runs the TypeScript compiler on code with that mistake.
+Fia's tests hold this table to the truth: each Compiler row has a test whose failing line the type checker must reject and the runtime must reject with the same code, each `fia/check` row has a test that runs the TypeScript compiler on code with that mistake, and each Audit row has a test on a page with that mistake.
 
 > [!TIP]
 > Coding agents: search this page for the code in an error message. Each entry names the cause and the fix to apply where the state is declared, not where it fails.
@@ -552,6 +588,19 @@ function Drawer() {
 }
 ```
 
+### W122
+
+**An `@fia-allow` comment has no reason, or allows nothing.** `// @fia-allow W203: reason` on the line above a statement tells `fia/check` that you know better than one accessibility rule there. It is an escape hatch like a type cast, so it must say why the code is accessible anyway. One that no longer has an error under it must go:
+
+```ts
+declare const iconFont: (el: Element) => void; // @hide
+declare function save(): void; // @hide
+// @fia-allow W203: the icon font gives each icon an accessible name
+button({ onclick: save }, (el) => iconFont(el));
+```
+
+Only accessibility rules (`W2xx`) can be allowed. The `W1xx` codes report code that can't work, so there is nothing to allow.
+
 ## Performance
 
 The `P3xx` codes mark code that works but is provably slow. Only [`fia/check`](guide/type-safety.md#fia-check-performance) reports them, at compile time, so they fail `bun run check` in apps made with `bun create fia`. A rule is here only when a real engine measurably slows down and the source alone proves the code triggers it. The numbers below are from Node 22 (V8, as in Chrome and Edge) and Bun (JavaScriptCore, as in Safari).
@@ -599,7 +648,7 @@ When each row of a rendered list asks "am I selected?", [`selector()`](guide/rea
 
 ## Accessibility
 
-The `W2xx` warnings come from Fia's accessibility audit, which checks the rendered page against WCAG 2.2 AA. You see them in three places: live in the console while you develop (`enableDiagnostics()` runs the audit after every DOM change), as test failures from `expectAccessible()`, and from `audit()` in `fia/a11y` if you call it yourself. Each message names the element, what is wrong, how to fix it and the WCAG success criterion. [Accessibility](guide/accessibility.md) explains how the audit works and what it can't check.
+The `W2xx` codes are accessibility problems, held against WCAG 2.2 AA. [`fia/check`](guide/type-safety.md#names) reports what the source can settle, as errors, before the code runs. Fia's accessibility audit checks the rendered page for all of them. You see its warnings in three places: live in the console while you develop (`enableDiagnostics()` runs the audit after every DOM change), as test failures from `expectAccessible()`, and from `audit()` in `fia/a11y` if you call it yourself. Each message names the element, what is wrong, how to fix it and the WCAG success criterion. [Accessibility](guide/accessibility.md) explains how the audit works and what it can't check.
 
 ```text
 [Fia W203] <button class="icon"> has no accessible name, so screen readers announce only "button". Give it text (button("Save", onSave)), or an aria-label for an icon-only button: button({ "aria-label": "Close" }, () => icon()). (WCAG 4.1.2) See https://o-sofos.github.io/fia/#/errors#w203
@@ -607,9 +656,13 @@ The `W2xx` warnings come from Fia's accessibility audit, which checks the render
 
 ### W201
 
-**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this warning for images built by hand, cast, or given `role="img"` with no name.
+**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this for images built by hand, cast, or given `role="img"` with no name.
+
+A drawing (`svg`) needs a decision too, because nothing in it says whether it matters: hide decoration with `ariaHidden: true`, and give a drawing that shows something `role: "img"` and a name. Inside a button or a link that has its own name, a drawing needs neither.
 
 ```ts
+svg({ viewBox: "0 0 8 8", ariaHidden: true }, () => svgCircle({ cx: 4, cy: 4, r: 4 })); // decorative
+svg({ viewBox: "0 0 8 8", role: "img", ariaLabel: "Online" }, () => svgCircle({ cx: 4, cy: 4, r: 4 }));
 img({ src: "/team.jpg", alt: "The team at the 2025 offsite" });
 img({ src: "/divider.svg", alt: "" }); // decorative
 span({ role: "img", ariaLabel: "4 out of 5 stars" }, () => span("★★★★☆"));

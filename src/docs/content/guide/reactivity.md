@@ -183,7 +183,7 @@ Anywhere an element accepts a value, it accepts a signal of that value. Fia then
 const name = $(Mut("Ada"));
 p(name);                                       // text
 p($(() => `Hello, ${name.value}!`));           // derived text
-input({ value: name, oninput: (e) => (name.value = e.currentTarget.value) });
+input({ ariaLabel: "Name", value: name, oninput: (e) => (name.value = e.currentTarget.value) });
 ```
 
 Pass the signal itself, not `name.value`: `p(name.value)` reads once and renders a constant.

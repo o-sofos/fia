@@ -7,8 +7,8 @@ Fia is designed so that the compiler catches UI mistakes: a typo in a prop, a wr
 Each element function knows its tag, so props are checked against that element's attributes and properties:
 
 ```ts
-input({ type: "email", required: true, maxLength: 120 });
-a({ href: "/docs", target: "_blank", rel: "noopener" });
+input({ type: "email", ariaLabel: "Email", required: true, maxLength: 120 });
+a({ href: "/docs", target: "_blank", rel: "noopener", textContent: "Docs" });
 
 // @ts-expect-error
 img({ src: "/a.png", href: "/b" }); // ❌ img has no href
@@ -22,6 +22,7 @@ Handlers are typed for the element they're on. `e.currentTarget` is that element
 
 ```ts
 input({
+  ariaLabel: "Search",
   oninput: (e) => console.log(e.currentTarget.value),     // HTMLInputElement
   onkeydown: (e) => console.log(e.key),                    // KeyboardEvent
 });
@@ -53,7 +54,7 @@ button({ textContent: "Menu", ariaExpanded: $(() => (open.value ? "true" : "fals
 div({ role: "listbox", ariaLabel: "Fruits" });
 ```
 
-`img` requires `alt` the same way. The types catch what can be known from one call; the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast, labels and keyboard access.
+`img` requires `alt` the same way. The types catch what can be known from one call. [`fia/check`](#names) follows names and labels through your components, and the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast.
 
 ## Immutability in the types
 
@@ -160,8 +161,14 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W119](../errors.md#w119) | two click handlers on one button |
 | [W120](../errors.md#w120) | a button in a form that runs its click handler and submits too |
 | [W121](../errors.md#w121) | a `document` or `window` listener a component never removes |
+| [W122](../errors.md#w122) | an `@fia-allow` comment with no reason, or with nothing to allow |
+| [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button or drawing with no text alternative, or with a file name as one |
+| [W203](../errors.md#w203), [W204](../errors.md#w204) | a button or link that has, or may have, no accessible name |
+| [W205](../errors.md#w205) | a form field that has, or may have, no label |
+| [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
+| [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
 All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw` and `try`/`catch`.
@@ -170,7 +177,7 @@ All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `st
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
 ```
 
-It only reports what it can prove from the source, so correct code never fails it. Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. All `fia/check` rules run strictly at compile time with **zero runtime overhead** in production bundles; `enableDiagnostics()` from `fia/dev` still catches the cases the source alone can't show.
+The `W1xx` and `P3xx` rules only report what they can prove from the source, so correct code never fails them. The accessibility rules are [stricter](#names). Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. All `fia/check` rules run strictly at compile time with **zero runtime overhead** in production bundles; `enableDiagnostics()` from `fia/dev` still catches the cases the source alone can't show.
 
 ### Valid DOM nesting & implicit scopes {#dom-nesting}
 
@@ -202,6 +209,53 @@ ul({
 ```
 
 and reports a handler nothing can reach (`W115`), one an inner listener silences (`W116`), one whose events come from a `Portal` (`W117`), and one that looks for an element that isn't there (`W118`). Buttons get three more checks: that something handles the click (`W112`), that only one handler does (`W119`), and that it doesn't submit a form by accident (`W120`).
+
+### Names and labels {#names}
+
+Every button, link, field, image, frame, heading and dialog needs a name that assistive technology can announce. For these rules `fia/check` doesn't wait for a proven mistake: it asks for proof that the name is there. TypeScript treats `undefined` the same way. Code passes when the source shows the name, and otherwise the error says what is missing:
+
+```ts
+declare const user: { name: string; nickname?: string }; // @hide
+declare function open(): void; // @hide
+const photo = () => img("/ada.png", ""); // @hide
+button(user.name, open); // ✅ a string is your text
+button({ ariaLabel: user.nickname ?? "", onclick: open }, photo); // ❌ W203: silences the compiler, not the problem
+button({ ariaLabel: user.nickname ?? user.name, onclick: open }, photo); // ✅
+```
+
+```text
+src/Card.ts:4:1 - error W203: [Fia W203] Can't prove that button() has an accessible name: aria-label may be empty. Give it text (button("Save", save)), or ariaLabel when it shows only an icon. (WCAG 4.1.2) ...
+```
+
+It computes names as browsers do, from labels, `ariaLabelledBy`, `ariaLabel`, alt text and content, and follows them through your components. When a component leaves the name to its caller, the call that doesn't give one is reported, not the component:
+
+```ts
+function IconButton(name: string, onPress: () => void) {
+  button({ ariaLabel: name, onclick: onPress }, () => span("×", { ariaHidden: true }));
+}
+function SearchBox() {
+  input({ type: "search" });
+}
+function App() {
+  IconButton("Close", () => {});
+  IconButton("", () => {}); // ❌ W203: no name
+  label(() => { span("Search"); SearchBox(); });
+  SearchBox(); // ❌ W205: no label around this one
+}
+```
+
+An empty string is a mistake, except as the `alt` of a decorative image. A `string` counts as text, because no compiler can tell whether it is a good name: [check that by hand](accessibility.md#by-hand).
+
+Sometimes you know something the source can't show. Say so in a comment on the line above, with the rule and the reason:
+
+```ts
+declare const iconFont: (el: Element) => void; // @hide
+declare function save(): void; // @hide
+// @fia-allow W203: the icon font gives each icon an accessible name
+button({ onclick: save }, (el) => iconFont(el));
+```
+
+An `@fia-allow` with no reason, or with nothing left to allow, is an error itself ([W122](../errors.md#w122)). To adopt the rules step by step in an existing app, pass `accessibility: "proven"` to `check()`: it then reports only names that are certainly missing.
 
 ### Code that works but is slow {#fia-check-performance}
 

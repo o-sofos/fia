@@ -10,6 +10,7 @@
  *   bun run check:escapes --update   lower the budget to the current counts
  *   bun run check:escapes --list     print every escape with its location
  *
+ *
  * The budget is a ratchet: --update never raises it. A new escape needs a
  * reason good enough to raise the number by hand in the same change, and
  * the user's agreement (see AGENTS.md).
@@ -18,7 +19,8 @@
  * the repo (tests, scripts, benchmarks, docs, examples, the starter
  * template, evals, hooks) must have none. That rule has no budget and no
  * --update: type it, use `unknown` and narrow, or use `never` for a value
- * a test deliberately feeds past the types.
+ * a test deliberately feeds past the types. `// @fia-allow` comments, which
+ * switch off an accessibility rule of fia/check, are banned the same way.
  */
 
 import { readFileSync, writeFileSync } from "fs";
@@ -26,8 +28,9 @@ import { Glob } from "bun";
 
 const BUDGET_FILE = "type-escapes.json";
 const KINDS = ["any", "asUnknown", "tsDirective"] as const;
-type Kind = (typeof KINDS)[number];
-type Counts = Record<Kind, number>;
+type Budgeted = (typeof KINDS)[number];
+type Kind = Budgeted | "a11yAllow";
+type Counts = Record<Budgeted, number>;
 
 interface Escape {
   kind: Kind;
@@ -110,6 +113,8 @@ export function findEscapes(file: string, source: string): Escape[] {
   for (const m of code.matchAll(/\bas\s+unknown\s+as\b/g)) add("asUnknown", m.index);
   for (const c of comments) {
     for (const m of c.text.matchAll(/@ts-(ignore|expect-error|nocheck)\b/g)) add("tsDirective", c.offset + m.index);
+    // Only as fia/check reads it: alone on its line, with nothing before it in the comment
+    if (/^\/\/\s*@fia-allow\b/.test(c.text)) add("a11yAllow", c.offset);
   }
   return found;
 }
@@ -124,14 +129,14 @@ export function scan(root = "src/core"): Escape[] {
 }
 
 /** Folders that hold no TypeScript of ours: dependencies and build output. */
-const NOT_OURS = /(?:^|\/)(?:node_modules|docs|dist|coverage|benchmark_repo)\//;
+const NOT_OURS = /^docs\/|(?:^|\/)(?:node_modules|dist|coverage|benchmark_repo)\//;
 
-/** Every `any` in every TypeScript file of the repo (tests included). Must be empty. */
-export function scanAnyEverywhere(): Escape[] {
+/** Every `any` and `@fia-allow` in every TypeScript file of the repo (tests included). Must be empty. */
+export function scanEverywhere(): Escape[] {
   const found: Escape[] = [];
   for (const file of new Glob("**/*.{ts,mts,cts,tsx}").scanSync({ dot: true })) {
     if (NOT_OURS.test(file) || file.includes(":")) continue;
-    found.push(...findEscapes(file, readFileSync(file, "utf8")).filter((e) => e.kind === "any"));
+    found.push(...findEscapes(file, readFileSync(file, "utf8")).filter((e) => e.kind === "any" || e.kind === "a11yAllow"));
   }
   return found.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
@@ -161,15 +166,18 @@ if (import.meta.main) {
     writeFileSync(BUDGET_FILE, JSON.stringify(lowered, null, 2) + "\n");
     console.log("\ncheck:escapes: budget updated (it only goes down)");
   }
-  const anywhere = scanAnyEverywhere();
-  console.log(`${anywhere.length > 0 ? "FAIL" : "ok  "} ${"any (repo)".padEnd(11)} ${String(anywhere.length).padStart(3)} / 0`);
-  if (anywhere.length > 0) {
-    for (const e of anywhere) console.error(`  ${e.file}:${e.line}  ${e.text}`);
-    console.error(
-      "\ncheck:escapes: `any` is banned in every file, with no budget. Give it a real type, " +
-        "use `unknown` and narrow it, or `never` for a value a test deliberately passes past the types.",
-    );
-    process.exit(1);
+  const banned: Readonly<Record<string, string>> = {
+    ["any"]: "Give it a real type, use `unknown` and narrow it, or `never` for a value a test deliberately passes past the types.",
+    a11yAllow: "Make the element accessible, or teach fia/check to see that it is.",
+  };
+  const everywhere = scanEverywhere();
+  for (const kind of ["any", "a11yAllow"] as const) {
+    const at = everywhere.filter((e) => e.kind === kind);
+    console.log(`${at.length > 0 ? "FAIL" : "ok  "} ${`${kind} (repo)`.padEnd(16)} ${String(at.length).padStart(3)} / 0`);
+    if (at.length === 0) continue;
+    for (const e of at) console.error(`  ${e.file}:${e.line}  ${e.text}`);
+    console.error(`\ncheck:escapes: ${kind === "any" ? "`any`" : "`@fia-allow`"} is banned in every file of this repo, with no budget. ${banned[kind]}`);
+    process.exitCode = 1;
   }
 
   if (failed) {

@@ -107,6 +107,17 @@ export interface ElementFactory<K extends keyof HTMLElementTagNameMap> {
   ): SmartElement<K, P>;
 }
 
+/**
+ * The type of `iframe`: like {@link ElementFactory}, but always with props,
+ * because a frame needs a `title` (WCAG 4.1.2).
+ */
+export interface IframeElementFactory {
+  /** Create a frame; `title` says what it holds. */
+  <const P extends LooseElementProps<"iframe">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"iframe">, "iframe">,
+  ): SmartElement<"iframe", P>;
+}
+
 /** Props for `<colgroup>` without `span` (children are forbidden when `span` is set). */
 type ColgroupWithoutSpan = Omit<LooseElementProps<"colgroup">, "span"> & { span?: never };
 

@@ -163,7 +163,7 @@ describe("expectAccessible", () => {
 
   test("throws with every violation and its fix", () => {
     const view = render(() => {
-      button();
+      button({});
       div({ onclick: () => {} }, () => p("Open"));
     });
     let message = "";
@@ -180,7 +180,7 @@ describe("expectAccessible", () => {
   });
 
   test("takes audit options", () => {
-    const view = render(() => button());
+    const view = render(() => button({}));
     expectAccessible(view, { disable: ["button-name"] });
     view.dispose();
   });

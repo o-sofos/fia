@@ -15,6 +15,25 @@
 
 import { fiaMessage } from "../errors";
 import { hasHandler } from "../events/events";
+import {
+  ARIA_ATTRS,
+  AUTOFILL,
+  AUTOFILL_PREFIX,
+  FOCUS_ROLES,
+  INT,
+  LABELLED_ROLES,
+  LANG,
+  NAMED_ROLES,
+  NAME_FROM_CONTENT,
+  NUM,
+  REQUIRED_ATTRS,
+  ROLES,
+  WIDGET_ROLES,
+  alphanumeric,
+  implicitRoleOf,
+  poorAlt,
+  words,
+} from "./aria-data";
 
 /** A WCAG conformance level. */
 export type WcagLevel = "A" | "AA" | "AAA";
@@ -83,124 +102,6 @@ interface RuleDef extends A11yRule {
   check(ctx: Ctx): void;
 }
 
-// ── Vocabulary ──────────────────────────────────────────────────────────────
-
-const words = (s: string): Set<string> => new Set(s.split(" "));
-
-const ROLES = words(
-  "alert alertdialog application article banner blockquote button caption cell checkbox code columnheader combobox complementary contentinfo definition deletion dialog directory document emphasis feed figure form generic grid gridcell group heading img insertion link list listbox listitem log main mark marquee math menu menubar menuitem menuitemcheckbox menuitemradio meter navigation none note option paragraph presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status strong subscript superscript switch tab table tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem",
-);
-
-const BOOL = ["true", "false"];
-const BOOL_U = ["true", "false", "undefined"];
-const TRI = ["true", "false", "mixed", "undefined"];
-const INT = "integer";
-const NUM = "number";
-const IDREF = "idref";
-const STR = "string";
-
-/** Every ARIA 1.2 attribute and the values it accepts. */
-const ARIA_ATTRS: Record<string, readonly string[] | string> = {
-  "aria-activedescendant": IDREF,
-  "aria-atomic": BOOL,
-  "aria-autocomplete": ["inline", "list", "both", "none"],
-  "aria-braillelabel": STR,
-  "aria-brailleroledescription": STR,
-  "aria-busy": BOOL,
-  "aria-checked": TRI,
-  "aria-colcount": INT,
-  "aria-colindex": INT,
-  "aria-colindextext": STR,
-  "aria-colspan": INT,
-  "aria-controls": IDREF,
-  "aria-current": ["page", "step", "location", "date", "time", "true", "false"],
-  "aria-describedby": IDREF,
-  "aria-description": STR,
-  "aria-details": IDREF,
-  "aria-disabled": BOOL,
-  "aria-dropeffect": STR,
-  "aria-errormessage": IDREF,
-  "aria-expanded": BOOL_U,
-  "aria-flowto": IDREF,
-  "aria-grabbed": BOOL_U,
-  "aria-haspopup": ["false", "true", "menu", "listbox", "tree", "grid", "dialog"],
-  "aria-hidden": BOOL_U,
-  "aria-invalid": ["grammar", "false", "spelling", "true"],
-  "aria-keyshortcuts": STR,
-  "aria-label": STR,
-  "aria-labelledby": IDREF,
-  "aria-level": INT,
-  "aria-live": ["assertive", "off", "polite"],
-  "aria-modal": BOOL,
-  "aria-multiline": BOOL,
-  "aria-multiselectable": BOOL,
-  "aria-orientation": ["horizontal", "vertical", "undefined"],
-  "aria-owns": IDREF,
-  "aria-placeholder": STR,
-  "aria-posinset": INT,
-  "aria-pressed": TRI,
-  "aria-readonly": BOOL,
-  "aria-relevant": STR,
-  "aria-required": BOOL,
-  "aria-roledescription": STR,
-  "aria-rowcount": INT,
-  "aria-rowindex": INT,
-  "aria-rowindextext": STR,
-  "aria-rowspan": INT,
-  "aria-selected": BOOL_U,
-  "aria-setsize": INT,
-  "aria-sort": ["ascending", "descending", "none", "other"],
-  "aria-valuemax": NUM,
-  "aria-valuemin": NUM,
-  "aria-valuenow": NUM,
-  "aria-valuetext": STR,
-};
-
-/** States a role needs from the author when no native element provides them. */
-const REQUIRED_ATTRS: Record<string, readonly string[]> = {
-  checkbox: ["aria-checked"],
-  switch: ["aria-checked"],
-  radio: ["aria-checked"],
-  menuitemcheckbox: ["aria-checked"],
-  menuitemradio: ["aria-checked"],
-  combobox: ["aria-expanded"],
-  slider: ["aria-valuenow"],
-  scrollbar: ["aria-controls", "aria-valuenow"],
-  heading: ["aria-level"],
-  meter: ["aria-valuenow"],
-};
-
-/** Roles whose elements must have an accessible name. */
-const NAMED_ROLES = words(
-  "dialog alertdialog checkbox combobox listbox menuitem menuitemcheckbox menuitemradio meter progressbar radio searchbox slider spinbutton switch tab textbox tree treegrid grid treeitem option tooltip",
-);
-
-/** Roles that take their name from their content. */
-const NAME_FROM_CONTENT = words(
-  "button cell checkbox columnheader gridcell heading link menuitem menuitemcheckbox menuitemradio option radio row rowheader switch tab tooltip treeitem",
-);
-
-/** Widget roles that a keyboard user must be able to focus. */
-const FOCUS_ROLES = words(
-  "button link checkbox switch radio slider spinbutton textbox searchbox combobox tab menuitem menuitemcheckbox menuitemradio treeitem option",
-);
-
-/** Roles that make an element interactive. */
-const WIDGET_ROLES = words(
-  "button link checkbox switch radio slider spinbutton textbox searchbox combobox tab menuitem menuitemcheckbox menuitemradio treeitem option gridcell scrollbar",
-);
-
-const AUTOFILL = words(
-  "name honorific-prefix given-name additional-name family-name honorific-suffix nickname email username new-password current-password one-time-code organization-title organization street-address address-line1 address-line2 address-line3 address-level4 address-level3 address-level2 address-level1 country country-name postal-code cc-name cc-given-name cc-additional-name cc-family-name cc-number cc-exp cc-exp-month cc-exp-year cc-csc cc-type transaction-currency transaction-amount language bday bday-day bday-month bday-year sex url photo tel tel-country-code tel-national tel-area-code tel-local tel-local-prefix tel-local-suffix tel-extension impp",
-);
-const AUTOFILL_PREFIX = words("shipping billing home work mobile fax pager");
-
-const PLACEHOLDER_ALT = words(
-  "image img photo picture graphic icon spacer untitled placeholder alt logo.png image.png photo.jpg",
-);
-
-const LANG = /^(?:[a-z]{2,3}|[a-z]{5,8}|x|i)(?:-[a-z0-9]{1,8})*$/i;
-
 // ── DOM helpers ─────────────────────────────────────────────────────────────
 
 const tag = (el: Element): string => el.localName;
@@ -241,67 +142,7 @@ function explicitRole(el: Element): string | undefined {
 }
 
 function implicitRole(el: Element): string {
-  const name = tag(el);
-  switch (name) {
-    case "a":
-    case "area":
-      return has(el, "href") ? "link" : "generic";
-    case "button":
-    case "summary":
-      return "button";
-    case "input": {
-      const type = (attr(el, "type") ?? "text").toLowerCase();
-      if (type === "checkbox") return "checkbox";
-      if (type === "radio") return "radio";
-      if (type === "range") return "slider";
-      if (type === "number") return "spinbutton";
-      if (type === "search") return has(el, "list") ? "combobox" : "searchbox";
-      if (type === "button" || type === "submit" || type === "reset" || type === "image") return "button";
-      if (type === "hidden") return "none";
-      return has(el, "list") ? "combobox" : "textbox";
-    }
-    case "select":
-      return has(el, "multiple") || Number(attr(el, "size")) > 1 ? "listbox" : "combobox";
-    case "textarea":
-      return "textbox";
-    case "img":
-      return attr(el, "alt") === "" ? "presentation" : "img";
-    case "ul":
-    case "ol":
-    case "menu":
-      return "list";
-    case "li":
-      return "listitem";
-    case "table":
-      return "table";
-    case "td":
-      return "cell";
-    case "th":
-      return attr(el, "scope") === "row" ? "rowheader" : "columnheader";
-    case "tr":
-      return "row";
-    case "nav":
-      return "navigation";
-    case "main":
-      return "main";
-    case "aside":
-      return "complementary";
-    case "dialog":
-      return "dialog";
-    case "progress":
-      return "progressbar";
-    case "meter":
-      return "meter";
-    case "option":
-      return "option";
-    case "hr":
-      return "separator";
-    case "fieldset":
-    case "details":
-      return "group";
-    default:
-      return /^h[1-6]$/.test(name) ? "heading" : "generic";
-  }
+  return implicitRoleOf(tag(el), (name) => attr(el, name) ?? undefined);
 }
 
 /** An `outline` that draws nothing. */
@@ -666,6 +507,15 @@ function headingLevel(el: Element): number {
   return Number(explicitRole(el) === "heading" || !native ? (attr(el, "aria-level") ?? 2) : native[1]);
 }
 
+/** An outermost `svg` with no role, name or text, outside any control that has its own name. */
+function undecidedDrawing(el: Element): boolean {
+  if (explicitRole(el) || accessibleName(el) || el.textContent?.trim()) return false;
+  for (let up = el.parentElement; up !== null; up = up.parentElement) {
+    if (tag(up) === "svg" || roleOf(up) === "img" || LABELLED_ROLES.has(roleOf(up))) return false;
+  }
+  return true;
+}
+
 const isHeadingLevel1 = (el: Element): boolean => roleOf(el) === "heading" && headingLevel(el) === 1;
 
 const RULES: readonly RuleDef[] = [
@@ -684,6 +534,8 @@ const RULES: readonly RuleDef[] = [
           ctx.report(el, "is an image-map area with no alt text. Add alt naming where it links.");
         } else if (explicitRole(el) === "img" && !accessibleName(el)) {
           ctx.report(el, 'has role="img" but no name. Add aria-label (or a <title> child for SVG), or aria-hidden: "true" if it is decorative.');
+        } else if (name === "svg" && undecidedDrawing(el)) {
+          ctx.report(el, 'is a drawing that says neither what it shows nor that it is decoration. If it is decoration, add ariaHidden: true; if it shows something, add role: "img" and an ariaLabel saying what.');
         }
       });
     },
@@ -694,10 +546,9 @@ const RULES: readonly RuleDef[] = [
     check(ctx) {
       each(ctx, (el) => tag(el) === "img" && !!attr(el, "alt")?.trim(), (el) => {
         const alt = attr(el, "alt")!.trim();
-        const lower = alt.toLowerCase();
-        const file = /\.(?:png|jpe?g|gif|svg|webp|avif|bmp|ico)$/i.test(alt) || /^(?:img|dsc|image|screenshot)[-_ ]?\d+/i.test(alt);
-        if (file || PLACEHOLDER_ALT.has(lower)) {
-          ctx.report(el, `has alt="${q(alt)}", which ${file ? "is a file name" : "is a placeholder"}, not a description. Say what the image shows or does ("Sales doubled in 2025"); screen readers already announce it as an image.`);
+        const poor = poorAlt(alt);
+        if (poor !== undefined) {
+          ctx.report(el, `has alt="${q(alt)}", which is ${poor}, not a description. Say what the image shows or does ("Sales doubled in 2025"); screen readers already announce it as an image.`);
         }
       });
     },
@@ -1078,7 +929,7 @@ const RULES: readonly RuleDef[] = [
     code: "W226", id: "media-autoplay", wcag: "1.4.2", level: "A",
     title: "Nothing plays sound by itself",
     check(ctx) {
-      each(ctx, (el) => (tag(el) === "video" || tag(el) === "audio") && has(el, "autoplay") && !has(el, "muted"), (el) => {
+      each(ctx, (el) => (tag(el) === "video" || tag(el) === "audio") && has(el, "autoplay") && !has(el, "muted") && !(el as HTMLMediaElement).muted, (el) => {
         ctx.report(el, "plays sound as soon as the page loads, which drowns out screen readers. Add muted (people can unmute), or don't autoplay.");
       });
     },
@@ -1203,19 +1054,6 @@ const RULES: readonly RuleDef[] = [
     },
   },
 ];
-
-/** Roles of controls whose visible label people read aloud to activate them. */
-const LABELLED_ROLES = words(
-  "button link checkbox radio switch tab menuitem menuitemcheckbox menuitemradio option treeitem",
-);
-
-/**
- * Lowercase letters and digits only. Spaces go too: inline tags can split a
- * word (`<b>S</b>ave`), and punctuation differs between label and name.
- */
-function alphanumeric(s: string): string {
-  return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-}
 
 /**
  * The text a sighted user sees as the control's label: its rendered text

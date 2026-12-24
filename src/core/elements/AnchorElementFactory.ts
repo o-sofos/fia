@@ -16,19 +16,13 @@ import type { SmartElement } from "./SmartElement";
 
 /**
  * Factory for anchor elements with href/text shorthand.
- * Overloads: a(), a(href), a(href, text), a(href, text, props), plus existing patterns
+ * Overloads: a(href, text), a(href, text, props), a(props), a(children), a(props, children).
+ * Every form gives the link content: a link with no text has no name (WCAG 2.4.4).
  */
 export interface AnchorElementFactory {
-  /** Create an empty anchor */
-  (): HTMLAnchorElement;
-
-
   /** Create anchor with children callback only */
   (children: ChildrenCallback<HTMLAnchorElement>): HTMLAnchorElement;
 
-
-  /** Create anchor with href shorthand */
-  (href: string): HTMLAnchorElement;
 
   /** Create anchor with href and text shorthand */
   (href: string, text: TextContent): HTMLAnchorElement;
@@ -55,7 +49,7 @@ export interface AnchorElementFactory {
 
 /**
  * Creates the anchor element factory with href/text shorthand.
- * Supports: a(), a(href), a(href, text), a(href, text, props),
+ * Supports: a(href, text), a(href, text, props),
  *           a(props), a(children), a(props, children)
  */
 export function createAnchorElement(): AnchorElementFactory {
@@ -77,7 +71,7 @@ export function createAnchorElement(): AnchorElementFactory {
     let children: ChildrenCallback<HTMLAnchorElement> | undefined;
 
     if (arg1 === undefined) {
-      // a() - empty
+      // untyped callers: an empty anchor
     } else if (typeof arg1 === "string") {
       // First string arg is always the href (relative URLs like "about" or
       // "?q=1" included — the types promise it)

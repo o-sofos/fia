@@ -11,7 +11,7 @@
  * 4. Events: Handling `onsubmit`
  */
 
-import { $, div, form, input, button, p, h2, textarea, Mut } from "../core/mod";
+import { $, div, form, input, button, label, p, h2, textarea, Mut } from "../core/mod";
 
 export function Contact() {
   const email = $(Mut(""));
@@ -77,8 +77,9 @@ export function Contact() {
       h2("Contact Us", { style: { textAlign: "center", marginBottom: "1rem" } });
 
       div({ style: { display: "flex", flexDirection: "column", gap: "0.5rem" } }, () => {
-        p("Email", { style: { margin: "0", fontSize: "0.9rem", fontWeight: "bold" } });
+        label("Email", { htmlFor: "contact-email", style: { margin: "0", fontSize: "0.9rem", fontWeight: "bold" } });
         input({
+          id: "contact-email",
           type: "email",
           placeholder: "hello@example.com",
           value: email, // bound: clears when the form resets email
@@ -88,8 +89,9 @@ export function Contact() {
       });
 
       div({ style: { display: "flex", flexDirection: "column", gap: "0.5rem" } }, () => {
-        p("Message", { style: { margin: "0", fontSize: "0.9rem", fontWeight: "bold" } });
+        label("Message", { htmlFor: "contact-message", style: { margin: "0", fontSize: "0.9rem", fontWeight: "bold" } });
         textarea({
+          id: "contact-message",
           placeholder: "How can we help?",
           value: message,
           oninput: (e) => message.value = (e.currentTarget as HTMLTextAreaElement).value,

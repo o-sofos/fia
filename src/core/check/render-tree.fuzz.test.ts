@@ -128,7 +128,7 @@ const admits = (v: Value | undefined, actual: string | null): boolean =>
 function matchesElement(node: RenderElement, el: Element): boolean {
   if (node.tag !== `html:${el.localName}`) return false;
   if (!node.open && !admits(node.attrs.get("title")?.value, el.getAttribute("title"))) return false;
-  if (node.text !== undefined && !admits(node.text, el.textContent)) return false;
+  if (node.text !== undefined && !admits(node.text.value, el.textContent)) return false;
   return reach(node.children, [...el.children], new Set([0])).has(el.children.length);
 }
 
@@ -158,7 +158,7 @@ function reach(nodes: readonly RenderNode[], els: readonly Element[], from: Read
 function show(nodes: readonly RenderNode[], indent = ""): string {
   const value = (v: Value | undefined): string => (v === undefined ? "" : alternatives(v).map((a) => (a.k === "lit" ? JSON.stringify(a.v) ?? "undefined" : a.k)).join("|"));
   return nodes.map((n) => {
-    if (n.kind === "element") return `${indent}${n.tag.slice(5)} ${value(n.text)} title=${value(n.attrs.get("title")?.value)}\n${show(n.children, `${indent}  `)}`;
+    if (n.kind === "element") return `${indent}${n.tag.slice(5)} ${value(n.text?.value)} title=${value(n.attrs.get("title")?.value)}\n${show(n.children, `${indent}  `)}`;
     if (n.kind === "alt") return `${indent}either\n${n.branches.map((b) => show(b, `${indent}  `)).join(`${indent}or\n`)}`;
     if (n.kind === "opaque") return `${indent}opaque (${n.why})\n`;
     return `${indent}${n.kind}\n${show(n.body, `${indent}  `)}`;
@@ -179,7 +179,7 @@ const unknown = (nodes: readonly RenderNode[]): string[] => nodes.flatMap((n) =>
   if (n.kind === "opaque") return [];
   if (n.kind === "alt") return n.branches.flatMap(unknown);
   if (n.kind !== "element") return unknown(n.body);
-  const vague = [n.text, n.attrs.get("title")?.value].some((v) => v !== undefined && alternatives(v).some((a) => a.k === "?"));
+  const vague = [n.text?.value, n.attrs.get("title")?.value].some((v) => v !== undefined && alternatives(v).some((a) => a.k === "?"));
   return [...(vague ? [n.call.getText(n.file.file).slice(0, 60)] : []), ...unknown(n.children)];
 });
 

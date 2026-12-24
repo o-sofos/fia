@@ -9,7 +9,8 @@ import { renderChildren } from "./mount-callbacks";
 import { getCurrentExecutionContext, hasExecutionContext } from "../context/context";
 import { root } from "../reactivity/reactivity";
 import { hydrateInto } from "../hydration/hydration";
-import { isProps, applyProps, isChildrenCallback, type ChildrenCallback, type E, type ElementProps } from "./elements";
+import { isProps, applyProps, isChildrenCallback, type ChildrenCallback, type ContextualValidateProps, type E, type ElementProps, type LooseElementProps } from "./elements";
+import type { SmartElement } from "./SmartElement";
 
 /** The tags whose element functions render into the page itself at the top level. */
 type DocumentTag = "html" | "head" | "body";
@@ -35,6 +36,25 @@ type DocumentTag = "html" | "head" | "body";
  * ```
  */
 export interface DocumentElementFactory<K extends DocumentTag> extends ElementFactory<K> {}
+
+/**
+ * The type of `html`: a {@link DocumentElementFactory} that always takes
+ * props, because a page has to declare its language (WCAG 3.1.1).
+ *
+ * @example
+ * ```ts
+ * html({ lang: "en" }, () => {
+ *   body(() => h1("Hello"));
+ * });
+ * ```
+ */
+export interface HtmlElementFactory {
+  /** Create or render into `<html>`; `lang` is its language, e.g. `"en"`. */
+  <const P extends LooseElementProps<"html">>(
+    props: P & ContextualValidateProps<P, LooseElementProps<"html">, "html">,
+    children?: ChildrenCallback<SmartElement<"html", P>>,
+  ): SmartElement<"html", P>;
+}
 
 /**
  * Marks the head tags `fia build` prerendered. `head()` removes them before

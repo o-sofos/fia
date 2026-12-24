@@ -4,6 +4,7 @@ import {
   a, b, button, dd, dialog, div, dl, dt, form, h1, h2, h4, iframe, img, input, kbd, label, li, main, nav, option, p,
   section, select, span, table, tbody, td, textarea, th, thead, tr, track, ul, video,
 } from "../elements/elements";
+import { circle as svgCircle, svg, text as svgText } from "../svg/svg";
 import { render } from "../../testing/mod";
 
 /** Render `ui` and return the codes the audit reports for it. */
@@ -81,8 +82,18 @@ describe("audit: text alternatives", () => {
   test("W201: role=img and image inputs need a name", () => {
     expect(codes(() => span({ role: "img" } as never))).toEqual(["W201"]);
     expect(codes(() => span({ role: "img", "aria-label": "4 stars" }))).toEqual([]);
+    // @ts-expect-error the types reject it too
     expect(codes(() => input({ type: "image", src: "/go.png" }))).toEqual(["W201"]);
     expect(codes(() => input({ type: "image", src: "/go.png", alt: "Search" }))).toEqual([]);
+  });
+
+  test("W201: a drawing is hidden, named, or part of a control", () => {
+    const dot = () => svgCircle({ cx: 4, cy: 4, r: 4 });
+    expect(codes(() => svg({ viewBox: "0 0 8 8" }, dot))).toEqual(["W201"]);
+    expect(codes(() => svg({ viewBox: "0 0 8 8", ariaHidden: true }, dot))).toEqual([]);
+    expect(codes(() => svg({ viewBox: "0 0 8 8", role: "img", ariaLabel: "Online" }, dot))).toEqual([]);
+    expect(codes(() => svg({ viewBox: "0 0 8 8" }, () => { svgText({ x: 0, y: 4 }, "42%"); }))).toEqual([]);
+    expect(codes(() => button({ ariaLabel: "Close" }, () => svg({ viewBox: "0 0 8 8" }, dot)))).toEqual([]);
   });
 
   test("W201: hidden images are skipped", () => {
@@ -99,7 +110,7 @@ describe("audit: text alternatives", () => {
 
 describe("audit: names and labels", () => {
   test("W203: buttons need a name", () => {
-    expect(codes(() => button())).toEqual(["W203"]);
+    expect(codes(() => button({}))).toEqual(["W203"]);
     expect(codes(() => button(() => img({ src: "/x.svg", alt: "" })))).toEqual(["W203"]);
     expect(codes(() => button("Save"))).toEqual([]);
     expect(codes(() => button({ "aria-label": "Close" }))).toEqual([]);
@@ -149,6 +160,7 @@ describe("audit: names and labels", () => {
   });
 
   test("W206: iframes need a title", () => {
+    // @ts-expect-error the types reject it too
     expect(codes(() => iframe({ src: "/map" }))).toEqual(["W206"]);
     expect(codes(() => iframe({ src: "/map", title: "Office map" }))).toEqual([]);
   });
@@ -453,6 +465,7 @@ describe("audit: keyboard and focus", () => {
   });
 
   test("W220: positive tabindex", () => {
+    // @ts-expect-error the types reject it too
     expect(codes(() => button("Go", { tabIndex: 3 }))).toEqual(["W220"]);
     expect(codes(() => div("x", { tabIndex: 0 }))).toEqual([]);
   });
@@ -541,6 +554,7 @@ describe("audit: media, motion and forms", () => {
   });
 
   test("W226: autoplay with sound", () => {
+    // @ts-expect-error the types reject it too
     expect(codes(() => video({ src: "/a.mp4", autoplay: true }, () => track({ kind: "captions", src: "/a.vtt" })))).toEqual(["W226"]);
   });
 
@@ -560,7 +574,7 @@ describe("audit: media, motion and forms", () => {
   });
 
   test("disable skips rules by id or code", () => {
-    expect(codes(() => button(), { disable: ["button-name"] })).toEqual([]);
-    expect(codes(() => button(), { disable: ["W203"] })).toEqual([]);
+    expect(codes(() => button({}), { disable: ["button-name"] })).toEqual([]);
+    expect(codes(() => button({}), { disable: ["W203"] })).toEqual([]);
   });
 });

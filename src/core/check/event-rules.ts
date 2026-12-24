@@ -11,15 +11,21 @@
  * attributes the source doesn't show proves nothing.
  */
 
-import { ACTIVATION, BUBBLING_TWIN, DELEGATED, bubbles, originOf } from "./event-data";
+import { ACTIVATION, BUBBLING_TWIN, DELEGATED, PRESS, bubbles, originOf } from "./event-data";
 import { formatTag } from "./nesting";
 import { alternatives, type Closure, type HandlerStep, type Interpreter, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 import { closest, current, matches, mayMeanPage, parseSelector } from "./selectors";
 import type { TsNode } from "./check";
 import type { Finding, Spot } from "./tree-rules";
 
+/** The file with Fia's one listener per event type. */
+const FIA_DELEGATION = /(?:^|\/)core\/events\/events(?:\.d)?\.ts$/;
+
 /** Yes, no, or undefined when the source doesn't say. */
 type Certainty = boolean | undefined;
+
+/** A branch, option or list an element is in, and which part of it. */
+export interface Guard { readonly node: RenderNode; readonly branch: number }
 
 /** An element in its place. */
 export interface Place {
@@ -32,6 +38,8 @@ export interface Place {
   readonly elsewhere: Place[];
   /** Whether the source shows everything inside it. */
   known: boolean;
+  /** What it takes for it to be rendered, from the outside in. */
+  readonly guards: readonly Guard[];
   /** Whether nothing the source doesn't show is around it: it is on a page. */
   readonly onPage: boolean;
 }
@@ -57,26 +65,26 @@ export interface Listener {
 /** Find every element's place. */
 export function layOut(nodes: readonly RenderNode[]): Place[] {
   const places: Place[] = [];
-  const go = (list: readonly RenderNode[], around: readonly Place[], hosts: readonly Place[], onPage: boolean): void => {
+  const go = (list: readonly RenderNode[], around: readonly Place[], hosts: readonly Place[], onPage: boolean, guards: readonly Guard[]): void => {
     for (const n of list) {
-      if (n.kind === "alt") for (const b of n.branches) go(b, around, hosts, onPage);
-      else if (n.kind === "opt" || n.kind === "repeat") go(n.body, around, hosts, onPage);
-      else if (n.kind === "detached") go(n.body, [], n.via === "Portal" ? [...around, ...hosts] : [], n.via === "mount");
+      if (n.kind === "alt") n.branches.forEach((b, branch) => { go(b, around, hosts, onPage, [...guards, { node: n, branch }]); });
+      else if (n.kind === "opt" || n.kind === "repeat") go(n.body, around, hosts, onPage, [...guards, { node: n, branch: 0 }]);
+      else if (n.kind === "detached") go(n.body, [], n.via === "Portal" ? [...around, ...hosts] : [], n.via === "mount", guards);
       else if (n.kind === "opaque") { if (n.why !== "recursion") for (const p of around) p.known = false; }
       else {
         const place: Place = {
           el: n, ancestors: around.map((p) => p.el), inside: [], elsewhere: [],
           known: !n.escaped && !n.attrs.has("innerhtml") && !n.attrs.has("outerhtml") && !n.open,
-          onPage: onPage || n.tag === "html:body",
+          onPage: onPage || n.tag === "html:body", guards,
         };
         places.push(place);
         for (const p of around) { p.inside.push(place); if (!place.known) p.known = false; }
         for (const p of hosts) p.elsewhere.push(place);
-        go(n.children, [place, ...around], hosts, place.onPage);
+        go(n.children, [place, ...around], hosts, place.onPage, guards);
       }
     }
   };
-  go(nodes, [], [], false);
+  go(nodes, [], [], false, []);
   return places;
 }
 
@@ -221,11 +229,10 @@ export function deliver(type: string, start: Place, listeners: readonly Listener
 }
 
 /** Check the listeners of one tree. */
-export function events(nodes: readonly RenderNode[], interpreter: Interpreter, found: Finding[]): void {
-  const places = layOut(nodes);
+export function events(places: readonly Place[], interpreter: Interpreter, found: Finding[]): void {
   const listeners = listenersOf(places);
-  /** A listener on `document` somewhere in the project may handle any button's click. */
-  const hearsPage = [...interpreter.files.values()].some((f) => f.globalListeners.some((g) => g.does === "add" && (g.type === undefined || ACTIVATION.has(g.type))));
+  /** A listener on `document` somewhere in the project may handle any button's click; Fia's own only runs its handlers. */
+  const hearsPage = [...interpreter.files.values()].some((f) => !FIA_DELEGATION.test(f.file.fileName) && f.globalListeners.some((g) => g.does === "add" && (g.type === undefined || PRESS.has(g.type))));
   const steps = new Map<Closure, readonly HandlerStep[]>();
   const does = (l: Listener): readonly HandlerStep[] => l.handlers.flatMap((h) => {
     let s = steps.get(h);

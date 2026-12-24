@@ -23,6 +23,7 @@ import type { TypedEvent } from "../attributes/html-attributes";
  * Factory for interactive elements with text + handler shorthand.
  * Adds: el(text), el(text, onclick), el(text, props), el(text, props, onclick)
  *
+ * There is no empty form: a button or option with no text has no name.
  * After text, a function is the click handler. To give the element children
  * as well, use the props form: `button({ class: "icon" }, () => { … })`.
  *
@@ -31,9 +32,6 @@ import type { TypedEvent } from "../attributes/html-attributes";
 export interface InteractiveElementFactory<
   K extends keyof HTMLElementTagNameMap,
 > {
-  /** Create an empty element */
-  (): E<K>;
-
   /** Create element with children callback only */
   (children: ChildrenCallback<E<K>>): E<K>;
 
@@ -70,7 +68,7 @@ export interface InteractiveElementFactory<
 
 /**
  * Creates an interactive element factory with text + handler shorthand.
- * Supports: el(), el(text), el(text, onclick), el(text, props),
+ * Supports: el(text), el(text, onclick), el(text, props),
  *           el(text, props, onclick), el(props), el(children), el(props, children).
  * The removed el(text, children) / el(text, props, children) shapes are a
  * compile error; untyped callers still get them at run time, with W105.
@@ -94,7 +92,7 @@ export function createInteractiveElement<K extends keyof HTMLElementTagNameMap>(
 
     // Parse arguments
     if (arg1 === undefined) {
-      // element()
+      // untyped callers: an empty element
     } else if (isTextContent(arg1)) {
       text = arg1;
       // After text: props (an object), then a function, which is the click
