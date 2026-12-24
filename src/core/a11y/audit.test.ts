@@ -198,6 +198,8 @@ describe("audit: names and labels", () => {
     // A shortcut hint is visible text: name the control by its content and declare the keys
     expect(codes(() => button({ "aria-keyshortcuts": "Control+K" }, () => { span("Search"); kbd("Ctrl K"); }))).toEqual([]);
     expect(codes(() => button({ "aria-label": "Next" }, () => span("›")))).toEqual([]);
+    // Naming itself together with a heading
+    expect(codes(() => { h2("Report", { id: "rep" }); a({ id: "more", href: "/r", "aria-labelledby": "more rep" }, () => span("Read more")); })).toEqual([]);
     // Hidden text isn't visible; a checkbox's value isn't a label; no aria-label, nothing to compare
     expect(codes(() => button({ "aria-label": "Menu" }, () => { span("Menu"); span("open", { hidden: true }); }))).toEqual([]);
     expect(codes(() => input({ type: "checkbox", "aria-label": "Subscribe" }))).toEqual([]);
@@ -355,6 +357,8 @@ describe("audit: structure", () => {
     expect(codes(() => dl(() => p("x")))).toEqual(["W212"]);
     expect(codes(() => dl(() => { dt("Term"); dd("Def"); }))).toEqual([]);
     expect(codes(() => ul(() => li("x")))).toEqual([]);
+    // A ul with another role is not a list, and its li has no role to misplace
+    expect(codes(() => ul({ role: "group", "aria-label": "Tools" }, () => li("x")))).toEqual([]);
   });
 
   test("W213: data tables need header cells", () => {
@@ -396,6 +400,9 @@ describe("audit: ARIA", () => {
   test("W217: references to ids that don't exist", () => {
     expect(codes(() => button("Go", { "aria-describedby": "nope" }))).toEqual(["W217"]);
     expect(codes(() => { label("Name", { htmlFor: "missing" }); })).toEqual(["W217"]);
+    // A closed popup needn't be rendered; an open one must be
+    expect(codes(() => button("Menu", { "aria-expanded": "false", "aria-controls": "menu" }))).toEqual([]);
+    expect(codes(() => button("Menu", { "aria-expanded": "true", "aria-controls": "menu" }))).toEqual(["W217"]);
     expect(codes(() => { p("Help", { id: "help" }); button("Go", { "aria-describedby": "help" }); })).toEqual([]);
   });
 
@@ -413,6 +420,36 @@ describe("audit: keyboard and focus", () => {
     expect(codes(() => div("Open", { role: "button", tabIndex: 0, onclick: () => {} }))).toEqual(["W219"]);
     expect(codes(() => div("Open", { role: "button", tabIndex: 0, onclick: () => {}, onkeydown: () => {} }))).toEqual([]);
     expect(codes(() => button("Open", () => {}))).toEqual([]);
+  });
+
+  test("W219: a handler that covers a control is event delegation", () => {
+    // Enter on the button clicks it, and the click reaches the ul
+    expect(codes(() => ul({ onclick: () => {} }, () => li(() => button("Delete"))))).toEqual([]);
+    expect(codes(() => ul({ onclick: () => {} }, () => li(() => a("/x", "Open"))))).toEqual([]);
+    expect(codes(() => dialog({ open: true, "aria-label": "Settings", onclick: () => {} }, () => button("Close")))).toEqual([]);
+    expect(codes(() => ul({ onclick: () => {} }, () => {}))).toEqual([]);
+    // Nothing inside a keyboard can click: plain text, a text field, a disabled button, a hidden one
+    expect(codes(() => ul({ onclick: () => {} }, () => li("Delete")))).toEqual(["W219"]);
+    expect(codes(() => div({ onclick: () => {} }, () => input({ "aria-label": "Name" })))).toEqual(["W219"]);
+    expect(codes(() => div({ onclick: () => {} }, () => button("Save", { disabled: true })))).toEqual(["W219"]);
+    expect(codes(() => div({ onclick: () => {} }, () => { span("Open"); button("x", { hidden: true }); }))).toEqual(["W219"]);
+    expect(codes(() => div({ onclick: () => {}, style: { height: "2rem" } }))).toEqual(["W219"]);
+  });
+
+  test("W219, W221: aria-activedescendant holds focus for the options", () => {
+    const options = () => ul({ id: "cities", role: "listbox", "aria-label": "Cities" }, () => {
+      li("Rome", { id: "rome", role: "option", "aria-selected": "true", onclick: () => {} });
+    });
+    const box = { role: "combobox", "aria-label": "City", "aria-expanded": "true", "aria-controls": "cities", "aria-activedescendant": "rome" } as const;
+    expect(codes(() => { input({ ...box, onkeydown: () => {} }); options(); })).toEqual([]);
+    // The combobox handles no keys, so Enter can't pick an option
+    expect(codes(() => { input(box); options(); })).toEqual(["W219"]);
+  });
+
+  test("W219: a focusable separator is a splitter", () => {
+    const splitter = { role: "separator", tabIndex: 0, "aria-label": "Resize", "aria-valuenow": 50, onclick: () => {} } as const;
+    expect(codes(() => div({ ...splitter, onkeydown: () => {} }))).toEqual([]);
+    expect(codes(() => div(splitter))).toEqual(["W219"]);
   });
 
   test("W220: positive tabindex", () => {
@@ -436,6 +473,26 @@ describe("audit: keyboard and focus", () => {
     expect(codes(() => button("Go", { style: { outline: "none" } }))).toEqual(["W222"]);
     expect(codes(() => button("Go", { style: { outline: "none" } }), { level: "A" })).toEqual([]);
     expect(codes(() => div("x", { style: { outline: "none" } }))).toEqual([]);
+    // A border that is always there doesn't show focus
+    expect(codes(() => button("Go", { style: { outline: "none", border: "2px solid blue" } }))).toEqual(["W222"]);
+  });
+
+  test("W222: inline outline: none is fine when a stylesheet shows focus another way", () => {
+    const page = (rule: string) => pageCodes((d) => {
+      const style = d.createElement("style");
+      style.textContent = rule;
+      d.head.append(style);
+      const go = d.createElement("button");
+      go.textContent = "Go";
+      go.className = "go";
+      go.style.outline = "none";
+      d.querySelector("main")!.append(go);
+    });
+    expect(page(".go:focus-visible { box-shadow: 0 0 0 3px blue }")).toEqual([]);
+    expect(page(":focus-visible { border-color: blue }")).toEqual([]);
+    // A rule for something else, or one the inline style overrides
+    expect(page(".other:focus-visible { box-shadow: 0 0 0 3px blue }")).toEqual(["W222"]);
+    expect(page(".go:focus-visible { outline: 3px solid blue }")).toEqual(["W222"]);
   });
 
   test("W223: interactive content inside a button or link", () => {

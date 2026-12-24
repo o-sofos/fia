@@ -543,7 +543,7 @@ p("Bonjour tout le monde", { lang: "fr" });
 
 ### W212
 
-**A list is malformed** (WCAG 1.3.1): something other than `li` directly inside `ul` or `ol`, something other than `dt`, `dd` or `div` inside `dl`, or an `li` outside a list. Screen readers announce "list, 3 items" from this structure.
+**A list is malformed** (WCAG 1.3.1): something other than `li` directly inside `ul` or `ol`, something other than `dt`, `dd` or `div` inside `dl`, or an `li` outside a list. A `ul` you gave another role (`group`, `tablist`) isn't a list, so its items aren't checked. Screen readers announce "list, 3 items" from this structure.
 
 ```ts
 ul(() => {
@@ -594,7 +594,7 @@ label(() => {
 
 ### W217
 
-**An ARIA reference or `label for` points at an id that doesn't exist** (WCAG 1.3.1): `aria-labelledby`, `aria-describedby`, `aria-controls` and the rest. Point it at an element on the page, or render the target before the element that refers to it.
+**An ARIA reference or `label for` points at an id that doesn't exist** (WCAG 1.3.1): `aria-labelledby`, `aria-describedby`, `aria-controls` and the rest. Point it at an element on the page, or render the target before the element that refers to it. A closed popup may be missing: `aria-controls` isn't checked while the element says `aria-expanded="false"` or `aria-selected="false"`.
 
 ### W218
 
@@ -612,6 +612,15 @@ button({ class: "card", onclick: () => {} }, () => {
 });
 ```
 
+**Event delegation is fine.** One `onclick` on a list is correct when each item has a control inside, because Enter on the control clicks it and that click bubbles to the list. The same goes for a `dialog` that closes when its backdrop is clicked and has a Close button. The audit reports a container only when nothing inside it can be clicked from the keyboard:
+
+```ts
+ul({ onclick: (e) => console.log((e.target as Element).closest("button")?.value) }, () => {
+  li(() => button("Delete", { value: "1" }));
+  li(() => button("Delete", { value: "2" }));
+});
+```
+
 If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `onkeydown` that handles Enter and Space; the message says which of these is missing.
 
 ### W220
@@ -620,11 +629,11 @@ If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `
 
 ### W221
 
-**An element has a widget role (`button`, `link`, `checkbox`, `tab`, …) but can't take focus** (WCAG 2.1.1). Add `tabIndex: 0`, or `-1` for the inactive items of a widget that moves focus with a roving tabindex. Items of a composite that uses `aria-activedescendant` aren't reported.
+**An element has a widget role (`button`, `link`, `checkbox`, `tab`, …) but can't take focus** (WCAG 2.1.1). Add `tabIndex: 0`, or `-1` for the inactive items of a widget that moves focus with a roving tabindex. Items whose composite uses `aria-activedescendant` aren't reported, whether the composite contains them or, like a combobox input, points at their popup with `aria-controls`.
 
 ### W222
 
-**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. Keep the outline, or style a clear indicator for `:focus-visible`:
+**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. An inline `outline: none` passes when a stylesheet's `:focus` or `:focus-visible` rule for that element shows focus another way (a shadow, border or background); a border that is always there doesn't count. Keep the outline, or style a clear indicator for `:focus-visible`:
 
 ```css
 button:focus-visible {

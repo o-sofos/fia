@@ -127,7 +127,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W216](../errors.md#w216) | `aria-required` | 4.1.2 A | Roles have the states they require |
 | [W217](../errors.md#w217) | `aria-idref` | 1.3.1 A | ARIA and `label for` references point at existing ids |
 | [W218](../errors.md#w218) | `aria-hidden-focus` | 4.1.2 A | Content hidden from screen readers can't take focus |
-| [W219](../errors.md#w219) | `keyboard-click` | 2.1.1 A | Anything with a click handler works from the keyboard |
+| [W219](../errors.md#w219) | `keyboard-click` | 2.1.1 A | Anything with a click handler is a control, or contains one |
 | [W220](../errors.md#w220) | `tabindex-positive` | 2.4.3 A | No positive `tabindex` |
 | [W221](../errors.md#w221) | `role-focusable` | 2.1.1 A | Elements with a widget role can take focus |
 | [W222](../errors.md#w222) | `focus-visible` | 2.4.7 AA | Focus outlines aren't removed without a replacement |
@@ -145,7 +145,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W234](../errors.md#w234) | `page-has-heading-one` | 1.3.1, best practice | The page has a level-1 heading |
 | [W235](../errors.md#w235) | `multiple-h1` | 1.3.1, best practice | The page has at most one level-1 heading |
 
-Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks.
+Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks. A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
 
 ## What no tool can check
 

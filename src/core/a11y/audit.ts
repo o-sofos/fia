@@ -304,6 +304,49 @@ function implicitRole(el: Element): string {
   }
 }
 
+/** An `outline` that draws nothing. */
+const REMOVED_OUTLINE = /(?:^|\s)(?:none|0(?:px)?)(?:\s|$)/;
+
+/** Whether a `:focus` rule changes something other than the outline that people can see. */
+function indicatesFocus(style: CSSStyleDeclaration): boolean {
+  return !!(style.boxShadow || style.borderColor || style.borderStyle || style.border || style.backgroundColor || style.textDecoration);
+}
+
+/** The page's rules that style an element when it has focus. */
+function focusRules(doc: Document): { readonly sheet: CSSStyleSheet; readonly rule: CSSStyleRule }[] {
+  const found: { sheet: CSSStyleSheet; rule: CSSStyleRule }[] = [];
+  for (const sheet of doc.styleSheets) {
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue; // cross-origin stylesheet
+    }
+    for (const rule of rules) {
+      // Duck-typed: CSSStyleRule differs per window (iframes, test DOMs)
+      if (!("selectorText" in rule)) continue;
+      const sel = (rule as CSSStyleRule).selectorText;
+      if (/:focus(?!-within)/.test(sel) && !/:not\(:focus-visible\)/.test(sel)) found.push({ sheet, rule: rule as CSSStyleRule });
+    }
+  }
+  return found;
+}
+
+/** Whether a stylesheet gives `el` a focus indicator that an inline `outline: none` doesn't cancel. */
+function focusStyled(ctx: Ctx, el: Element): boolean {
+  return focusRules(ctx.doc).some(({ rule }) => {
+    if (!indicatesFocus(rule.style)) return false;
+    try {
+      return el.matches(rule.selectorText.replace(/:focus(?:-visible)?/g, "") || "*");
+    } catch {
+      return true; // a selector this DOM can't match: no proof that focus is invisible
+    }
+  });
+}
+
+/** Containers that are often empty until data arrives. */
+const EMPTY_CONTAINERS = words("ul ol menu dl table tbody thead tfoot tr select datalist");
+
 const NATIVE_CONTROLS = words("button input select textarea");
 
 /** Focusable without help: links, enabled form controls, frames, editors. */
@@ -344,6 +387,39 @@ function interactive(el: Element): boolean {
   if (nativelyFocusable(el)) return true;
   const role = explicitRole(el);
   return role !== undefined && WIDGET_ROLES.has(role);
+}
+
+/** `input` types that Space or Enter clicks; the text-like ones take the keys as text. */
+const CLICKABLE_INPUTS = words("button submit reset image checkbox radio file color");
+
+/** Focusable elements the browser itself clicks on Enter or Space. */
+function clicksFromKeyboard(el: Element): boolean {
+  if (!nativelyFocusable(el)) return false;
+  const name = tag(el);
+  if (name === "input") return CLICKABLE_INPUTS.has((attr(el, "type") ?? "text").toLowerCase());
+  return name === "a" || name === "area" || name === "button" || name === "summary";
+}
+
+/**
+ * The element that holds focus for `el` with `aria-activedescendant`: a
+ * composite around it, or a combobox whose popup contains it.
+ */
+function activeDescendantOwner(el: Element): Element | undefined {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (has(p, "aria-activedescendant")) return p;
+    const id = attr(p, "id");
+    if (!id) continue;
+    for (const owner of (el.getRootNode() as Document | ShadowRoot | Element).querySelectorAll("[aria-activedescendant]")) {
+      const refs = `${attr(owner, "aria-controls") ?? ""} ${attr(owner, "aria-owns") ?? ""}`.split(/\s+/);
+      if (refs.includes(id)) return owner;
+    }
+  }
+  return undefined;
+}
+
+/** A separator that takes focus is a splitter: a widget with a value. */
+function isWidget(el: Element, role: string): boolean {
+  return WIDGET_ROLES.has(role) || (role === "separator" && tabindex(el) !== undefined);
 }
 
 function byId(el: Element, id: string): Element | null {
@@ -390,6 +466,8 @@ function nameOf(el: Element, seen: Set<Element>, referenced: boolean, recursing:
           .split(/\s+/)
           .map((id) => {
             const target = byId(el, id);
+            // An element may name itself together with another: aria-labelledby="this other"
+            if (target === el) return nameOf(el, new Set(), true, true);
             return target ? nameOf(target, seen, true, true) : "";
           })
           .join(" "),
@@ -747,7 +825,9 @@ const RULES: readonly RuleDef[] = [
         } else if (name === "li") {
           const parent = el.parentElement;
           const role = parent ? roleOf(parent) : "";
-          if (!parent || (role !== "list" && role !== "directory" && role !== "menu" && role !== "menubar")) {
+          // In a ul with another role (group, tablist, none) the li is a plain element, which is allowed
+          const inList = parent !== null && ["ul", "ol", "menu"].includes(tag(parent));
+          if (!inList && role !== "list" && role !== "directory") {
             ctx.report(el, "is a list item outside a list. Put li inside ul() or ol(), or use another element.");
           }
         }
@@ -844,6 +924,8 @@ const RULES: readonly RuleDef[] = [
         for (const name of tag(el) === "label" ? [...refs, "for"] : refs) {
           const value = attr(el, name)?.trim();
           if (!value) continue;
+          // A closed popup or an unselected tab's panel needn't be rendered yet
+          if (name === "aria-controls" && (attr(el, "aria-expanded") === "false" || attr(el, "aria-selected") === "false")) continue;
           const missing = value.split(/\s+/).find((id) => !byId(el, id));
           if (missing !== undefined) {
             ctx.report(el, `has ${name}="${q(value)}", but no element has id="${q(missing)}". Point it at an element on the page, or render the target first.`);
@@ -870,10 +952,22 @@ const RULES: readonly RuleDef[] = [
     check(ctx) {
       each(ctx, (el) => hasClickHandler(el) && !nativelyInteractive(el) && tag(el) !== "body" && tag(el) !== "html", (el) => {
         const role = explicitRole(el);
+        if (!role || !isWidget(el, role)) {
+          // Event delegation: Enter on a control inside clicks it, and the click bubbles here
+          for (const inner of el.querySelectorAll("*")) {
+            if (!ctx.exposed(inner)) continue;
+            if (clicksFromKeyboard(inner)) return;
+            const innerRole = explicitRole(inner);
+            if (innerRole && isWidget(inner, innerRole) && focusable(inner) && hasKeyHandler(inner)) return;
+          }
+          // An empty list or region has nothing to click yet
+          if (el.children.length === 0 && !el.textContent?.trim() && (EMPTY_CONTAINERS.has(tag(el)) || el.childNodes.length > 0)) return;
+        }
+        const manager = activeDescendantOwner(el);
         const fix = `Use button() for actions and a() for navigation: they take focus and fire click on Enter and Space by themselves. If it must stay a <${tag(el)}>, give it a role, tabindex: 0 and an onkeydown that handles Enter and Space.`;
-        if (!role || !WIDGET_ROLES.has(role)) ctx.report(el, `has a click handler but isn't a control, so keyboard and screen-reader users can't use it. ${fix}`);
-        else if (!focusable(el)) ctx.report(el, `has a click handler and role="${role}" but can't take keyboard focus. ${fix}`);
-        else if (!hasKeyHandler(el)) ctx.report(el, `has a click handler and role="${role}" but no key handler, so Enter and Space do nothing. ${fix}`);
+        if (!role || !isWidget(el, role)) ctx.report(el, `has a click handler but isn't a control, and contains none, so keyboard and screen-reader users can't use it. ${fix}`);
+        else if (!focusable(el) && !manager) ctx.report(el, `has a click handler and role="${role}" but can't take keyboard focus. ${fix}`);
+        else if (!hasKeyHandler(el) && !(manager && hasKeyHandler(manager))) ctx.report(el, `has a click handler and role="${role}" but no key handler, so Enter and Space do nothing. ${fix}`);
       });
     },
   },
@@ -894,7 +988,7 @@ const RULES: readonly RuleDef[] = [
         const role = explicitRole(el);
         return role !== undefined && FOCUS_ROLES.has(role) && !focusable(el) && attr(el, "aria-disabled") !== "true";
       }, (el) => {
-        for (let p = el.parentElement; p; p = p.parentElement) if (has(p, "aria-activedescendant")) return;
+        if (activeDescendantOwner(el)) return;
         ctx.report(el, `has role="${explicitRole(el)}" but can't take keyboard focus. Add tabindex: 0 (or -1 when you move focus with a roving tabindex), or use the native element.`);
       });
     },
@@ -906,34 +1000,22 @@ const RULES: readonly RuleDef[] = [
       each(ctx, (el) => tabbable(el) && "style" in el, (el) => {
         const s = (el as HTMLElement).style;
         const outline = `${s.outline} ${s.outlineStyle} ${s.outlineWidth}`.trim();
-        if (/(?:^|\s)(?:none|0(?:px)?)(?:\s|$)/.test(outline) && !s.boxShadow) {
+        if (REMOVED_OUTLINE.test(outline) && !s.boxShadow && !focusStyled(ctx, el)) {
           ctx.report(el, "removes its focus outline (outline: none) with no replacement, so keyboard users can't see where they are. Keep the outline, or show another indicator with :focus-visible in CSS.");
         }
       });
       if (!ctx.whole) return;
-      for (const sheet of ctx.doc.styleSheets) {
-        let rules: CSSRuleList;
-        try {
-          rules = sheet.cssRules;
-        } catch {
-          continue; // cross-origin stylesheet
-        }
-        for (const rule of rules) {
-          // Duck-typed: CSSStyleRule differs per window (iframes, test DOMs)
-          if (!("selectorText" in rule)) continue;
-          const { selectorText: sel, style: st } = rule as CSSStyleRule;
-          if (!/:focus(?!-within)/.test(sel) || /:not\(:focus-visible\)/.test(sel)) continue;
-          const removes = /(?:^|\s)(?:none|0(?:px)?)(?:\s|$)/.test(`${st.outline} ${st.outlineStyle} ${st.outlineWidth}`.trim());
-          const replaced = !!(st.boxShadow || st.borderColor || st.borderStyle || st.border || st.backgroundColor || st.textDecoration);
-          if (!removes || replaced) continue;
-          const owner =
-            sheet.ownerNode ??
-            [...ctx.doc.querySelectorAll("style, link")].find((n) => (n as HTMLStyleElement).sheet === sheet);
-          ctx.report(
-            owner && owner.nodeType === 1 ? (owner as Element) : ctx.doc.documentElement,
-            `has the rule "${q(sel)}" that removes the focus outline with no replacement. Style a visible indicator in :focus-visible instead of removing it.`,
-          );
-        }
+      for (const { sheet, rule } of focusRules(ctx.doc)) {
+        const { selectorText: sel, style: st } = rule;
+        const removes = REMOVED_OUTLINE.test(`${st.outline} ${st.outlineStyle} ${st.outlineWidth}`.trim());
+        if (!removes || indicatesFocus(st)) continue;
+        const owner =
+          sheet.ownerNode ??
+          [...ctx.doc.querySelectorAll("style, link")].find((n) => (n as HTMLStyleElement).sheet === sheet);
+        ctx.report(
+          owner && owner.nodeType === 1 ? (owner as Element) : ctx.doc.documentElement,
+          `has the rule "${q(sel)}" that removes the focus outline with no replacement. Style a visible indicator in :focus-visible instead of removing it.`,
+        );
       }
     },
   },

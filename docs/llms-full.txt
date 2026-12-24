@@ -1845,7 +1845,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W216](../errors.md#w216) | `aria-required` | 4.1.2 A | Roles have the states they require |
 | [W217](../errors.md#w217) | `aria-idref` | 1.3.1 A | ARIA and `label for` references point at existing ids |
 | [W218](../errors.md#w218) | `aria-hidden-focus` | 4.1.2 A | Content hidden from screen readers can't take focus |
-| [W219](../errors.md#w219) | `keyboard-click` | 2.1.1 A | Anything with a click handler works from the keyboard |
+| [W219](../errors.md#w219) | `keyboard-click` | 2.1.1 A | Anything with a click handler is a control, or contains one |
 | [W220](../errors.md#w220) | `tabindex-positive` | 2.4.3 A | No positive `tabindex` |
 | [W221](../errors.md#w221) | `role-focusable` | 2.1.1 A | Elements with a widget role can take focus |
 | [W222](../errors.md#w222) | `focus-visible` | 2.4.7 AA | Focus outlines aren't removed without a replacement |
@@ -1863,7 +1863,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W234](../errors.md#w234) | `page-has-heading-one` | 1.3.1, best practice | The page has a level-1 heading |
 | [W235](../errors.md#w235) | `multiple-h1` | 1.3.1, best practice | The page has at most one level-1 heading |
 
-Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks.
+Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks. A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
 
 ## What no tool can check
 
@@ -4182,7 +4182,7 @@ const close = button({ "aria-label": "Close dialog" }, () => span("×"));
 accessibleName(close); // "Close dialog"
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L476)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L554)
 
 
 ### `andThen` {#andThen}
@@ -4234,7 +4234,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1236)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1318)
 
 
 ### `check` {#check}
@@ -4360,7 +4360,7 @@ contrastRatio("#767676", "#ffffff"); // 4.54: passes AA
 contrastRatio("#999", "white");      // 2.85: fails
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L568)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L646)
 
 
 ### `err` {#err}
@@ -7804,7 +7804,7 @@ p("Bonjour tout le monde", { lang: "fr" });
 
 ### W212
 
-**A list is malformed** (WCAG 1.3.1): something other than `li` directly inside `ul` or `ol`, something other than `dt`, `dd` or `div` inside `dl`, or an `li` outside a list. Screen readers announce "list, 3 items" from this structure.
+**A list is malformed** (WCAG 1.3.1): something other than `li` directly inside `ul` or `ol`, something other than `dt`, `dd` or `div` inside `dl`, or an `li` outside a list. A `ul` you gave another role (`group`, `tablist`) isn't a list, so its items aren't checked. Screen readers announce "list, 3 items" from this structure.
 
 ```ts
 ul(() => {
@@ -7855,7 +7855,7 @@ label(() => {
 
 ### W217
 
-**An ARIA reference or `label for` points at an id that doesn't exist** (WCAG 1.3.1): `aria-labelledby`, `aria-describedby`, `aria-controls` and the rest. Point it at an element on the page, or render the target before the element that refers to it.
+**An ARIA reference or `label for` points at an id that doesn't exist** (WCAG 1.3.1): `aria-labelledby`, `aria-describedby`, `aria-controls` and the rest. Point it at an element on the page, or render the target before the element that refers to it. A closed popup may be missing: `aria-controls` isn't checked while the element says `aria-expanded="false"` or `aria-selected="false"`.
 
 ### W218
 
@@ -7873,6 +7873,15 @@ button({ class: "card", onclick: () => {} }, () => {
 });
 ```
 
+**Event delegation is fine.** One `onclick` on a list is correct when each item has a control inside, because Enter on the control clicks it and that click bubbles to the list. The same goes for a `dialog` that closes when its backdrop is clicked and has a Close button. The audit reports a container only when nothing inside it can be clicked from the keyboard:
+
+```ts
+ul({ onclick: (e) => console.log((e.target as Element).closest("button")?.value) }, () => {
+  li(() => button("Delete", { value: "1" }));
+  li(() => button("Delete", { value: "2" }));
+});
+```
+
 If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `onkeydown` that handles Enter and Space; the message says which of these is missing.
 
 ### W220
@@ -7881,11 +7890,11 @@ If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `
 
 ### W221
 
-**An element has a widget role (`button`, `link`, `checkbox`, `tab`, …) but can't take focus** (WCAG 2.1.1). Add `tabIndex: 0`, or `-1` for the inactive items of a widget that moves focus with a roving tabindex. Items of a composite that uses `aria-activedescendant` aren't reported.
+**An element has a widget role (`button`, `link`, `checkbox`, `tab`, …) but can't take focus** (WCAG 2.1.1). Add `tabIndex: 0`, or `-1` for the inactive items of a widget that moves focus with a roving tabindex. Items whose composite uses `aria-activedescendant` aren't reported, whether the composite contains them or, like a combobox input, points at their popup with `aria-controls`.
 
 ### W222
 
-**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. Keep the outline, or style a clear indicator for `:focus-visible`:
+**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. An inline `outline: none` passes when a stylesheet's `:focus` or `:focus-visible` rule for that element shows focus another way (a shadow, border or background); a border that is always there doesn't count. Keep the outline, or style a clear indicator for `:focus-visible`:
 
 ```css
 button:focus-visible {
