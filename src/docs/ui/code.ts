@@ -29,6 +29,19 @@ export function CopyButton(text: string | (() => string), label = "Copy") {
   });
 }
 
+/** Append `code` to `el` as highlighted tokens */
+function highlight(el: HTMLElement, code: string, lang: string) {
+  for (const tok of tokenize(code, lang)) {
+    if (!tok.cls) el.append(tok.text);
+    else {
+      const s = document.createElement("span");
+      s.className = `tok-${tok.cls}`;
+      s.textContent = tok.text;
+      el.append(s);
+    }
+  }
+}
+
 /** Syntax-highlighted code with a copy button. Hidden lines (see markdown.ts) are dropped. */
 export function CodeBlock(source: string, lang: string, label?: string) {
   const code = visibleCode(source, lang).replace(/\n+$/, "");
@@ -39,16 +52,22 @@ export function CodeBlock(source: string, lang: string, label?: string) {
     });
     pre((el) => {
       const c = document.createElement("code");
-      for (const tok of tokenize(code, lang)) {
-        if (!tok.cls) c.append(tok.text);
-        else {
-          const s = document.createElement("span");
-          s.className = `tok-${tok.cls}`;
-          s.textContent = tok.text;
-          c.append(s);
-        }
-      }
+      highlight(c, code, lang);
       el.append(c);
     });
+  });
+}
+
+/** One highlighted element per line, for code whose lines are marked or lit up on their own */
+export function CodeLines(source: string, lineClass: (line: string) => string = () => "") {
+  return pre({ class: "code-lines" }, (el) => {
+    const c = document.createElement("code");
+    for (const line of source.trimEnd().split("\n")) {
+      const row = document.createElement("span");
+      row.className = `line ${lineClass(line)}`.trimEnd();
+      highlight(row, `${line}\n`, "ts");
+      c.append(row);
+    }
+    el.append(c);
   });
 }
