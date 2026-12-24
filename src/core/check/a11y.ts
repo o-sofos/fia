@@ -74,6 +74,7 @@ export function accessibility(places: readonly Place[], interpreter: Interpreter
     const { open } = name;
     found.push({
       code: need.code, at: el, with: undefined, unproven: name.some === undefined, fromCaller: names.fromCaller(name),
+      related: open !== undefined ? [{ spot: { node: open.node, file: open.file }, says: open.says }] : [],
       message: (say) => (name.some === false || open === undefined
         ? `${say(el)} has no ${need.what.replace(/^an? /, "")}. ${need.fix} ${wcag}`
         : `Can't prove that ${say(el)} has ${need.what}: ${open.says}. ${need.fix} ${wcag}`),

@@ -167,7 +167,8 @@ package directly instead of guessing from docs examples:
   `scripts/fia-check.ts` in `bun run check`). It reports, as `W1xx` errors, the
   mistakes that type-check but misbehave, like `p(count.value)`, as `W2xx`
   errors what isn't proven accessible, and as `P3xx` errors code that works but is slow, like a signal read inside a `.map()`
-  callback in a computed: read it once before the loop.
+  callback in a computed: read it once before the loop. A `fix:` line under
+  an error is a change that is right as it stands: make it.
 - The tests pass: `npm test`.
 ```
 

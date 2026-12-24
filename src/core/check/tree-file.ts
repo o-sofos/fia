@@ -186,6 +186,32 @@ export interface ReadFile {
   readonly tree: TreeFile;
   readonly calls: readonly CallNode[];
   readonly refFiles: ReadonlySet<string>;
+  /** The files it imports, types included. */
+  readonly dependsOn: readonly string[];
+}
+
+/** What comes before the name of a module: `from`, `import`, `import(`, `require(`. */
+const SPECIFIER = /(?:\bfrom|\bimport|\b(?:import|require)\s*\()\s*(?:\/\*[^*]*\*\/\s*)*$/;
+
+/** The names of the modules a file imports. */
+function specifiersIn(file: TsSourceFile, K: TsSyntaxKind): TsNode[] {
+  const found: TsNode[] = [];
+  const visit = (n: TsNode): void => {
+    if (n.kind === K.StringLiteral || n.kind === K.NoSubstitutionTemplateLiteral) {
+      const start = n.getStart(file);
+      if (SPECIFIER.test(file.text.slice(Math.max(0, start - 100), start))) found.push(n);
+    } else n.forEachChild(visit);
+  };
+  file.forEachChild(visit);
+  return found;
+}
+
+const filesOf = (modules: readonly (TsSymbol | undefined)[]): string[] => [...new Set(modules.flatMap((s) => s?.declarations.map((d) => d.path) ?? []))];
+
+/** The files a file imports, types included. */
+export async function importsOf(file: TsSourceFile, project: TsProject, K: TsSyntaxKind): Promise<readonly string[]> {
+  const specifiers = specifiersIn(file, K);
+  return specifiers.length === 0 ? [] : filesOf(await project.checker.getSymbolAtLocation(specifiers));
 }
 
 interface Named extends TsNode { readonly name?: TsNode }
@@ -248,6 +274,7 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     n.forEachChild(visit);
   };
   file.forEachChild(visit);
+  const specifiers = specifiersIn(file, K);
 
   const fia = new Map<CallNode, FiaCall>();
   const tagOf = new Map<CallNode, QualTag>();
@@ -264,11 +291,11 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
   };
 
   // Every request about this file at once: the server answers in order
-  const [calleeTypes, importSymbols, nodeTypes, callTypes] = await Promise.all([
+  const [calleeTypes, importSymbols, nodeTypes, moduleSymbols] = await Promise.all([
     calls.length > 0 ? checker.getTypeAtLocation(calls.map((c) => c.expression)) : [],
     importNames.length > 0 ? checker.getSymbolAtLocation(importNames) : [],
     typed.length > 0 ? checker.getTypeAtLocation(typed) : [],
-    calls.length > 0 ? checker.getTypeAtLocation(calls) : [],
+    specifiers.length > 0 ? checker.getSymbolAtLocation(specifiers) : [],
   ]);
 
   const callees = await Promise.all(calls.map((_, i) => facts.calleeOf(calleeTypes[i])));
@@ -304,14 +331,12 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     if (ref !== undefined) imports.set(name, refer(ref));
   }));
 
+  const plainCalls = calls.filter((c) => { const kind = fia.get(c); return kind === undefined || kind === "signal"; });
   await Promise.all([
     ...typed.map(async (n, i) => { types.set(n, await facts.valueOf(nodeTypes[i])); }),
-    ...calls.map(async (c, i) => {
-      // Elements and control flow have their own values
-      const kind = fia.get(c);
-      if (kind === undefined || kind === "signal") types.set(c, await facts.valueOf(callTypes[i]));
-    }),
+    // Elements and control flow have their own values, and are the slowest calls to type
+    (plainCalls.length > 0 ? checker.getTypeAtLocation(plainCalls) : Promise.resolve([])).then((of) => Promise.all(plainCalls.map(async (c, i) => { types.set(c, await facts.valueOf(of[i])); }))),
   ]);
 
-  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, setsTitle, decls }, calls, refFiles };
+  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, setsTitle, decls }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
 }

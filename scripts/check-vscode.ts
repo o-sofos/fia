@@ -65,7 +65,7 @@ const loads = run(["node", "-e", `
   const Module = require("node:module");
   const load = Module._load;
   Module._load = function (request, ...rest) {
-    return request === "vscode" ? { DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 } } : load.call(this, request, ...rest);
+    return request === "vscode" ? { DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 }, CodeActionKind: { SourceFixAll: { append() {} } } } : load.call(this, request, ...rest);
   };
   const ext = require(${JSON.stringify(join(extension, "dist/extension.js"))});
   if (typeof ext.activate !== "function" || typeof ext.deactivate !== "function") throw new Error("no activate/deactivate export");

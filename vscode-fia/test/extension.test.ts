@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bu
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fakeVscode, freshState, TextDocument, type Diagnostic, type FakeState } from "./fake-vscode";
+import { CodeActionKind, Range, SnippetString, fakeVscode, freshState, TextDocument, type Diagnostic, type FakeState } from "./fake-vscode";
 import { startLanguageServer, type LanguageServer } from "./lsp-server";
 
 let state: FakeState = freshState();
@@ -110,7 +110,7 @@ describe("the extension in a (fake) editor on TypeScript 7.1's language server",
 
     const [diagnostic, ...rest] = await until(() => diagnosticsOf(doc)?.length ? diagnosticsOf(doc) : undefined, "the W104 diagnostic");
     expect(rest).toEqual([]);
-    expect(diagnostic!.range).toEqual({ start: { line: 3, character: 4 }, end: { line: 3, character: 15 } });
+    expect(diagnostic!.range).toEqual(new Range(3, 4, 3, 15));
     expect(diagnostic!.severity).toBe(1); // Warning
     expect(diagnostic!.source).toBe("fia");
     expect(diagnostic!.code?.value).toBe("W104");
@@ -218,6 +218,53 @@ export function run(raw: string): Result<unknown, string> {
     state.configuration.fire({ affectsConfiguration: (section) => section === "fia.check" });
     const relaxed = await until(() => (diagnosticsOf(doc)?.length ?? 0) === 1 ? diagnosticsOf(doc) : undefined, "W109 only when strictErrors is false");
     expect(relaxed.map((d) => d.code?.value)).toEqual(["W109"]);
+  }, 30_000);
+
+  test("quick fixes, fix all, related places and hovers, on what was checked last", async () => {
+    const source = `import { $, Mut, button, form, main, p, svg } from "fia";
+const count = $(Mut(0));
+export const App = () => main(() => {
+  p(count.value);
+  form(() => {
+    button("Add", () => count.value++);
+    button({ onclick: () => count.value-- }, () => { svg({ ariaHidden: true }, () => {}); });
+  });
+});
+`;
+    state = freshState();
+    const restart = installTs7();
+    const doc = new TextDocument(app, source);
+    state.documents.push(doc);
+    server!.change(app, source);
+    await start();
+    restart(sdk());
+    const diagnostics = await until(() => (diagnosticsOf(doc)?.length ?? 0) > 0 ? diagnosticsOf(doc) : undefined, "the diagnostics");
+    expect(diagnostics.map((d) => [d.code?.value, d.severity])).toEqual([["W104", 1], ["W120", 1], ["W120", 1], ["W203", 0]]);
+    const submits = diagnostics.find((d) => d.code?.value === "W120")!;
+    expect(submits.relatedInformation!.map((r) => [r.message, r.location.range.start.line])).toEqual([["<form> is rendered here", 4]]);
+
+    const offered = (range: Range, only?: CodeActionKind) => state.codeActions!.provideCodeActions(doc, range, { only });
+    const [pass, ...others] = offered(new Range(3, 6, 3, 6));
+    expect(others).toEqual([]);
+    expect([pass!.title, pass!.isPreferred, pass!.diagnostics]).toEqual(["Pass the signal itself: count", true, [diagnostics[0]!]]);
+    expect(pass!.edit!.files.get(doc.uri.toString())!.map((e) => e.newText)).toEqual(["count"]);
+    const named = offered(new Range(6, 6, 6, 6), CodeActionKind.QuickFix);
+    expect(named.map((a) => a.title)).toEqual(['Add type: "button"', "Add ariaLabel", "Allow W203 here, with a reason"]);
+    expect(named[1]!.edit!.files.get(doc.uri.toString())![0]!.newText).toEqual(new SnippetString(', ariaLabel: "${1:Say what it does}"'));
+
+    const [all, ...none] = offered(new Range(0, 0, 0, 0), CodeActionKind.SourceFixAll);
+    expect(none).toEqual([]);
+    expect(all!.edit!.files.get(doc.uri.toString())!.map((e) => e.newText)).toEqual(["count", ', { type: "button" }', ', type: "button"']);
+
+    const hover = await state.hovers!.provideHover(doc, { line: 5, character: 6 });
+    expect(hover!.contents.value).toBe('`<button>` · role `button` · name "Add", from its text  \nTakes focus.');
+    expect(hover!.range).toEqual(new Range(5, 4, 5, 10));
+    state.settings.set("fia.check.hover", false);
+    expect(await state.hovers!.provideHover(doc, { line: 5, character: 6 })).toBeUndefined();
+
+    // Nothing is offered for text that hasn't been checked
+    doc.edit(source + "\n");
+    expect(offered(new Range(3, 6, 3, 6))).toEqual([]);
   }, 30_000);
 
   test("without the TypeScript 7 extension, it offers to install it and does nothing else", async () => {

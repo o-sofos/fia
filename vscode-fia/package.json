@@ -46,12 +46,30 @@
         "fia.check.enable": {
           "type": "boolean",
           "default": true,
-          "description": "Check TypeScript and JavaScript files for Fia's mistakes (W101–W114, W210, W223) and slow spots (P301–P302) as you type."
+          "description": "Check TypeScript and JavaScript files as you type: accessibility (W2xx), mistakes (W1xx) and slow spots (P3xx)."
         },
         "fia.check.strictErrors": {
           "type": "boolean",
           "default": true,
           "description": "Enforce strict error-first style: report `throw` (W110) and `try`/`catch` (W111) statements."
+        },
+        "fia.check.accessibility": {
+          "type": "string",
+          "enum": ["strict", "proven"],
+          "enumDescriptions": ["Report what the source leaves open too, such as a label that may be undefined.", "Report only what the source proves wrong."],
+          "default": "strict",
+          "description": "How sure an accessibility rule must be. Use the value your project's `bun run check` uses."
+        },
+        "fia.check.hover": {
+          "type": "boolean",
+          "default": true,
+          "description": "On hover, show an element's role and accessible name, and which elements a handler hears and how a keyboard gets to it."
+        },
+        "fia.check.severity.accessibility": {
+          "type": "string",
+          "enum": ["error", "warning", "information", "hint"],
+          "default": "error",
+          "description": "How W2xx problems show: what someone can't use, or the source doesn't prove they can."
         },
         "fia.check.severity.mistakes": {
           "type": "string",

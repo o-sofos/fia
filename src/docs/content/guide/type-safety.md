@@ -334,22 +334,30 @@ Fia doesn't depend on TypeScript: you pass in the compiler's API, which your pro
 
 ### In your editor {#fia-check-editor}
 
-The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. It runs on the language server of the [TypeScript 7 extension](https://marketplace.visualstudio.com/items?itemName=TypeScriptTeam.native-preview), version 1.1 or later, the server that already gives you completions and type errors. So it sees your unsaved changes and starts no second compiler. TypeScript 7 has no in-editor plugins, which is why this is an extension rather than a `tsconfig.json` entry. It needs TypeScript 7.1 or later as the editor's TypeScript version. The TypeScript 7 extension's bundled version is recent enough, and your project can keep building with 7.0.
+The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information; settings change each.
 
-Every other editor tool can do the same with `checkFile()`. It checks one file of a project the language server already has open:
+- **Quick fixes** write the change for you: pass the signal instead of its value, add `type: "button"`, remove an ARIA attribute that does nothing. Where a fix needs your words, such as alt text, it puts the cursor on them. The last one for an accessibility rule adds the [`// @fia-allow`](#names) comment. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
+- **Related places**: an error about two pieces of code links to the other one, such as the `form()` around a button, or the value that may be `undefined`.
+- **Hover an element** for its role, its accessible name and where the name comes from: `<button> · role button · name "Remove …", from its text`.
+- **Hover a handler** (`onclick`, the function passed to `button()`, or `addEventListener`) to see which elements it hears the event from, which control reaches it from the keyboard, and what stops the event on the way.
+
+It runs on the language server of the [TypeScript 7 extension](https://marketplace.visualstudio.com/items?itemName=TypeScriptTeam.native-preview), version 1.1 or later, the server that already gives you completions and type errors. So it sees your unsaved changes and starts no second compiler. TypeScript 7 has no in-editor plugins, which is why this is an extension rather than a `tsconfig.json` entry. It needs TypeScript 7.1 or later as the editor's TypeScript version. The TypeScript 7 extension's bundled version is recent enough, and your project can keep building with 7.0.
+
+Every other editor tool can do the same with `checkFile()`. It checks one file of a project the language server already has open. Keep a `CheckCache` for each project: a check after a keystroke then reads only what the keystroke changed.
 
 ```ts nocheck
 import { API } from "typescript/async";
 import { SyntaxKind } from "typescript/ast";
-import { checkFile } from "@fia/core/check";
+import { CheckCache, checkFile } from "@fia/core/check";
 
+const cache = new CheckCache();
 // The pipe comes from the language server's custom/initializeAPISession request
 const api = await API.fromLSPConnection({ pipe });
 // Naming the file in openFiles brings the editor's latest changes to it into the snapshot
 const snapshot = await api.getCurrentLanguageServerSnapshot({ openFiles: [fileName] });
 const project = await snapshot.getDefaultProjectForFile(fileName);
-const problems = project ? await checkFile({ project, SyntaxKind, file: fileName }) : [];
+const problems = project ? await checkFile({ project, SyntaxKind, file: fileName, cache }) : [];
 await snapshot.dispose();
 ```
 
-Each problem has `line`, `column`, `endLine` and `endColumn` (1-based, the end just past the code), so an editor can underline exactly the code it is about.
+Each problem has `line`, `column`, `endLine` and `endColumn` (1-based, the end just past the code), so an editor can underline exactly the code it is about. `related` lists the other code it is about. `fixes` lists the changes that settle it as `CheckFix` objects, each marked `"safe"` to apply as it is or `"needs-input"`; `applyEdits()` writes them into the file's text. `explain()` takes a position and returns what a hover shows.

@@ -439,7 +439,7 @@ export class Interpreter {
   readonly visited = new Set<CallNode>();
   /** Functions run so far. */
   readonly executed = new Set<TsNode>();
-  private readonly K: TsSyntaxKind;
+  readonly K: TsSyntaxKind;
   readonly files: ReadonlyMap<string, TreeFile>;
   private readonly scopes = new Map<TsNode, Scope>();
   private readonly statics = new Map<TsNode, Value>();

@@ -49,12 +49,69 @@ export class Range {
     this.start = { line: startLine, character: startCharacter };
     this.end = { line: endLine, character: endCharacter };
   }
+  intersection(other: Range): Range | undefined {
+    const before = (a: { line: number; character: number }, b: { line: number; character: number }): boolean => a.line < b.line || (a.line === b.line && a.character < b.character);
+    const start = before(this.start, other.start) ? other.start : this.start;
+    const end = before(this.end, other.end) ? this.end : other.end;
+    return before(end, start) ? undefined : new Range(start.line, start.character, end.line, end.character);
+  }
+}
+export class Location {
+  readonly uri: Uri;
+  readonly range: Range;
+  constructor(uri: Uri, range: Range) { this.uri = uri; this.range = range; }
+}
+export class DiagnosticRelatedInformation {
+  readonly location: Location;
+  readonly message: string;
+  constructor(location: Location, message: string) { this.location = location; this.message = message; }
+}
+/** A `vscode.CodeActionKind`: `source.fixAll` contains `source.fixAll.fia`. */
+export class CodeActionKind {
+  static readonly QuickFix = new CodeActionKind("quickfix");
+  static readonly SourceFixAll = new CodeActionKind("source.fixAll");
+  readonly value: string;
+  constructor(value: string) { this.value = value; }
+  append(part: string): CodeActionKind { return new CodeActionKind(`${this.value}.${part}`); }
+  contains(other: CodeActionKind): boolean { return other.value === this.value || other.value.startsWith(this.value + "."); }
+}
+export class SnippetString {
+  readonly value: string;
+  constructor(value: string) { this.value = value; }
+}
+/** A `vscode.TextEdit` or `vscode.SnippetTextEdit`. */
+export class TextEdit {
+  readonly range: Range;
+  readonly newText: string | SnippetString;
+  constructor(range: Range, newText: string | SnippetString) { this.range = range; this.newText = newText; }
+}
+export class WorkspaceEdit {
+  readonly files = new Map<string, readonly TextEdit[]>();
+  set(uri: Uri, edits: readonly TextEdit[]): void { this.files.set(uri.toString(), edits); }
+}
+export class CodeAction {
+  diagnostics: Diagnostic[] | undefined;
+  isPreferred: boolean | undefined;
+  edit: WorkspaceEdit | undefined;
+  readonly title: string;
+  readonly kind: CodeActionKind;
+  constructor(title: string, kind: CodeActionKind) { this.title = title; this.kind = kind; }
+}
+export class MarkdownString {
+  readonly value: string;
+  constructor(value: string) { this.value = value; }
+}
+export class Hover {
+  readonly contents: MarkdownString;
+  readonly range: Range;
+  constructor(contents: MarkdownString, range: Range) { this.contents = contents; this.range = range; }
 }
 export const DiagnosticSeverity = { Error: 0, Warning: 1, Information: 2, Hint: 3 } as const;
 export const ProgressLocation = { Notification: 15 } as const;
 export class Diagnostic {
   source: string | undefined;
   code: { value: string; target: Uri } | undefined;
+  relatedInformation: DiagnosticRelatedInformation[] | undefined;
   readonly range: Range;
   readonly message: string;
   readonly severity: number;
@@ -80,6 +137,9 @@ export class TextDocument {
   getText(): string {
     return this.text;
   }
+  lineAt(line: number): { readonly text: string } {
+    return { text: this.text.split("\n")[line] ?? "" };
+  }
   /** An edit, as the user types. */
   edit(text: string): void {
     this.text = text;
@@ -87,8 +147,17 @@ export class TextDocument {
   }
 }
 
+export interface CodeActions {
+  provideCodeActions(doc: TextDocument, range: Range, context: { readonly only: CodeActionKind | undefined }): CodeAction[];
+}
+export interface Hovers {
+  provideHover(doc: TextDocument, position: { readonly line: number; readonly character: number }): Promise<Hover | undefined>;
+}
+
 /** Everything a test can read or drive. */
 export interface FakeState {
+  codeActions: CodeActions | undefined;
+  hovers: Hovers | undefined;
   documents: TextDocument[];
   settings: Map<string, unknown>;
   diagnostics: Map<string, Diagnostic[]>;
@@ -108,6 +177,8 @@ export interface FakeState {
 
 export function freshState(): FakeState {
   return {
+    codeActions: undefined,
+    hovers: undefined,
     documents: [],
     settings: new Map(),
     diagnostics: new Map(),
@@ -133,7 +204,8 @@ export function fakeVscode(state: () => FakeState): Record<string, unknown> {
   };
   const logger = (level: string) => (text: string): void => void state().log.push(`${level}: ${text}`);
   return {
-    Uri, Range, Diagnostic, DiagnosticSeverity, ProgressLocation,
+    Uri, Range, Diagnostic, DiagnosticSeverity, ProgressLocation, Location, DiagnosticRelatedInformation,
+    CodeActionKind, CodeAction, SnippetString, TextEdit, SnippetTextEdit: TextEdit, WorkspaceEdit, MarkdownString, Hover,
     window: {
       createOutputChannel: () => ({ info: logger("info"), warn: logger("warn"), error: logger("error"), dispose() {} }),
       showInformationMessage: message,
@@ -141,6 +213,14 @@ export function fakeVscode(state: () => FakeState): Record<string, unknown> {
       withProgress: (_options: unknown, task: () => Promise<unknown>) => task(),
     },
     languages: {
+      registerCodeActionsProvider: (_selector: unknown, provider: CodeActions) => {
+        state().codeActions = provider;
+        return { dispose() {} };
+      },
+      registerHoverProvider: (_selector: unknown, provider: Hovers) => {
+        state().hovers = provider;
+        return { dispose() {} };
+      },
       createDiagnosticCollection: () => ({
         set: (uri: Uri, diagnostics: Diagnostic[]) => void state().diagnostics.set(uri.toString(), diagnostics),
         delete: (uri: Uri) => void state().diagnostics.delete(uri.toString()),

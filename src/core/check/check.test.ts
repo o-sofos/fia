@@ -4,14 +4,14 @@
  * in `// W1xx` must be reported with that code, and nothing else may be.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { API as API71 } from "typescript-7-1/async";
 import { SyntaxKind as SyntaxKind71 } from "typescript-7-1/ast";
-import { check, checkFile, formatProblem, type CheckOptions, type CheckProblem, type TsSnapshot } from "./check";
+import { applyEdits, check, checkFile, formatProblem, type CheckOptions, type CheckProblem, type TsSnapshot } from "./check";
 
 const FIXTURES: Record<string, string> = {
   "module-scope.ts": `
@@ -1829,5 +1829,73 @@ describe("fia/check on TypeScript 7.1, and checkFile() for editors", () => {
     expect(spans).toContain("P301 delete draft.note");
     expect(spans.find((s) => s.startsWith("W101 "))).toBe("W101 $e(() => console.log(count.value))");
     for (const p of problems) expect(p.endLine * 10_000 + p.endColumn).toBeGreaterThan(p.line * 10_000 + p.column);
+  });
+});
+
+describe("the changes fia/check offers", () => {
+  /** Every problem's nth fix, applied to the fixtures: what is reported then, and what no longer compiles. */
+  async function applied(nth: number): Promise<{ readonly fixed: readonly CheckProblem[]; readonly left: readonly CheckProblem[]; readonly errors: readonly string[] }> {
+    const target = join(dir, `../${basename(dir)}-fixed-${nth}`);
+    cpSync(dir, target, { recursive: true });
+    const fixed: CheckProblem[] = [];
+    try {
+      for (const [name, source] of Object.entries(FIXTURES)) {
+        const here = problems.filter((p) => p.file === join(dir, name) && p.fixes?.[nth] !== undefined);
+        fixed.push(...here);
+        writeFileSync(join(target, name), applyEdits(source, here.flatMap((p) => p.fixes![nth]!.edits)));
+      }
+      const fresh = new API({ cwd: target });
+      try {
+        const left = await check({ api: fresh, SyntaxKind, project: "tsconfig.json" });
+        const { program } = (await fresh.updateSnapshot({ openProject: "tsconfig.json" })).getProjects()[0]!;
+        const errors: string[] = [];
+        for (const name of Object.keys(FIXTURES)) for (const d of await program.getSemanticDiagnostics(join(target, name))) errors.push(`${name}: ${d.text}`);
+        return { fixed, left, errors };
+      } finally {
+        await fresh.close();
+      }
+    } finally {
+      rmSync(target, { recursive: true, force: true });
+    }
+  }
+  const count = (list: readonly CheckProblem[]): Record<string, number> => {
+    const counts: Record<string, number> = {};
+    for (const p of list) { const key = `${basename(p.file)} ${p.code}`; counts[key] = (counts[key] ?? 0) + 1; }
+    return counts;
+  };
+  for (const [nth, title, codes] of [
+    [0, "the first fix of each problem", ["W104", "W115", "W120", "W122", "W201", "W203", "W204", "W205", "W221", "W232", "W233", "W237", "W238", "W243", "W245"]],
+    [1, "the other fix, where there are two", ["W201"]],
+  ] as const) {
+    test(`${title} settles it, adds no other problem, and compiles`, async () => {
+      const { fixed, left, errors } = await applied(nth);
+      expect([...new Set(fixed.map((p) => p.code))].sort()).toEqual([...codes]);
+      expect(errors).toEqual([]);
+      expect(count(left)).toEqual(count(problems.filter((p) => !fixed.includes(p))));
+    }, 60_000);
+  }
+  test("applyEdits() writes edits in any order, and leaves out one that overlaps another", () => {
+    const edit = (line: number, column: number, endLine: number, endColumn: number, text: string) => ({ line, column, endLine, endColumn, text });
+    expect(applyEdits("one\ntwo\nthree", [edit(3, 1, 3, 6, "3"), edit(1, 4, 1, 4, "!"), edit(2, 1, 3, 1, "")])).toBe("one!\n3");
+    expect(applyEdits("abc", [edit(1, 1, 1, 3, "x"), edit(1, 2, 1, 4, "y")])).toBe("xc");
+    expect(applyEdits("abc", [])).toBe("abc");
+  });
+  test("a problem names the other code it is about, and formatProblem prints it with the fixes", () => {
+    const at = (code: string, file: string): CheckProblem => problems.find((p) => p.code === code && p.file.endsWith(`/${file}`))!;
+    const line = (r: { readonly file: string; readonly line: number }): string => FIXTURES[r.file.slice(dir.length + 1)]!.split("\n")[r.line - 1]!;
+    // The form around the button that also submits it
+    const submits = problems.find((p) => p.code === "W120")!;
+    expect(submits.related!.map((r) => r.message)).toEqual(["<form> is rendered here"]);
+    expect(line(submits.related![0]!)).toContain("form(");
+    expect(formatProblem(submits, dir).split("\n").slice(1)).toEqual([
+      `  ${submits.file.slice(dir.length + 1)}:${submits.related![0]!.line}:${submits.related![0]!.column} - <form> is rendered here`,
+      '  fix: Add type: "button"',
+    ]);
+    // Reported where a component is used: where the element is, in the other file
+    const crossed = problems.find((p) => p.code === "W114" && p.file.endsWith("/cross-main.ts") && p.message.includes("CrossItem() → li()"))!;
+    expect(crossed.related!.map((r) => r.message)).toContain("<li> is rendered here");
+    expect(crossed.related!.some((r) => !r.file.endsWith("/cross-main.ts"))).toBe(true);
+    expect(crossed.fixes).toBeUndefined();
+    expect(at("W104", "render-reads.ts").fixes!.map((f) => f.applicability)).toEqual(["safe"]);
   });
 });

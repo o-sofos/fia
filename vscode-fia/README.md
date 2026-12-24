@@ -11,6 +11,12 @@ div(() => {
 });
 ```
 
+It also reports what it can't prove accessible, such as a field with no label or a click no key can make, across your components.
+
+- **Quick fixes** write the change. Where it takes your words, such as alt text, the cursor is on them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
+- **Hover an element** for its role, its accessible name, and where the name comes from.
+- **Hover a handler** for the elements it hears the event from, the control a keyboard reaches it with, and what stops the event on the way.
+
 The editor shows the same problems as `bun run check` (`fia/check`), with the same codes:
 
 | Code | The mistake |
@@ -20,6 +26,9 @@ The editor shows the same problems as `bun run check` (`fia/check`), with the sa
 | W103 | an element or `Show`/`Each`/`Match` at the top level of a module |
 | W104 | a writable signal read in an element's arguments, so the element shows its first value forever |
 | W106 | an effect that writes a signal it also reads |
+| W109–W111 | a `Result` nobody looks at; `throw` and `try`/`catch` |
+| W112–W121 | elements where they can't be, and handlers that can't work: a `stopPropagation()` that silences them, a button that also submits its form, a listener never removed |
+| W2xx | [accessibility](https://o-sofos.github.io/fia/#/guide/accessibility): what the source doesn't prove everyone can use |
 | P301 | `delete` of a property the type declares, which makes V8 store the object as a slow dictionary |
 | P302 | a signal or store property read on every iteration of a loop in an effect or computed |
 
@@ -35,6 +44,10 @@ Fia checks a file only if its project uses Fia (`@fia/core`, whether installed f
 | Setting | Default | |
 |---|---|---|
 | `fia.check.enable` | `true` | Check files as you type |
+| `fia.check.hover` | `true` | Explain elements and handlers on hover |
+| `fia.check.strictErrors` | `true` | Report `throw` and `try`/`catch` |
+| `fia.check.accessibility` | `strict` | `strict` reports what the source leaves open too; `proven` only what it proves wrong |
+| `fia.check.severity.accessibility` | `error` | How W2xx problems show |
 | `fia.check.severity.mistakes` | `warning` | How W1xx problems show: `error`, `warning`, `information` or `hint` |
 | `fia.check.severity.performance` | `information` | How P3xx problems show |
 

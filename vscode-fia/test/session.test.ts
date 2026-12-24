@@ -64,7 +64,7 @@ afterAll(async () => {
 async function checkWhenCaughtUp(file: string, text: string): Promise<FileCheck> {
   for (let attempt = 0; attempt < 50; attempt++) {
     const result = await session!.checkFile(file);
-    if (result.kind === "skipped" || result.text === text) return result;
+    if (result.kind !== "checked" || result.text === text) return result;
     await Bun.sleep(10);
   }
   throw new Error("the language server never had the editor's text");

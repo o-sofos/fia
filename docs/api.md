@@ -990,6 +990,34 @@ const res = andThen(ok(10), half); // Ok<number> (5)
 Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L170)
 
 
+### `applyEdits` {#applyEdits}
+
+```ts nocheck
+function applyEdits(source: string, edits: readonly CheckEdit[]): string;
+```
+
+Apply edits to a file's text: those of one {@link CheckFix}, or of several
+fixes of the same file. An edit that overlaps one before it is left out.
+
+**Parameters**
+
+- `source`: The file's text, as it was checked
+- `edits`: The edits, in any order
+
+**Returns** The new text
+
+````ts nocheck
+```ts nocheck
+const problems = await checkFile({ project, SyntaxKind, file });
+// the changes that need nobody's judgement
+const safe = problems.flatMap((p) => p.fixes?.find((f) => f.applicability === "safe")?.edits ?? []);
+await writeFile(file, applyEdits(source, safe));
+```
+````
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L538)
+
+
 ### `audit` {#audit}
 
 ```ts nocheck
@@ -1116,7 +1144,68 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L342)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L368)
+
+
+### `CheckCache` {#CheckCache}
+
+```ts nocheck
+class CheckCache {
+  private readonly entries = new Map<string, Entry>();
+  /** What each declaration file of the project imports: it can take types from the project and give them to every file. */
+  private readonly declared = new Map<string, readonly string[]>();
+  /** The text of every file of the project itself. */
+  private texts = new Map<string, string>();
+  private names = "";
+
+  /** @internal The facts that still hold, after dropping those of files that changed or import one that did. */
+  async refresh(project: TsProject, K: TsSyntaxKind, fileNames: readonly string[]): Promise<ReadonlyMap<string, ReadFile>> {
+    const names = fileNames.join("\n");
+    const own = fileNames.filter((f) => !INSTALLED.test(f));
+    const files = await Promise.all(own.map((name) => project.program.getSourceFile(name)));
+    const texts = new Map<string, string>();
+    /** By lower-case name, as the compiler's paths may be on a file system that ignores case. */
+    const changed = new Set<string>();
+    /** The changed files that look the same to the others, with where their declarations went. */
+    const moved = new Map<string, ReadonlyMap<string, string>>();
+    // A new or removed file can change what any import means
+    let all = names !== this.names;
+    for (const file of files) {
+      if (file === undefined) continue;
+      const { fileName, text } = file;
+      texts.set(fileName, text);
+      const before = this.texts.get(fileName);
+      if (before === text) continue;
+      const entry = this.entries.get(fileName);
+      if (before === undefined || entry === undefined || isGlobal(before) || isGlobal(text)) {
+        all = true;
+        continue;
+      }
+      const keys = movedKeys(surfaceOf(entry.read.tree.file, K), surfaceOf(file, K));
+      if (keys === undefined) changed.add(fileName.toLowerCase());
+      else moved.set(fileName, keys);
+    }
+    if (!all && moved.size > 0) {
+      for (const [name, { read, text }] of [...this.entries]) {
+        const now = relocate(read, moved);
+  // … see source
+    return new Map([...this.entries].map(([name, { read }]) => [name, read]));
+```
+
+What {@link checkFile} may keep between checks of one project, so that a
+check after a keystroke reads only what the keystroke changed. Make one per
+project, pass it to every check, and drop it when a `tsconfig.json` or
+`package.json` changes. The problems are the same with and without it.
+
+````ts nocheck
+```ts nocheck
+const cache = new CheckCache();
+// on every change, with the language server's current snapshot:
+const problems = await checkFile({ project, SyntaxKind, file, cache });
+```
+````
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/cache.ts#L52)
 
 
 ### `checkFile` {#checkFile}
@@ -1153,7 +1242,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L409)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L437)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -1200,6 +1289,36 @@ if (!missing.ok) console.error(missing.error);
 Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L89)
 
 
+### `explain` {#explain}
+
+```ts nocheck
+async function explain(options: CheckFileOptions & { readonly line: number; readonly column: number }): Promise<CheckHover | undefined>;
+```
+
+What the check knows about the code at a position, for an editor's hover.
+On an element's name: its role, its accessible name and where that comes
+from. On a handler: which elements it hears the event from, which control
+a keyboard reaches it with, and what stops the event on the way.
+
+**Parameters**
+
+- `options`: As for {@link checkFile}, with the 1-based `line` and `column` to explain
+
+**Returns** What to show, or undefined where there is nothing to say
+
+````ts nocheck
+```ts nocheck
+const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column: 6 });
+// hover.lines, on the onclick of a list:
+// `click` · Fia's one listener on `document` calls it
+// Hears it from `<ul>`, and from `<li>` and `<button>` inside.
+// Keyboard: Enter or Space on `<button>`.
+```
+````
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L481)
+
+
 ### `formatProblem` {#formatProblem}
 
 ```ts nocheck
@@ -1207,22 +1326,25 @@ function formatProblem(problem: CheckProblem, cwd?: string): string;
 ```
 
 Format a problem the way compilers do, `file:line:column - error W104: message`,
-so editors and terminals link to the place.
+so editors and terminals link to the place. The lines below it, if any, are
+the other code it is about and the changes that settle it.
 
 **Parameters**
 
 - `problem`: A problem from {@link check}
-- `cwd`: Print the path relative to this directory (default: absolute)
+- `cwd`: Print paths relative to this directory (default: absolute)
 
-**Returns** One line of text
+**Returns** One line of text, then one for each related place and each fix
 
 ````ts nocheck
 ```ts nocheck
 for (const problem of await check(options)) console.error(formatProblem(problem, process.cwd()));
+// app.ts:7:5 - error W104: [Fia W104] count.value is read once while rendering, ...
+//   fix: Pass the signal itself: count
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L434)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L512)
 
 
 ### `isErr` {#isErr}
@@ -2287,6 +2409,30 @@ structurally so Fia needs no Bun types: pass `Bun` itself.
 Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L27)
 
 
+### `CheckEdit` {#CheckEdit}
+
+```ts nocheck
+interface CheckEdit {
+  /** 1-based line where the replaced text starts. */
+  readonly line: number;
+  /** 1-based column where the replaced text starts. */
+  readonly column: number;
+  /** 1-based line where the replaced text ends; the same place as the start to insert. */
+  readonly endLine: number;
+  /** 1-based column just past the replaced text. */
+  readonly endColumn: number;
+  /** What to write there. */
+  readonly text: string;
+  /** The part of `text` to replace with your own words, e.g. `Describe the image`. */
+  readonly placeholder?: string;
+}
+```
+
+A piece of a source file to replace; `line` and `column` are 1-based, and the end is just past the last character.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/fixes.ts#L13)
+
+
 ### `CheckFileOptions` {#CheckFileOptions}
 
 ```ts nocheck
@@ -2301,6 +2447,8 @@ interface CheckFileOptions {
   readonly SyntaxKind: TsSyntaxKind;
   /** The file's absolute path. */
   readonly file: string;
+  /** What to keep from one check to the next, so that a check after a keystroke is fast. */
+  readonly cache?: CheckCache;
   /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
    * and `try`/`catch` statements (W111). Default `true`; set to `false` to opt out.
@@ -2313,7 +2461,50 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L364)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L390)
+
+
+### `CheckFix` {#CheckFix}
+
+```ts nocheck
+interface CheckFix {
+  /** What it does, e.g. `Add type: "button"`. */
+  readonly title: string;
+  /**
+   * `"safe"`: apply it as it is, also many at once. `"needs-input"`: it takes
+   * a person's (or an agent's) judgement, such as what an image shows.
+   */
+  readonly applicability: "safe" | "needs-input";
+  /** The edits, all in the problem's file. */
+  readonly edits: readonly CheckEdit[];
+}
+```
+
+A change that settles a problem.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/fixes.ts#L29)
+
+
+### `CheckHover` {#CheckHover}
+
+```ts nocheck
+interface CheckHover {
+  /** 1-based line where the code it is about starts. */
+  readonly line: number;
+  /** 1-based column where it starts. */
+  readonly column: number;
+  /** 1-based line where it ends. */
+  readonly endLine: number;
+  /** 1-based column just past its end. */
+  readonly endColumn: number;
+  /** What to show, a line each, in Markdown. */
+  readonly lines: readonly string[];
+}
+```
+
+What {@link explain} says about a piece of code.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L450)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -2349,7 +2540,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L200)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L206)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -2375,12 +2566,40 @@ interface CheckProblem {
   readonly endColumn: number;
   /** What is wrong and how to fix it, starting with `[Fia W1xx]` and ending with a link to the errors page. */
   readonly message: string;
+  /** Other code the problem is about: what stops the event, the element around it, the value that may be missing. */
+  readonly related?: readonly CheckRelated[];
+  /** Changes that settle it, the best one first. */
+  readonly fixes?: readonly CheckFix[];
 }
 ```
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L228)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L234)
+
+
+### `CheckRelated` {#CheckRelated}
+
+```ts nocheck
+interface CheckRelated {
+  /** The file's absolute path. */
+  readonly file: string;
+  /** 1-based line. */
+  readonly line: number;
+  /** 1-based column. */
+  readonly column: number;
+  /** 1-based line where the code ends. */
+  readonly endLine: number;
+  /** 1-based column just past the end of the code. */
+  readonly endColumn: number;
+  /** What it has to do with the problem, e.g. `<form> is rendered here`. */
+  readonly message: string;
+}
+```
+
+Code a {@link CheckProblem} is about, besides the place it is reported at.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L261)
 
 
 ### `Child` {#Child}
@@ -3788,7 +4007,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L168)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L174)
 
 
 ### `TsApi70` {#TsApi70}
@@ -3802,7 +4021,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L156)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L162)
 
 
 ### `TsApi71` {#TsApi71}
@@ -3816,7 +4035,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L162)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L168)
 
 
 ### `TsChecker` {#TsChecker}
@@ -3840,7 +4059,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L119)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L125)
 
 
 ### `TsNode` {#TsNode}
@@ -3864,7 +4083,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L45)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L51)
 
 
 ### `TsProject` {#TsProject}
@@ -3885,7 +4104,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L135)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L141)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -3901,7 +4120,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L148)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L154)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -3921,7 +4140,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L61)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L67)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -3939,7 +4158,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L73)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L79)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -3976,7 +4195,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L171)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L177)
 
 
 ### `TsType` {#TsType}
@@ -4014,7 +4233,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L83)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L89)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -4028,7 +4247,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L113)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L119)
 
 
 ### `TypedEvent` {#TypedEvent}

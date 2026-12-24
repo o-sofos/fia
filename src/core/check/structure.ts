@@ -135,7 +135,7 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
       if (!el.attrs.has(name) || present(el, name) === false || fixed(el, name)?.trim() === "" || own === undefined) continue;
       const bad = own.find((r) => cantBeNamed(tagOf(el), r, read));
       if (bad === undefined && !own.some((r) => r === undefined && cantBeNamed(tagOf(el), r, read))) continue;
-      add("W237", el, (say) => `${say(el)} has ${name}, but ${bad !== undefined ? `role "${bad}"` : `a plain <${tagOf(el)}>`} can't have a name, so screen readers may ignore it. Put the words in its text, or give it a role that has a name (role: "img", "group" or "region"). (WCAG 4.1.2)`, { fromCaller: caller });
+      add("W237", el, (say) => `${say(el)} has ${name}, but ${bad !== undefined ? `role "${bad}"` : `a plain <${tagOf(el)}>`} can't have a name, so screen readers may ignore it. Put the words in its text, or give it a role that has a name (role: "img", "group" or "region"). (WCAG 4.1.2)`, { fromCaller: caller, attr: name });
       break;
     }
     const roles = rolesAt(place);
@@ -143,9 +143,9 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
       if (ARIA_ATTRS[name] === undefined || present(el, name) === false) continue;
       const why = refuses(tagOf(el), read, name);
       const bad = roles.find((r) => !r.includes("-") && !supports(r, name));
-      if (why !== undefined) add("W238", el, (say) => `${say(el)} has ${name}, but <${tagOf(el)}> ${why}. Remove it. (WCAG 4.1.2)`);
+      if (why !== undefined) add("W238", el, (say) => `${say(el)} has ${name}, but <${tagOf(el)}> ${why}. Remove it. (WCAG 4.1.2)`, { attr: name, moot: true });
       else if (bad !== undefined) {
-        add("W238", el, (say) => `${say(el)} has ${name}, which ${bad === "generic" ? "means nothing on an element with no role" : `role "${bad}" doesn't support`}, so screen readers ignore it. Put it on the element it describes, or give this one the role that has it. (WCAG 4.1.2)`, { fromCaller: caller });
+        add("W238", el, (say) => `${say(el)} has ${name}, which ${bad === "generic" ? "means nothing on an element with no role" : `role "${bad}" doesn't support`}, so screen readers ignore it. Put it on the element it describes, or give this one the role that has it. (WCAG 4.1.2)`, { fromCaller: caller, attr: name });
       } else continue;
       break;
     }

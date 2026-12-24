@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { CheckProblem } from "../../src/core/check/check";
-import { DEFAULT_SEVERITIES, readSeverity, toDiagnosticData } from "../src/diagnostics";
+import { DEFAULT_SEVERITIES, readSeverity, safeEdits, toActions, toDiagnosticData } from "../src/diagnostics";
 
 const w104: CheckProblem = {
   code: "W104",
@@ -34,13 +34,48 @@ describe("a fia/check problem as an editor diagnostic", () => {
   test("mistakes and slow spots take the severities chosen for each", () => {
     expect(toDiagnosticData(w104).severity).toBe("warning");
     expect(toDiagnosticData(p302).severity).toBe("information");
-    const strict = { mistakes: "error", performance: "warning" } as const;
+    const strict = { accessibility: "hint", mistakes: "error", performance: "warning" } as const;
     expect(toDiagnosticData(w104, strict).severity).toBe("error");
     expect(toDiagnosticData(p302, strict).severity).toBe("warning");
+    // Accessibility is an error by default, and so is a comment that allows it wrongly
+    expect(toDiagnosticData({ ...w104, code: "W203" }).severity).toBe("error");
+    expect(toDiagnosticData({ ...w104, code: "W122" }).severity).toBe("error");
+    expect(toDiagnosticData({ ...w104, code: "W203" }, strict).severity).toBe("hint");
   });
   test("a setting that isn't a severity falls back to the default", () => {
     expect(readSeverity("hint", "warning")).toBe("hint");
     expect(readSeverity("loud", DEFAULT_SEVERITIES.mistakes)).toBe("warning");
     expect(readSeverity(undefined, "information")).toBe("information");
+  });
+  test("the other code a problem is about comes along, 0-based", () => {
+    const related = [{ file: "/app/src/Form.ts", line: 2, column: 3, endLine: 2, endColumn: 7, message: "<form> is rendered here" }];
+    expect(toDiagnosticData({ ...w104, related }).related).toEqual([{ file: "/app/src/Form.ts", start: { line: 1, character: 2 }, end: { line: 1, character: 6 }, message: "<form> is rendered here" }]);
+    expect(toDiagnosticData(w104).related).toEqual([]);
+  });
+});
+
+describe("a problem's quick fixes", () => {
+  const at = { line: 7, column: 7, endLine: 7, endColumn: 18 };
+  const safe: CheckProblem = { ...w104, fixes: [{ title: "Pass the signal itself: count", applicability: "safe", edits: [{ ...at, text: "count" }] }] };
+  const start = { line: 6, character: 6 };
+  const end = { line: 6, character: 17 };
+  test("a safe one is preferred, and is plain text", () => {
+    expect(toActions(safe, "    p(count.value);")).toEqual([{ title: "Pass the signal itself: count", preferred: true, edits: [{ start, end, text: "count", snippet: undefined }] }]);
+    expect(toActions(w104, "")).toEqual([]);
+  });
+  test("one that needs words selects them, as a snippet; an accessibility rule can also be allowed, with a reason", () => {
+    const text = 'ariaLabel: "Costs $1 {a}"';
+    const actions = toActions({ ...w104, code: "W203", fixes: [{ title: "Add ariaLabel", applicability: "needs-input", edits: [{ ...at, text, placeholder: "Costs $1 {a}" }] }] }, "    button();");
+    expect(actions.map((a) => [a.title, a.preferred])).toEqual([["Add ariaLabel", false], ["Allow W203 here, with a reason", false]]);
+    expect(actions[0]!.edits[0]!.snippet).toBe('ariaLabel: "${1:Costs \\$1 {a\\}}"');
+    expect(actions[1]!.edits).toEqual([{ start: { line: 6, character: 0 }, end: { line: 6, character: 0 }, text: "    // @fia-allow W203: why this is accessible anyway\n", snippet: "    // @fia-allow W203: ${1:why this is accessible anyway}\n" }]);
+  });
+  test("fixing everything takes each problem's safe fix, and one of two that overlap", () => {
+    const other: CheckProblem = { ...safe, fixes: [{ title: "x", applicability: "safe", edits: [{ line: 2, column: 1, endLine: 2, endColumn: 1, text: "a" }] }] };
+    const input: CheckProblem = { ...safe, fixes: [{ title: "x", applicability: "needs-input", edits: [{ line: 1, column: 1, endLine: 1, endColumn: 1, text: "b" }] }] };
+    expect(safeEdits([safe, other, input, safe, w104])).toEqual([
+      { start: { line: 1, character: 0 }, end: { line: 1, character: 0 }, text: "a" },
+      { start, end, text: "count" },
+    ]);
   });
 });

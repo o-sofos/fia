@@ -253,7 +253,7 @@ export function events(places: readonly Place[], interpreter: Interpreter, found
       // W117: only what a Portal renders somewhere else could start it
       const away = l.place.elsewhere.find((p) => startsOn(l.type, p.el) === true);
       if (bubbles(l.type) && away !== undefined) found.push(inPortal(l, away.el, label(l)));
-      else found.push({ code: "W115", at: el, with: undefined, spot: l.spot, message: () => `${label(l)} never runs: ${whyNever(l)}` });
+      else found.push({ code: "W115", at: el, with: undefined, spot: l.spot, ...(l.place.inside.some((p) => startsOn(l.type, p.el) !== false) ? { attr: `on${l.type}` } : {}), message: () => `${label(l)} never runs: ${whyNever(l)}` });
       continue;
     }
     selectors(l);

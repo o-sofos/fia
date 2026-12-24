@@ -4,26 +4,38 @@
  * editor's unsaved text, so nothing is re-parsed or re-typed here. No VS Code
  * API in this file: the tests run it against a real language server.
  */
-import { checkFile, type CheckProblem, type TsSyntaxKind } from "../../src/core/check/check";
-import type { LspApi, LspProject } from "./ts7";
+import { CheckCache, checkFile, explain, type CheckHover, type CheckProblem, type TsSyntaxKind } from "../../src/core/check/check";
+import type { LspApi, LspProject, LspSnapshot, LspSnapshotChanges } from "./ts7";
 
 /** The result of checking one file. */
 export type FileCheck =
   /** The file was checked: `text` is the text the language server had, to compare with the editor's. */
   | { readonly kind: "checked"; readonly text: string; readonly problems: readonly CheckProblem[] }
+  /** The language server doesn't have the editor's text yet: ask again shortly. */
+  | { readonly kind: "behind" }
   /** The file is in no project, or in a project that doesn't use Fia. */
   | { readonly kind: "skipped" };
+
+/** Options passed to {@link FiaSession.checkFile}. */
+export interface FileCheckOptions extends SessionCheckOptions {
+  /** The text the editor shows: when the language server has another, the file isn't checked. */
+  readonly expect?: string;
+}
 
 /** Options passed to {@link FiaSession.checkFile} and {@link FiaSession.checkOpenProjects}. */
 export interface SessionCheckOptions {
   /** Also report `throw` (W110) and `try`/`catch` (W111) statements. */
   readonly strictErrors?: boolean;
+  /** `"proven"`: report only the accessibility mistakes the source proves. */
+  readonly accessibility?: "strict" | "proven";
 }
 
 /** A connection to the language server that checks files for Fia's mistakes. */
 export interface FiaSession {
   /** Check one file as the language server has it now. */
-  checkFile(file: string, options?: SessionCheckOptions): Promise<FileCheck>;
+  checkFile(file: string, options?: FileCheckOptions): Promise<FileCheck>;
+  /** What to show on hover at a 0-based position, unless the language server's text isn't `expect`. */
+  explain(file: string, line: number, character: number, expect: string): Promise<CheckHover | undefined>;
   /** Check every file of every project the language server has open that uses Fia, by file. */
   checkOpenProjects(options?: SessionCheckOptions): Promise<Map<string, readonly CheckProblem[]>>;
   /** The editor closed the file: the session no longer keeps it open. */
@@ -47,6 +59,35 @@ export function createSession(api: LspApi, SyntaxKind: TsSyntaxKind): FiaSession
   const opened = new Set<string>();
   /** Where Fia's own code is in each project (by tsconfig, or "" for the inferred project); none if it doesn't use Fia. */
   const fiaRoots = new Map<string, Promise<readonly string[]>>();
+  /** What the last check of each project read, so the next reads only what changed. */
+  const caches = new Map<string, CheckCache>();
+  const cacheOf = (project: LspProject): CheckCache => {
+    const key = project.configFileName ?? "";
+    const cache = caches.get(key) ?? new CheckCache();
+    caches.set(key, cache);
+    return cache;
+  };
+  const check = (project: LspProject, file: string, options: SessionCheckOptions | undefined): Promise<CheckProblem[]> => checkFile({
+    project, SyntaxKind, file, cache: cacheOf(project),
+    ...(options?.strictErrors !== undefined && { strictErrors: options.strictErrors }),
+    ...(options?.accessibility !== undefined && { accessibility: options.accessibility }),
+  });
+  /** One request at a time: a check that started on an older snapshot must not refresh the cache after a newer one. */
+  let last: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
+    const mine = last.then(run, run);
+    last = mine.catch(() => undefined);
+    return mine;
+  };
+  /** The latest snapshot, kept until there is a newer one: only what changed since is sent again. */
+  let base: LspSnapshot | undefined;
+  const takeSnapshot = async (changes: LspSnapshotChanges): Promise<LspSnapshot> => {
+    const next = await api.getCurrentLanguageServerSnapshot(changes, base);
+    const previous = base;
+    base = next;
+    await previous?.dispose();
+    return next;
+  };
   const fiaRootsOf = (project: LspProject): Promise<readonly string[]> => {
     const key = project.configFileName ?? "";
     let known = fiaRoots.get(key);
@@ -70,43 +111,42 @@ export function createSession(api: LspApi, SyntaxKind: TsSyntaxKind): FiaSession
   };
 
   return {
-    async checkFile(file, options) {
+    checkFile: (file, options) => inTurn<FileCheck>(async () => {
       // Opening the file is what brings the editor's latest changes into the snapshot
-      const snapshot = await api.getCurrentLanguageServerSnapshot({ openFiles: [file] });
+      const snapshot = await takeSnapshot({ openFiles: [file] });
       opened.add(file);
-      try {
-        const project = await snapshot.getDefaultProjectForFile(file);
-        if (project === undefined || !(await isAppFile(project, file))) return { kind: "skipped" };
-        const source = await project.program.getSourceFile(file);
-        if (source === undefined) return { kind: "skipped" };
-        const problems = await checkFile({ project, SyntaxKind, file, ...(options?.strictErrors !== undefined && { strictErrors: options.strictErrors }) });
-        return { kind: "checked", text: source.text, problems };
-      } finally {
-        await snapshot.dispose();
-      }
-    },
-    async checkOpenProjects(options) {
+      const project = await snapshot.getDefaultProjectForFile(file);
+      if (project === undefined || !(await isAppFile(project, file))) return { kind: "skipped" };
+      const source = await project.program.getSourceFile(file);
+      if (source === undefined) return { kind: "skipped" };
+      if (options?.expect !== undefined && options.expect !== source.text) return { kind: "behind" };
+      return { kind: "checked", text: source.text, problems: await check(project, file, options) };
+    }),
+    explain: (file, line, character, expect) => inTurn(async () => {
+      const snapshot = await takeSnapshot({ openFiles: [file] });
+      opened.add(file);
+      const project = await snapshot.getDefaultProjectForFile(file);
+      if (project === undefined || !(await isAppFile(project, file))) return undefined;
+      if ((await project.program.getSourceFile(file))?.text !== expect) return undefined;
+      return explain({ project, SyntaxKind, file, cache: cacheOf(project), line: line + 1, column: character + 1 });
+    }),
+    checkOpenProjects: (options) => inTurn(async () => {
       const byFile = new Map<string, readonly CheckProblem[]>();
-      const snapshot = await api.getCurrentLanguageServerSnapshot({ openFiles: [...opened] });
-      try {
-        for (const project of snapshot.getProjects()) {
-          for (const file of await project.program.getSourceFileNames()) {
-            if (byFile.has(file) || !(await isAppFile(project, file))) continue;
-            byFile.set(file, await checkFile({ project, SyntaxKind, file, ...(options?.strictErrors !== undefined && { strictErrors: options.strictErrors }) }));
-          }
+      const snapshot = await takeSnapshot({ openFiles: [...opened] });
+      for (const project of snapshot.getProjects()) {
+        for (const file of await project.program.getSourceFileNames()) {
+          if (byFile.has(file) || !(await isAppFile(project, file))) continue;
+          byFile.set(file, await check(project, file, options));
         }
-      } finally {
-        await snapshot.dispose();
       }
       return byFile;
-    },
-    async release(file) {
-      if (!opened.delete(file)) return;
-      const snapshot = await api.getCurrentLanguageServerSnapshot({ closeFiles: [file] });
-      await snapshot.dispose();
-    },
+    }),
+    release: (file) => inTurn(async () => {
+      if (opened.delete(file)) await takeSnapshot({ closeFiles: [file] });
+    }),
     forgetProjects() {
       fiaRoots.clear();
+      caches.clear();
     },
     close() {
       return api.close();

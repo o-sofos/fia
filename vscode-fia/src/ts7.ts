@@ -68,8 +68,12 @@ export interface LspSnapshotChanges {
 
 /** An API session on the language server: `API.fromLSPConnection({ pipe })` from `typescript/async`. */
 export interface LspApi {
-  /** The language server's current snapshot, unsaved editor changes included, after applying `changes`. */
-  getCurrentLanguageServerSnapshot(changes: LspSnapshotChanges): Promise<LspSnapshot>;
+  /**
+   * The language server's current snapshot, unsaved editor changes included,
+   * after applying `changes`. Files that are the same in `base`, a snapshot
+   * not yet disposed, aren't sent again.
+   */
+  getCurrentLanguageServerSnapshot(changes: LspSnapshotChanges, base?: LspSnapshot): Promise<LspSnapshot>;
   /** End the session. */
   close(): Promise<void>;
 }

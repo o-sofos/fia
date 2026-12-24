@@ -299,14 +299,27 @@ export class Names {
 
   private compute(el: RenderElement, seenBefore: ReadonlySet<RenderElement>, referenced: boolean, recursing: boolean): Text {
     if (seenBefore.has(el)) return NONE;
-    const seen = new Set([...seenBefore, el]);
-    return first([
-      ...(referenced ? [] : [() => this.labelledBy(el, seen)]),
-      () => this.attribute(el, "aria-label"),
-      () => this.native(el, seen),
-      ...(recursing || referenced || rolesOf(el).some((r) => NAME_FROM_CONTENT.has(r)) ? [() => this.inside(el, seen)] : []),
-      () => this.attribute(el, "title"),
-    ]);
+    return first(this.steps(el, new Set([...seenBefore, el]), referenced, recursing).map(([, step]) => step));
+  }
+
+  /** Where a name can come from, in the order they are tried. */
+  private steps(el: RenderElement, seen: ReadonlySet<RenderElement>, referenced: boolean, recursing: boolean): readonly (readonly [from: string, step: () => Text])[] {
+    const native = isTag(el, "img", "area") || fixed(el, "type")?.toLowerCase() === "image" ? "alt"
+      : isTag(el, "fieldset") ? "its legend()" : isTag(el, "table") ? "its caption()" : isTag(el, "figure") ? "its figcaption()" : el.tag === "svg:svg" ? "its svgTitle()"
+      : isTag(el, "input") && ["submit", "reset", "button"].includes(fixed(el, "type")?.toLowerCase() ?? "") ? "value" : "its label()";
+    return [
+      ...(referenced ? [] : [["ariaLabelledBy", () => this.labelledBy(el, seen)] as const]),
+      ["ariaLabel", () => this.attribute(el, "aria-label")],
+      [native, () => this.native(el, seen)],
+      ...(recursing || referenced || rolesOf(el).some((r) => NAME_FROM_CONTENT.has(r)) ? [["its text", () => this.inside(el, seen)] as const] : []),
+      ["title", () => this.attribute(el, "title")],
+    ];
+  }
+
+  /** An element's name, and which of its props or parts gives it. */
+  explain(el: RenderElement): { readonly name: Text; readonly from: string | undefined } {
+    const name = this.name(el);
+    return { name, from: this.steps(el, new Set([el]), false, false).find(([, step]) => step().some !== false)?.[0] };
   }
 
   /** What a screen reader calls the element. `placeholder` counts only when asked: it isn't a label. */

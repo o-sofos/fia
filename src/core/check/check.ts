@@ -31,9 +31,15 @@
  */
 
 import { fiaMessage } from "../errors";
+import type { CheckCache } from "./cache";
+import { editAt, type CheckEdit, type CheckFix } from "./fixes";
+import { explainAt } from "./explain";
 import { Interpreter, type CallNode, type TreeFile } from "./render-tree";
 import { FIA_FILE, TypeFacts, defaultInclude, readTreeFile } from "./tree-file";
-import { TreeRules } from "./tree-rules";
+import { TreeRules, type PlacedFinding } from "./tree-rules";
+
+export { CheckCache } from "./cache";
+export type { CheckEdit, CheckFix } from "./fixes";
 
 // =============================================================================
 // The part of the TypeScript 7 API that check() uses. Declared structurally
@@ -245,6 +251,26 @@ export interface CheckProblem {
   readonly endColumn: number;
   /** What is wrong and how to fix it, starting with `[Fia W1xx]` and ending with a link to the errors page. */
   readonly message: string;
+  /** Other code the problem is about: what stops the event, the element around it, the value that may be missing. */
+  readonly related?: readonly CheckRelated[];
+  /** Changes that settle it, the best one first. */
+  readonly fixes?: readonly CheckFix[];
+}
+
+/** Code a {@link CheckProblem} is about, besides the place it is reported at. */
+export interface CheckRelated {
+  /** The file's absolute path. */
+  readonly file: string;
+  /** 1-based line. */
+  readonly line: number;
+  /** 1-based column. */
+  readonly column: number;
+  /** 1-based line where the code ends. */
+  readonly endLine: number;
+  /** 1-based column just past the end of the code. */
+  readonly endColumn: number;
+  /** What it has to do with the problem, e.g. `<form> is rendered here`. */
+  readonly message: string;
 }
 
 const RESULT_FILE = /(?:^|\/)core\/result\/result(?:\.d)?\.ts$/i;
@@ -372,6 +398,8 @@ export interface CheckFileOptions {
   readonly SyntaxKind: TsSyntaxKind;
   /** The file's absolute path. */
   readonly file: string;
+  /** What to keep from one check to the next, so that a check after a keystroke is fast. */
+  readonly cache?: CheckCache;
   /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
    * and `try`/`catch` statements (W111). Default `true`; set to `false` to opt out.
@@ -411,29 +439,114 @@ export async function checkFile(options: CheckFileOptions): Promise<CheckProblem
   const file = await options.project.program.getSourceFile(options.file);
   if (file === undefined || file.isDeclarationFile) return [];
   const { project, SyntaxKind: K } = options;
-  const { files } = await readProject(project, K, undefined);
+  const { files } = await readProject(project, K, undefined, options.cache !== undefined ? { cache: options.cache, file: file.fileName } : undefined);
   const tree = files.get(file.fileName);
   if (tree === undefined) return [];
   const rules = new TreeRules(new Interpreter(K, files), { strict: options.accessibility !== "proven" });
   return checkSource(file, project, K, options.strictErrors !== false, tree, rules);
 }
 
+/** What {@link explain} says about a piece of code. */
+export interface CheckHover {
+  /** 1-based line where the code it is about starts. */
+  readonly line: number;
+  /** 1-based column where it starts. */
+  readonly column: number;
+  /** 1-based line where it ends. */
+  readonly endLine: number;
+  /** 1-based column just past its end. */
+  readonly endColumn: number;
+  /** What to show, a line each, in Markdown. */
+  readonly lines: readonly string[];
+}
+
+/**
+ * What the check knows about the code at a position, for an editor's hover.
+ * On an element's name: its role, its accessible name and where that comes
+ * from. On a handler: which elements it hears the event from, which control
+ * a keyboard reaches it with, and what stops the event on the way.
+ *
+ * @param options - As for {@link checkFile}, with the 1-based `line` and `column` to explain
+ * @returns What to show, or undefined where there is nothing to say
+ *
+ * @example
+ * ```ts nocheck
+ * const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column: 6 });
+ * // hover.lines, on the onclick of a list:
+ * // `click` · Fia's one listener on `document` calls it
+ * // Hears it from `<ul>`, and from `<li>` and `<button>` inside.
+ * // Keyboard: Enter or Space on `<button>`.
+ * ```
+ */
+export async function explain(options: CheckFileOptions & { readonly line: number; readonly column: number }): Promise<CheckHover | undefined> {
+  const { project, SyntaxKind: K } = options;
+  const { files } = await readProject(project, K, undefined, options.cache !== undefined ? { cache: options.cache, file: undefined } : undefined);
+  const tree = [...files.values()].find((f) => f.file.fileName === options.file);
+  if (tree === undefined) return undefined;
+  const lines = tree.source.split("\n");
+  if (options.line > lines.length) return undefined;
+  const offset = lines.slice(0, options.line - 1).reduce((sum, l) => sum + l.length + 1, 0) + options.column - 1;
+  const interpreter = new Interpreter(K, files);
+  const said = explainAt(tree, offset, new TreeRules(interpreter), interpreter, K);
+  if (said === undefined) return undefined;
+  const { text: _, ...range } = editAt(tree.file, said.node.getStart(tree.file), said.node.end, "");
+  return { ...range, lines: said.lines };
+}
+
 /**
  * Format a problem the way compilers do, `file:line:column - error W104: message`,
- * so editors and terminals link to the place.
+ * so editors and terminals link to the place. The lines below it, if any, are
+ * the other code it is about and the changes that settle it.
  *
  * @param problem - A problem from {@link check}
- * @param cwd - Print the path relative to this directory (default: absolute)
- * @returns One line of text
+ * @param cwd - Print paths relative to this directory (default: absolute)
+ * @returns One line of text, then one for each related place and each fix
  *
  * @example
  * ```ts nocheck
  * for (const problem of await check(options)) console.error(formatProblem(problem, process.cwd()));
+ * // app.ts:7:5 - error W104: [Fia W104] count.value is read once while rendering, ...
+ * //   fix: Pass the signal itself: count
  * ```
  */
 export function formatProblem(problem: CheckProblem, cwd?: string): string {
-  const file = cwd !== undefined && problem.file.startsWith(cwd + "/") ? problem.file.slice(cwd.length + 1) : problem.file;
-  return `${file}:${problem.line}:${problem.column} - error ${problem.code}: ${problem.message}`;
+  const at = (p: { readonly file: string; readonly line: number; readonly column: number }): string =>
+    `${cwd !== undefined && p.file.startsWith(cwd + "/") ? p.file.slice(cwd.length + 1) : p.file}:${p.line}:${p.column}`;
+  return [
+    `${at(problem)} - error ${problem.code}: ${problem.message}`,
+    ...(problem.related ?? []).map((r) => `  ${at(r)} - ${r.message}`),
+    ...(problem.fixes ?? []).map((f) => `  ${f.applicability === "safe" ? "fix" : "possible fix"}: ${f.title}`),
+  ].join("\n");
+}
+
+/**
+ * Apply edits to a file's text: those of one {@link CheckFix}, or of several
+ * fixes of the same file. An edit that overlaps one before it is left out.
+ *
+ * @param source - The file's text, as it was checked
+ * @param edits - The edits, in any order
+ * @returns The new text
+ *
+ * @example
+ * ```ts nocheck
+ * const problems = await checkFile({ project, SyntaxKind, file });
+ * // the changes that need nobody's judgement
+ * const safe = problems.flatMap((p) => p.fixes?.find((f) => f.applicability === "safe")?.edits ?? []);
+ * await writeFile(file, applyEdits(source, safe));
+ * ```
+ */
+export function applyEdits(source: string, edits: readonly CheckEdit[]): string {
+  const starts = [0];
+  for (let i = source.indexOf("\n"); i !== -1; i = source.indexOf("\n", i + 1)) starts.push(i + 1);
+  const offset = (line: number, column: number): number => (starts[line - 1] ?? source.length) + column - 1;
+  const parts: string[] = [];
+  let from = 0;
+  for (const { start, end, text } of edits.map((e) => ({ start: offset(e.line, e.column), end: offset(e.endLine, e.endColumn), text: e.text })).sort((a, b) => a.start - b.start || a.end - b.end)) {
+    if (start < from) continue;
+    parts.push(source.slice(from, start), text);
+    from = end;
+  }
+  return parts.join("") + source.slice(from);
 }
 
 /** A property access: `expression.name`, or `expression?.name`. */
@@ -484,7 +597,7 @@ interface Access {
  * All of them come first, because whether a component is right can depend on
  * what calls it.
  */
-async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileName: string) => boolean) | undefined): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile> }> {
+async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileName: string) => boolean) | undefined, cached?: { readonly cache: CheckCache; readonly file: string | undefined }): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile> }> {
   const fileNames = await project.program.getSourceFileNames();
   // Fia's own source (core/ and testing/) is wherever its reactivity module is (a checkout mapped with `paths` included)
   const fiaRoots = fileNames.flatMap((f) => {
@@ -493,14 +606,21 @@ async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileN
   });
   const wanted = fileNames.filter(include ?? ((f: string) => defaultInclude(f) && !fiaRoots.some((root) => f.startsWith(root))));
   const facts = new TypeFacts(project, K);
+  // The file to check, if any, is always read again: the compiler takes questions about its own snapshot's nodes only
+  const known = await cached?.cache.refresh(project, K, fileNames);
   const sources: TsSourceFile[] = [];
   const files = new Map<string, TreeFile>();
   const asked = new Set(wanted);
   for (let next = wanted; next.length > 0;) {
     const own = next === wanted;
     const read = await Promise.all(next.map(async (name) => {
+      const before = name === cached?.file ? undefined : known?.get(name);
+      if (before !== undefined) return { file: before.tree.file, ...before };
       const file = await project.program.getSourceFile(name);
-      return file === undefined || file.isDeclarationFile ? undefined : { file, ...(await readTreeFile(file, project, K, facts)) };
+      if (file === undefined || file.isDeclarationFile) return undefined;
+      const read_ = await readTreeFile(file, project, K, facts);
+      cached?.cache.keep(name, read_);
+      return { file, ...read_ };
     }));
     const more = new Set<string>();
     for (const r of read) {
@@ -540,12 +660,16 @@ async function checkSource(
   const isExprStmt = (n: TsNode): n is ExpressionWrapperNode => n.kind === K.ExpressionStatement;
 
   const problems: CheckProblem[] = [];
-  const report = (code: CheckProblem["code"], node: TsNode, message: string): void => {
-    const start = file.getLineAndCharacterOfPosition(node.getStart(file));
-    const end = file.getLineAndCharacterOfPosition(node.end);
+  const rangeOf = (node: TsNode, of: TsSourceFile): Omit<CheckRelated, "message"> => {
+    const start = of.getLineAndCharacterOfPosition(node.getStart(of));
+    const end = of.getLineAndCharacterOfPosition(node.end);
+    return { file: of.fileName, line: start.line + 1, column: start.character + 1, endLine: end.line + 1, endColumn: end.character + 1 };
+  };
+  const report = (code: CheckProblem["code"], node: TsNode, message: string, fixes: readonly CheckFix[] = [], related: PlacedFinding["related"] = []): void => {
     problems.push({
-      code, file: file.fileName, line: start.line + 1, column: start.character + 1,
-      endLine: end.line + 1, endColumn: end.character + 1, message: fiaMessage(code, message),
+      code, ...rangeOf(node, file), message: fiaMessage(code, message),
+      ...(related.length > 0 && { related: related.map(({ spot, says }) => ({ ...rangeOf(spot.node, spot.file.file), message: says })) }),
+      ...(fixes.length > 0 && { fixes }),
     });
   };
   const sorted = (list: CheckProblem[]): CheckProblem[] => list.sort((a, b) => a.line - b.line || a.column - b.column);
@@ -567,13 +691,13 @@ async function checkSource(
       let next = i + 1;
       while (next < lines.length && /^\s*(?:\/\/.*)?$/.test(lines[next]!)) next++;
       const own = problems.filter((p) => p.code === code && p.line === next + 1);
-      const say = (message: string): void => {
-        problems.push({ code: "W122", file: file.fileName, line: i + 1, column: m[1]!.length + 1, endLine: i + 1, endColumn: line.length + 1, message: fiaMessage("W122", message) });
+      const say = (message: string, fixes: readonly CheckFix[] = []): void => {
+        problems.push({ code: "W122", file: file.fileName, line: i + 1, column: m[1]!.length + 1, endLine: i + 1, endColumn: line.length + 1, message: fiaMessage("W122", message), ...(fixes.length > 0 && { fixes }) });
       };
       if (!/^W2\d\d$/.test(code)) say(`@fia-allow names the accessibility rule it allows: // @fia-allow W203: why this is accessible anyway. ${code === "" ? "This one names none." : `${code} can't be allowed: it is reported only when the code can't work.`}`);
       else if (reason === "") say(`@fia-allow ${code} gives no reason. Say why this is accessible anyway, so the next reader can check it: // @fia-allow ${code}: the reason.`);
       else if (own.length > 0) for (const p of own) problems.splice(problems.indexOf(p), 1);
-      else if (rules.strict) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`);
+      else if (rules.strict) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`, [{ title: "Remove this comment", applicability: "safe", edits: [editAt(file, at, Math.min(at + line.length + 1, file.end), "")] }]);
     });
     return sorted(problems);
   };
@@ -745,7 +869,7 @@ async function checkSource(
 
   // 2. What this file renders
   const { fia } = tree;
-  for (const { code, node, message } of rules.check(tree)) report(code, node, message);
+  for (const { code, node, message, fixes, related } of rules.check(tree)) report(code, node, message, fixes, related);
   if (fia.size === 0) return allowed();
 
   // 3. Which accesses are on a writable signal (one batched request)
@@ -781,6 +905,21 @@ async function checkSource(
     return found;
   };
   const reported = new Set<TsNode>();
+  const importsComputed = /\bimport\s*\{[^}]*(?<=[\s{,])\$(?=[\s,}])/.test(tree.source);
+  /** W104's fix: `p(count.value)` becomes `p(count)`, and `p(count.value + 1)` becomes `p($(() => count.value + 1))`. */
+  const passed = (arg: TsNode, a: Access): readonly CheckFix[] => {
+    // The argument, or the prop in it, that has the read
+    let whole = arg;
+    while (whole.kind === K.ObjectLiteralExpression) {
+      const property = whole.forEachChild((p) => (p.getStart(file) <= a.node.getStart(file) && a.node.end <= p.end ? p : undefined));
+      if (property?.kind !== K.PropertyAssignment) return [];
+      whole = (property as TsNode & { readonly initializer: TsNode }).initializer;
+    }
+    const start = whole.getStart(file);
+    const signal = text(a.target);
+    if (whole === a.node) return [{ title: `Pass the signal itself: ${signal}`, applicability: "safe", edits: [editAt(file, start, whole.end, signal)] }];
+    return importsComputed ? [{ title: "Derive it with $(() => ...), so it updates", applicability: "safe", edits: [editAt(file, start, whole.end, `$(() => ${text(whole)})`)] }] : [];
+  };
 
   for (const [call, kind] of fia) {
     if (kind === "mount") continue;
@@ -816,7 +955,7 @@ async function checkSource(
           if (!a.read || reported.has(a.node)) continue;
           reported.add(a.node);
           const signal = text(a.target);
-          report("W104", a.node, `${text(a.node)} is read once while rendering, so ${name}() shows its first value and never updates. Pass the signal itself (${signal}), or derive the value: $(() => ...${text(a.node)}...).`);
+          report("W104", a.node, `${text(a.node)} is read once while rendering, so ${name}() shows its first value and never updates. Pass the signal itself (${signal}), or derive the value: $(() => ...${text(a.node)}...).`, passed(arg, a));
         }
       }
     }

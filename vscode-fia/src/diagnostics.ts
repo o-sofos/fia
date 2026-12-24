@@ -1,24 +1,27 @@
 /**
  * How a `fia/check` problem shows in the editor: the range to underline, the
  * severity the user chose for its kind, the message without the parts the
- * editor already shows, and the errors-page link the code opens. Plain data,
- * no VS Code API, so it is tested without an editor.
+ * editor already shows, the errors-page link the code opens, the other code
+ * it is about, and its quick fixes. Plain data, no VS Code API, so it is
+ * tested without an editor.
  */
-import type { CheckProblem } from "../../src/core/check/check";
+import type { CheckEdit, CheckProblem } from "../../src/core/check/check";
 
 /** A diagnostic severity, as the settings spell it. */
 export type Severity = "error" | "warning" | "information" | "hint";
 
 /** The severity of each kind of problem, from the `fia.check.severity.*` settings. */
 export interface SeveritySettings {
+  /** W2xx: what someone can't use, or can't be shown to be able to use. */
+  readonly accessibility: Severity;
   /** W1xx: code that misbehaves at run time. */
   readonly mistakes: Severity;
   /** P3xx: code that works but is measurably slow. */
   readonly performance: Severity;
 }
 
-/** The defaults: a mistake is a warning, a slow spot is information. */
-export const DEFAULT_SEVERITIES: SeveritySettings = { mistakes: "warning", performance: "information" };
+/** The defaults: what keeps people out is an error, a mistake is a warning, a slow spot is information. */
+export const DEFAULT_SEVERITIES: SeveritySettings = { accessibility: "error", mistakes: "warning", performance: "information" };
 
 /** A 0-based position, as editors count. */
 export interface Position {
@@ -26,10 +29,14 @@ export interface Position {
   readonly character: number;
 }
 
-/** A diagnostic, ready to turn into a `vscode.Diagnostic`. */
-export interface DiagnosticData {
+/** A stretch of a document. */
+export interface Span {
   readonly start: Position;
   readonly end: Position;
+}
+
+/** A diagnostic, ready to turn into a `vscode.Diagnostic`. */
+export interface DiagnosticData extends Span {
   readonly severity: Severity;
   /** What is wrong and how to fix it. */
   readonly message: string;
@@ -37,7 +44,23 @@ export interface DiagnosticData {
   readonly code: CheckProblem["code"];
   /** The code's entry on the errors page. */
   readonly href: string;
+  /** The other code it is about. */
+  readonly related: readonly (Span & { readonly file: string; readonly message: string })[];
 }
+
+/** A quick fix, ready to turn into a `vscode.CodeAction`. */
+export interface ActionData {
+  readonly title: string;
+  /** Whether it is the one to apply without choosing. */
+  readonly preferred: boolean;
+  /** `snippet`: the text as a snippet, with the words to replace selected; undefined when there are none. */
+  readonly edits: readonly (Span & { readonly text: string; readonly snippet: string | undefined })[];
+}
+
+const spanOf = (p: { readonly line: number; readonly column: number; readonly endLine: number; readonly endColumn: number }): Span => ({
+  start: { line: p.line - 1, character: p.column - 1 },
+  end: { line: p.endLine - 1, character: p.endColumn - 1 },
+});
 
 const ERRORS_PAGE = "https://o-sofos.github.io/fia/#/errors#";
 /** `[Fia W104] ... See https://.../errors#w104`: the prefix and the link fiaMessage adds. */
@@ -47,13 +70,58 @@ const MESSAGE = /^\[Fia [WEP]\d{3}\] ([\s\S]*?)(?: See (https:\/\/\S+))?$/;
 export function toDiagnosticData(problem: CheckProblem, severities: SeveritySettings = DEFAULT_SEVERITIES): DiagnosticData {
   const parts = MESSAGE.exec(problem.message);
   return {
-    start: { line: problem.line - 1, character: problem.column - 1 },
-    end: { line: problem.endLine - 1, character: problem.endColumn - 1 },
-    severity: problem.code.startsWith("P") ? severities.performance : severities.mistakes,
+    ...spanOf(problem),
+    severity: problem.code.startsWith("P") ? severities.performance : isAccessibility(problem) ? severities.accessibility : severities.mistakes,
     message: parts?.[1] ?? problem.message,
     code: problem.code,
     href: parts?.[2] ?? ERRORS_PAGE + problem.code.toLowerCase(),
+    related: (problem.related ?? []).map((r) => ({ ...spanOf(r), file: r.file, message: r.message })),
   };
+}
+
+/** The accessibility rules, and the comments that allow what they report. */
+const isAccessibility = (problem: CheckProblem): boolean => problem.code.startsWith("W2") || problem.code === "W122";
+
+const escape = (text: string): string => text.replace(/[\\$}]/g, "\\$&");
+/** A text as a snippet with `placeholder` selected. */
+function snippetOf({ text, placeholder }: CheckEdit): string | undefined {
+  const at = placeholder !== undefined ? text.indexOf(placeholder) : -1;
+  return at === -1 ? undefined : `${escape(text.slice(0, at))}\${1:${escape(placeholder!)}}${escape(text.slice(at + placeholder!.length))}`;
+}
+
+/**
+ * The quick fixes for a problem, `lineText` being the text of its first line.
+ * The last one for an accessibility rule is the way out: a comment that
+ * allows it and says why.
+ */
+export function toActions(problem: CheckProblem, lineText: string): readonly ActionData[] {
+  const fixes = (problem.fixes ?? []).map((fix, i): ActionData => ({
+    title: fix.title,
+    preferred: i === 0 && fix.applicability === "safe",
+    edits: fix.edits.map((e) => ({ ...spanOf(e), text: e.text, snippet: snippetOf(e) })),
+  }));
+  if (!problem.code.startsWith("W2")) return fixes;
+  const above = { line: problem.line - 1, character: 0 };
+  const indent = /^\s*/.exec(lineText)![0];
+  const reason = "why this is accessible anyway";
+  const text = `${indent}// @fia-allow ${problem.code}: ${reason}\n`;
+  return [...fixes, {
+    title: `Allow ${problem.code} here, with a reason`, preferred: false,
+    edits: [{ start: above, end: above, text, snippet: `${indent}// @fia-allow ${problem.code}: \${1:${reason}}\n` }],
+  }];
+}
+
+/** Every change that needs nobody's judgement, one for each problem; of two that overlap, the first. */
+export function safeEdits(problems: readonly CheckProblem[]): readonly (Span & { readonly text: string })[] {
+  const edits = problems.flatMap((p) => p.fixes?.find((f) => f.applicability === "safe")?.edits ?? [])
+    .map((e) => ({ ...spanOf(e), text: e.text }))
+    .sort((a, b) => a.start.line - b.start.line || a.start.character - b.start.character);
+  const kept: (Span & { readonly text: string })[] = [];
+  for (const e of edits) {
+    const last = kept[kept.length - 1]?.end;
+    if (last === undefined || e.start.line > last.line || (e.start.line === last.line && e.start.character >= last.character)) kept.push(e);
+  }
+  return kept;
 }
 
 /** A setting's value as a severity, or the fallback when it is something else. */

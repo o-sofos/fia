@@ -22,6 +22,7 @@ import {
   type QualTag,
 } from "./nesting";
 import { accessibility } from "./a11y";
+import { fixesFor, type CheckFix } from "./fixes";
 import { events, layOut, leaks, listenersOf } from "./event-rules";
 import { singleKeys } from "./keyboard";
 import { alternatives, declKey, truthy, type FnNode, type Frame, type Interpreter, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
@@ -47,12 +48,24 @@ export interface Finding {
   readonly unproven?: boolean;
   /** Whether what calls the component could still settle it. */
   readonly fromCaller?: boolean;
+  /** The attribute it is about, for a fix. */
+  readonly attr?: string;
+  /** Whether removing `attr` changes nothing for anyone. */
+  readonly moot?: boolean;
+  /** Other code it is about, and what that does: `this may be undefined`. */
+  readonly related?: readonly { readonly spot: Spot; readonly says: string }[];
   /** The message, given how to name an element: `Row() → tr()`. */
   readonly message: (name: (el: RenderElement) => string) => string;
 }
 
 /** A finding, placed in the file that is checked. */
-export interface PlacedFinding { readonly code: CheckProblem["code"]; readonly node: TsNode; readonly message: string }
+export interface PlacedFinding {
+  readonly code: CheckProblem["code"];
+  readonly node: TsNode;
+  readonly message: string;
+  readonly fixes?: readonly CheckFix[];
+  readonly related?: readonly { readonly spot: Spot; readonly says: string }[];
+}
 
 // =============================================================================
 // Where a finding is reported
@@ -196,6 +209,11 @@ export class TreeRules {
 
   private rootOf(file: TreeFile, fn: FnNode): Root | undefined { return this.rootsOf(file).get(fn); }
 
+  /** What each function of a file renders, and its top level, with what is wrong there. */
+  trees(file: TreeFile): readonly { readonly nodes: readonly RenderNode[]; readonly found: readonly Finding[] }[] {
+    return [...this.rootsOf(file).values()];
+  }
+
   check(file: TreeFile): PlacedFinding[] {
     const interpreter = this.interpreter;
     const placed: PlacedFinding[] = [];
@@ -235,8 +253,15 @@ export class TreeRules {
         const place = `${group}:${declKey(file.file, node)}`;
         if (done.has(place)) continue;
         done.add(place);
+        const related = [
+          ...(direct || node === at.call ? [] : [{ spot: { node: at.call.expression, file: at.file }, says: `${formatTag(at.tag)} is rendered here` }]),
+          ...(finding.with !== undefined && finding.with !== at && finding.with.call !== node ? [{ spot: { node: finding.with.call.expression, file: finding.with.file }, says: `${formatTag(finding.with.tag)} is rendered here` }] : []),
+          ...(finding.related ?? []).filter((r) => r.spot.node !== node),
+        ];
         placed.push({
-          code: finding.code, node,
+          code: finding.code, node, related,
+          // Reported where a component is used, its element is someone else's to change
+          fixes: direct ? fixesFor(finding, interpreter.K) : [],
           message: finding.message((el) => {
             // Named from the place reported, or from the first call in this function that leads to it
             const list = frames(el);

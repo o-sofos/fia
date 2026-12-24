@@ -6,13 +6,13 @@
  * problem as a diagnostic whose code links to the errors page.
  */
 import * as vscode from "vscode";
-import { DEFAULT_SEVERITIES, readSeverity, toDiagnosticData, type Severity, type SeveritySettings } from "./diagnostics";
+import { DEFAULT_SEVERITIES, readSeverity, safeEdits, toActions, toDiagnosticData, type Severity, type SeveritySettings, type Span } from "./diagnostics";
 import type { CheckProblem } from "../../src/core/check/check";
-import { createSession, type FiaSession } from "./session";
+import { createSession, type FiaSession, type SessionCheckOptions } from "./session";
 import { TS7_EXTENSION_ID, isApiModule, isAstModule, isTs7ExtensionApi, isTs7Sdk, type Ts7Sdk } from "./ts7";
 
 /** How long to wait after a keystroke before checking the file. */
-const CHANGE_DELAY = 250;
+const CHANGE_DELAY = 150;
 /** Other open files are checked a little later: a change in one file can change another's problems. */
 const OTHERS_DELAY = 750;
 /** When the language server hasn't caught up with the editor yet, ask again this soon, this often. */
@@ -21,6 +21,9 @@ const MAX_RETRIES = 20;
 /** If TypeScript 7's language server hasn't started by then, it is probably turned off. */
 const START_TIMEOUT = 20_000;
 const LANGUAGES = new Set(["typescript", "typescriptreact", "javascript", "javascriptreact"]);
+const SELECTOR = [...LANGUAGES].map((language) => ({ scheme: "file", language }));
+/** For `editor.codeActionsOnSave`: every fix that needs nobody's judgement. */
+const FIX_ALL = vscode.CodeActionKind.SourceFixAll.append("fia");
 /** Saving one of these can add or remove Fia from a project. */
 const PROJECT_FILE = /(?:^|[\\/])(?:package\.json|jsr\.json|deno\.jsonc?|[tj]sconfig[^\\/]*\.json)$/;
 
@@ -30,6 +33,8 @@ const SEVERITY: Readonly<Record<Severity, vscode.DiagnosticSeverity>> = {
   information: vscode.DiagnosticSeverity.Information,
   hint: vscode.DiagnosticSeverity.Hint,
 };
+
+const rangeOf = ({ start, end }: Span): vscode.Range => new vscode.Range(start.line, start.character, end.line, end.character);
 
 /** Called by VS Code when a TypeScript or JavaScript file opens. */
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -45,11 +50,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const retries = new Map<string, number>();
   /** Open files whose last check found them in a Fia project: the ones to re-check when another file changes. */
   const fiaDocuments = new Set<string>();
+  /** Each open file's last check, for its quick fixes: the text they are for, and the problems with their diagnostics. */
+  const checked = new Map<string, { readonly text: string; readonly problems: readonly CheckProblem[]; readonly diagnostics: readonly vscode.Diagnostic[] }>();
 
   const config = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration("fia.check");
   const enabled = (): boolean => config().get<boolean>("enable", true);
-  const strictErrors = (): boolean => config().get<boolean>("strictErrors", true);
+  const options = (): SessionCheckOptions => ({
+    strictErrors: config().get<boolean>("strictErrors", true),
+    accessibility: config().get<string>("accessibility", "strict") === "proven" ? "proven" : "strict",
+  });
   const severities = (): SeveritySettings => ({
+    accessibility: readSeverity(config().get<unknown>("severity.accessibility"), DEFAULT_SEVERITIES.accessibility),
     mistakes: readSeverity(config().get<unknown>("severity.mistakes"), DEFAULT_SEVERITIES.mistakes),
     performance: readSeverity(config().get<unknown>("severity.performance"), DEFAULT_SEVERITIES.performance),
   });
@@ -57,8 +68,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const chosen = severities();
     return problems.map((problem) => {
       const data = toDiagnosticData(problem, chosen);
-      const range = new vscode.Range(data.start.line, data.start.character, data.end.line, data.end.character);
-      const diagnostic = new vscode.Diagnostic(range, data.message, SEVERITY[data.severity]);
+      const diagnostic = new vscode.Diagnostic(rangeOf(data), data.message, SEVERITY[data.severity]);
+      diagnostic.relatedInformation = data.related.map((r) => new vscode.DiagnosticRelatedInformation(new vscode.Location(vscode.Uri.file(r.file), rangeOf(r)), r.message));
       diagnostic.source = "fia";
       diagnostic.code = { value: data.code, target: vscode.Uri.parse(data.href) };
       return diagnostic;
@@ -86,6 +97,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     timers.delete(key);
     retries.delete(key);
     fiaDocuments.delete(key);
+    checked.delete(key);
     collection.delete(uri);
   };
 
@@ -93,10 +105,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const current = session;
     if (current === undefined || doc.isClosed) return;
     const key = doc.uri.toString();
-    const version = doc.version;
+    const text = doc.getText();
     let result;
     try {
-      result = await current.checkFile(doc.uri.fsPath, { strictErrors: strictErrors() });
+      result = await current.checkFile(doc.uri.fsPath, { ...options(), expect: text });
     } catch (error) {
       log.warn(`Checking ${vscode.workspace.asRelativePath(doc.uri)} failed: ${String(error)}`);
       return;
@@ -104,11 +116,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (current !== session || doc.isClosed) return;
     if (result.kind === "skipped") {
       fiaDocuments.delete(key);
+      checked.delete(key);
       collection.delete(doc.uri);
       return;
     }
     // The language server may not have the latest keystrokes yet: ask again shortly
-    if (doc.version !== version || result.text !== doc.getText()) {
+    if (result.kind === "behind" || result.text !== doc.getText()) {
       const attempt = (retries.get(key) ?? 0) + 1;
       retries.set(key, attempt);
       if (attempt <= MAX_RETRIES) schedule(doc, RETRY_DELAY);
@@ -117,7 +130,49 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
     retries.delete(key);
     fiaDocuments.add(key);
-    collection.set(doc.uri, toDiagnostics(result.problems));
+    const diagnostics = toDiagnostics(result.problems);
+    checked.set(key, { text: result.text, problems: result.problems, diagnostics });
+    collection.set(doc.uri, diagnostics);
+  }
+
+  /** The quick fixes for the problems at a range, and "fix all" for a whole file. */
+  function actions(doc: vscode.TextDocument, range: vscode.Range, context: vscode.CodeActionContext): vscode.CodeAction[] {
+    const last = checked.get(doc.uri.toString());
+    // Fixes are for the text that was checked: after a keystroke the next check brings new ones
+    if (last === undefined || last.text !== doc.getText()) return [];
+    const wants = (kind: vscode.CodeActionKind): boolean => context.only === undefined || context.only.contains(kind);
+    const found: vscode.CodeAction[] = [];
+    if (wants(vscode.CodeActionKind.QuickFix)) {
+      last.problems.forEach((problem, i) => {
+        const diagnostic = last.diagnostics[i]!;
+        if (diagnostic.range.intersection(range) === undefined) return;
+        for (const data of toActions(problem, doc.lineAt(problem.line - 1).text)) {
+          const action = new vscode.CodeAction(data.title, vscode.CodeActionKind.QuickFix);
+          action.diagnostics = [diagnostic];
+          action.isPreferred = data.preferred;
+          action.edit = new vscode.WorkspaceEdit();
+          action.edit.set(doc.uri, data.edits.map((e) => (e.snippet !== undefined
+            ? new vscode.SnippetTextEdit(rangeOf(e), new vscode.SnippetString(e.snippet))
+            : new vscode.TextEdit(rangeOf(e), e.text))));
+          found.push(action);
+        }
+      });
+    }
+    const all = safeEdits(last.problems);
+    if (context.only?.contains(FIX_ALL) === true && all.length > 0) {
+      const action = new vscode.CodeAction("Fix everything Fia can fix safely", FIX_ALL);
+      action.edit = new vscode.WorkspaceEdit();
+      action.edit.set(doc.uri, all.map((e) => new vscode.TextEdit(rangeOf(e), e.text)));
+      found.push(action);
+    }
+    return found;
+  }
+
+  async function hover(doc: vscode.TextDocument, position: vscode.Position): Promise<vscode.Hover | undefined> {
+    if (session === undefined || !fiaDocuments.has(doc.uri.toString()) || !config().get<boolean>("hover", true)) return undefined;
+    const said = await session.explain(doc.uri.fsPath, position.line, position.character, doc.getText()).catch((error: unknown) => void log.warn(`Hover failed: ${String(error)}`));
+    if (said === undefined) return undefined;
+    return new vscode.Hover(new vscode.MarkdownString(said.lines.join("  \n")), new vscode.Range(said.line - 1, said.column - 1, said.endLine - 1, said.endColumn - 1));
   }
 
   /** Each time TypeScript's language server (re)starts: open a new API session on it. */
@@ -128,6 +183,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     session = undefined;
     collection.clear();
     fiaDocuments.clear();
+    checked.clear();
     await previous?.close().catch(() => undefined);
     if (!isTs7Sdk(sdk)) {
       log.error("This version of the TypeScript 7 extension hands out no API session. Update it to 1.1 or later.");
@@ -195,9 +251,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (!enabled()) {
         collection.clear();
         fiaDocuments.clear();
+        checked.clear();
       }
       scheduleAll(0);
     }),
+    vscode.languages.registerCodeActionsProvider(SELECTOR, { provideCodeActions: actions }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix, FIX_ALL] }),
+    vscode.languages.registerHoverProvider(SELECTOR, { provideHover: hover }),
     vscode.commands.registerCommand("fia.checkOpenProjects", async () => {
       const current = session;
       if (current === undefined) {
@@ -206,7 +265,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       const byFile = await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: "Fia: checking open projects" },
-        () => current.checkOpenProjects({ strictErrors: strictErrors() }),
+        () => current.checkOpenProjects(options()),
       );
       let count = 0;
       for (const [file, problems] of byFile) {

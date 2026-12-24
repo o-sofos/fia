@@ -74,7 +74,7 @@ const article = (word: string): string => `${/^[aeio]/.test(word) ? "an" : "a"} 
 const isTag = (el: RenderElement, ...tags: readonly string[]): boolean => tags.some((t) => el.tag === `html:${t}`);
 
 /** Whether Enter or Space on this element clicks it: undefined when the source doesn't say. */
-function clicksFromKeyboard(el: RenderElement): boolean | undefined {
+export function clicksFromKeyboard(el: RenderElement): boolean | undefined {
   if (isTag(el, "input")) {
     const type = el.attrs.get("type")?.value;
     if (type === undefined) return el.open ? undefined : false;
@@ -417,7 +417,7 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
     ];
     const act = trace.acts.find((a) => (a.kind === "write" || a.kind === "call") && !a.optional && !ends.some((t) => t.acts.some((b) => a.key !== "" && b.key === a.key)));
     if (act === undefined) return;
-    add("W245", el, (say) => `${say(el)} acts as soon as it is pressed (${l.name}), so people who touch it by mistake can't slide off to cancel. Use onclick, which waits for the release. To keep focus where it is, call only preventDefault() here.${wcag("2.5.2")}`, { spot: l.spot });
+    add("W245", el, (say) => `${say(el)} acts as soon as it is pressed (${l.name}), so people who touch it by mistake can't slide off to cancel. Use onclick, which waits for the release. To keep focus where it is, call only preventDefault() here.${wcag("2.5.2")}`, { spot: l.spot, ...(l.how === "fia" || l.name.startsWith("on") ? { attr: `on${l.type}` } : {}) });
   }
 
   /** W244: something only hovering shows. */
@@ -488,7 +488,7 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
       if (found.some((f) => f.code === "W219" && f.at === el)) continue; // which says so too
       const item = ITEMS.has(role);
       add("W221", el, (say) => `${say(el)} has role: "${role}" but ${can === undefined ? "nothing proves that it can" : "can't"} take focus, so a keyboard never gets to it. ${item ? `Add tabIndex: 0 to the current one and tabIndex: -1 to the rest, and move focus with the arrow keys; or keep focus on the element around them and point its ariaActiveDescendant at the current one` : `Add tabIndex: 0, or use the native element`}.${wcag("2.1.1")}`, {
-        unproven: can === undefined || !p.onPage, fromCaller: (item && !p.onPage) || el.open,
+        unproven: can === undefined || !p.onPage, fromCaller: (item && !p.onPage) || el.open, ...(item ? {} : { attr: "tabindex" }),
       });
     }
   }
