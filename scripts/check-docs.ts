@@ -37,6 +37,7 @@ import { apiMarkdown } from "../src/docs/lib/api-md";
 import { resolveLink } from "../src/docs/lib/links";
 import { CHECKED_LANGS, collectLinks, parse, parseInline, type Block } from "../src/docs/lib/markdown";
 import { buildPages, type Page } from "../src/docs/lib/site-model";
+import { MISTAKES } from "../src/docs/ui/mistakes";
 import { buildDocs } from "./build-docs";
 
 /** Files in docs/ that belong to GitHub Pages, not to the build */
@@ -260,7 +261,10 @@ await time("samples", async () => {
   let n = 0;
   // README is checked like a page
   const readmePage = { slug: "readme", file: "README.md", blocks: readmeBlocks } as Page;
-  for (const p of [...pages, readmePage]) {
+  // So are the landing page's mistakes: each must still be one
+  const homeBlocks = MISTAKES.map(({ source }): Block => ({ type: "code", lang: "ts", meta: "", code: source, line: 0 }));
+  const homePage = { slug: "home", file: "src/docs/ui/mistakes.ts", blocks: homeBlocks } as Page;
+  for (const p of [...pages, readmePage, homePage]) {
     if (!p.file) continue;
     walk(p.blocks, (b) => {
       if (b.type !== "code" || !CHECKED_LANGS.has(b.lang) || /\bnocheck\b/.test(b.meta)) return;
