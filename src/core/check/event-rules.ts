@@ -230,11 +230,21 @@ export function deliver(type: string, start: Place, listeners: readonly Listener
   return { heard, ended: undefined, by: undefined };
 }
 
+const pagePresses = new WeakMap<Interpreter, boolean>();
+
+/** Whether a listener on `document` somewhere in the project may handle any button's click; Fia's own only runs its handlers. */
+function hearsPage(interpreter: Interpreter): boolean {
+  let known = pagePresses.get(interpreter);
+  if (known === undefined) {
+    known = [...interpreter.files.values()].some((f) => f.globalListeners.some((g) => g.does === "add" && (g.type === undefined || PRESS.has(g.type))) && !FIA_DELEGATION.test(f.file.fileName));
+    pagePresses.set(interpreter, known);
+  }
+  return known;
+}
+
 /** Check the listeners of one tree. */
 export function events(places: readonly Place[], interpreter: Interpreter, found: Finding[]): void {
   const listeners = listenersOf(places);
-  /** A listener on `document` somewhere in the project may handle any button's click; Fia's own only runs its handlers. */
-  const hearsPage = [...interpreter.files.values()].some((f) => !FIA_DELEGATION.test(f.file.fileName) && f.globalListeners.some((g) => g.does === "add" && (g.type === undefined || PRESS.has(g.type))));
   const steps = new Map<Closure, readonly HandlerStep[]>();
   const does = (l: Listener): readonly HandlerStep[] => l.handlers.flatMap((h) => {
     let s = steps.get(h);
@@ -349,7 +359,7 @@ export function events(places: readonly Place[], interpreter: Interpreter, found
   function idle(): void {
     for (const place of places) {
       const { el } = place;
-      if (!isTag(el, "button") || !place.onPage || el.open || el.escaped || hearsPage) continue;
+      if (!isTag(el, "button") || !place.onPage || el.open || el.escaped || hearsPage(interpreter)) continue;
       if (place.ancestors.some((a) => a.escaped || a.open)) continue;
       if (["disabled", "hidden", "popovertarget", "commandfor", "command", "form", "inert", "id"].some((a) => present(el, a) !== false)) continue;
       if (place.ancestors.some((a) => present(a, "hidden") !== false || present(a, "inert") !== false)) continue;

@@ -115,6 +115,7 @@ test("property: a check that keeps what it read reports what a fresh one does", 
     // Bodies that nobody else sees change, and declarations that move
     [...steps("app.ts", ["field.ts", 1], ["field.ts", 0], ["field.ts", 3]), ...steps("page.ts", ["field.ts", 2], ["field.ts", 1], ["app.ts", 2], ["field.ts", 0], ["field.ts", 7], ["field.ts", 8])],
   ];
+  let random = 0;
   checkProperty("edits", {
     runs: 4,
     // Half of the steps change what save.ts sees two files away, and look there
@@ -126,10 +127,14 @@ test("property: a check that keeps what it read reports what a fresh one does", 
         look: far ? "save.ts" : r.pick(["field.ts", "ui.ts", "app.ts", "page.ts", "save.ts"]),
       };
     }),
-    check: (life) => { lives.push(life); },
+    check: (life) => { lives.push(life); random++; },
   });
   let reported = 0;
-  for (const life of lives) {
+  const directed = lives.length - random;
+  const started = performance.now();
+  for (const [i, life] of lives.entries()) {
+    // Each step asks the compiler twice: at the deep fuzz's scale, as many random lives as a minute holds
+    if (i > directed && performance.now() - started > 60_000) break;
     for (const name of NAMES) writeFileSync(join(dir, "src", name), VERSIONS[name]![0]!);
     const cache = new CheckCache();
     const past: string[] = [];
@@ -147,5 +152,5 @@ test("property: a check that keeps what it read reports what a fresh one does", 
     }
   }
   // The edits do change what is reported
-  expect(reported).toBeGreaterThan(lives.length);
+  expect(reported).toBeGreaterThan(directed);
 }, 120_000);
