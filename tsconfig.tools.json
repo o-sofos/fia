@@ -10,6 +10,7 @@
     "tsBuildInfoFile": "./tools.tsbuildinfo"
   },
   "include": [
+    "dev.ts",
     "bench",
     "scripts/size.ts",
     "scripts/coverage-gate.ts",

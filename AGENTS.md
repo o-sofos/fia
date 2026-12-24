@@ -146,7 +146,7 @@ The `create-fia` npm package (`bun create fia my-app`): `index.js` (plain ESM, r
 
 ## Dev server & sandbox
 
-`bun run dev` runs `dev.ts`: a Bun server that transpiles `.ts` on the fly, injects an import map (`fia` → `/src/core/mod.ts`) plus a reload-on-change websocket into `index.html`, and serves `/src/example.ts` → `src/examples_launcher.ts` → `src/playground/index.ts`. Use `src/playground/` as the scratch area for manual testing; `src/examples/` holds the larger demo pages.
+`bun run dev` runs `dev.ts`, which serves `src/example.ts` on port 4000 with Fia's own dev server (`fia/build`), so a change to `dev()` can be tried here. There is no `index.html`: `src/example.ts` describes the page with `html()`, `head()` and `body()`, and `src/playground/index.ts` is another such page. Use `src/playground/` as the scratch area for manual testing; `src/examples/` holds the larger demo pages.
 
 ## Tests
 
