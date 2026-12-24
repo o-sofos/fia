@@ -84,16 +84,30 @@ function clicksFromKeyboard(el: RenderElement): boolean | undefined {
   return focusable(el) === false ? false : focusable(el);
 }
 
-/** Whether two values a handler may write can be the same. */
-function agree(a: Value | undefined, b: Value | undefined): boolean {
-  if (a === undefined || b === undefined) return true;
-  return alternatives(a).some((x) => alternatives(b).some((y) => x.k !== "lit" || y.k !== "lit" || x.v === y.v));
+const TOKEN = /\u0001([^\u0002]*)\u0002/g;
+
+/** Whether two handlers may do it with the same thing. `call`: a call with a fixed value is about that value only. */
+function agree(a: Act, b: Act): boolean {
+  if (a.value === undefined || b.value === undefined) return true;
+  const fixed = (v: Value): v is Extract<Value, { k: "lit" }> => v.k === "lit";
+  const as = alternatives(a.value);
+  const bs = alternatives(b.value);
+  if (as.some((x) => fixed(x) && bs.some((y) => fixed(y) && x.v === y.v))) return true;
+  const open = [as, bs].map((list) => list.some((v) => !fixed(v)));
+  if (!open[0] && !open[1]) return false;
+  if (open[0] !== open[1]) return a.kind !== "call";
+  if (a.source === undefined || b.source === undefined || a.source === b.source) return true;
+  // `row-${row.id}` and `tab-${tab.id}`, or an item of one list and of another
+  const shape = (s: string): string => s.replace(TOKEN, "*");
+  if (shape(a.source) !== shape(b.source) && shape(a.source) !== "*" && shape(b.source) !== "*") return false;
+  const lists = [a.source, b.source].map((s) => [...s.matchAll(TOKEN)].map((m) => /^item of (.*?)(?:\.\w+)*$/.exec(m[1]!)?.[1]).filter((l) => l !== undefined));
+  return lists[0]!.length === 0 || lists[1]!.length === 0 || lists[0]!.some((l) => lists[1]!.includes(l));
 }
 
 /** Whether two handlers change the same thing. */
 function sameAct(a: Act, b: Act): boolean {
   const same = (a.key !== "" && a.key === b.key) || (a.on !== undefined && a.on === b.on && a.on.k !== "?" && a.prop === b.prop);
-  return same && agree(a.value, b.value);
+  return same && agree(a, b);
 }
 
 /** Runs the handlers of one tree for the elements and keys they may be used with. */
@@ -182,7 +196,7 @@ function merge(traces: readonly Trace[], l: Listener, interpreter: Interpreter):
   if (l.known) { all.lost = traces.some((t) => t.lost); return all; }
   const { node, file } = l.spot;
   const from = interpreter.origin(file, node, l.place.el.frame);
-  all.acts.push({ kind: "call", key: from.key, on: undefined, prop: "", value: undefined, node, file, fromCaller: from.fromCaller, optional: false });
+  all.acts.push({ kind: "call", key: from.key, on: undefined, prop: "", value: undefined, source: undefined, node, file, fromCaller: from.fromCaller, optional: false });
   return all;
 }
 
@@ -355,36 +369,41 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
         return true;
       }
     }
-    if (starts.length === 0 && place.holes.length > 0 && acts(place).length > 0 && !inside.some((p) => clicksFromKeyboard(p.el) !== false) && acts(place).some((a) => missing(a, l, place, handlers.run(l, place)) !== undefined)) {
-      add("W219", el, (say) => `Can't prove that a keyboard can do what the ${l.name === "click handler" ? "click handler" : l.name} on ${say(el)} does: the source doesn't show what is inside. Put a button() or a link in it, or handle the click on one. (WCAG 2.1.1)`, { ...settled(l), unproven: true });
+    if (starts.length === 0 && place.holes.length > 0 && !inside.some((p) => clicksFromKeyboard(p.el) !== false) && acts(place).some((a) => missing(a, l, place, handlers.run(l, place)) !== undefined)) {
+      unseen(l);
       return true;
     }
     return false;
   }
 
+  /** W219: whether there is a control inside is up to code the source doesn't show. */
+  function unseen(l: Listener): void {
+    add("W219", l.place.el, (say) => `Can't prove that a keyboard can do what the ${l.name} on ${say(l.place.el)} does: the source doesn't show everything inside it. Put a button() or a link in it, or handle the click on one.${wcag("2.1.1")}`, { ...settled(l), unproven: true });
+  }
+
   function report(l: Listener, start: Place, trace: Trace, why: Miss): void {
     const { el } = l.place;
+    if (why === "none" && l.type === "click" && l.place.holes.length > 0) { unseen(l); return; }
     const own = rolesOf(el).find((r) => PRESS_KEYS[r] !== undefined);
-    const what = l.name === "click handler" ? "click handler" : l.name;
     const button = "Use button() for an action and a() for a link: they take focus, and Enter and Space click them";
     const item = subject(l, start, trace);
     const more = { ...settled(l), unproven: why === "sometimes" };
     if (l.type === "dblclick" || l.type === "auxclick") {
-      add("W219", el, (say) => `Only a mouse can do what the ${what} on ${say(el)} does: no key fires ${l.type}. Add a button() that does the same.${wcag("2.1.1")}`, more);
+      add("W219", el, (say) => `Only a mouse can do what the ${l.name} on ${say(el)} does: no key fires ${l.type}. Add a button() that does the same.${wcag("2.1.1")}`, more);
     } else if (l.type !== "click" && l.type !== "contextmenu") {
-      add("W219", el, (say) => `Only a pointer can do what the ${what} on ${say(el)} does: Enter and Space fire click, not ${l.type}. Use onclick${clicksFromKeyboard(el) === false ? " on a button()" : ""}.${wcag("2.1.1")}`, more);
+      add("W219", el, (say) => `Only a pointer can do what the ${l.name} on ${say(el)} does: Enter and Space fire click, not ${l.type}. Use onclick${clicksFromKeyboard(el) === false ? " on a button()" : ""}.${wcag("2.1.1")}`, more);
     } else if (why === "with") {
-      add("W219", el, (say) => `The ${what} on ${say(el)} can't be used from the keyboard by itself: a key press on a control inside does something else as well. Add a control that does only this: a link or button around the title, for example.${wcag("2.1.1")}`, more);
+      add("W219", el, (say) => `The ${l.name} on ${say(el)} can't be used from the keyboard by itself: a key press on a control inside does something else as well. Add a control that does only this: a link or button around the title, for example.${wcag("2.1.1")}`, more);
     } else if (why === "item") {
-      add("W219", el, (say) => `The ${what} on ${say(el)} also handles clicks in ${say(item ?? start.el)}, which has nothing a keyboard can press. Put a button() or a link in it.${wcag("2.1.1")}`, { ...more, with: item ?? start.el });
+      add("W219", el, (say) => `The ${l.name} on ${say(el)} also handles clicks in ${say(item ?? start.el)}, which has nothing a keyboard can press. Put a button() or a link in it.${wcag("2.1.1")}`, { ...more, with: item ?? start.el });
     } else if (why === "sometimes") {
-      add("W219", el, (say) => `Can't prove that a keyboard can always do what the ${what} on ${say(el)} does: the control for it isn't there every time ${say(start.el)} is. Render a button() or a link in each case.${wcag("2.1.1")}`, { ...more, with: start.el });
+      add("W219", el, (say) => `Can't prove that a keyboard can always do what the ${l.name} on ${say(el)} does: the control for it isn't there every time ${say(start.el)} is. Render a button() or a link in each case.${wcag("2.1.1")}`, { ...more, with: start.el });
     } else if (own !== undefined && el.attrs.has("role")) {
-      add("W219", el, (say) => `The ${what} on ${say(el)} works only with a mouse: role: "${own}" says it is ${article(own)}, but no key does the same. Add ${focusable(el) === false ? "tabIndex: 0 and " : ""}an onkeydown for ${PRESS_KEYS[own]!.map((k) => k.map(keyName).join(" or ")).join(" and ")}${ITEMS.has(own) && own !== "radio" ? "" : `, or use ${own === "link" ? "a()" : own === "checkbox" || own === "radio" ? `input({ type: "${own}" })` : "button()"}, which has them`}.${wcag("2.1.1")}`, more);
+      add("W219", el, (say) => `The ${l.name} on ${say(el)} works only with a mouse: role: "${own}" says it is ${article(own)}, but no key does the same. Add ${focusable(el) === false ? "tabIndex: 0 and " : ""}an onkeydown for ${PRESS_KEYS[own]!.map((k) => k.map(keyName).join(" or ")).join(" and ")}${ITEMS.has(own) && own !== "radio" ? "" : `, or use ${own === "link" ? "a()" : own === "checkbox" || own === "radio" ? `input({ type: "${own}" })` : "button()"}, which has them`}.${wcag("2.1.1")}`, more);
     } else if (clicksFromKeyboard(el) !== false) {
-      add("W219", el, (say) => `The ${what} on ${say(el)} works only with a mouse: tabIndex: -1 keeps it out of the tab order, and nothing moves focus to it. Remove the tabIndex.${wcag("2.1.1")}`, more);
+      add("W219", el, (say) => `The ${l.name} on ${say(el)} works only with a mouse: tabIndex: -1 keeps it out of the tab order, and nothing moves focus to it. Remove the tabIndex.${wcag("2.1.1")}`, more);
     } else {
-      add("W219", el, (say) => `The ${what} on ${say(el)} works only with a mouse: ${formatTag(el.tag)} can't take focus, and no control or key does the same. ${button}.${wcag("2.1.1")}`, more);
+      add("W219", el, (say) => `The ${l.name} on ${say(el)} works only with a mouse: ${formatTag(el.tag)} can't take focus, and no control or key does the same. ${button}.${wcag("2.1.1")}`, more);
     }
   }
 

@@ -78,7 +78,7 @@ export type Value =
   /** Exactly this primitive. `key`: it is the key a keyboard event is about. */
   | { readonly k: "lit"; readonly v: string | number | boolean | null | undefined; readonly key?: boolean }
   /** Some string, number or boolean the source doesn't fix. */
-  | { readonly k: "str"; readonly key?: boolean } | { readonly k: "num" } | { readonly k: "bool" }
+  | { readonly k: "str"; readonly key?: boolean; /** The attribute it was read from. */ readonly made?: { readonly node: TsNode; readonly file: TreeFile; readonly frame: Frame | undefined } } | { readonly k: "num" } | { readonly k: "bool" }
   | { readonly k: "fn"; readonly fn: Closure }
   /** An object literal; `open` when a spread or a computed key may add properties. */
   | { readonly k: "obj"; readonly props: ReadonlyMap<string, PropValue>; readonly open: boolean }
@@ -231,8 +231,10 @@ export interface Act {
   /** The object it changes, when there is one, and which property. */
   readonly on: Value | undefined;
   readonly prop: string;
-  /** What it writes. */
+  /** What it writes, or calls it with. */
   readonly value: Value | undefined;
+  /** What that is made of; see {@link Interpreter.origin}. */
+  readonly source: string | undefined;
   readonly node: TsNode;
   readonly file: TreeFile;
   /** Whether it depends on what the component is called with. */
@@ -513,6 +515,7 @@ export class Interpreter {
     this.own = new Set();
     this.frame = frame;
     this.run(handler, [{ k: "event" }], []);
+    if (handler.node.body === undefined) this.declared(handler, handler.node, handler.file, undefined, undefined);
     this.frame = undefined;
     this.tracing = undefined;
     this.scenario = undefined;
@@ -593,12 +596,7 @@ export class Interpreter {
     this.executed.add(fn.node);
     if (this.tracing !== undefined) this.own.add(fn.node);
     const body = fn.node.body;
-    if (body === undefined) {
-      // declare function save(): void
-      const [first] = fn.node.parameters;
-      this.act("call", fn.node, fn.file, { key: `declared ${fn.file.file.fileName}:${declKey(fn.file.file, fn.node)}`, fromCaller: false }, undefined, "", first !== undefined ? env.get(first) : undefined);
-      return UNKNOWN;
-    }
+    if (body === undefined) return UNKNOWN;
     if (body.kind !== this.K.Block) return this.eval(fn.file, body, env, out);
     const done = this.runStatements(fn.file, (body as BlockNode).statements, env, out);
     if (done.returns.length === 0) return UNDEFINED;
@@ -1068,7 +1066,7 @@ export class Interpreter {
     if (op === K.EqualsToken) {
       const value = this.eval(file, n.right, env, out);
       if (n.left.kind === K.PropertyAccessExpression || n.left.kind === K.ElementAccessExpression) this.assign(file, n.left, value, n.right, env, out);
-      this.writes(file, n.left, value, env);
+      this.writes(file, n.left, value, env, n.right);
       // `saved = el` lets later code change it
       this.escape(value);
       return value;
@@ -1172,12 +1170,20 @@ export class Interpreter {
     return cur;
   }
 
-  private act(kind: Act["kind"], node: TsNode, file: TreeFile, target: Origin, on: Value | undefined, prop: string, value: Value | undefined): void {
-    this.tracing?.acts.push({ kind, key: target.key, on, prop, value, node, file, fromCaller: target.fromCaller, optional: this.optional });
+  private act(kind: Act["kind"], node: TsNode, file: TreeFile, target: Origin, on: Value | undefined, prop: string, value: Value | undefined, from?: TsNode): void {
+    if (this.tracing === undefined) return;
+    const made = value?.k === "str" ? value.made : undefined;
+    const source = made !== undefined ? this.origin(made.file, made.node, made.frame).key : from !== undefined && from.kind !== this.K.SpreadElement ? this.origin(file, from, this.frame).key : undefined;
+    this.tracing.acts.push({ kind, key: target.key, on, prop, value, source, node, file, fromCaller: target.fromCaller, optional: this.optional });
+  }
+
+  /** Note a call of a function that is declared, but not shown: `declare function save(): void`. */
+  private declared(fn: Closure, node: TsNode, file: TreeFile, value: Value | undefined, from: TsNode | undefined): void {
+    this.act("call", node, file, { key: `declared ${fn.file.file.fileName}:${declKey(fn.file.file, fn.node)}`, fromCaller: false }, undefined, "", value, from);
   }
 
   /** Note that a handler changes `target`. */
-  private writes(file: TreeFile, target: TsNode, value: Value | undefined, env: Env): void {
+  private writes(file: TreeFile, target: TsNode, value: Value | undefined, env: Env, from?: TsNode): void {
     if (this.tracing === undefined) return;
     const K = this.K;
     const n = this.unwrap(target);
@@ -1186,7 +1192,7 @@ export class Interpreter {
       return;
     }
     if (n.kind === K.Identifier) {
-      if (!this.isOwn(file, n)) this.act("write", n, file, this.origin(file, n, this.frame), undefined, "", value);
+      if (!this.isOwn(file, n)) this.act("write", n, file, this.origin(file, n, this.frame), undefined, "", value, from);
       return;
     }
     if (n.kind !== K.PropertyAccessExpression && n.kind !== K.ElementAccessExpression) return;
@@ -1201,7 +1207,7 @@ export class Interpreter {
     if (start.k === "event" && on.k !== "dom") return; // e.dataTransfer.effectAllowed
     const prop = n.kind === K.PropertyAccessExpression ? (n as AccessNode).name.getText(file.file) : "[]";
     if (/\.style$/.test(parent.getText(file.file)) || ((on.k === "dom" || on.k === "el") && (prop === "className" || prop === "style"))) { this.act("look", n, file, this.origin(file, parent, this.frame), on, prop, value); return; }
-    this.act("write", n, file, n.kind === K.PropertyAccessExpression ? this.origin(file, n, this.frame) : this.origin(file, parent, this.frame), on, prop, value);
+    this.act("write", n, file, n.kind === K.PropertyAccessExpression ? this.origin(file, n, this.frame) : this.origin(file, parent, this.frame), on, prop, value, from);
   }
 
   /** Whether a variable holds something its own function made: `const next = []`. */
@@ -1236,7 +1242,7 @@ export class Interpreter {
       this.act("focus", call, file, { key: "", fromCaller: false }, receiver, name, undefined);
     } else if (LIBRARY_ACTS.has(name) && !ours && !/^(?:console|Math|JSON|Object|Number|performance)$/.test(said)) {
       const at = object !== undefined ? this.origin(file, object, this.frame) : { key: "", fromCaller: false };
-      this.act("call", call, file, { key: `${at.key}.${name}`, fromCaller: at.fromCaller }, receiver, name, args[0]);
+      this.act("call", call, file, { key: `${at.key}.${name}`, fromCaller: at.fromCaller }, receiver, name, args[0], call.arguments[0]);
     }
     if (!ITERATING.has(name)) for (const a of args) if (a.k === "fn") this.callback(a, [], call, file, []);
   }
@@ -1346,12 +1352,18 @@ export class Interpreter {
     if (this.tracing !== undefined && object.from === "target" && key !== "className") this.tracing.raw = true;
     const open = at.el.open || at.el.escaped;
     if (key === "dataset") {
-      const props = new Map([...at.el.attrs].filter(([n]) => n.startsWith("data-")).map(([n, p]) => [n.slice(5).replace(/-(\w)/g, (_, c: string) => c.toUpperCase()), p] as const));
+      const props = new Map([...at.el.attrs].filter(([n]) => n.startsWith("data-")).map(([n, p]) => [n.slice(5).replace(/-(\w)/g, (_, c: string) => c.toUpperCase()), { ...p, value: this.attribute(at.el, n) }] as const));
       return { k: "obj", props, open };
     }
     if (key !== "id" && key !== "className" && key !== "type" && key !== "name") return UNKNOWN;
-    const v = at.el.attrs.get(attrName(key))?.value;
-    return v === undefined ? (open ? STRING : lit("")) : v.k === "sig" ? v.of : v;
+    return at.el.attrs.has(attrName(key)) ? this.attribute(at.el, attrName(key)) : open ? STRING : lit("");
+  }
+
+  /** What reading an attribute gives. One the source doesn't fix keeps where it was written. */
+  private attribute(el: RenderElement, name: string): Value {
+    const p = el.attrs.get(name)!;
+    const v = p.value.k === "sig" ? p.value.of : p.value;
+    return v.k === "lit" || v.k === "arr" || v.k === "obj" ? v : { k: "str", made: { node: p.node, file: p.file, frame: el.frame } };
   }
 
   // ── Calls ──────────────────────────────────────────────────────────────────
@@ -1395,6 +1407,7 @@ export class Interpreter {
 
   /** Run `fn` unless it is already running or the budget is spent. With a name, it is a component call. */
   private guarded(fn: Closure, args: readonly Value[], call: CallNode, file: TreeFile, out: RenderNode[], name: string | undefined, direct = false): Value {
+    if (fn.node.body === undefined) this.declared(fn, call, file, args[0], direct ? call.arguments[0] : undefined);
     let repeats = 0;
     for (let f = this.frame; f !== undefined; f = f.parent) if (f.fn === fn.node && ++repeats >= 1) break;
     if (repeats > 0 && name !== undefined) {
@@ -1467,7 +1480,7 @@ export class Interpreter {
     if (target.k === "sig") {
       if (call.arguments.length === 0) return target.of;
       const [value] = args();
-      this.act("write", call, file, this.origin(file, callee, this.frame), target, "value", value);
+      this.act("write", call, file, this.origin(file, callee, this.frame), target, "value", value, call.arguments[0]);
       return UNDEFINED;
     }
 
@@ -1485,7 +1498,7 @@ export class Interpreter {
         if (a.k === "fn") results.push(this.guarded(a.fn, values, call, file, branch, name, true));
         else if (a.k === "?") {
           branch.push({ kind: "opaque", call, file, frame: this.frame, why: "param" });
-          this.act("call", call, file, this.origin(file, callee, this.frame), a, "", values[0]);
+          this.act("call", call, file, this.origin(file, callee, this.frame), a, "", values[0], call.arguments[0]);
         }
         branches.push(branch);
       }
@@ -1504,7 +1517,7 @@ export class Interpreter {
         this.tracing.lost = true;
       }
       if (values.some((v) => v.k === "dom" && v.from === "target")) this.tracing.raw = true;
-      this.act("call", call, file, this.origin(file, callee, this.frame), target, "", values[0]);
+      this.act("call", call, file, this.origin(file, callee, this.frame), target, "", values[0], call.arguments[0]);
     }
     // Something the project doesn't show ran. It rendered only if it returns nothing or a node
     const mayRender = alternatives(result).some((r) => (r.k === "lit" && r.v === undefined) || (r.k === "?" && r.is !== "fn"));
@@ -1805,6 +1818,13 @@ export class Interpreter {
       if (name === "startsWith") return lit(receiver.v.startsWith(arg.v));
       if (name === "endsWith") return lit(receiver.v.endsWith(arg.v));
       if (name === "includes") return lit(receiver.v.includes(arg.v));
+    }
+    if (receiver.k === "dom" && receiver.at !== undefined && arg?.k === "lit" && typeof arg.v === "string") {
+      const { el } = receiver.at;
+      const there = el.attrs.has(arg.v.toLowerCase());
+      if (name === "getAttribute" && receiver.from === "target" && this.tracing !== undefined) this.tracing.raw = true;
+      if (name === "getAttribute" && (there || !(el.open || el.escaped))) return there ? this.attribute(el, arg.v.toLowerCase()) : lit(null);
+      if (name === "hasAttribute" && !there && !(el.open || el.escaped)) return lit(false);
     }
     // menu.contains(e.target)
     const target = arg !== undefined && arg.k === "dom" ? arg : undefined;
