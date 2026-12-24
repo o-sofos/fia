@@ -46,6 +46,15 @@ import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { check } from "../src/core/check/check";
 
+/** Start a command now and read its result later, so the slow checks overlap. */
+const start = (cmd: string[]): Promise<{ readonly out: string; readonly exitCode: number }> => {
+  const proc = Bun.spawn(cmd, { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
+  return Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
+    .then(([stdout, stderr, exitCode]) => ({ out: stdout + stderr, exitCode }));
+};
+// Section 8 needs nothing from the others, and is the slowest after the samples
+const siteAudit = start(["bun", join(ROOT, "scripts/check-a11y.ts")]);
+
 const errors: string[] = [];
 const fail = (where: string, message: string) => errors.push(`${where}: ${message}`);
 const timings: string[] = [];
@@ -284,21 +293,7 @@ await time("samples", async () => {
     });
   }
 
-  const proc = Bun.spawnSync(["bun", "tsc", "--noEmit", "-p", join(dir, "tsconfig.json")], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
-  const out = proc.stdout.toString() + proc.stderr.toString();
-  for (const line of out.split("\n")) {
-    const m = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(line.trim());
-    if (!m) continue;
-    // Every group of the tsc error pattern is mandatory
-    const [, path = "", row = "", , code = "", message = ""] = m;
-    const file = path.split(/[\\/]/).pop()!;
-    const sample = files.get(file);
-    if (sample) fail(where(sample.page, sample.line + Number(row)), `sample doesn't type-check: ${message} (${code})`);
-    else fail(relative(ROOT, path), `${message} (${code})`);
-  }
-  if (proc.exitCode !== 0 && !errors.some((e) => e.includes("type-check") || e.includes("TS"))) {
-    fail("samples", `tsc failed:\n${out.trim().split("\n").slice(-20).join("\n")}`);
-  }
+  const typeCheck = start(["bun", "tsc", "--noEmit", "-p", join(dir, "tsconfig.json")]);
 
   // fia/check: what agents copy from the docs must not hold the mistakes it
   // reports. A deliberate one is marked like a deliberate type error: a line
@@ -330,6 +325,21 @@ await time("samples", async () => {
   } finally {
     await tsApi.close();
   }
+
+  const { out, exitCode } = await typeCheck;
+  for (const line of out.split("\n")) {
+    const m = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(line.trim());
+    if (!m) continue;
+    // Every group of the tsc error pattern is mandatory
+    const [, path = "", row = "", , code = "", message = ""] = m;
+    const file = path.split(/[\\/]/).pop()!;
+    const sample = files.get(file);
+    if (sample) fail(where(sample.page, sample.line + Number(row)), `sample doesn't type-check: ${message} (${code})`);
+    else fail(relative(ROOT, path), `${message} (${code})`);
+  }
+  if (exitCode !== 0 && !errors.some((e) => e.includes("type-check") || e.includes("TS"))) {
+    fail("samples", `tsc failed:\n${out.trim().split("\n").slice(-20).join("\n")}`);
+  }
   timings.push(`(${files.size} samples)`);
 });
 
@@ -360,9 +370,9 @@ await time("build", async () => {
 });
 
 // ── 8. The site passes Fia's own accessibility audit ──────────────────────────
-await time("a11y", () => {
-  const proc = Bun.spawnSync(["bun", join(ROOT, "scripts/check-a11y.ts")], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
-  if (proc.exitCode !== 0) fail("src/docs", proc.stderr.toString().trim());
+await time("a11y (after the rest)", async () => {
+  const { out, exitCode } = await siteAudit;
+  if (exitCode !== 0) fail("src/docs", out.trim());
 });
 
 if (errors.length) {
