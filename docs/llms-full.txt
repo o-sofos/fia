@@ -1009,7 +1009,7 @@ const isSelected = selector(() => state.selected);
 tbody(() => {
   Each(() => state.rows, (row) => {
     tr({ class: $(() => (isSelected(row.id) ? "danger" : "")) }, () => {
-      td({ textContent: row.label, onclick: () => { state.selected = row.id; } });
+      td(() => button(row.label, () => { state.selected = row.id; }));
     });
   }, (row) => row.id);
 });
@@ -1778,7 +1778,7 @@ ARIA props take only the values the spec allows, and roles get the attributes th
 
 ## At compile time
 
-Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia/check`](type-safety.md#names) works out what your components render and checks it there: names and labels, roles and what belongs in them, ids and what points at them, headings, tables, landmarks and the page itself. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
+Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia/check`](type-safety.md#names) works out what your components render and checks it there: names and labels, roles and what belongs in them, ids and what points at them, headings, tables, landmarks, the page itself, and whether everything [a mouse can do](type-safety.md#keyboard) works from the keyboard too. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
 
 ## While you develop
 
@@ -1902,7 +1902,17 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W242](../errors.md#w242) | `link-href` | 4.1.2, best practice | Links go somewhere |
 | [W243](../errors.md#w243) | `landmark-unique` | 1.3.1, best practice | Landmarks of a kind have different names |
 
-Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks. A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
+These depend on what a handler does, which the rendered page doesn't show. `fia/check` reads it from the source:
+
+| Code | WCAG | What it requires |
+|---|---|---|
+| [W244](../errors.md#w244) | 2.1.1 A | What hovering does, focus or a press does too |
+| [W245](../errors.md#w245) | 2.5.2 A | Actions wait for the release, so people can slide off to cancel |
+| [W246](../errors.md#w246) | 2.1.4 A | One-character shortcuts for the whole page can be turned off |
+| [W247](../errors.md#w247) | 2.5.7 AA | What dragging does, a button or key does too |
+| [W248](../errors.md#w248) | 2.1.1, best practice | Custom widgets have the keys their role promises |
+
+Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. Fia registers every `on*` handler itself, so the audit knows which elements react to clicks (W219). A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
 
 ## What no tool can check {#by-hand}
 
@@ -2072,13 +2082,11 @@ div({
 
 ## ARIA
 
-`aria*` props take the values the ARIA spec allows, and roles are checked against their requirements. A role that needs an accessible name, such as `listbox` or `dialog`, must get one:
+`aria*` props take the values the ARIA spec allows, and roles are checked against their requirements. A role that needs an accessible name, such as `progressbar` or `dialog`, must get one:
 
 ```ts
 button({ textContent: "Menu", ariaExpanded: $(() => (open.value ? "true" : "false")), ariaHasPopup: "menu" });
-div({ role: "listbox", ariaLabel: "Fruits", tabIndex: 0 }, () => {
-  div("Apple", { role: "option", ariaSelected: true });
-});
+div({ role: "progressbar", ariaLabel: "Upload", ariaValueNow: 40 });
 ```
 
 `img` requires `alt` the same way. The types catch what can be known from one call. [`fia/check`](#names) follows names and labels through your components, and the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast.
@@ -2285,11 +2293,34 @@ An `@fia-allow` with no reason, or with nothing left to allow, is an error itsel
 The same strictness holds for structure. A `tab` must be in a `tablist`, a `listbox` must have options, an ARIA attribute must fit its element's role, and everything `ariaControls`, `ariaDescribedBy` or `htmlFor` points at must exist. The rules come from [WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/) and [ARIA in HTML](https://www.w3.org/TR/html-aria/). Ids are compared by what they are made of, so tabs and their panels may come from two lists:
 
 ```ts
-div({ role: "tablist", ariaLabel: "Account" }, () => {
+div({ role: "tablist", ariaLabel: "Account", onkeydown: moveWithArrows }, () => {
   Each(tabs, (t) => button(t.name, { role: "tab", id: `tab-${t.id}`, ariaControls: `panel-${t.id}` }, () => select(t.id)));
 });
 Each(tabs, (t) => div({ role: "tabpanel", id: `panel-${t.id}`, ariaLabelledBy: `tab-${t.id}` }, () => p(t.name)));
 ```
+
+### Mouse and keyboard {#keyboard}
+
+Every handler is run for each element its event can start on, following `closest()`, `matches()` and the functions it calls, to see what it changes. If a pointer can change something and no key, focus or submitted form can, that is an error. Event delegation passes, because Enter on a button is a click that bubbles:
+
+```ts
+ul({
+  onclick: (e) => {
+    const row = e.target instanceof Element ? e.target.closest("li") : null;
+    if (row) open(row.id);
+  },
+}, () => {
+  Each(files, (file) => {
+    li({ id: file.id }, () => {
+      button(file.name); // without a button here, no key opens the row: W219
+    });
+  });
+});
+```
+
+The same analysis finds actions that need a hover ([W244](../errors.md#w244)), a press with no way back ([W245](../errors.md#w245)) or a drag ([W247](../errors.md#w247)), one-letter shortcuts for the whole page ([W246](../errors.md#w246)), and custom widgets without their arrow keys ([W248](../errors.md#w248)). A click listener on `document` isn't checked: the source rarely says what it is about.
+
+### Colours and focus {#colours}
 
 Colours and focus outlines mostly live in CSS files, which the check doesn't read. There it reports only what the source itself proves wrong, and the [audit](accessibility.md) checks the rest in the rendered page.
 
@@ -3002,7 +3033,14 @@ is the click handler — use `button(props, () => ...)` for child elements.
 
 ### Accessibility (WCAG 2.2 AA) & valid DOM nesting
 - Use `button` for actions and `a` for navigation. `onclick` on a container is
-  only for clicks on the controls inside it (one handler for a list).
+  only for clicks on the controls inside it: one handler for a list, with a
+  `button` in every item (`W219`). A clickable card needs its title to be a
+  button or link.
+- What a pointer does, a key must do too: nothing only on hover (`W244`) or by
+  dragging (`W247`), act on `onclick` and not `onmousedown` (`W245`), and no
+  one-letter shortcuts on `document` (`W246`). A `tablist`, `listbox`, `menu` or
+  `slider` handles its arrow keys (`W248`); buttons with `ariaPressed`, `select`
+  and `input({ type: "range" })` have theirs.
 - Events: in a `form`, give a `button` that isn't for submitting `type:
   "button"` (`W120`). Prefer `on*` props to `addEventListener`: a native
   `stopPropagation()` silences Fia's handlers inside (`W116`). Remove `document`
@@ -3285,19 +3323,29 @@ div(() => {
 
 ## Tabs
 
-A literal union for the active tab makes `Match` check that every tab has content:
+A literal union for the active tab makes `Match` check that every tab has content. Tab goes to the active tab, and the arrow keys move between tabs, as people expect of a tab list ([W248](errors.md#w248)):
 
 ```ts
 const tabs = ["Home", "About", "Contact"] as const;
 type Tab = (typeof tabs)[number];
 const active = $(Mut<Tab>("Home"));
 
+function onArrow(e: KeyboardEvent) {
+  const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+  const next = tabs.at((tabs.indexOf(active.value) + step) % tabs.length);
+  if (step === 0 || next === undefined) return;
+  active.value = next;
+  document.getElementById(`tab-${next}`)?.focus();
+}
+
 div(() => {
-  div({ role: "tablist", ariaLabel: "Sections" }, () => {
+  div({ role: "tablist", ariaLabel: "Sections", onkeydown: onArrow }, () => {
     for (const tab of tabs) {
       button({
         role: "tab",
+        id: `tab-${tab}`,
         textContent: tab,
+        tabIndex: $(() => (active.value === tab ? 0 : -1)),
         ariaSelected: $(() => (active.value === tab ? "true" : "false")),
         onclick: () => (active.value = tab),
       });
@@ -4466,6 +4514,9 @@ run time. The accessibility rules ask for proof instead, unless
   roles, ARIA attributes, ids, tables, media, links and landmarks.
 - **W207** to **W209**, **W227**, **W228**, **W231** and **W234**: the page's
   language, title, zoom, `main` and `h1`.
+- **W219**, **W221** and **W244** to **W248**: what a mouse can do and a
+  keyboard can't, from running each handler for every element its event can
+  start on: event delegation passes.
 - **W222** and **W224**: a focus outline or a contrast that a style in the
   source certainly breaks.
 - **W122**: a `// @fia-allow W203: reason` comment, which allows one
@@ -4490,7 +4541,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L336)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L342)
 
 
 ### `checkFile` {#checkFile}
@@ -4527,7 +4578,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L403)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L409)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4596,7 +4647,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L428)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L434)
 
 
 ### `isErr` {#isErr}
@@ -5687,7 +5738,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L358)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L364)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -5723,7 +5774,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L197)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L200)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -5736,7 +5787,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -5754,7 +5805,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L225)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L228)
 
 
 ### `Child` {#Child}
@@ -7162,7 +7213,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L166)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L168)
 
 
 ### `TsApi70` {#TsApi70}
@@ -7176,7 +7227,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L154)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L156)
 
 
 ### `TsApi71` {#TsApi71}
@@ -7190,7 +7241,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L160)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L162)
 
 
 ### `TsChecker` {#TsChecker}
@@ -7214,7 +7265,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L117)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L119)
 
 
 ### `TsNode` {#TsNode}
@@ -7259,7 +7310,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L133)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L135)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -7275,7 +7326,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L146)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L148)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -7323,6 +7374,7 @@ type TsSyntaxKind = Readonly<
   Record<
     | "ArrayBindingPattern" | "ArrayLiteralExpression" | "AsExpression" | "CaseBlock" | "CatchClause"
     | "ClassDeclaration" | "ClassExpression" | "EqualsEqualsEqualsToken" | "ExclamationEqualsEqualsToken" | "ExclamationToken"
+    | "EqualsEqualsToken" | "ExclamationEqualsToken" | "InstanceOfKeyword" | "RegularExpressionLiteral"
     | "FalseKeyword" | "ImportDeclaration" | "InterfaceDeclaration" | "LabeledStatement" | "MinusToken"
     | "NewExpression" | "NoSubstitutionTemplateLiteral" | "NonNullExpression" | "NullKeyword" | "NumericLiteral"
     | "ObjectBindingPattern" | "PlusToken" | "SatisfiesExpression" | "ShorthandPropertyAssignment" | "SpreadAssignment"
@@ -7349,7 +7401,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L169)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L171)
 
 
 ### `TsType` {#TsType}
@@ -7372,7 +7424,9 @@ interface TsType {
   isStringLiteralType(): this is TsType & { readonly value: string };
   /** Whether this type is a number literal (`2`). */
   isNumberLiteralType(): this is TsType & { readonly value: number };
-  /** Whether this type is built in: `string`, `undefined`, `true`. */
+  /** Whether this type is `true` or `false`; `boolean` is the union of both. */
+  isBooleanLiteralType(): this is TsType & { readonly value: boolean };
+  /** Whether this type is built in: `string`, `undefined`. */
   isIntrinsicType(): this is TsType & { readonly intrinsicName: string };
   /** Whether this type is a template literal type (`` `item-${number}` ``). */
   isTemplateLiteralType(): boolean;
@@ -7399,7 +7453,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L111)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L113)
 
 
 ### `TypedEvent` {#TypedEvent}
@@ -7590,9 +7644,9 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W216](#w216) | Compiler | When the role is written in the element's props. |
 | [W217](#w217) | `fia/check` | Follows ids through components, lists and portals. |
 | [W218](#w218) | `fia/check` | Including a region that is hidden only at times. |
-| [W219](#w219) | Audit |  |
+| [W219](#w219) | `fia/check` | Runs each handler for every element its event can start on. The audit reports elements built by hand. |
 | [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. |
-| [W221](#w221) | Audit |  |
+| [W221](#w221) | `fia/check` | Through components and `aria-activedescendant`. |
 | [W222](#w222) | `fia/check` | For a rule in `style()`. The audit reads CSS files. |
 | [W223](#w223) | `fia/check` | Including through components. |
 | [W224](#w224) | `fia/check` | For colours in one element's `style`. The audit reads CSS files. |
@@ -7615,6 +7669,11 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W241](#w241) | `fia/check` |  |
 | [W242](#w242) | `fia/check` |  |
 | [W243](#w243) | `fia/check` | In what one component renders, with the components it calls. The audit reports the whole page. |
+| [W244](#w244) | `fia/check` | In a handler that does more than change looks, when no key, click or focus does the same. |
+| [W245](#w245) | `fia/check` | When the release doesn't undo it. |
+| [W246](#w246) | `fia/check` | For listeners on `document` and `window` that compare `e.key` or `e.code`. A true-or-false signal around it counts as a way to turn it off. |
+| [W247](#w247) | `fia/check` | For `ondrop`, and for elements that follow the pointer. Drawing on a `canvas` is left out. |
+| [W248](#w248) | `fia/check` | For custom widgets. Native controls have their keys. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -8334,7 +8393,7 @@ label(() => {
 
 ### W219
 
-**Something has a click handler but can't be used from the keyboard** (WCAG 2.1.1). A `div` or `span` with `onclick` can't take focus, and Enter and Space do nothing on it. Use `button` for actions and `a` for navigation; they do both for free. Fia sees handlers registered through its props, so this check covers every `onclick` in your components.
+**A mouse can do something here that a keyboard can't** (WCAG 2.1.1). A `div` or `span` with `onclick` can't take focus, and Enter and Space do nothing on it. Use `button` for actions and `a` for navigation; they do both for free.
 
 ```ts
 // ❌ div({ class: "card", onclick: open }, …)
@@ -8344,7 +8403,7 @@ button({ class: "card", onclick: () => {} }, () => {
 });
 ```
 
-**Event delegation is fine.** One `onclick` on a list is correct when each item has a control inside, because Enter on the control clicks it and that click bubbles to the list. The same goes for a `dialog` that closes when its backdrop is clicked and has a Close button. The audit reports a container only when nothing inside it can be clicked from the keyboard:
+`fia/check` runs each handler for every element its event can start on, and looks at what it changes. Then it asks whether a key press, focus or a submitted form changes the same thing. So **event delegation is fine**: Enter on a button clicks it, and that click bubbles to the list.
 
 ```ts
 ul({ onclick: (e) => console.log((e.target as Element).closest("button")?.value) }, () => {
@@ -8353,7 +8412,22 @@ ul({ onclick: (e) => console.log((e.target as Element).closest("button")?.value)
 });
 ```
 
-If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `onkeydown` that handles Enter and Space; the message says which of these is missing.
+These are fine for the same reason: a backdrop that closes a `dialog` (Escape does too), a clickable `div` next to a button that does the same, and a handler that only calls `stopPropagation()` or moves focus. These aren't:
+
+- One item of the list has no control inside, or has it only some of the time.
+- The handler is on a card, and the only control inside is a Delete button: pressing it opens the card *and* deletes. Make the title a button or a link too.
+- The handler is for `mousedown` or `dblclick`, which no key fires.
+
+```ts
+Each(projects, (project) => {
+  article({ onclick: () => open(project.id) }, () => {
+    h3(() => button(project.name)); // Enter here opens the project, like a click on the card
+    button("Delete", (e) => { e.stopPropagation(); remove(project.id); });
+  });
+});
+```
+
+If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `onkeydown` that handles the keys of that role; the message says which are missing. The audit looks at the rendered page, where it can't see what a handler does: it reports a click handler when nothing inside its element can be clicked from the keyboard.
 
 ### W220
 
@@ -8361,7 +8435,7 @@ If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `
 
 ### W221
 
-**An element has a widget role (`button`, `link`, `checkbox`, `tab`, …) but can't take focus** (WCAG 2.1.1). Add `tabIndex: 0`, or `-1` for the inactive items of a widget that moves focus with a roving tabindex. Items whose composite uses `aria-activedescendant` aren't reported, whether the composite contains them or, like a combobox input, points at their popup with `aria-controls`.
+**An element has a widget role (`button`, `link`, `checkbox`, `tab`, …) but can't take focus** (WCAG 2.1.1). Add `tabIndex: 0`, or `-1` for the inactive items of a widget that moves focus with a roving tabindex. Items whose widget uses `aria-activedescendant` aren't reported, whether the widget contains them or, like a combobox input, points at their popup with `aria-controls`.
 
 ### W222
 
@@ -8496,11 +8570,13 @@ button("Bold", { ariaPressed: true, onclick: () => {} });
 **A role outside the one it belongs to** (WCAG 1.3.1). A `tab` means something only in a `tablist`, an `option` in a `listbox`, a `row` in a table or grid. Plain elements may be in between, but nothing with a role of its own:
 
 ```ts
-div({ role: "tablist", ariaLabel: "Account" }, () => {
+div({ role: "tablist", ariaLabel: "Account", onkeydown: moveWithArrows }, () => {
   button("Profile", { role: "tab", ariaSelected: true }, () => show("profile"));
   button("Billing", { role: "tab", ariaSelected: false }, () => show("billing"));
 });
 ```
+
+A tab list also handles the arrow keys ([W248](#w248)).
 
 ### W240
 
@@ -8538,6 +8614,79 @@ a("#top", "Back to top");
 nav({ ariaLabel: "Main" }, () => a("/docs", "Docs"));
 nav({ ariaLabel: "Breadcrumb" }, () => a("/", "Home"));
 ```
+
+### W244
+
+**Something happens only on hover** (WCAG 2.1.1). A keyboard doesn't hover, and neither does a finger. Do the same on focus, or when a button is pressed. A hover that only changes colours, or that a click or key does too, isn't reported.
+
+```ts
+const tip = $(Mut(false));
+button("Password rules", {
+  onmouseenter: () => { tip.value = true; },
+  onfocus: () => { tip.value = true; },
+  onmouseleave: () => { tip.value = false; },
+  onblur: () => { tip.value = false; },
+});
+```
+
+### W245
+
+**Something happens as soon as the pointer goes down** (WCAG 2.5.2). People who touch the wrong thing slide off it before they let go, and `click` respects that; `mousedown`, `pointerdown` and `touchstart` don't. Use `onclick`. A pressed look that ends on release is fine, and so is a `mousedown` that only calls `preventDefault()` to keep focus in a field:
+
+```ts
+button("Rome", { onmousedown: (e) => e.preventDefault(), onclick: pick });
+```
+
+### W246
+
+**A shortcut is one character and works on the whole page** (WCAG 2.1.4). People who control their computer by voice say words, and each letter sets off a shortcut. Ask for Ctrl, Alt or ⌘ with the key, or let people turn it off:
+
+```ts
+const shortcuts = $(Mut(true)); // a setting people can change
+document.addEventListener("keydown", (e) => {
+  if (e.key === "k" && (e.ctrlKey || e.metaKey)) openSearch();
+  if (shortcuts.value && e.key === "/") openSearch();
+});
+```
+
+A key that works only while something has focus, in an `onkeydown` on that element, is fine.
+
+### W247
+
+**Dragging is the only way to do something** (WCAG 2.5.7). Many people can't hold a button and move at the same time. Keep the drag, and add buttons that make the same change:
+
+```ts
+ul(() => {
+  Each(tasks, (task, i) => {
+    li({ draggable: true, ondragover: (e) => e.preventDefault(), ondrop: (e) => move(e.dataTransfer?.getData("text") ?? "", i) }, () => {
+      span(task.title);
+      button("Move up", () => move(task.id, i - 1));
+      button("Move down", () => move(task.id, i + 1));
+    });
+  });
+});
+```
+
+For a file drop zone, add `input({ type: "file" })` that passes its files to the same function. For a splitter or a slider, handle the arrow keys, or use `input({ type: "range" })`.
+
+### W248
+
+**A custom widget doesn't have its keys.** A role tells people how something works: in a `tablist`, `listbox`, `menu`, `radiogroup`, `tree` or `grid` the arrow keys move between items, in a `slider` or `spinbutton` they change the value, and in a `combobox` Down moves into the list. The keys are those of the [ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/patterns/). `fia/check` presses each one on what can have focus in the widget and reports those that do nothing:
+
+```ts
+const sizes = ["S", "M", "L"] as const;
+const size = $(Mut(0));
+div({
+  role: "slider", tabIndex: 0, ariaLabel: "Size",
+  ariaValueNow: size, ariaValueMin: 0, ariaValueMax: 2, ariaValueText: $(() => sizes[size.value] ?? ""),
+  onkeydown: (e) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") size.value = Math.min(2, size.value + 1);
+    if (e.key === "ArrowLeft" || e.key === "ArrowDown") size.value = Math.max(0, size.value - 1);
+  },
+});
+```
+
+Often a simpler element is right: buttons with `ariaPressed` in a `role: "group"` instead of tabs, `select` instead of a `listbox`, radio inputs instead of a `radiogroup`. The [tabs example](examples.md#tabs) shows a complete tab list.
 
 ---
 

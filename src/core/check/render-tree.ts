@@ -75,10 +75,10 @@ export interface PropValue {
 
 /** What the source says about a value. */
 export type Value =
-  /** Exactly this primitive. */
-  | { readonly k: "lit"; readonly v: string | number | boolean | null | undefined }
+  /** Exactly this primitive. `key`: it is the key a keyboard event is about. */
+  | { readonly k: "lit"; readonly v: string | number | boolean | null | undefined; readonly key?: boolean }
   /** Some string, number or boolean the source doesn't fix. */
-  | { readonly k: "str" } | { readonly k: "num" } | { readonly k: "bool" }
+  | { readonly k: "str"; readonly key?: boolean } | { readonly k: "num" } | { readonly k: "bool" }
   | { readonly k: "fn"; readonly fn: Closure }
   /** An object literal; `open` when a spread or a computed key may add properties. */
   | { readonly k: "obj"; readonly props: ReadonlyMap<string, PropValue>; readonly open: boolean }
@@ -90,8 +90,8 @@ export type Value =
   | { readonly k: "el"; readonly el: RenderElement }
   /** The event a handler is running with. */
   | { readonly k: "event" }
-  /** An element found from the event: its target, or what `closest(selector)` gives. */
-  | { readonly k: "dom"; readonly from: "target" | "currentTarget" | "related" | "closest"; readonly selector: string | undefined }
+  /** An element found from the event: its target, or what `closest(selector)` gives. `at`: which one, in a {@link Scenario}. `list`: its `classList`. */
+  | { readonly k: "dom"; readonly from: "target" | "currentTarget" | "related" | "closest"; readonly selector: string | undefined; readonly at?: Spotted; readonly list?: boolean }
   /** A function Fia passes to a callback. */
   | { readonly k: "host"; readonly name: "onMount" }
   /** One of several values. */
@@ -206,6 +206,60 @@ export interface HandlerStep {
   readonly sure: boolean;
 }
 
+/** An element with the elements around it, nearest first. */
+export interface Spotted { readonly el: RenderElement; readonly ancestors: readonly RenderElement[] }
+
+/** An event to run a handler with; see {@link Interpreter.play}. */
+export interface Scenario {
+  readonly type: string;
+  /** The key pressed, with no modifier; any key when undefined. */
+  readonly key?: string;
+  /** The element the event starts on; `page`: none the project knows. */
+  readonly target?: Spotted | "page";
+  /** The element with the handler. */
+  readonly current?: Spotted;
+  /** Answer `closest()`: the element, `false` for none, undefined when the source doesn't say. Or `matches()`. */
+  readonly ask: (at: Spotted, method: "closest" | "matches", selector: string) => Spotted | boolean | undefined;
+}
+
+/** Something a handler changes. */
+export interface Act {
+  /** `focus`: it moves focus. `look`: it only changes an element's style or class. `call`: code that isn't in the project, or that the caller passes. */
+  readonly kind: "write" | "call" | "focus" | "look";
+  /** What it changes or calls, comparable between handlers; see {@link Interpreter.origin}. */
+  readonly key: string;
+  /** The object it changes, when there is one, and which property. */
+  readonly on: Value | undefined;
+  readonly prop: string;
+  /** What it writes. */
+  readonly value: Value | undefined;
+  readonly node: TsNode;
+  readonly file: TreeFile;
+  /** Whether it depends on what the component is called with. */
+  readonly fromCaller: boolean;
+  /** Whether a true-or-false state of the app decides if it happens. */
+  readonly optional: boolean;
+}
+
+/** What a handler does in a {@link Scenario}. */
+export interface Trace {
+  readonly steps: HandlerStep[];
+  readonly acts: Act[];
+  /** The keys it compares with. */
+  readonly keys: Set<string>;
+  /** The elements `closest()` found from the target, last one last. */
+  readonly found: RenderElement[];
+  /** Listeners it adds to `document`, `window` or an element. */
+  readonly listens: { readonly type: string; readonly handlers: readonly Closure[] }[];
+  /** Whether it looks at the event's target; `raw`: at its attributes or content, not only at which element it is. */
+  target: boolean;
+  raw: boolean;
+  /** Whether it reads where the pointer is. */
+  coordinates: boolean;
+  /** Whether it hands the event to code that can't be followed. */
+  lost: boolean;
+}
+
 /** Exactly one of several branches: `if`/`else`, `Match`, `Show` with `else`. */
 export interface RenderBranches { readonly kind: "alt"; readonly branches: readonly (readonly RenderNode[])[] }
 /** Content that may not be there: an `if` without `else`, `Show` with one branch. */
@@ -318,6 +372,50 @@ const EVENT_STEPS = new Set(["preventDefault", "stopPropagation", "stopImmediate
 /** Fia functions that run their callback at once, in the current parent. */
 const INLINE = new Set(["fragment", "batch", "untrack", "root", "runWithOwner", "tryCatch"]);
 
+/** Functions and methods of the JavaScript and DOM libraries that change something people can notice. */
+const LIBRARY_ACTS = new Set((
+  "click close show showModal requestClose open togglePopover showPopover hidePopover scrollIntoView scrollTo scrollBy scroll submit requestSubmit reset play pause load print " +
+  "append appendChild prepend insertBefore replaceChildren replaceChild replaceWith before after remove insertAdjacentElement insertAdjacentHTML insertAdjacentText setAttribute removeAttribute toggleAttribute " +
+  "pushState replaceState back forward go assign replace reload navigate fetch send sendBeacon postMessage write writeText alert confirm prompt dispatchEvent requestFullscreen exitFullscreen execCommand " +
+  "push pop shift unshift splice sort reverse fill copyWithin set add delete clear setItem removeItem abort"
+).split(" "));
+/** Properties of an element that replace what is in it. */
+const CONTENT_PROPS = new Set(["innerHTML", "outerHTML", "textContent", "innerText", "outerText", "nodeValue"]);
+/** Properties people change by using an element; its attributes stay. */
+const LIVE_PROPS = new Set(["value", "checked", "selected", "selectedIndex", "indeterminate", "scrollTop", "scrollLeft", "currentTime", "volume", "playbackRate", "returnValue", "defaultValue", "defaultChecked", "valueAsNumber", "valueAsDate", "selectionStart", "selectionEnd", "srcObject"]);
+/** True-or-false properties of elements and events: the state of the page, not a setting of the app. */
+const DOM_STATE = new Set(["open", "hidden", "disabled", "checked", "isContentEditable", "isConnected", "matches", "ok", "defaultPrevented"]);
+const COORDINATES = /^(?:client|page|screen|offset|movement|layer)[XY]$|^[xy]$|^(?:changed|target)?[tT]ouches$/;
+/** Interface names that aren't their element's tag. */
+const INTERFACE_TAGS: Readonly<Record<string, readonly string[]>> = {
+  anchor: ["a"], image: ["img"], paragraph: ["p"], ulist: ["ul"], olist: ["ol"], dlist: ["dl"], heading: ["h1", "h2", "h3", "h4", "h5", "h6"], tablerow: ["tr"],
+  tablecell: ["td", "th"], tablesection: ["thead", "tbody", "tfoot"], tablecol: ["col", "colgroup"], tablecaption: ["caption"], quote: ["q", "blockquote"], mod: ["ins", "del"], media: ["audio", "video"],
+};
+const KEY_CODES: Readonly<Record<string, number>> = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, " ": 32, PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46 };
+const PUNCTUATION: Readonly<Record<string, string>> = { "/": "Slash", ".": "Period", ",": "Comma", ";": "Semicolon", "'": "Quote", "[": "BracketLeft", "]": "BracketRight", "\\": "Backslash", "-": "Minus", "=": "Equal", "`": "Backquote" };
+
+/** `KeyboardEvent.code` for a key on a US keyboard. */
+function codeOf(key: string): string {
+  return key === " " ? "Space" : /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : PUNCTUATION[key] ?? key;
+}
+
+/** The key a handler means by `"KeyK"`, `"Space"` or `13`. */
+function keyNamed(name: string | number): string {
+  if (typeof name === "number") return Object.keys(KEY_CODES).find((k) => KEY_CODES[k] === name) ?? String.fromCharCode(name).toLowerCase();
+  if (name === "Space" || name === "Spacebar") return " ";
+  const m = /^(?:Key([A-Z])|Digit(\d))$/.exec(name);
+  return m !== null ? (m[1]?.toLowerCase() ?? m[2]!) : Object.keys(PUNCTUATION).find((k) => PUNCTUATION[k] === name) ?? name;
+}
+
+/** The element a value is, when the source says which. */
+function elementOf(v: Value): RenderElement | undefined { return v.k === "el" ? v.el : v.k === "dom" && v.list !== true ? v.at?.el : undefined; }
+
+/** Whether a value is true or false, and the source doesn't say which: a setting may be. */
+function isSwitch(v: Value): boolean {
+  const alts = alternatives(v.k === "sig" ? v.of : v);
+  return alts.length > 0 && alts.every((a) => a.k === "bool" || (a.k === "lit" && typeof a.v === "boolean")) && !(alts.length === 1 && alts[0]!.k === "lit");
+}
+
 /** What an expression is made of; see {@link Interpreter.origin}. */
 export interface Origin {
   /** Its text, with tokens (between U+0001 and U+0002) for the parts the source doesn't fix. */
@@ -352,8 +450,17 @@ export class Interpreter {
   private late = false;
   /** Running functions that called themselves. */
   private readonly recursed = new Set<TsNode>();
-  /** What the handler being traced does. */
-  private steps: HandlerStep[] | undefined;
+  /** What the handler being run does, and the event it runs with. */
+  private tracing: Trace | undefined;
+  private scenario: Scenario | undefined;
+  /** Functions the handler being run went through: their variables are its own. */
+  private own = new Set<TsNode>();
+  /** How often a true-or-false state of the app was read. */
+  private switches = 0;
+  /** Whether such a state decides if what runs now runs. */
+  private optional = false;
+  /** Listeners on `document` and `window` added while rendering the last root. */
+  readonly pageListeners: { readonly type: string; readonly handlers: readonly Closure[]; readonly frame: Frame | undefined }[] = [];
 
   constructor(K: TsSyntaxKind, files: ReadonlyMap<string, TreeFile>) {
     this.K = K;
@@ -364,6 +471,7 @@ export class Interpreter {
   renderFunction(file: TreeFile, fn: FnNode): RenderNode[] {
     const out: RenderNode[] = [];
     this.reset();
+    this.pageListeners.length = 0;
     const env = new Env(undefined);
     for (const p of fn.parameters) this.bindUnknown(file, p, env);
     this.runBody({ file, node: fn, env: undefined }, env, out);
@@ -374,6 +482,7 @@ export class Interpreter {
   renderModule(file: TreeFile): RenderNode[] {
     const out: RenderNode[] = [];
     this.reset();
+    this.pageListeners.length = 0;
     const statements: TsNode[] = [];
     file.file.forEachChild((n) => { statements.push(n); });
     this.runStatements(file, statements, new Env(undefined), out);
@@ -385,22 +494,39 @@ export class Interpreter {
     this.frame = undefined;
     this.depth = 0;
     this.sure = true;
+    this.optional = false;
   }
 
   /** Run a handler with an event, and list what it does with it. What it renders is left out. */
   trace(handler: Closure): HandlerStep[] {
+    return this.play(handler, undefined, undefined).steps;
+  }
+
+  /** Run a handler with the event a scenario describes, or with any. `frame`: the component run its element is in. */
+  play(handler: Closure, scenario: Scenario | undefined, frame: Frame | undefined): Trace {
     const visited = new Set(this.visited);
     const executed = new Set(this.executed);
-    const steps: HandlerStep[] = [];
+    const trace: Trace = { steps: [], acts: [], keys: new Set(), found: [], listens: [], target: false, raw: false, coordinates: false, lost: false };
     this.reset();
-    this.steps = steps;
+    this.tracing = trace;
+    this.scenario = scenario;
+    this.own = new Set();
+    this.frame = frame;
     this.run(handler, [{ k: "event" }], []);
-    this.steps = undefined;
+    this.frame = undefined;
+    this.tracing = undefined;
+    this.scenario = undefined;
     this.visited.clear();
     for (const v of visited) this.visited.add(v);
     this.executed.clear();
     for (const v of executed) this.executed.add(v);
-    return steps;
+    return trace;
+  }
+
+  /** The function an expression outside any running component is, if it is one. */
+  handlerAt(file: TreeFile, node: TsNode): readonly Closure[] {
+    this.reset();
+    return alternatives(this.eval(file, node, new Env(undefined), [])).flatMap((v) => (v.k === "fn" ? [v.fn] : []));
   }
 
   /** Run `body` as something that may not happen. */
@@ -412,9 +538,17 @@ export class Interpreter {
     return result;
   }
 
+  /** Whether a condition holds. When the source doesn't say, and a true-or-false state is part of it, what follows is optional. */
+  private test(file: TreeFile, node: TsNode, env: Env, out: RenderNode[]): boolean | undefined {
+    const before = this.switches;
+    const result = truthy(this.eval(file, node, env, out));
+    if (result === undefined && this.switches > before) this.optional = true;
+    return result;
+  }
+
   /** Mark the elements in `v` as known to code that can't be followed. */
   private escape(v: Value, seen = new Set<Value>()): void {
-    if (seen.has(v)) return;
+    if (seen.has(v) || this.scenario !== undefined) return;
     seen.add(v);
     if (v.k === "el") (v.el as Growing).escaped = true;
     else if (v.k === "one") for (const a of v.of) this.escape(a, seen);
@@ -457,8 +591,14 @@ export class Interpreter {
 
   private runBody(fn: Closure, env: Env, out: RenderNode[]): Value {
     this.executed.add(fn.node);
+    if (this.tracing !== undefined) this.own.add(fn.node);
     const body = fn.node.body;
-    if (body === undefined) return UNKNOWN;
+    if (body === undefined) {
+      // declare function save(): void
+      const [first] = fn.node.parameters;
+      this.act("call", fn.node, fn.file, { key: `declared ${fn.file.file.fileName}:${declKey(fn.file.file, fn.node)}`, fromCaller: false }, undefined, "", first !== undefined ? env.get(first) : undefined);
+      return UNKNOWN;
+    }
     if (body.kind !== this.K.Block) return this.eval(fn.file, body, env, out);
     const done = this.runStatements(fn.file, (body as BlockNode).statements, env, out);
     if (done.returns.length === 0) return UNDEFINED;
@@ -487,7 +627,7 @@ export class Interpreter {
       const s = statements[i]!;
       if (s.kind === K.IfStatement) {
         const n = s as IfNode;
-        const test = truthy(this.eval(file, n.expression, env, into));
+        const test = this.test(file, n.expression, env, into);
         const branch = (stmt: TsNode | undefined): { nodes: RenderNode[]; done: Completion } => {
           const nodes: RenderNode[] = [];
           return { nodes, done: stmt === undefined ? { returns: [], ends: false, mayEnd: false } : this.maybe(() => this.runStatements(file, [stmt], env, nodes)) };
@@ -525,10 +665,24 @@ export class Interpreter {
         this.declare(file, (s as VariablesNode).declarationList, env, into);
       } else if (s.kind === K.SwitchStatement) {
         const n = s as SwitchNode;
-        this.eval(file, n.expression, env, into);
+        const subject = this.eval(file, n.expression, env, into);
+        const { clauses } = n.caseBlock;
+        const cases = clauses.map((c) => (c.expression !== undefined ? this.eval(file, c.expression, env, into) : undefined));
+        for (const c of cases) if (c !== undefined) this.compares(subject, c);
+        if (subject.k === "lit" && cases.every((c) => c === undefined || c.k === "lit")) {
+          // Only one case runs, with those it falls through to
+          const hit = cases.findIndex((c) => c?.k === "lit" && c.v === subject.v);
+          const from = hit !== -1 ? hit : cases.indexOf(undefined);
+          if (from !== -1) {
+            const inner = this.runStatements(file, clauses.slice(from).flatMap((c) => c.statements), env, into);
+            absorb({ returns: inner.returns, ends: inner.returns.length > 0 && inner.ends, mayEnd: inner.mayEnd });
+          }
+          if (done.ends) return finish();
+          continue;
+        }
         const branches: RenderNode[][] = [];
         let hasDefault = false;
-        for (const clause of n.caseBlock.clauses) {
+        for (const clause of clauses) {
           if (clause.expression === undefined) hasDefault = true;
           const nodes: RenderNode[] = [];
           const inner = this.maybe(() => this.runStatements(file, clause.statements, env, nodes));
@@ -731,6 +885,12 @@ export class Interpreter {
   }
 
   private evalName(file: TreeFile, id: TsNode, env: Env): Value {
+    const v = this.readName(file, id, env);
+    if (this.tracing !== undefined && isSwitch(v)) this.switches++;
+    return v;
+  }
+
+  private readName(file: TreeFile, id: TsNode, env: Env): Value {
     const name = id.getText(file.file);
     if (name === "undefined") return UNDEFINED;
     const decl = this.declarationOf(file, id);
@@ -760,9 +920,11 @@ export class Interpreter {
     const d = decl as BindingNode;
     let value: Value = UNKNOWN;
     if (decl.kind === this.K.VariableDeclaration && d.initializer !== undefined && decl.parent !== undefined && this.isConst(file, decl.parent)) {
-      const frame = this.frame;
+      const { frame, tracing } = this;
+      this.tracing = undefined;
       value = this.eval(file, d.initializer, new Env(undefined), []);
       this.frame = frame;
+      this.tracing = tracing;
     }
     if (value.k === "?" && d.name !== undefined) value = this.refine(file, d.name, value);
     this.statics.set(decl, value);
@@ -820,18 +982,26 @@ export class Interpreter {
       case K.PropertyAccessExpression: {
         const a = node as AccessNode;
         const object = this.eval(file, a.expression, env, out);
-        return this.refine(file, node, this.property(object, a.name.getText(file.file)));
+        const name = a.name.getText(file.file);
+        const v = this.refine(file, node, this.property(object, name));
+        if (this.tracing !== undefined && object.k !== "event" && object.k !== "dom" && object.k !== "el" && isSwitch(v) && !DOM_STATE.has(name)) this.switches++;
+        return v;
       }
       case K.ElementAccessExpression: {
         const a = node as ElementAccessNode;
         const object = this.eval(file, a.expression, env, out);
         const key = this.eval(file, a.argumentExpression, env, out);
+        if (object.k === "obj" && (key.k === "str" || key.k === "lit") && key.key === true) {
+          // { ArrowUp: up, ArrowDown: down }[e.key]
+          for (const name of object.props.keys()) this.tracing?.keys.add(name);
+          if (key.k === "str" && !object.open) return oneOf([...[...object.props.values()].map((p) => p.value), UNDEFINED]);
+        }
         const v = key.k === "lit" && typeof key.v === "string" ? this.property(object, key.v) : object.k === "arr" ? oneOf([object.item, UNDEFINED]) : UNKNOWN;
         return this.refine(file, node, v);
       }
       case K.ConditionalExpression: {
         const c = node as ConditionalNode;
-        const test = truthy(this.eval(file, c.condition, env, out));
+        const test = this.test(file, c.condition, env, out);
         if (test !== undefined) return this.eval(file, test ? c.whenTrue : c.whenFalse, env, out);
         const a: RenderNode[] = [];
         const b: RenderNode[] = [];
@@ -845,6 +1015,7 @@ export class Interpreter {
       case K.PostfixUnaryExpression: {
         const u = node as UnaryNode;
         const v = this.eval(file, u.operand, env, out);
+        if (u.operator === K.PlusPlusToken || u.operator === K.MinusMinusToken) this.writes(file, u.operand, undefined, env);
         if (u.operator === K.ExclamationToken) {
           const t = truthy(v);
           return t === undefined ? BOOLEAN : lit(!t);
@@ -856,9 +1027,15 @@ export class Interpreter {
         return this.evalCall(file, node as CallNode, env, out);
       case K.NewExpression: {
         const n = node as NewNode;
-        for (const arg of n.arguments ?? []) this.eval(file, arg, env, out);
+        const args = (n.arguments ?? []).map((arg) => this.eval(file, arg, env, out));
+        // new Set(["Enter", " "])
+        if (args[0]?.k === "arr" && n.expression.getText(file.file) === "Set") return args[0];
         return file.types.get(node) ?? { k: "?", is: "obj" };
       }
+      case K.DeleteExpression:
+        this.eval(file, (node as ExpressionHolder).expression, env, out);
+        this.writes(file, (node as ExpressionHolder).expression, undefined, env);
+        return BOOLEAN;
       default: {
         if (this.isFunction(node) || node.kind === K.ClassExpression) return UNKNOWN;
         node.forEachChild((c) => { this.eval(file, c, env, out); });
@@ -871,7 +1048,9 @@ export class Interpreter {
     const K = this.K;
     const op = n.operatorToken.kind;
     if (op === K.AmpersandAmpersandToken || op === K.BarBarToken || op === K.QuestionQuestionToken) {
+      const before = this.switches;
       const left = this.eval(file, n.left, env, out);
+      if (this.switches > before && truthy(left) === undefined && op !== K.QuestionQuestionToken) this.optional = true;
       const nullish = (a: Value): boolean => a.k === "lit" && (a.v === undefined || a.v === null);
       const alts = alternatives(left);
       /** The values of the left side that are the result, and whether the right side may run. */
@@ -887,12 +1066,20 @@ export class Interpreter {
       return oneOf([...keep, right]);
     }
     if (op === K.EqualsToken) {
-      // `el.innerHTML = x` changes el; `saved = el` lets later code change it
-      if (n.left.kind === K.PropertyAccessExpression || n.left.kind === K.ElementAccessExpression) this.escape(this.eval(file, (n.left as ExpressionHolder).expression, env, out));
       const value = this.eval(file, n.right, env, out);
+      if (n.left.kind === K.PropertyAccessExpression || n.left.kind === K.ElementAccessExpression) this.assign(file, n.left, value, n.right, env, out);
+      this.writes(file, n.left, value, env);
+      // `saved = el` lets later code change it
       this.escape(value);
       return value;
     }
+    if (op >= K.FirstCompoundAssignment && op <= K.LastCompoundAssignment) {
+      this.eval(file, n.left, env, out);
+      this.eval(file, n.right, env, out);
+      this.writes(file, n.left, undefined, env);
+      return file.types.get(n) ?? UNKNOWN;
+    }
+    if (op === K.InstanceOfKeyword) return this.isInstance(this.eval(file, n.left, env, out), n.right.getText(file.file));
     const left = this.eval(file, n.left, env, out);
     const right = this.eval(file, n.right, env, out);
     if (op === K.PlusToken) {
@@ -901,12 +1088,157 @@ export class Interpreter {
       const stringy = (v: Value): boolean => v.k === "str" || (v.k === "lit" && typeof v.v === "string");
       return stringy(left) || stringy(right) ? STRING : (file.types.get(n) ?? UNKNOWN);
     }
-    if (op === K.EqualsEqualsEqualsToken || op === K.ExclamationEqualsEqualsToken) {
-      if (left.k === "lit" && right.k === "lit") return lit((left.v === right.v) === (op === K.EqualsEqualsEqualsToken));
-      return BOOLEAN;
+    if (op === K.EqualsEqualsEqualsToken || op === K.ExclamationEqualsEqualsToken || op === K.EqualsEqualsToken || op === K.ExclamationEqualsToken) {
+      const equal = this.compares(left, right);
+      return equal === undefined ? BOOLEAN : lit(equal === (op === K.EqualsEqualsEqualsToken || op === K.EqualsEqualsToken));
     }
     if (op === K.CommaToken) return right;
     return file.types.get(n) ?? UNKNOWN;
+  }
+
+  /** Whether two values are the same one: undefined when the source doesn't say. */
+  private compares(left: Value, right: Value): boolean | undefined {
+    for (const [a, b] of [[left, right], [right, left]] as const) {
+      if ((a.k !== "str" && a.k !== "lit") || a.key !== true) continue;
+      for (const v of alternatives(b)) if (v.k === "lit" && (typeof v.v === "string" || typeof v.v === "number")) this.tracing?.keys.add(keyNamed(v.v));
+    }
+    const each = alternatives(left).flatMap((a) => alternatives(right).map((b): boolean | undefined => {
+      if (a.k === "lit" && b.k === "lit") return a.v === b.v;
+      const one = elementOf(a);
+      const other = elementOf(b);
+      if (one !== undefined && other !== undefined) return one === other;
+      if (this.scenario?.target === "page" && ((a.k === "dom" && a.from === "target") || (b.k === "dom" && b.from === "target")) && (one ?? other) !== undefined) return false;
+      const [thing, literal] = a.k === "lit" ? [b, a] : [a, b];
+      if (literal.k === "lit" && (literal.v === null || literal.v === undefined) && truthy(thing) === true) return false;
+      return undefined;
+    }));
+    return each.every((x) => x === each[0]) ? each[0] : undefined;
+  }
+
+  /** `value instanceof HTMLButtonElement`. */
+  private isInstance(value: Value, name: string): Value {
+    if (value.k === "lit") return lit(false);
+    const el = elementOf(value);
+    const general = /^(?:HTML)?Element$|^Node$|^EventTarget$/.test(name);
+    if (el === undefined) return general && value.k === "dom" && this.scenario !== undefined && (value.at !== undefined || this.scenario.target === "page") ? lit(true) : BOOLEAN;
+    const html = el.tag.startsWith("html:");
+    if (general) return lit(name !== "HTMLElement" || html);
+    if (name === "SVGElement") return lit(!html);
+    const kind = /^HTML(\w+)Element$/.exec(name)?.[1]?.toLowerCase();
+    if (kind === undefined) return BOOLEAN;
+    const tag = el.tag.slice(5);
+    const alias = INTERFACE_TAGS[kind];
+    return lit(html && (alias !== undefined ? alias.includes(tag) : kind === tag));
+  }
+
+  // ── What handlers change ───────────────────────────────────────────────────
+
+  /** `el.prop = value`: change what is known about the element. In a handler, it may have either value. */
+  private assign(file: TreeFile, left: TsNode, value: Value, node: TsNode, env: Env, out: RenderNode[]): void {
+    const object = this.eval(file, (left as ExpressionHolder).expression, env, out);
+    const prop = left.kind === this.K.PropertyAccessExpression ? (left as AccessNode).name.getText(file.file) : undefined;
+    if (object.k !== "el" || prop === undefined) { this.escape(object); return; }
+    const el = object.el as Growing;
+    if (this.tracing !== undefined && this.scenario !== undefined) return;
+    if (/^on[a-z]+$/.test(prop)) {
+      const sure = this.sure && this.tracing === undefined;
+      if (!el.native.some((l) => l.call === left)) el.native.push({ type: lit(prop.slice(2)), handler: value, options: undefined, call: left as CallNode, file, frame: this.frame, sure, late: this.late });
+      return;
+    }
+    if (CONTENT_PROPS.has(prop)) { el.escaped = true; return; }
+    if (LIVE_PROPS.has(prop)) return;
+    const attrs = el.attrs as Map<string, PropValue>;
+    const name = attrName(prop);
+    const before = attrs.get(name)?.value ?? (el.open ? UNKNOWN : UNDEFINED);
+    attrs.set(name, { value: this.sure && this.tracing === undefined ? value : oneOf([before, value]), node, file });
+  }
+
+  /** Whether a name is a variable of the handler being run, made by it. */
+  private isOwn(file: TreeFile, id: TsNode): boolean {
+    let decl = this.declarationOf(file, id);
+    if (decl === undefined) return false;
+    let fn: TsNode | undefined = decl;
+    while (fn !== undefined && !this.isFunction(fn)) fn = fn.parent;
+    if (fn === undefined || !this.own.has(fn)) return false;
+    while (decl !== undefined && (decl.kind === this.K.BindingElement || decl.kind === this.K.ObjectBindingPattern || decl.kind === this.K.ArrayBindingPattern)) decl = decl.parent;
+    return decl?.kind === this.K.VariableDeclaration;
+  }
+
+  /** The name an access starts with: `a` in `a.b().c[0]`. */
+  private rootOf(n: TsNode): TsNode {
+    const K = this.K;
+    let cur = this.unwrap(n);
+    while (cur.kind === K.PropertyAccessExpression || cur.kind === K.ElementAccessExpression || cur.kind === K.CallExpression) cur = this.unwrap((cur as ExpressionHolder).expression);
+    return cur;
+  }
+
+  private act(kind: Act["kind"], node: TsNode, file: TreeFile, target: Origin, on: Value | undefined, prop: string, value: Value | undefined): void {
+    this.tracing?.acts.push({ kind, key: target.key, on, prop, value, node, file, fromCaller: target.fromCaller, optional: this.optional });
+  }
+
+  /** Note that a handler changes `target`. */
+  private writes(file: TreeFile, target: TsNode, value: Value | undefined, env: Env): void {
+    if (this.tracing === undefined) return;
+    const K = this.K;
+    const n = this.unwrap(target);
+    if (n.kind === K.ArrayLiteralExpression) {
+      for (const e of (n as ArrayNode).elements) this.writes(file, e, undefined, env);
+      return;
+    }
+    if (n.kind === K.Identifier) {
+      if (!this.isOwn(file, n)) this.act("write", n, file, this.origin(file, n, this.frame), undefined, "", value);
+      return;
+    }
+    if (n.kind !== K.PropertyAccessExpression && n.kind !== K.ElementAccessExpression) return;
+    const root = this.rootOf(n);
+    const start = root.kind === K.Identifier ? this.readName(file, root, env) : UNKNOWN;
+    const parent = (n as ExpressionHolder).expression;
+    if (root.kind === K.Identifier && this.isOwn(file, root) && this.isFresh(root, file)) return;
+    const tracing = this.tracing;
+    this.tracing = undefined;
+    const on = this.eval(file, parent, env, []);
+    this.tracing = tracing;
+    if (start.k === "event" && on.k !== "dom") return; // e.dataTransfer.effectAllowed
+    const prop = n.kind === K.PropertyAccessExpression ? (n as AccessNode).name.getText(file.file) : "[]";
+    if (/\.style$/.test(parent.getText(file.file)) || ((on.k === "dom" || on.k === "el") && (prop === "className" || prop === "style"))) { this.act("look", n, file, this.origin(file, parent, this.frame), on, prop, value); return; }
+    this.act("write", n, file, n.kind === K.PropertyAccessExpression ? this.origin(file, n, this.frame) : this.origin(file, parent, this.frame), on, prop, value);
+  }
+
+  /** Whether a variable holds something its own function made: `const next = []`. */
+  private isFresh(id: TsNode, file: TreeFile): boolean {
+    const K = this.K;
+    const init = (this.declarationOf(file, id) as BindingNode | undefined)?.initializer;
+    const n = init !== undefined ? this.unwrap(init) : undefined;
+    return n !== undefined && (n.kind === K.ArrayLiteralExpression || n.kind === K.ObjectLiteralExpression || n.kind === K.NewExpression);
+  }
+
+  /** Note what a method of the JavaScript or DOM library changes, and follow the callbacks it runs later. */
+  private libraryAct(file: TreeFile, call: CallNode, name: string, receiver: Value | undefined, args: readonly Value[], env: Env): void {
+    const tracing = this.tracing;
+    if (tracing === undefined) return;
+    const K = this.K;
+    if (name === "addEventListener") {
+      const [type, handler] = args;
+      if (type?.k === "lit" && typeof type.v === "string" && handler !== undefined) tracing.listens.push({ type: type.v, handlers: alternatives(handler).flatMap((a) => (a.k === "fn" ? [a.fn] : [])) });
+      return;
+    }
+    if (name === "removeEventListener") return;
+    const callee = this.unwrap(call.expression);
+    const object = callee.kind === K.PropertyAccessExpression ? (callee as AccessNode).expression : undefined;
+    const said = object?.getText(file.file) ?? "";
+    if (/\.(?:classList|style)$/.test(said)) {
+      if (!/^(?:contains|item|getPropertyValue)$/.test(name)) this.act("look", call, file, this.origin(file, object!, this.frame), receiver, name, undefined);
+      return;
+    }
+    const root = object !== undefined ? this.rootOf(object) : undefined;
+    const ours = root?.kind === K.Identifier && ((this.readName(file, root, env).k === "event" && receiver?.k !== "dom") || (this.isOwn(file, root) && this.isFresh(root, file)));
+    if (name === "focus" || name === "blur" || name === "select") {
+      this.act("focus", call, file, { key: "", fromCaller: false }, receiver, name, undefined);
+    } else if (LIBRARY_ACTS.has(name) && !ours && !/^(?:console|Math|JSON|Object|Number|performance)$/.test(said)) {
+      const at = object !== undefined ? this.origin(file, object, this.frame) : { key: "", fromCaller: false };
+      this.act("call", call, file, { key: `${at.key}.${name}`, fromCaller: at.fromCaller }, receiver, name, args[0]);
+    }
+    if (!ITERATING.has(name)) for (const a of args) if (a.k === "fn") this.callback(a, [], call, file, []);
   }
 
   private propertyKey(file: TreeFile, name: TsNode): string | undefined {
@@ -962,10 +1294,29 @@ export class Interpreter {
         const p = object.props.get(key);
         return p?.value ?? (object.open ? UNKNOWN : UNDEFINED);
       }
-      case "sig": return key === "value" ? object.of : UNKNOWN;
+      case "sig":
+        if (key === "value" && this.tracing !== undefined && isSwitch(object)) this.switches++;
+        return key === "value" ? object.of : UNKNOWN;
+      case "lit": return key === "length" && typeof object.v === "string" ? lit(object.v.length) : UNKNOWN;
+      case "dom": return this.domProperty(object, key);
       case "event":
-        if (key === "target" || key === "srcElement") return { k: "dom", from: "target", selector: undefined };
-        if (key === "currentTarget") return { k: "dom", from: "currentTarget", selector: undefined };
+        if (key === "target" || key === "srcElement") {
+          if (this.tracing !== undefined) this.tracing.target = true;
+          const at = this.scenario?.target;
+          return { k: "dom", from: "target", selector: undefined, ...(at !== undefined && at !== "page" ? { at } : {}) };
+        }
+        if (key === "currentTarget") return { k: "dom", from: "currentTarget", selector: undefined, ...(this.scenario?.current !== undefined ? { at: this.scenario.current } : {}) };
+        if (this.tracing !== undefined && COORDINATES.test(key)) this.tracing.coordinates = true;
+        if (this.scenario !== undefined) {
+          const { key: pressed, type } = this.scenario;
+          if (key === "type") return lit(type);
+          if (key === "key") return pressed !== undefined ? { k: "lit", v: pressed, key: true } : { k: "str", key: true };
+          if (key === "code") return pressed !== undefined ? { k: "lit", v: codeOf(pressed), key: true } : { k: "str", key: true };
+          if (key === "keyCode" || key === "which") return pressed !== undefined ? { k: "lit", v: KEY_CODES[pressed] ?? pressed.toUpperCase().charCodeAt(0), key: true } : { k: "str", key: true };
+          if (/^(?:ctrl|meta|alt)Key$/.test(key)) return pressed !== undefined ? lit(false) : BOOLEAN;
+          if (/^(?:repeat|isComposing|defaultPrevented)$/.test(key) && pressed !== undefined) return lit(false);
+          if (key === "button") return lit(0);
+        }
         if (key === "relatedTarget") return oneOf([{ k: "dom", from: "related", selector: undefined }, lit(null)]);
         return UNKNOWN;
       case "one": {
@@ -975,6 +1326,32 @@ export class Interpreter {
       }
       default: return UNKNOWN;
     }
+  }
+
+  /** A property of an element found from the event. */
+  private domProperty(object: Extract<Value, { k: "dom" }>, key: string): Value {
+    const page = this.scenario?.target === "page" && object.from === "target";
+    if (key === "classList") return { ...object, list: true };
+    if (key === "isContentEditable" && (page || object.at?.el.attrs.has("contenteditable") === false)) return lit(false);
+    const at = object.at;
+    if (page) return key === "tagName" || key === "nodeName" ? lit("BODY") : key === "localName" ? lit("body") : UNKNOWN;
+    if (at === undefined) return UNKNOWN;
+    const tag = at.el.tag.slice(at.el.tag.indexOf(":") + 1);
+    if (key === "tagName" || key === "nodeName") return lit(at.el.tag.startsWith("html:") ? tag.toUpperCase() : tag);
+    if (key === "localName") return lit(tag);
+    if (key === "parentElement" || key === "parentNode") {
+      const [parent] = at.ancestors;
+      return parent !== undefined ? { ...object, from: "closest", at: { el: parent, ancestors: at.ancestors.slice(1) } } : UNKNOWN;
+    }
+    if (this.tracing !== undefined && object.from === "target" && key !== "className") this.tracing.raw = true;
+    const open = at.el.open || at.el.escaped;
+    if (key === "dataset") {
+      const props = new Map([...at.el.attrs].filter(([n]) => n.startsWith("data-")).map(([n, p]) => [n.slice(5).replace(/-(\w)/g, (_, c: string) => c.toUpperCase()), p] as const));
+      return { k: "obj", props, open };
+    }
+    if (key !== "id" && key !== "className" && key !== "type" && key !== "name") return UNKNOWN;
+    const v = at.el.attrs.get(attrName(key))?.value;
+    return v === undefined ? (open ? STRING : lit("")) : v.k === "sig" ? v.of : v;
   }
 
   // ── Calls ──────────────────────────────────────────────────────────────────
@@ -1050,6 +1427,7 @@ export class Interpreter {
       return this.refine(file, a, this.eval(file, a, env, out));
     });
 
+    if (this.tracing !== undefined && (kind === "element" || kind === "control" || kind === "mount")) this.act("call", call, file, { key: `render ${declKey(file.file, call)}`, fromCaller: false }, undefined, "", undefined);
     if (kind === "element" || kind === "headOnly" || kind === "shared" || kind === "document") return this.element(file, call, args(), out);
     if (kind === "control") return this.control(file, call, args(), out);
     if (kind === "mount") {
@@ -1076,7 +1454,7 @@ export class Interpreter {
     const callee = this.unwrap(call.expression);
     const receiver = callee.kind === K.PropertyAccessExpression ? this.eval(file, (callee as AccessNode).expression, env, out) : undefined;
     const lib = file.libOf.get(call);
-    if (lib !== undefined) return this.library(file, call, lib, receiver, args(), out);
+    if (lib !== undefined) return this.library(file, call, lib, receiver, args(), out, env);
     const target = receiver !== undefined ? this.property(receiver, (callee as AccessNode).name.getText(file.file)) : this.eval(file, callee, env, out);
     if (target.k === "host") {
       const before = this.late;
@@ -1086,7 +1464,12 @@ export class Interpreter {
       return v;
     }
     // Calling a signal reads it
-    if (target.k === "sig") return call.arguments.length === 0 ? target.of : UNDEFINED;
+    if (target.k === "sig") {
+      if (call.arguments.length === 0) return target.of;
+      const [value] = args();
+      this.act("write", call, file, this.origin(file, callee, this.frame), target, "value", value);
+      return UNDEFINED;
+    }
 
     const name = callee.getText(file.file);
     const values = args();
@@ -1100,7 +1483,10 @@ export class Interpreter {
       for (const a of alts) {
         const branch: RenderNode[] = [];
         if (a.k === "fn") results.push(this.guarded(a.fn, values, call, file, branch, name, true));
-        else if (a.k === "?") branch.push({ kind: "opaque", call, file, frame: this.frame, why: "param" });
+        else if (a.k === "?") {
+          branch.push({ kind: "opaque", call, file, frame: this.frame, why: "param" });
+          this.act("call", call, file, this.origin(file, callee, this.frame), a, "", values[0]);
+        }
         branches.push(branch);
       }
       this.pushBranches(out, branches);
@@ -1112,7 +1498,14 @@ export class Interpreter {
     if (declared?.k === "fn") return this.refine(file, call, this.guarded(declared.fn, values, call, file, out, name, true));
     const result = file.types.get(call) ?? UNKNOWN;
     for (const v of values) this.escape(v);
-    if (this.steps !== undefined && values.some((v) => alternatives(v).some((a) => a.k === "event"))) this.step(call, file, { does: "lost" });
+    if (this.tracing !== undefined) {
+      if (values.some((v) => alternatives(v).some((a) => a.k === "event"))) {
+        this.step(call, file, { does: "lost" });
+        this.tracing.lost = true;
+      }
+      if (values.some((v) => v.k === "dom" && v.from === "target")) this.tracing.raw = true;
+      this.act("call", call, file, this.origin(file, callee, this.frame), target, "", values[0]);
+    }
     // Something the project doesn't show ran. It rendered only if it returns nothing or a node
     const mayRender = alternatives(result).some((r) => (r.k === "lit" && r.v === undefined) || (r.k === "?" && r.is !== "fn"));
     if (mayRender) this.push(out, { kind: "opaque", call, file, frame: this.frame, why: this.isParameter(file, callee) ? "param" : "external" });
@@ -1322,12 +1715,14 @@ export class Interpreter {
       const of = this.guarded(first.fn, [], call, file, [], undefined);
       return { k: "sig", of: of.k === "?" && typed?.k === "sig" ? typed.of : of, writable: false };
     }
-    if (typed?.k === "sig") return typed.writable || first === undefined ? typed : { ...typed, of: first };
+    // A signal is its own value, even when others have its type
+    if (typed?.k === "sig") return typed.writable || first === undefined ? { ...typed } : { ...typed, of: first };
+    if (typed?.k === "?") return { ...typed };
     return typed ?? UNKNOWN;
   }
 
   private step(call: CallNode, file: TreeFile, step: Omit<HandlerStep, "call" | "file" | "sure">): void {
-    this.steps?.push({ ...step, call, file, sure: this.sure });
+    this.tracing?.steps.push({ ...step, call, file, sure: this.sure });
   }
 
   /** A callback that runs after rendering: an effect's, or `onMount`'s. What it creates isn't in the element around it. */
@@ -1339,12 +1734,24 @@ export class Interpreter {
   }
 
   /** A method of the JavaScript or DOM library: it renders only through a callback it calls at once. */
-  private library(file: TreeFile, call: CallNode, name: string, receiver: Value | undefined, args: readonly Value[], out: RenderNode[]): Value {
+  private library(file: TreeFile, call: CallNode, name: string, receiver: Value | undefined, args: readonly Value[], out: RenderNode[], env: Env): Value {
+    this.libraryAct(file, call, name, receiver, args, env);
+    if (name === "addEventListener" && this.tracing === undefined && args[1] !== undefined && file.globalListeners.some((g) => g.call === call)) {
+      const [type, handler] = args;
+      if (type?.k === "lit" && typeof type.v === "string") this.pageListeners.push({ type: type.v, handlers: alternatives(handler).flatMap((a) => (a.k === "fn" ? [a.fn] : [])), frame: this.frame });
+    }
+    const known = this.libraryValue(name, receiver, args);
+    if (known !== undefined) return known;
     for (const on of receiver !== undefined ? alternatives(receiver) : []) {
       if (on.k === "el") {
         const el = on.el as Growing;
         const [type, handler, options] = args;
-        if (name === "addEventListener" && type !== undefined && handler !== undefined) el.native.push({ type, handler, options, call, file, frame: this.frame, sure: this.sure && receiver?.k === "el", late: this.late });
+        if (this.scenario !== undefined) continue; // what it changes, it changed before
+        if (name === "addEventListener" && type !== undefined && handler !== undefined) {
+          // One a handler adds is there only later, and once however often this runs
+          if (this.tracing !== undefined && el.native.some((l) => l.call === call)) continue;
+          el.native.push({ type, handler, options, call, file, frame: this.frame, sure: this.sure && this.tracing === undefined && receiver?.k === "el", late: this.late });
+        }
         else if (name === "setAttribute" && this.sure && receiver?.k === "el" && type?.k === "lit" && typeof type.v === "string" && !type.v.startsWith("on") && handler !== undefined) {
           (el.attrs as Map<string, PropValue>).set(type.v.toLowerCase(), { value: handler, node: call.arguments[1]!, file });
         } else if (CHANGES.has(name)) el.escaped = true;
@@ -1352,6 +1759,15 @@ export class Interpreter {
       else if (on.k === "dom" && (name === "closest" || name === "matches")) {
         const selector = args[0]?.k === "lit" && typeof args[0].v === "string" ? args[0].v : undefined;
         this.step(call, file, { does: "ask", method: name, on: on.from, selector });
+        if (this.scenario?.target === "page" && on.from === "target") return name === "matches" ? lit(false) : lit(null);
+        if (on.at !== undefined && selector !== undefined && this.scenario !== undefined) {
+          const hit = this.scenario.ask(on.at, name, selector);
+          if (typeof hit === "object") {
+            this.tracing?.found.push(hit.el);
+            return { k: "dom", from: "closest", selector, at: hit };
+          }
+          if (hit !== undefined) return name === "matches" ? lit(hit) : lit(null);
+        }
         return name === "matches" ? BOOLEAN : oneOf([{ k: "dom", from: "closest", selector }, lit(null)]);
       }
     }
@@ -1370,6 +1786,38 @@ export class Interpreter {
       }
     }
     return file.types.get(call) ?? UNKNOWN;
+  }
+
+  /** What a method of the JavaScript or DOM library gives, for values the source fixes. */
+  private libraryValue(name: string, receiver: Value | undefined, args: readonly Value[]): Value | undefined {
+    const [arg] = args;
+    if (receiver === undefined) return undefined;
+    if (receiver.k === "arr" && arg !== undefined && (name === "includes" || name === "has")) {
+      const items = alternatives(receiver.item);
+      if (!items.every((i) => i.k === "lit")) return undefined;
+      this.compares(arg, receiver.item);
+      return arg.k === "lit" ? lit(items.some((i) => i.v === arg.v)) : BOOLEAN;
+    }
+    if ((receiver.k === "lit" || receiver.k === "str") && (name === "toLowerCase" || name === "toUpperCase")) {
+      return receiver.k === "lit" && typeof receiver.v === "string" ? { ...receiver, v: name === "toLowerCase" ? receiver.v.toLowerCase() : receiver.v.toUpperCase() } : receiver;
+    }
+    if (receiver.k === "lit" && typeof receiver.v === "string" && arg?.k === "lit" && typeof arg.v === "string") {
+      if (name === "startsWith") return lit(receiver.v.startsWith(arg.v));
+      if (name === "endsWith") return lit(receiver.v.endsWith(arg.v));
+      if (name === "includes") return lit(receiver.v.includes(arg.v));
+    }
+    // menu.contains(e.target)
+    const target = arg !== undefined && arg.k === "dom" ? arg : undefined;
+    if (receiver.k === "dom" && receiver.list === true && name === "contains" && arg?.k === "lit" && typeof arg.v === "string" && receiver.at !== undefined && this.scenario !== undefined) {
+      const hit = this.scenario.ask(receiver.at, "matches", `.${arg.v}`);
+      return typeof hit === "boolean" ? lit(hit) : BOOLEAN;
+    }
+    const outer = elementOf(receiver);
+    if (name === "contains" && outer !== undefined && target !== undefined) {
+      if (target.at !== undefined) return lit(target.at.el === outer || target.at.ancestors.includes(outer));
+      if (this.scenario?.target === "page" && target.from === "target") return lit(false);
+    }
+    return undefined;
   }
 
   private control(file: TreeFile, call: CallNode, args: readonly Value[], out: RenderNode[]): Value {

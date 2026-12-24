@@ -101,7 +101,14 @@ is the click handler — use `button(props, () => ...)` for child elements.
 
 ### Accessibility (WCAG 2.2 AA) & valid DOM nesting
 - Use `button` for actions and `a` for navigation. `onclick` on a container is
-  only for clicks on the controls inside it (one handler for a list).
+  only for clicks on the controls inside it: one handler for a list, with a
+  `button` in every item (`W219`). A clickable card needs its title to be a
+  button or link.
+- What a pointer does, a key must do too: nothing only on hover (`W244`) or by
+  dragging (`W247`), act on `onclick` and not `onmousedown` (`W245`), and no
+  one-letter shortcuts on `document` (`W246`). A `tablist`, `listbox`, `menu` or
+  `slider` handles its arrow keys (`W248`); buttons with `ariaPressed`, `select`
+  and `input({ type: "range" })` have theirs.
 - Events: in a `form`, give a `button` that isn't for submitting `type:
   "button"` (`W120`). Prefer `on*` props to `addEventListener`: a native
   `stopPropagation()` silences Fia's handlers inside (`W116`). Remove `document`

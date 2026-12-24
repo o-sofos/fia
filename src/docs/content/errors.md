@@ -64,9 +64,9 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W216](#w216) | Compiler | When the role is written in the element's props. |
 | [W217](#w217) | `fia/check` | Follows ids through components, lists and portals. |
 | [W218](#w218) | `fia/check` | Including a region that is hidden only at times. |
-| [W219](#w219) | Audit |  |
+| [W219](#w219) | `fia/check` | Runs each handler for every element its event can start on. The audit reports elements built by hand. |
 | [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. |
-| [W221](#w221) | Audit |  |
+| [W221](#w221) | `fia/check` | Through components and `aria-activedescendant`. |
 | [W222](#w222) | `fia/check` | For a rule in `style()`. The audit reads CSS files. |
 | [W223](#w223) | `fia/check` | Including through components. |
 | [W224](#w224) | `fia/check` | For colours in one element's `style`. The audit reads CSS files. |
@@ -89,6 +89,11 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W241](#w241) | `fia/check` |  |
 | [W242](#w242) | `fia/check` |  |
 | [W243](#w243) | `fia/check` | In what one component renders, with the components it calls. The audit reports the whole page. |
+| [W244](#w244) | `fia/check` | In a handler that does more than change looks, when no key, click or focus does the same. |
+| [W245](#w245) | `fia/check` | When the release doesn't undo it. |
+| [W246](#w246) | `fia/check` | For listeners on `document` and `window` that compare `e.key` or `e.code`. A true-or-false signal around it counts as a way to turn it off. |
+| [W247](#w247) | `fia/check` | For `ondrop`, and for elements that follow the pointer. Drawing on a `canvas` is left out. |
+| [W248](#w248) | `fia/check` | For custom widgets. Native controls have their keys. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -826,7 +831,7 @@ label(() => {
 
 ### W219
 
-**Something has a click handler but can't be used from the keyboard** (WCAG 2.1.1). A `div` or `span` with `onclick` can't take focus, and Enter and Space do nothing on it. Use `button` for actions and `a` for navigation; they do both for free. Fia sees handlers registered through its props, so this check covers every `onclick` in your components.
+**A mouse can do something here that a keyboard can't** (WCAG 2.1.1). A `div` or `span` with `onclick` can't take focus, and Enter and Space do nothing on it. Use `button` for actions and `a` for navigation; they do both for free.
 
 ```ts
 // ❌ div({ class: "card", onclick: open }, …)
@@ -836,7 +841,7 @@ button({ class: "card", onclick: () => {} }, () => {
 });
 ```
 
-**Event delegation is fine.** One `onclick` on a list is correct when each item has a control inside, because Enter on the control clicks it and that click bubbles to the list. The same goes for a `dialog` that closes when its backdrop is clicked and has a Close button. The audit reports a container only when nothing inside it can be clicked from the keyboard:
+`fia/check` runs each handler for every element its event can start on, and looks at what it changes. Then it asks whether a key press, focus or a submitted form changes the same thing. So **event delegation is fine**: Enter on a button clicks it, and that click bubbles to the list.
 
 ```ts
 ul({ onclick: (e) => console.log((e.target as Element).closest("button")?.value) }, () => {
@@ -845,7 +850,26 @@ ul({ onclick: (e) => console.log((e.target as Element).closest("button")?.value)
 });
 ```
 
-If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `onkeydown` that handles Enter and Space; the message says which of these is missing.
+These are fine for the same reason: a backdrop that closes a `dialog` (Escape does too), a clickable `div` next to a button that does the same, and a handler that only calls `stopPropagation()` or moves focus. These aren't:
+
+- One item of the list has no control inside, or has it only some of the time.
+- The handler is on a card, and the only control inside is a Delete button: pressing it opens the card *and* deletes. Make the title a button or a link too.
+- The handler is for `mousedown` or `dblclick`, which no key fires.
+
+```ts
+interface Project { id: string; name: string } // @hide
+declare const projects: readonly Project[]; // @hide
+declare function open(id: string): void; // @hide
+declare function remove(id: string): void; // @hide
+Each(projects, (project) => {
+  article({ onclick: () => open(project.id) }, () => {
+    h3(() => button(project.name)); // Enter here opens the project, like a click on the card
+    button("Delete", (e) => { e.stopPropagation(); remove(project.id); });
+  });
+});
+```
+
+If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `onkeydown` that handles the keys of that role; the message says which are missing. The audit looks at the rendered page, where it can't see what a handler does: it reports a click handler when nothing inside its element can be clicked from the keyboard.
 
 ### W220
 
@@ -853,7 +877,7 @@ If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `
 
 ### W221
 
-**An element has a widget role (`button`, `link`, `checkbox`, `tab`, …) but can't take focus** (WCAG 2.1.1). Add `tabIndex: 0`, or `-1` for the inactive items of a widget that moves focus with a roving tabindex. Items whose composite uses `aria-activedescendant` aren't reported, whether the composite contains them or, like a combobox input, points at their popup with `aria-controls`.
+**An element has a widget role (`button`, `link`, `checkbox`, `tab`, …) but can't take focus** (WCAG 2.1.1). Add `tabIndex: 0`, or `-1` for the inactive items of a widget that moves focus with a roving tabindex. Items whose widget uses `aria-activedescendant` aren't reported, whether the widget contains them or, like a combobox input, points at their popup with `aria-controls`.
 
 ### W222
 
@@ -991,11 +1015,14 @@ button("Bold", { ariaPressed: true, onclick: () => {} });
 
 ```ts
 declare function show(tab: string): void; // @hide
-div({ role: "tablist", ariaLabel: "Account" }, () => {
+declare function moveWithArrows(e: KeyboardEvent): void; // @hide
+div({ role: "tablist", ariaLabel: "Account", onkeydown: moveWithArrows }, () => {
   button("Profile", { role: "tab", ariaSelected: true }, () => show("profile"));
   button("Billing", { role: "tab", ariaSelected: false }, () => show("billing"));
 });
 ```
+
+A tab list also handles the arrow keys ([W248](#w248)).
 
 ### W240
 
@@ -1034,3 +1061,80 @@ a("#top", "Back to top");
 nav({ ariaLabel: "Main" }, () => a("/docs", "Docs"));
 nav({ ariaLabel: "Breadcrumb" }, () => a("/", "Home"));
 ```
+
+### W244
+
+**Something happens only on hover** (WCAG 2.1.1). A keyboard doesn't hover, and neither does a finger. Do the same on focus, or when a button is pressed. A hover that only changes colours, or that a click or key does too, isn't reported.
+
+```ts
+const tip = $(Mut(false));
+button("Password rules", {
+  onmouseenter: () => { tip.value = true; },
+  onfocus: () => { tip.value = true; },
+  onmouseleave: () => { tip.value = false; },
+  onblur: () => { tip.value = false; },
+});
+```
+
+### W245
+
+**Something happens as soon as the pointer goes down** (WCAG 2.5.2). People who touch the wrong thing slide off it before they let go, and `click` respects that; `mousedown`, `pointerdown` and `touchstart` don't. Use `onclick`. A pressed look that ends on release is fine, and so is a `mousedown` that only calls `preventDefault()` to keep focus in a field:
+
+```ts
+declare function pick(): void; // @hide
+button("Rome", { onmousedown: (e) => e.preventDefault(), onclick: pick });
+```
+
+### W246
+
+**A shortcut is one character and works on the whole page** (WCAG 2.1.4). People who control their computer by voice say words, and each letter sets off a shortcut. Ask for Ctrl, Alt or ⌘ with the key, or let people turn it off:
+
+```ts
+declare function openSearch(): void; // @hide
+const shortcuts = $(Mut(true)); // a setting people can change
+document.addEventListener("keydown", (e) => {
+  if (e.key === "k" && (e.ctrlKey || e.metaKey)) openSearch();
+  if (shortcuts.value && e.key === "/") openSearch();
+});
+```
+
+A key that works only while something has focus, in an `onkeydown` on that element, is fine.
+
+### W247
+
+**Dragging is the only way to do something** (WCAG 2.5.7). Many people can't hold a button and move at the same time. Keep the drag, and add buttons that make the same change:
+
+```ts
+declare const tasks: readonly { id: string; title: string }[]; // @hide
+declare function move(id: string, to: number): void; // @hide
+ul(() => {
+  Each(tasks, (task, i) => {
+    li({ draggable: true, ondragover: (e) => e.preventDefault(), ondrop: (e) => move(e.dataTransfer?.getData("text") ?? "", i) }, () => {
+      span(task.title);
+      button("Move up", () => move(task.id, i - 1));
+      button("Move down", () => move(task.id, i + 1));
+    });
+  });
+});
+```
+
+For a file drop zone, add `input({ type: "file" })` that passes its files to the same function. For a splitter or a slider, handle the arrow keys, or use `input({ type: "range" })`.
+
+### W248
+
+**A custom widget doesn't have its keys.** A role tells people how something works: in a `tablist`, `listbox`, `menu`, `radiogroup`, `tree` or `grid` the arrow keys move between items, in a `slider` or `spinbutton` they change the value, and in a `combobox` Down moves into the list. The keys are those of the [ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/patterns/). `fia/check` presses each one on what can have focus in the widget and reports those that do nothing:
+
+```ts
+const sizes = ["S", "M", "L"] as const;
+const size = $(Mut(0));
+div({
+  role: "slider", tabIndex: 0, ariaLabel: "Size",
+  ariaValueNow: size, ariaValueMin: 0, ariaValueMax: 2, ariaValueText: $(() => sizes[size.value] ?? ""),
+  onkeydown: (e) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") size.value = Math.min(2, size.value + 1);
+    if (e.key === "ArrowLeft" || e.key === "ArrowDown") size.value = Math.max(0, size.value - 1);
+  },
+});
+```
+
+Often a simpler element is right: buttons with `ariaPressed` in a `role: "group"` instead of tabs, `select` instead of a `listbox`, radio inputs instead of a `radiogroup`. The [tabs example](examples.md#tabs) shows a complete tab list.

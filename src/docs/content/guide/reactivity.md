@@ -49,7 +49,7 @@ const isSelected = selector(() => state.selected);
 tbody(() => {
   Each(() => state.rows, (row) => {
     tr({ class: $(() => (isSelected(row.id) ? "danger" : "")) }, () => {
-      td({ textContent: row.label, onclick: () => { state.selected = row.id; } });
+      td(() => button(row.label, () => { state.selected = row.id; }));
     });
   }, (row) => row.id);
 });

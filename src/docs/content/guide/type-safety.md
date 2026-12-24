@@ -46,14 +46,12 @@ div({
 
 ## ARIA
 
-`aria*` props take the values the ARIA spec allows, and roles are checked against their requirements. A role that needs an accessible name, such as `listbox` or `dialog`, must get one:
+`aria*` props take the values the ARIA spec allows, and roles are checked against their requirements. A role that needs an accessible name, such as `progressbar` or `dialog`, must get one:
 
 ```ts
 const open = $(Mut(false)); // @hide
 button({ textContent: "Menu", ariaExpanded: $(() => (open.value ? "true" : "false")), ariaHasPopup: "menu" });
-div({ role: "listbox", ariaLabel: "Fruits", tabIndex: 0 }, () => {
-  div("Apple", { role: "option", ariaSelected: true });
-});
+div({ role: "progressbar", ariaLabel: "Upload", ariaValueNow: 40 });
 ```
 
 `img` requires `alt` the same way. The types catch what can be known from one call. [`fia/check`](#names) follows names and labels through your components, and the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast.
@@ -271,11 +269,37 @@ The same strictness holds for structure. A `tab` must be in a `tablist`, a `list
 ```ts
 declare const tabs: readonly { id: string; name: string }[]; // @hide
 declare function select(id: string): void; // @hide
-div({ role: "tablist", ariaLabel: "Account" }, () => {
+declare function moveWithArrows(e: KeyboardEvent): void; // @hide
+div({ role: "tablist", ariaLabel: "Account", onkeydown: moveWithArrows }, () => {
   Each(tabs, (t) => button(t.name, { role: "tab", id: `tab-${t.id}`, ariaControls: `panel-${t.id}` }, () => select(t.id)));
 });
 Each(tabs, (t) => div({ role: "tabpanel", id: `panel-${t.id}`, ariaLabelledBy: `tab-${t.id}` }, () => p(t.name)));
 ```
+
+### Mouse and keyboard {#keyboard}
+
+Every handler is run for each element its event can start on, following `closest()`, `matches()` and the functions it calls, to see what it changes. If a pointer can change something and no key, focus or submitted form can, that is an error. Event delegation passes, because Enter on a button is a click that bubbles:
+
+```ts
+declare const files: readonly { id: string; name: string }[]; // @hide
+declare function open(id: string): void; // @hide
+ul({
+  onclick: (e) => {
+    const row = e.target instanceof Element ? e.target.closest("li") : null;
+    if (row) open(row.id);
+  },
+}, () => {
+  Each(files, (file) => {
+    li({ id: file.id }, () => {
+      button(file.name); // without a button here, no key opens the row: W219
+    });
+  });
+});
+```
+
+The same analysis finds actions that need a hover ([W244](../errors.md#w244)), a press with no way back ([W245](../errors.md#w245)) or a drag ([W247](../errors.md#w247)), one-letter shortcuts for the whole page ([W246](../errors.md#w246)), and custom widgets without their arrow keys ([W248](../errors.md#w248)). A click listener on `document` isn't checked: the source rarely says what it is about.
+
+### Colours and focus {#colours}
 
 Colours and focus outlines mostly live in CSS files, which the check doesn't read. There it reports only what the source itself proves wrong, and the [audit](accessibility.md) checks the rest in the rendered page.
 

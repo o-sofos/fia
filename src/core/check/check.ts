@@ -97,7 +97,9 @@ export interface TsType {
   isStringLiteralType(): this is TsType & { readonly value: string };
   /** Whether this type is a number literal (`2`). */
   isNumberLiteralType(): this is TsType & { readonly value: number };
-  /** Whether this type is built in: `string`, `undefined`, `true`. */
+  /** Whether this type is `true` or `false`; `boolean` is the union of both. */
+  isBooleanLiteralType(): this is TsType & { readonly value: boolean };
+  /** Whether this type is built in: `string`, `undefined`. */
   isIntrinsicType(): this is TsType & { readonly intrinsicName: string };
   /** Whether this type is a template literal type (`` `item-${number}` ``). */
   isTemplateLiteralType(): boolean;
@@ -170,6 +172,7 @@ export type TsSyntaxKind = Readonly<
   Record<
     | "ArrayBindingPattern" | "ArrayLiteralExpression" | "AsExpression" | "CaseBlock" | "CatchClause"
     | "ClassDeclaration" | "ClassExpression" | "EqualsEqualsEqualsToken" | "ExclamationEqualsEqualsToken" | "ExclamationToken"
+    | "EqualsEqualsToken" | "ExclamationEqualsToken" | "InstanceOfKeyword" | "RegularExpressionLiteral"
     | "FalseKeyword" | "ImportDeclaration" | "InterfaceDeclaration" | "LabeledStatement" | "MinusToken"
     | "NewExpression" | "NoSubstitutionTemplateLiteral" | "NonNullExpression" | "NullKeyword" | "NumericLiteral"
     | "ObjectBindingPattern" | "PlusToken" | "SatisfiesExpression" | "ShorthandPropertyAssignment" | "SpreadAssignment"
@@ -229,7 +232,7 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -313,6 +316,9 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *   roles, ARIA attributes, ids, tables, media, links and landmarks.
  * - **W207** to **W209**, **W227**, **W228**, **W231** and **W234**: the page's
  *   language, title, zoom, `main` and `h1`.
+ * - **W219**, **W221** and **W244** to **W248**: what a mouse can do and a
+ *   keyboard can't, from running each handler for every element its event can
+ *   start on: event delegation passes.
  * - **W222** and **W224**: a focus outline or a contrast that a style in the
  *   source certainly breaks.
  * - **W122**: a `// @fia-allow W203: reason` comment, which allows one

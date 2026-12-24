@@ -48,7 +48,7 @@ ARIA props take only the values the spec allows, and roles get the attributes th
 
 ## At compile time
 
-Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia/check`](type-safety.md#names) works out what your components render and checks it there: names and labels, roles and what belongs in them, ids and what points at them, headings, tables, landmarks and the page itself. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
+Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia/check`](type-safety.md#names) works out what your components render and checks it there: names and labels, roles and what belongs in them, ids and what points at them, headings, tables, landmarks, the page itself, and whether everything [a mouse can do](type-safety.md#keyboard) works from the keyboard too. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
 
 ## While you develop
 
@@ -175,7 +175,17 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W242](../errors.md#w242) | `link-href` | 4.1.2, best practice | Links go somewhere |
 | [W243](../errors.md#w243) | `landmark-unique` | 1.3.1, best practice | Landmarks of a kind have different names |
 
-Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. The keyboard rule (W219) can be exact because Fia registers every `on*` handler itself, so the audit knows which elements react to clicks. A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
+These depend on what a handler does, which the rendered page doesn't show. `fia/check` reads it from the source:
+
+| Code | WCAG | What it requires |
+|---|---|---|
+| [W244](../errors.md#w244) | 2.1.1 A | What hovering does, focus or a press does too |
+| [W245](../errors.md#w245) | 2.5.2 A | Actions wait for the release, so people can slide off to cancel |
+| [W246](../errors.md#w246) | 2.1.4 A | One-character shortcuts for the whole page can be turned off |
+| [W247](../errors.md#w247) | 2.5.7 AA | What dragging does, a button or key does too |
+| [W248](../errors.md#w248) | 2.1.1, best practice | Custom widgets have the keys their role promises |
+
+Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. Fia registers every `on*` handler itself, so the audit knows which elements react to clicks (W219). A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
 
 ## What no tool can check {#by-hand}
 

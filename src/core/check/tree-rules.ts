@@ -22,7 +22,8 @@ import {
   type QualTag,
 } from "./nesting";
 import { accessibility } from "./a11y";
-import { events, layOut, leaks } from "./event-rules";
+import { events, layOut, leaks, listenersOf } from "./event-rules";
+import { singleKeys } from "./keyboard";
 import { alternatives, declKey, truthy, type FnNode, type Frame, type Interpreter, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 
 /** A place in a file. */
@@ -253,6 +254,7 @@ export class TreeRules {
       return found;
     };
     for (const leak of leaks(file, outermost, (fn) => rendering(roots.get(fn as FnNode)?.nodes ?? []))) placed.push({ code: "W121", ...leak });
+    for (const key of singleKeys(file, interpreter)) placed.push({ code: "W246", ...key });
     return placed;
   }
 }
@@ -306,7 +308,13 @@ export function findings(nodes: readonly RenderNode[], atTop: boolean, interpret
   // At the top level each statement is on its own: an element there has no page around it (W103)
   if (atTop) for (const n of nodes) headings([n], found);
   else headings(nodes, found);
-  const places = layOut(nodes);
+  let places = layOut(nodes);
+  // What handlers do to an element later is part of what is known about it
+  const handlers = listenersOf(places).flatMap((l) => l.handlers);
+  if (handlers.length > 0) {
+    for (const h of new Set(handlers)) interpreter.trace(h);
+    places = layOut(nodes);
+  }
   events(places, interpreter, found);
   accessibility(places, interpreter, found);
   return found;

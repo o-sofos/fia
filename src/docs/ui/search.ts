@@ -13,11 +13,10 @@ export function openSearch() {
   dialogEl.querySelector("input")?.select();
 }
 
-/** Ctrl/⌘+K or "/" opens search from anywhere */
+/** Ctrl/⌘+K opens search from anywhere */
 export function startSearchShortcuts() {
   document.addEventListener("keydown", (e) => {
-    const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
-    if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) {
+    if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       openSearch();
     }
@@ -42,7 +41,13 @@ export function SearchDialog() {
     div({ class: "search-box" }, () => {
       Icon("search");
       input({
-        type: "search",
+        type: "text",
+        // Focus stays here; the arrow keys move through the results
+        role: "combobox",
+        ariaExpanded: $(() => (results.value.length > 0 ? "true" : "false")),
+        ariaControls: "search-results",
+        ariaActiveDescendant: $(() => (results.value.length > 0 ? `search-hit-${active.value}` : undefined)),
+        ariaAutoComplete: "list",
         placeholder: "Search the docs",
         ariaLabel: "Search the docs",
         autocomplete: "off",
@@ -71,31 +76,33 @@ export function SearchDialog() {
       kbd("Esc");
     });
 
-    div({ class: "search-results", role: "listbox", ariaLabel: "Search results" }, () => {
+    div({ class: "search-results", id: "search-results", role: "listbox", ariaLabel: "Search results" }, () => {
       // Every query yields new hit objects, so each render's index is current
       Each(results, (hit, i) => {
-        div({ role: "option", ariaSelected: $(() => (active.value === i ? "true" : "false")) }, () => {
-          a(
-            {
-              href: hit.doc.href,
-              class: $(() => (active.value === i ? "hit active" : "hit")),
-              onclick: () => dialogEl?.close(),
-              onmouseenter: () => (active.value = i),
-            },
-            () => {
-              span({ class: "hit-page", textContent: hit.doc.kind === "api" ? "API" : hit.doc.pageTitle });
-              span({ class: "hit-title", textContent: hit.doc.heading });
-              if (hit.snippet) {
-                const [before, match, after] = hit.snippet;
-                span({ class: "hit-snippet" }, (s) => {
-                  const m = document.createElement("mark");
-                  m.textContent = match;
-                  s.append(before, m, after);
-                });
-              }
-            },
-          );
-        });
+        a(
+          {
+            role: "option",
+            id: `search-hit-${i}`,
+            tabIndex: -1,
+            ariaSelected: $(() => (active.value === i ? "true" : "false")),
+            href: hit.doc.href,
+            class: $(() => (active.value === i ? "hit active" : "hit")),
+            onclick: () => dialogEl?.close(),
+            onmouseenter: () => (active.value = i),
+          },
+          () => {
+            span({ class: "hit-page", textContent: hit.doc.kind === "api" ? "API" : hit.doc.pageTitle });
+            span({ class: "hit-title", textContent: hit.doc.heading });
+            if (hit.snippet) {
+              const [before, match, after] = hit.snippet;
+              span({ class: "hit-snippet" }, (s) => {
+                const m = document.createElement("mark");
+                m.textContent = match;
+                s.append(before, m, after);
+              });
+            }
+          },
+        );
       });
     });
 

@@ -10,6 +10,7 @@
 
 import { LABELLED_ROLES, NAMED_ROLES, alphanumeric, poorAlt } from "../a11y/aria-data";
 import { present, type Place } from "./event-rules";
+import { keyboard } from "./keyboard";
 import { Names, fixed, hidden, rolesOf, type Text } from "./names";
 import type { Interpreter, RenderElement } from "./render-tree";
 import { structure } from "./structure";
@@ -64,6 +65,7 @@ export function accessibility(places: readonly Place[], interpreter: Interpreter
     graphics(place);
   }
   structure(places, names, interpreter, unnamed, found);
+  keyboard(places, names, interpreter, found);
 
   function named(el: RenderElement, need: Needs, name: Text): void {
     if (name.some === true) return;

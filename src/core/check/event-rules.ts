@@ -13,7 +13,7 @@
 
 import { ACTIVATION, BUBBLING_TWIN, DELEGATED, PRESS, bubbles, originOf } from "./event-data";
 import { formatTag } from "./nesting";
-import { alternatives, type Closure, type HandlerStep, type Interpreter, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
+import { alternatives, type Closure, type HandlerStep, type Interpreter, type RenderElement, type RenderNode, type RenderOpaque, type TreeFile, type Value } from "./render-tree";
 import { closest, current, matches, mayMeanPage, parseSelector } from "./selectors";
 import type { TsNode } from "./check";
 import type { Finding, Spot } from "./tree-rules";
@@ -38,6 +38,8 @@ export interface Place {
   readonly elsewhere: Place[];
   /** Whether the source shows everything inside it. */
   known: boolean;
+  /** What is inside it that the source doesn't show. */
+  readonly holes: RenderOpaque[];
   /** What it takes for it to be rendered, from the outside in. */
   readonly guards: readonly Guard[];
   /** Whether nothing the source doesn't show is around it: it is on a page. */
@@ -70,10 +72,10 @@ export function layOut(nodes: readonly RenderNode[]): Place[] {
       if (n.kind === "alt") n.branches.forEach((b, branch) => { go(b, around, hosts, onPage, [...guards, { node: n, branch }]); });
       else if (n.kind === "opt" || n.kind === "repeat") go(n.body, around, hosts, onPage, [...guards, { node: n, branch: 0 }]);
       else if (n.kind === "detached") go(n.body, [], n.via === "Portal" ? [...around, ...hosts] : [], n.via === "mount", guards);
-      else if (n.kind === "opaque") { if (n.why !== "recursion") for (const p of around) p.known = false; }
+      else if (n.kind === "opaque") { if (n.why !== "recursion") for (const p of around) { p.known = false; p.holes.push(n); } }
       else {
         const place: Place = {
-          el: n, ancestors: around.map((p) => p.el), inside: [], elsewhere: [],
+          el: n, ancestors: around.map((p) => p.el), inside: [], elsewhere: [], holes: [],
           known: !n.escaped && !n.attrs.has("innerhtml") && !n.attrs.has("outerhtml") && !n.open,
           onPage: onPage || n.tag === "html:body", guards,
         };
@@ -161,7 +163,7 @@ export function listenersOf(places: readonly Place[]): Listener[] {
     }
     if (el.onclick !== undefined) add(place, "click", "fia", el.onclick.value, true, "click handler", el.onclick);
     for (const n of [...el.native].sort((a, b) => Number(a.late) - Number(b.late))) {
-      if (n.type.k === "lit" && typeof n.type.v === "string") add(place, n.type.v, "native", n.handler, n.sure, `addEventListener("${n.type.v}")`, { node: n.call, file: n.file }, capturing(n.options));
+      if (n.type.k === "lit" && typeof n.type.v === "string") add(place, n.type.v, "native", n.handler, n.sure, (n.call.arguments as readonly TsNode[] | undefined) === undefined ? `on${n.type.v}` : `addEventListener("${n.type.v}")`, { node: n.call, file: n.file }, capturing(n.options));
     }
   }
   return found;

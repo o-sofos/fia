@@ -144,19 +144,29 @@ div(() => {
 
 ## Tabs
 
-A literal union for the active tab makes `Match` check that every tab has content:
+A literal union for the active tab makes `Match` check that every tab has content. Tab goes to the active tab, and the arrow keys move between tabs, as people expect of a tab list ([W248](errors.md#w248)):
 
 ```ts
 const tabs = ["Home", "About", "Contact"] as const;
 type Tab = (typeof tabs)[number];
 const active = $(Mut<Tab>("Home"));
 
+function onArrow(e: KeyboardEvent) {
+  const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+  const next = tabs.at((tabs.indexOf(active.value) + step) % tabs.length);
+  if (step === 0 || next === undefined) return;
+  active.value = next;
+  document.getElementById(`tab-${next}`)?.focus();
+}
+
 div(() => {
-  div({ role: "tablist", ariaLabel: "Sections" }, () => {
+  div({ role: "tablist", ariaLabel: "Sections", onkeydown: onArrow }, () => {
     for (const tab of tabs) {
       button({
         role: "tab",
+        id: `tab-${tab}`,
         textContent: tab,
+        tabIndex: $(() => (active.value === tab ? 0 : -1)),
         ariaSelected: $(() => (active.value === tab ? "true" : "false")),
         onclick: () => (active.value = tab),
       });

@@ -21,13 +21,12 @@ function Install() {
   // The selected entry, not its index: nothing to look up, so nothing to miss
   const current = $(Mut<(typeof INSTALL)[number]["command"]>(INSTALL[0].command));
   return div({ class: "install" }, () => {
-    div({ class: "install-tabs", role: "tablist", ariaLabel: "Package manager" }, () => {
+    div({ class: "install-tabs", role: "group", ariaLabel: "Package manager" }, () => {
       INSTALL.forEach((pm) => {
         button({
           type: "button",
-          role: "tab",
           textContent: pm.label,
-          ariaSelected: $(() => (current.value === pm.command ? "true" : "false")),
+          ariaPressed: $(() => (current.value === pm.command ? "true" : "false")),
           class: $(() => (current.value === pm.command ? "active" : "")),
           onclick: () => {
             current.value = pm.command;

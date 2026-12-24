@@ -87,6 +87,11 @@ export class TypeFacts {
   }
 
   private async readCallee(type: TsType): Promise<Callee> {
+    if (type.isUnionType()) {
+      // e.dataTransfer?.getData: the method, or undefined
+      const members = (await type.getTypes()).filter((m) => !(m.isIntrinsicType() && (m.intrinsicName === "undefined" || m.intrinsicName === "null")));
+      return members.length === 1 ? this.calleeOf(members[0]) : NOTHING;
+    }
     const symbol = await this.symbolOf(type);
     const decl = symbol?.declarations[0];
     if (symbol === undefined || decl === undefined) return NOTHING;
@@ -143,16 +148,15 @@ export class TypeFacts {
       if (members.length > 40) return UNKNOWN;
       const values: Value[] = [];
       for (const m of members) values.push(await this.valueOf(m));
-      return oneOf(values);
+      const isBoolean = (v: Value): boolean => v.k === "lit" && typeof v.v === "boolean";
+      return values.filter(isBoolean).length > 1 ? oneOf([...values.filter((v) => !isBoolean(v)), { k: "bool" }]) : oneOf(values);
     }
-    if (type.isStringLiteralType() || type.isNumberLiteralType()) return lit(type.value);
+    if (type.isStringLiteralType() || type.isNumberLiteralType() || type.isBooleanLiteralType()) return lit(type.value);
     if (type.isIntrinsicType()) {
       switch (type.intrinsicName) {
         case "string": return { k: "str" };
         case "number": return { k: "num" };
         case "boolean": return { k: "bool" };
-        case "true": return lit(true);
-        case "false": return lit(false);
         case "null": return lit(null);
         case "undefined":
         case "void": return lit(undefined);
