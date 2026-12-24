@@ -10,6 +10,8 @@ How often does a coding agent, given only Fia's published docs, build a working 
 | [`signup`](tasks/signup/TASK.md) | Form validation, errors shown after input, a disabled submit, swapping the form for a message |
 | [`users`](tasks/users/TASK.md) | Async data: loading, results, empty and error states, aborting stale requests, retry |
 | [`settings`](tasks/settings/TASK.md) | Mistakes that type-check: one-time reads shown as text and styles, saving from an effect, validating `localStorage` data typed `unknown`, stores over shared objects |
+| [`inbox`](tasks/inbox/TASK.md) | Event delegation: one click handler on the list, with everything a mouse does also done from the keyboard |
+| [`tabs`](tasks/tabs/TASK.md) | A custom widget: ARIA tabs with their arrow keys, Home and End, one tab stop, and named panels |
 
 Each task has a `TASK.md` (the only thing the agent is given, besides the starter template and the docs), hidden acceptance checks (`check.test.ts`, written with the published `@fia/core/testing` harness and querying by label and text, so any reasonable DOM passes), and a reference solution (`reference.ts`).
 

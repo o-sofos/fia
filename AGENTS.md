@@ -27,7 +27,7 @@ If your editor shows implicit `any` in `create-fia/template/`, its `node_modules
 | Bundle size budgets (gzip, size-limits.json) | `bun run size` (`--update` to accept growth) |
 | Tree-shaking guard | `bun run check:pure` |
 | Type escapes: no `any` anywhere in the repo; budget for `as unknown as` and `@ts-` in src/core (type-escapes.json) | `bun run check:escapes` (`--list` shows each, `--update` lowers) |
-| `fia/check` over the repo's own apps (docs site, demos, playground, examples, template): W101–W106 and P301–P302 at compile time | `bun run check:fia` |
+| `fia/check` over the repo's own apps (docs site, demos, playground, examples, template): timing, event, structure, speed and accessibility mistakes at compile time | `bun run check:fia` |
 | Starter template (create-fia/: scaffold, then the app's type-check, tests and build against this checkout) | `bun run check:template` |
 | VS Code extension (vscode-fia/: tests against TS 7.1's language server, bundle, .vsix contents, version = jsr.json) · keep the .vsix for publishing | `bun run check:vscode` · `bun run package:vscode` |
 | Agent evals: references pass the hidden checks (gate) · score an agent | `bun run check:evals` · `bun run eval --agent '<cmd with {prompt}>'` (see evals/README.md) |
@@ -170,7 +170,7 @@ Run these yourself before reporting a change as done. They are the same gates th
 - `bun run size` — bundle-size budgets (only use `--update` if the growth is intentional)
 - `bun run check:pure` — tree-shaking guard
 - `bun run check:escapes` — no `any` anywhere in the repo, and no new `as unknown as` or `@ts-` directive in `src/core`
-- `bun run check:fia` — no W101–W106 or P301–P302 mistake in the repo's own Fia apps
+- `bun run check:fia` — nothing `fia/check` rejects (`W1xx`, `W2xx`, `P3xx`) in the repo's own Fia apps
 - `bun run check:docs` — the docs gate; if the change is user-observable, update the docs first (see "Documentation" above) and run `bun run build:docs`
 - `bun run check:template` and `bun run check:evals` — if you touched `create-fia/`, `evals/`, an entry point, the agent snippet in `src/docs/content/agents.md`, or the version
 - `bun run check:vscode` — if you touched `vscode-fia/`, `src/core/check/`, or the version
