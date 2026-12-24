@@ -1912,6 +1912,12 @@ These depend on what a handler does, which the rendered page doesn't show. `fia/
 | [W247](../errors.md#w247) | 2.5.7 AA | What dragging does, a button or key does too |
 | [W248](../errors.md#w248) | 2.1.1, best practice | Custom widgets have the keys their role promises |
 
+It also reports the words a quick fix left for you to replace, which on the page look like any other text:
+
+| Code | WCAG | What it requires |
+|---|---|---|
+| [W249](../errors.md#w249) | 2.4.6 AA, 1.1.1 A | Names, labels and headings are your words, not a quick fix's |
+
 Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. Fia registers every `on*` handler itself, so the audit knows which elements react to clicks (W219). A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
 
 ## What no tool can check {#by-hand}
@@ -2195,6 +2201,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W121](../errors.md#w121) | a `document` or `window` listener a component never removes |
 | [W122](../errors.md#w122) | an `@fia-allow` comment with no reason, or with nothing to allow |
 | [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button or drawing with no text alternative, or with a file name as one |
+| [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as `"Say what it does"` |
 | [W203](../errors.md#w203), [W204](../errors.md#w204) | a button or link that has, or may have, no accessible name |
 | [W205](../errors.md#w205) | a form field that has, or may have, no label |
 | [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
@@ -2358,7 +2365,7 @@ Fia doesn't depend on TypeScript: you pass in the compiler's API, which your pro
 The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information; settings change each.
 
 - **Copy the answer**: the hover of a problem shows your own line with the fix in it, and the example from the code's entry on the [errors page](../errors.md), each with a **Copy** link.
-- **Quick fixes** write the change for you: pass the signal instead of its value, put an `li()` in a `ul()`, remove a listener with its component, move focus between tabs with the arrow keys. Where a fix needs your words, such as alt text, it puts the cursor on them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
+- **Quick fixes** write the change for you: pass the signal instead of its value, put an `li()` in a `ul()`, remove a listener with its component, move focus between tabs with the arrow keys. Where a fix needs your words, such as alt text, it puts the cursor on them, and the words it wrote are an error ([W249](../errors.md#w249)) until you replace them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
 - **When only you can decide**, such as what a drag does without a mouse (W247), there is no edit to offer. Every problem's quick fix menu can still copy an example of correct code. For an accessibility rule it can also add the [`// @fia-allow`](#names) comment.
 - **Related places**: an error about two pieces of code links to the other one, such as the `form()` around a button, or the value that may be `undefined`.
 - **Hover an element** for its role, its accessible name and where the name comes from: `<button> · role button · name "Remove …", from its text`.
@@ -4452,7 +4459,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L545)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L546)
 
 
 ### `audit` {#audit}
@@ -4559,6 +4566,7 @@ run time. The accessibility rules ask for proof instead, unless
   start on: event delegation passes.
 - **W222** and **W224**: a focus outline or a contrast that a style in the
   source certainly breaks.
+- **W249**: words a quick fix wrote for you to replace, still there.
 - **W122**: a `// @fia-allow W203: reason` comment, which allows one
   accessibility rule on the next line, without a reason or a problem.
 
@@ -4581,7 +4589,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L374)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L375)
 
 
 ### `CheckCache` {#CheckCache}
@@ -4679,7 +4687,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L443)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L444)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4753,7 +4761,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L487)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L488)
 
 
 ### `formatProblem` {#formatProblem}
@@ -4781,7 +4789,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L518)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L519)
 
 
 ### `isErr` {#isErr}
@@ -5898,7 +5906,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L396)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L397)
 
 
 ### `CheckFix` {#CheckFix}
@@ -5941,7 +5949,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L456)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L457)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -5990,7 +5998,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -7919,6 +7927,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W246](#w246) | `fia/check` | For listeners on `document` and `window` that compare `e.key` or `e.code`. A true-or-false signal around it counts as a way to turn it off. |
 | [W247](#w247) | `fia/check` | For `ondrop`, and for elements that follow the pointer. Drawing on a `canvas` is left out. |
 | [W248](#w248) | `fia/check` | For custom widgets. Native controls have their keys. |
+| [W249](#w249) | `fia/check` | For the exact words Fia's quick fixes write. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -8465,7 +8474,7 @@ function Drawer() {
 
 ### W122
 
-**An `@fia-allow` comment has no reason, or allows nothing.** `// @fia-allow W203: reason` on the line above a statement tells `fia/check` that you know better than one accessibility rule there. It is an escape hatch like a type cast, so it must say why the code is accessible anyway. One that no longer has an error under it must go:
+**An `@fia-allow` comment has no reason, or allows nothing.** `// @fia-allow W203: reason` on the line above a statement tells `fia/check` that you know better than one accessibility rule there. It is an escape hatch like a type cast, so it must say why the code is accessible anyway. The reason a quick fix writes for you to replace doesn't count as one. A comment that no longer has an error under it must go:
 
 ```ts
 // @fia-allow W203: the icon font gives each icon an accessible name
@@ -9073,6 +9082,17 @@ div({
 ```
 
 Often a simpler element is right: buttons with `ariaPressed` in a `role: "group"` instead of tabs, `select` instead of a `listbox`, radio inputs instead of a `radiogroup`. The [tabs example](examples.md#tabs) shows a complete tab list.
+
+### W249
+
+**The words a quick fix wrote are still there.** Where only you know what to say, a quick fix writes something like `"Say what it does"` with the cursor on it. Left in place, people would see it or hear it as the real name (WCAG 2.4.6, and 1.1.1 for alt text). Replace it with your own words:
+
+```ts
+button({ ariaLabel: "Say what it does", onclick: () => {} }, () => span("×", { ariaHidden: true })); // ❌ W249: the quick fix's words
+button({ ariaLabel: "Close", onclick: () => {} }, () => span("×", { ariaHidden: true })); // ✅
+```
+
+It also reports the empty click handler that the fix for [W112](#w112) writes. The reason in an [`@fia-allow`](#w122) comment is reported as W122.
 
 ---
 

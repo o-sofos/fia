@@ -12,6 +12,7 @@ import { SyntaxKind } from "typescript/unstable/ast";
 import { API as API71 } from "typescript-7-1/async";
 import { SyntaxKind as SyntaxKind71 } from "typescript-7-1/ast";
 import { applyEdits, check, checkFile, formatProblem, type CheckEdit, type CheckOptions, type CheckProblem, type TsSnapshot } from "./check";
+import { isFiller } from "./fixes";
 
 const FIXTURES: Record<string, string> = {
   "module-scope.ts": `
@@ -1272,6 +1273,34 @@ export function usesExceptions(raw: string): Result<unknown, string> {
   }
 }
 `,
+  "filler.ts": `
+import { a, button, h1, iframe, img, input, label, nav, p, span } from "fia";
+declare function save(): void;
+export function Leftovers() {
+  h1("Say what the page is about"); // W249
+  img("/a.png", "Say what the image shows"); // W249
+  button({ ariaLabel: "Say what it does", onclick: save }, () => span("x", { ariaHidden: true })); // W249
+  label("Say what to enter", () => { input({ type: "email" }); }); // W249
+  iframe({ src: "/map", title: "Say what it holds" }); // W249
+  nav({ ariaLabel: "Tell it apart" }, () => { a("/", "Home"); }); // W249
+  button("Go", { onclick: () => { /* what it does */ } }); // W249
+  Icon("Say what it does"); // W249
+  Icon("Close");
+  // The same words where people write them, and names that start like them
+  p("Say what it does, then do it");
+  button("Say what it does best", save);
+  // @fia-allow W203: why this is accessible anyway // W122
+  button({ onclick: save }, () => {}); // W203
+}
+function Icon(name: string) { button({ ariaLabel: name, onclick: save }, () => span("x", { ariaHidden: true })); }
+`,
+  "filler-page.ts": `
+import { body, h1, head, html, main, title } from "fia";
+html({ lang: "en" }, () => {
+  head(() => { title("Say what the page is about"); }); // W249
+  body(() => { main(() => { h1("Hello"); }); });
+});
+`,
   "fixable.ts": `
 import { button, div, iframe, input, li, p, span, tryAsync, ul } from "fia";
 declare function save(): void;
@@ -1793,9 +1822,10 @@ describe("fia/check reports what the runtime would warn about, at compile time",
   test("W246: a one-character shortcut for the page", () => expect(found("W246")).toEqual(expected("W246")));
   test("W247: something only dragging does", () => expect(found("W247")).toEqual(expected("W247")));
   test("W248: a widget without its keys", () => expect(found("W248")).toEqual(expected("W248")));
+  test("W249: the words of a quick fix, left in place", () => expect(found("W249")).toEqual(expected("W249")));
   test("nothing else is reported: correct code passes", () => {
     const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
-      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248"];
+      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);
@@ -1921,13 +1951,16 @@ describe("the changes fia/check offers", () => {
     }
     return found;
   }
+  let written = 0;
+  /** An edit after its author replaced the words it leaves to them. */
+  const own = (e: CheckEdit): CheckEdit => (e.placeholder !== undefined && isFiller(e.placeholder) ? { ...e, text: e.text.replace(e.placeholder, e.placeholder.startsWith("/*") ? "/* done */" : `Words ${++written}`) } : e);
   /** Problems' nth fix, applied to the fixtures: what is reported then, and what no longer compiles. */
-  async function applied(round: readonly CheckProblem[], nth: number, name: string): Promise<{ readonly left: readonly CheckProblem[]; readonly errors: readonly string[] }> {
+  async function applied(round: readonly CheckProblem[], nth: number, name: string, write = own): Promise<{ readonly left: readonly CheckProblem[]; readonly errors: readonly string[] }> {
     const target = join(dir, `../${basename(dir)}-${name}`);
     cpSync(dir, target, { recursive: true });
     try {
       for (const [name, source] of Object.entries(FIXTURES)) {
-        writeFileSync(join(target, name), applyEdits(source, round.filter((p) => p.file === join(dir, name)).flatMap((p) => p.fixes![nth]!.edits)));
+        writeFileSync(join(target, name), applyEdits(source, round.filter((p) => p.file === join(dir, name)).flatMap((p) => p.fixes![nth]!.edits.map(write))));
       }
       const fresh = new API({ cwd: target });
       try {
@@ -1969,6 +2002,14 @@ describe("the changes fia/check offers", () => {
       expect([...new Set(all.flat().map((p) => p.code))].sort()).toEqual([...codes]);
     }, 110_000);
   }
+  test("the words a fix leaves to its author are reported until they are replaced", async () => {
+    const filled = (p: CheckProblem): boolean => p.fixes?.[0]?.edits.some((e) => e.placeholder !== undefined && isFiller(e.placeholder)) === true;
+    const before = problems.filter((p) => p.code === "W249").length;
+    const round = rounds(0)[0]!.filter(filled);
+    expect(new Set(round.map((p) => p.code)).size).toBeGreaterThan(6);
+    const { left } = await applied(round, 0, "filler", (e) => e);
+    expect(left.filter((p) => p.code === "W249").length - before).toBe(round.length);
+  }, 60_000);
   test("applyEdits() writes edits in any order, and leaves out one that overlaps another", () => {
     const edit = (line: number, column: number, endLine: number, endColumn: number, text: string) => ({ line, column, endLine, endColumn, text });
     expect(applyEdits("one\ntwo\nthree", [edit(3, 1, 3, 6, "3"), edit(1, 4, 1, 4, "!"), edit(2, 1, 3, 1, "")])).toBe("one!\n3");

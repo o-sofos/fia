@@ -185,6 +185,12 @@ These depend on what a handler does, which the rendered page doesn't show. `fia/
 | [W247](../errors.md#w247) | 2.5.7 AA | What dragging does, a button or key does too |
 | [W248](../errors.md#w248) | 2.1.1, best practice | Custom widgets have the keys their role promises |
 
+It also reports the words a quick fix left for you to replace, which on the page look like any other text:
+
+| Code | WCAG | What it requires |
+|---|---|---|
+| [W249](../errors.md#w249) | 2.4.6 AA, 1.1.1 A | Names, labels and headings are your words, not a quick fix's |
+
 Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. Fia registers every `on*` handler itself, so the audit knows which elements react to clicks (W219). A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
 
 ## What no tool can check {#by-hand}

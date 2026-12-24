@@ -163,6 +163,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W121](../errors.md#w121) | a `document` or `window` listener a component never removes |
 | [W122](../errors.md#w122) | an `@fia-allow` comment with no reason, or with nothing to allow |
 | [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button or drawing with no text alternative, or with a file name as one |
+| [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as `"Say what it does"` |
 | [W203](../errors.md#w203), [W204](../errors.md#w204) | a button or link that has, or may have, no accessible name |
 | [W205](../errors.md#w205) | a form field that has, or may have, no label |
 | [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
@@ -337,7 +338,7 @@ Fia doesn't depend on TypeScript: you pass in the compiler's API, which your pro
 The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information; settings change each.
 
 - **Copy the answer**: the hover of a problem shows your own line with the fix in it, and the example from the code's entry on the [errors page](../errors.md), each with a **Copy** link.
-- **Quick fixes** write the change for you: pass the signal instead of its value, put an `li()` in a `ul()`, remove a listener with its component, move focus between tabs with the arrow keys. Where a fix needs your words, such as alt text, it puts the cursor on them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
+- **Quick fixes** write the change for you: pass the signal instead of its value, put an `li()` in a `ul()`, remove a listener with its component, move focus between tabs with the arrow keys. Where a fix needs your words, such as alt text, it puts the cursor on them, and the words it wrote are an error ([W249](../errors.md#w249)) until you replace them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
 - **When only you can decide**, such as what a drag does without a mouse (W247), there is no edit to offer. Every problem's quick fix menu can still copy an example of correct code. For an accessibility rule it can also add the [`// @fia-allow`](#names) comment.
 - **Related places**: an error about two pieces of code links to the other one, such as the `form()` around a button, or the value that may be `undefined`.
 - **Hover an element** for its role, its accessible name and where the name comes from: `<button> · role button · name "Remove …", from its text`.

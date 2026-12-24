@@ -6,6 +6,7 @@
  * tested without an editor.
  */
 import type { CheckEdit, CheckProblem } from "../../src/core/check/check";
+import { FILLER } from "../../src/core/check/fixes";
 
 /** A diagnostic severity, as the settings spell it. */
 export type Severity = "error" | "warning" | "information" | "hint";
@@ -125,7 +126,7 @@ export function toActions(problem: CheckProblem, lineText: string): readonly Act
   if (!problem.code.startsWith("W2")) return fixes;
   const above = { line: problem.line - 1, character: 0 };
   const indent = /^\s*/.exec(lineText)![0];
-  const reason = "why this is accessible anyway";
+  const reason = FILLER.allow;
   const text = `${indent}// @fia-allow ${problem.code}: ${reason}\n`;
   return [...fixes, {
     title: `Allow ${problem.code} here, with a reason`, preferred: false,

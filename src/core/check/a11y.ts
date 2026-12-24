@@ -10,9 +10,11 @@
 
 import { LABELLED_ROLES, NAMED_ROLES, alphanumeric, poorAlt } from "../a11y/aria-data";
 import { present, type Place } from "./event-rules";
+import { FILLER, isFiller } from "./fixes";
 import { keyboard } from "./keyboard";
 import { Names, fixed, hidden, rolesOf, type Text } from "./names";
-import type { Interpreter, RenderElement } from "./render-tree";
+import type { Interpreter, RenderElement, Value } from "./render-tree";
+import { current } from "./selectors";
 import { structure } from "./structure";
 import type { Finding } from "./tree-rules";
 
@@ -23,6 +25,12 @@ const WCAG = {
 
 const NATIVE_FIELDS = new Set(["html:input", "html:select", "html:textarea"]);
 const ACTION_INPUTS = new Set(["hidden", "submit", "reset", "button", "image"]);
+
+/** A value the source fixes, as text. */
+function literal(value: Value): string | undefined {
+  const v = current(value);
+  return v.k === "lit" && typeof v.v === "string" ? v.v : undefined;
+}
 
 /** An element that must have a name: the rule, what to call it, and how to name it. */
 interface Needs { readonly code: keyof typeof WCAG; readonly what: string; readonly fix: string }
@@ -56,6 +64,7 @@ export function accessibility(places: readonly Place[], interpreter: Interpreter
 
   for (const place of places) {
     const { el } = place;
+    filler(el);
     // Content of a <template> isn't on the page, and hidden content isn't read
     if (place.ancestors.some((a) => a.tag === "html:template") || hidden(el) === true || place.ancestors.some((a) => hidden(a) === true)) continue;
     altText(el);
@@ -79,6 +88,23 @@ export function accessibility(places: readonly Place[], interpreter: Interpreter
         ? `${say(el)} has no ${need.what.replace(/^an? /, "")}. ${need.fix} ${wcag}`
         : `Can't prove that ${say(el)} has ${need.what}: ${open.says}. ${need.fix} ${wcag}`),
     });
+  }
+
+  /** W249: words a quick fix wrote, for the author to replace. */
+  function filler(el: RenderElement): void {
+    for (const [attr, prop] of [["alt", "alt"], ["aria-label", "ariaLabel"], ["title", "title"], ["value", "value"], ["textcontent", "text"]] as const) {
+      const text = fixed(el, attr) ?? (attr === "textcontent" && el.text !== undefined ? literal(el.text.value) : undefined);
+      if (text === undefined || !isFiller(text)) continue;
+      found.push({
+        code: "W249", at: el, with: undefined,
+        message: (say) => `The ${prop} of ${say(el)} is still ${JSON.stringify(text.trim())}, which a quick fix wrote for you to replace. People would read or hear those words. Write your own. (WCAG ${attr === "alt" ? "1.1.1" : "2.4.6"})`,
+      });
+      return;
+    }
+    const click = el.onclick ?? el.attrs.get("onclick");
+    if (click?.node.getText(click.file.file).includes(FILLER.handler) === true) {
+      found.push({ code: "W249", at: el, with: undefined, message: (say) => `The click handler of ${say(el)} is still the empty one a quick fix wrote, so a click does nothing. Write what it does in place of ${FILLER.handler}.` });
+    }
   }
 
   /** W201 and W202: an image's alt text. */

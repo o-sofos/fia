@@ -16,7 +16,7 @@ import { focusable, present, type Place } from "./event-rules";
 import { fixed, hidden, rolesOf, type Names } from "./names";
 import { alternatives, type Interpreter, type RenderElement, type RenderNode, type RenderOpaque, type Value } from "./render-tree";
 import { current } from "./selectors";
-import type { Hint } from "./fixes";
+import { FILLER, type Hint } from "./fixes";
 import type { Finding } from "./tree-rules";
 
 /** Attributes that hold the ids of other elements. */
@@ -399,7 +399,7 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
       if (isTag(el, "head")) {
         const titles = place.inside.filter((p) => isTag(p.el, "title"));
         if (titles.length === 0 && ![...interpreter.files.values()].some((f) => f.setsTitle)) {
-          add("W209", el, (say) => `${place.known ? `${say(el)} has no title()` : `Can't prove that ${say(el)} has a title()`}, so people can't tell this page from their other tabs, and screen readers have nothing to announce when it opens. Add title("What the page is about"). (WCAG 2.4.2)`, { hints: [{ kind: "child", el, name: "title", args: '"Say what the page is about"', placeholder: "Say what the page is about" }], unproven: !place.known });
+          add("W209", el, (say) => `${place.known ? `${say(el)} has no title()` : `Can't prove that ${say(el)} has a title()`}, so people can't tell this page from their other tabs, and screen readers have nothing to announce when it opens. Add title("What the page is about"). (WCAG 2.4.2)`, { hints: [{ kind: "child", el, name: "title", args: JSON.stringify(FILLER.page), placeholder: FILLER.page }], unproven: !place.known });
         }
       }
       if (!isTag(el, "body")) continue;
@@ -409,7 +409,7 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
       }
       const top = (p: Place): boolean => (isTag(p.el, "h1") && rolesOf(p.el).includes("heading")) || (rolesOf(p.el).includes("heading") && fixed(p.el, "aria-level") === "1");
       if (!place.inside.some(top)) {
-        add("W234", el, (say) => `${say(el)} has no h1() in it, so the page has no heading that says what it is about. ${why}Add one h1() for its main content. (WCAG 1.3.1)`, { hints: [{ kind: "child", el: place.inside.find((p) => isTag(p.el, "main"))?.el ?? el, name: "h1", args: '"Say what the page is about"', placeholder: "Say what the page is about" }], unproven: !place.known });
+        add("W234", el, (say) => `${say(el)} has no h1() in it, so the page has no heading that says what it is about. ${why}Add one h1() for its main content. (WCAG 1.3.1)`, { hints: [{ kind: "child", el: place.inside.find((p) => isTag(p.el, "main"))?.el ?? el, name: "h1", args: JSON.stringify(FILLER.page), placeholder: FILLER.page }], unproven: !place.known });
       }
     }
   }

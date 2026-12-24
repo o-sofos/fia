@@ -118,6 +118,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   W246: { by: "check", note: "For listeners on `document` and `window` that compare `e.key` or `e.code`. A true-or-false signal around it counts as a way to turn it off." },
   W247: { by: "check", note: "For `ondrop`, and for elements that follow the pointer. Drawing on a `canvas` is left out." },
   W248: { by: "check", note: "For custom widgets. Native controls have their keys." },
+  W249: { by: "check", note: "For the exact words Fia's quick fixes write." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
   P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
 };

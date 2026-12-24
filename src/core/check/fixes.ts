@@ -89,6 +89,22 @@ type Remedy = { readonly title: string; readonly applicability: CheckFix["applic
 
 type Edits = readonly CheckEdit[] | undefined;
 
+/**
+ * What fixes write where only the author knows the words. W249 reports what is
+ * left of it, so each must be a phrase nobody would write as a real one.
+ */
+export const FILLER = {
+  image: "Say what the image shows", drawing: "Say what it shows", action: "Say what it does", link: "Say where it goes",
+  field: "Say what to enter", frame: "Say what it holds", widget: "Say what it is", landmark: "Tell it apart",
+  heading: "Say what this part is about", page: "Say what the page is about",
+  handler: "/* what it does */",
+  /** The reason in an `@fia-allow` comment (W122). */
+  allow: "why this is accessible anyway",
+} as const;
+const FILLERS: ReadonlySet<string> = new Set(Object.values(FILLER));
+/** Whether a text is one a fix wrote, still to be replaced. */
+export const isFiller = (text: string): boolean => FILLERS.has(text.trim());
+
 const words = (prop: string, placeholder: string, before: readonly (readonly [string, string])[] = []): Remedy => ({
   title: `Add ${[...before.map(([p, v]) => `${p}: ${v}`), prop].join(" and ")}`, applicability: "needs-input",
   add: [...before, [prop, JSON.stringify(placeholder)]], placeholder,
@@ -109,26 +125,26 @@ function remedies(f: Finding): readonly Remedy[] {
   // Text that is there at times, or a label the source doesn't show, would be hidden by an ariaLabel
   const named = (list: readonly Remedy[]): readonly Remedy[] => (f.unproven === true || f.at.attrs.has("aria-labelledby") ? [] : list);
   switch (f.code) {
-    case "W112": return [{ title: "Add a click handler", applicability: "needs-input", add: [["onclick", "() => { /* what it does */ }"]], placeholder: "/* what it does */" }];
+    case "W112": return [{ title: "Add a click handler", applicability: "needs-input", add: [["onclick", `() => { ${FILLER.handler} }`]], placeholder: FILLER.handler }];
     case "W115": return f.attr === "onfocus" || f.attr === "onblur" ? [{ title: `Use ${f.attr === "onfocus" ? "onfocusin" : "onfocusout"}, which bubbles`, applicability: "safe", rename: f.attr, to: f.attr === "onfocus" ? "onfocusin" : "onfocusout" }] : [];
     case "W120": return [{ title: 'Add type: "button"', applicability: "safe", add: [["type", '"button"']] }];
     case "W201":
-      if (tag === "svg:svg") return [{ title: "It is decoration: add ariaHidden: true", applicability: "needs-input", add: [["ariaHidden", "true"]] }, words("ariaLabel", "Say what it shows", [["role", '"img"']])];
-      return tag === "html:img" ? [words("alt", "Say what the image shows"), { title: 'It is decoration: add alt: ""', applicability: "needs-input", add: [["alt", '""']] }]
-        : tag === "html:area" || tag === "html:input" ? [words("alt", "Say what it does")] : [words("ariaLabel", "Say what it shows")];
-    case "W203": return named(tag === "html:input" ? [words("value", "Say what it does")] : [words("ariaLabel", "Say what it does")]);
-    case "W204": return named([words("ariaLabel", "Say where it goes")]);
-    case "W205": return named([words("ariaLabel", "Say what to enter")]);
-    case "W206": return [words("title", "Say what it holds")];
+      if (tag === "svg:svg") return [{ title: "It is decoration: add ariaHidden: true", applicability: "needs-input", add: [["ariaHidden", "true"]] }, words("ariaLabel", FILLER.drawing, [["role", '"img"']])];
+      return tag === "html:img" ? [words("alt", FILLER.image), { title: 'It is decoration: add alt: ""', applicability: "needs-input", add: [["alt", '""']] }]
+        : tag === "html:area" || tag === "html:input" ? [words("alt", FILLER.action)] : [words("ariaLabel", FILLER.drawing)];
+    case "W203": return named(tag === "html:input" ? [words("value", FILLER.action)] : [words("ariaLabel", FILLER.action)]);
+    case "W204": return named([words("ariaLabel", FILLER.link)]);
+    case "W205": return named([words("ariaLabel", FILLER.field)]);
+    case "W206": return [words("title", FILLER.frame)];
     case "W213": return [{ title: 'It only lays things out: add role: "presentation"', applicability: "needs-input", add: [["role", '"presentation"']] }];
     case "W217": return f.attr !== undefined ? [drop(f.attr, "needs-input")] : [];
     case "W218": return f.attr !== undefined ? [drop(f.attr, "needs-input")] : [{ title: "Take it out of the tab order: add tabIndex: -1", applicability: "needs-input", add: [["tabIndex", "-1"]] }];
     case "W225": return [{ title: "It has no sound that matters: add muted: true", applicability: "needs-input", add: [["muted", "true"]] }];
-    case "W232": return named([words("ariaLabel", "Say what it is")]);
+    case "W232": return named([words("ariaLabel", FILLER.widget)]);
     case "W236": return [drop("role", "needs-input")];
     case "W239":
     case "W240": return [...f.at.attrs.keys()].some((a) => a.startsWith("aria-")) ? [] : [drop("role", "needs-input")];
-    case "W243": return [words("ariaLabel", "Tell it apart")];
+    case "W243": return [words("ariaLabel", FILLER.landmark)];
     case "W221": return f.attr === "tabindex" ? [{ title: "Add tabIndex: 0", applicability: "safe", add: [["tabIndex", "0"]] }] : [];
     case "W233": return [drop("aria-label", "safe")];
     case "W237":
@@ -155,12 +171,12 @@ export function fixesFor(f: Finding, K: TsSyntaxKind): readonly CheckFix[] {
     // A label people see beats a name only screen readers hear
     case "W205": return f.unproven === true || w.inCallTo(at.call, "label") ? own : [...labelled(w, at.call), ...own];
     case "W202": return [
-      ...fix("Describe the image", "needs-input", w.set(at, "alt", '"Say what the image shows"', "Say what the image shows")),
+      ...fix("Describe the image", "needs-input", w.set(at, "alt", JSON.stringify(FILLER.image), FILLER.image)),
       ...fix('It is decoration: use alt: ""', "needs-input", w.set(at, "alt", '""')),
     ];
     case "W207":
     case "W208": return fix('Use a language tag, such as "en"', "needs-input", w.set(at, "lang", '"en"', "en"));
-    case "W211": return fix("Give it text", "needs-input", w.text(at, "Say what this part is about"));
+    case "W211": return fix("Give it text", "needs-input", w.text(at, FILLER.heading));
     case "W222": return fix("Show focus with an outline", "needs-input", w.outline(at));
     case "W227": return fix("Let people zoom", "safe", w.set(at, "content", '"width=device-width, initial-scale=1"'));
     case "W228": return fix("Remove it", "needs-input", w.without(at.call));
@@ -183,7 +199,7 @@ export function fixesAtCall(f: Finding, call: CallNode, file: TreeFile, K: TsSyn
 }
 
 const labelled = (w: Writer, call: CallNode): readonly CheckFix[] =>
-  fix("Put it in a label()", "needs-input", w.wrap(call, "label", (name) => [`${name}("Say what to enter", () => { `, "; })"], "Say what to enter"));
+  fix("Put it in a label()", "needs-input", w.wrap(call, "label", (name) => [`${name}("${FILLER.field}", () => { `, "; })"], FILLER.field));
 
 /** What a hint comes to in the source. */
 function hinted(f: Finding, h: Hint, w: Writer): readonly CheckFix[] {

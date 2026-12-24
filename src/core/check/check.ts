@@ -32,7 +32,7 @@
 
 import { fiaMessage } from "../errors";
 import type { CheckCache } from "./cache";
-import { editAt, writerOf, type CheckEdit, type CheckFix } from "./fixes";
+import { FILLER, editAt, writerOf, type CheckEdit, type CheckFix } from "./fixes";
 import { explainAt } from "./explain";
 import { Interpreter, type CallNode, type TreeFile } from "./render-tree";
 import { FIA_FILE, TypeFacts, defaultInclude, readTreeFile } from "./tree-file";
@@ -244,7 +244,7 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -353,6 +353,7 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *   start on: event delegation passes.
  * - **W222** and **W224**: a focus outline or a contrast that a style in the
  *   source certainly breaks.
+ * - **W249**: words a quick fix wrote for you to replace, still there.
  * - **W122**: a `// @fia-allow W203: reason` comment, which allows one
  *   accessibility rule on the next line, without a reason or a problem.
  *
@@ -705,7 +706,8 @@ async function checkSource(
       };
       const remove: CheckFix = { title: "Remove this comment", applicability: "needs-input", edits: [editAt(file, at, Math.min(at + line.length + 1, file.end), "")] };
       if (!/^W2\d\d$/.test(code)) say(`@fia-allow names the accessibility rule it allows: // @fia-allow W203: why this is accessible anyway. ${code === "" ? "This one names none." : `${code} can't be allowed: it is reported only when the code can't work.`}`, [remove]);
-      else if (reason === "") say(`@fia-allow ${code} gives no reason. Say why this is accessible anyway, so the next reader can check it: // @fia-allow ${code}: the reason.`, [{ title: "Give a reason", applicability: "needs-input", edits: [editAt(file, at, at + line.length, `${m[1]!}// @fia-allow ${code}: why this is accessible anyway`, "why this is accessible anyway")] }]);
+      else if (reason.startsWith(FILLER.allow)) say(`@fia-allow ${code} still has the reason a quick fix wrote for you to replace. Say why this is accessible anyway, so the next reader can check it.`);
+      else if (reason === "") say(`@fia-allow ${code} gives no reason. Say why this is accessible anyway, so the next reader can check it: // @fia-allow ${code}: the reason.`, [{ title: "Give a reason", applicability: "needs-input", edits: [editAt(file, at, at + line.length, `${m[1]!}// @fia-allow ${code}: ${FILLER.allow}`, FILLER.allow)] }]);
       else if (own.length > 0) for (const p of own) problems.splice(problems.indexOf(p), 1);
       else if (rules.strict) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`, [{ ...remove, applicability: "safe" }]);
     });

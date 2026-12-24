@@ -94,6 +94,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W246](#w246) | `fia/check` | For listeners on `document` and `window` that compare `e.key` or `e.code`. A true-or-false signal around it counts as a way to turn it off. |
 | [W247](#w247) | `fia/check` | For `ondrop`, and for elements that follow the pointer. Drawing on a `canvas` is left out. |
 | [W248](#w248) | `fia/check` | For custom widgets. Native controls have their keys. |
+| [W249](#w249) | `fia/check` | For the exact words Fia's quick fixes write. |
 | [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -661,7 +662,7 @@ function Drawer() {
 
 ### W122
 
-**An `@fia-allow` comment has no reason, or allows nothing.** `// @fia-allow W203: reason` on the line above a statement tells `fia/check` that you know better than one accessibility rule there. It is an escape hatch like a type cast, so it must say why the code is accessible anyway. One that no longer has an error under it must go:
+**An `@fia-allow` comment has no reason, or allows nothing.** `// @fia-allow W203: reason` on the line above a statement tells `fia/check` that you know better than one accessibility rule there. It is an escape hatch like a type cast, so it must say why the code is accessible anyway. The reason a quick fix writes for you to replace doesn't count as one. A comment that no longer has an error under it must go:
 
 ```ts
 declare const iconFont: (el: Element) => void; // @hide
@@ -1286,3 +1287,14 @@ div({
 ```
 
 Often a simpler element is right: buttons with `ariaPressed` in a `role: "group"` instead of tabs, `select` instead of a `listbox`, radio inputs instead of a `radiogroup`. The [tabs example](examples.md#tabs) shows a complete tab list.
+
+### W249
+
+**The words a quick fix wrote are still there.** Where only you know what to say, a quick fix writes something like `"Say what it does"` with the cursor on it. Left in place, people would see it or hear it as the real name (WCAG 2.4.6, and 1.1.1 for alt text). Replace it with your own words:
+
+```ts
+button({ ariaLabel: "Say what it does", onclick: () => {} }, () => span("×", { ariaHidden: true })); // ❌ W249: the quick fix's words
+button({ ariaLabel: "Close", onclick: () => {} }, () => span("×", { ariaHidden: true })); // ✅
+```
+
+It also reports the empty click handler that the fix for [W112](#w112) writes. The reason in an [`@fia-allow`](#w122) comment is reported as W122.
