@@ -11,7 +11,7 @@ import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { API as API71 } from "typescript-7-1/async";
 import { SyntaxKind as SyntaxKind71 } from "typescript-7-1/ast";
-import { applyEdits, check, checkFile, formatProblem, type CheckOptions, type CheckProblem, type TsSnapshot } from "./check";
+import { applyEdits, check, checkFile, formatProblem, type CheckEdit, type CheckOptions, type CheckProblem, type TsSnapshot } from "./check";
 
 const FIXTURES: Record<string, string> = {
   "module-scope.ts": `
@@ -802,7 +802,7 @@ export function Roles() {
   ul({ role: "tablist" }, () => { li(() => { button("One", { role: "tab" }, go); }); }); // W248
   div({ role: "listbox", ariaLabel: "Size" }, () => { Each(words, (w) => { div(w, { role: "option", tabIndex: -1 }); }); }); // W248
   div({ role: "listbox", ariaLabel: "Size" }, () => { div({ role: "group", ariaLabel: "Small" }, () => { div("S", { role: "option", tabIndex: -1 }); }); }); // W248
-  div({ role: "menu", ariaLabel: "File" }, () => { button("Open", go); }); // W240
+  div({ role: "menu", ariaLabel: "File", onkeydown: (e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") go(); } }, () => { button("Open", go); }); // W240
   div({ role: "menu", ariaLabel: "File" }, () => { button("Open", { role: "menuitem" }, go); div({ role: "separator" }); }); // W248
   div({ role: "tablist" }, () => { p("no tabs"); }); // W240
   div({ role: "tablist" }, (el) => { lib(el); }); // W240
@@ -1270,6 +1270,62 @@ export function usesExceptions(raw: string): Result<unknown, string> {
   } catch (e) {
     return err(String(e));
   }
+}
+`,
+  "fixable.ts": `
+import { button, div, iframe, input, li, p, span, tryAsync, ul } from "fia";
+declare function save(): void;
+declare function load(): Promise<string>;
+export function half(n: number) {
+  if (n % 2 === 1) throw new Error("odd"); // W110
+  return n / 2;
+}
+export function read(raw: string): void {
+  try { // W111
+    console.log(JSON.parse(raw));
+  } catch (error) {
+    console.warn(error);
+  }
+}
+export async function fetchIt(): Promise<void> {
+  try { // W111
+    console.log(await load());
+  } catch {
+  }
+  await tryAsync(load); // W109
+}
+const onHide = (): void => save();
+export function Named() {
+  document.addEventListener("visibilitychange", onHide); // W121
+  p("Named");
+}
+export function Inline() {
+  window.addEventListener("resize", () => { save(); }); // W121
+  p("Inline");
+}
+export function Silent() {
+  div((el) => {
+    el.addEventListener("click", (e) => e.stopPropagation()); // W116
+    button("Save", save);
+  });
+}
+export function Lone(): void {
+  div(() => {
+    li("A"); // W114
+    li("B"); // W114
+  });
+  div(() => {
+    iframe({ src: "/map" as string, title: "" }); // W206
+    button({ onclick: save }, () => { span("Out"); button("In", save); }); // W114
+  });
+}
+function Bare(name: string) { input({ name }); } // W205
+export function Fields(): void {
+  div(() => {
+    Bare("a");
+    Bare("b");
+  });
+  ul(() => { li("x"); });
 }
 `,
   // Cross-file call-graph propagation (W113, W114, W223, W210)
@@ -1832,17 +1888,46 @@ describe("fia/check on TypeScript 7.1, and checkFile() for editors", () => {
   });
 });
 
+/** The codes with a fix: for at least one shape of the mistake, the source shows what to write. */
+const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248"];
+const SECOND_FIXES: readonly CheckProblem["code"][] = ["W114", "W115", "W201", "W202", "W205", "W219", "W225", "W230"];
+
 describe("the changes fia/check offers", () => {
-  /** Every problem's nth fix, applied to the fixtures: what is reported then, and what no longer compiles. */
-  async function applied(nth: number): Promise<{ readonly fixed: readonly CheckProblem[]; readonly left: readonly CheckProblem[]; readonly errors: readonly string[] }> {
-    const target = join(dir, `../${basename(dir)}-fixed-${nth}`);
+  /** Problems whose fixes don't touch the same code or declare the same name, so they can be applied at once. */
+  function rounds(nth: number): CheckProblem[][] {
+    const left = problems.filter((p) => p.fixes?.[nth] !== undefined);
+    const found: CheckProblem[][] = [];
+    while (left.length > 0) {
+      const round: CheckProblem[] = [];
+      const taken = new Map<string, { readonly edits: CheckEdit[]; readonly names: Set<string> }>();
+      for (const p of [...left]) {
+        const { edits } = p.fixes![nth]!;
+        const file = taken.get(p.file) ?? { edits: [], names: new Set() };
+        const at = (line: number, column: number): number => line * 1e5 + column;
+        const names = edits.flatMap((e) => [...e.text.matchAll(/\b(?:const|function) ([\w$]+)|^(main|title|head)\(/g)].map((m) => m[1] ?? m[2]!));
+        const clash = names.some((n) => file.names.has(n)) || edits.some((e) => file.edits.some((o) =>
+          at(e.line, e.column) <= at(o.endLine, o.endColumn) && at(o.line, o.column) <= at(e.endLine, e.endColumn)
+          && !(/^, [\w$]+$/.test(e.text) && /^, [\w$]+$/.test(o.text)))) // two imports of names
+          // An element that is moved, wrapped or renamed is what another fix may be about
+          || round.some((q) => q.file === p.file && Math.abs(q.line - p.line) < 2);
+        if (clash) continue;
+        file.edits.push(...edits);
+        for (const n of names) file.names.add(n);
+        taken.set(p.file, file);
+        round.push(p);
+        left.splice(left.indexOf(p), 1);
+      }
+      found.push(round);
+    }
+    return found;
+  }
+  /** Problems' nth fix, applied to the fixtures: what is reported then, and what no longer compiles. */
+  async function applied(round: readonly CheckProblem[], nth: number, name: string): Promise<{ readonly left: readonly CheckProblem[]; readonly errors: readonly string[] }> {
+    const target = join(dir, `../${basename(dir)}-${name}`);
     cpSync(dir, target, { recursive: true });
-    const fixed: CheckProblem[] = [];
     try {
       for (const [name, source] of Object.entries(FIXTURES)) {
-        const here = problems.filter((p) => p.file === join(dir, name) && p.fixes?.[nth] !== undefined);
-        fixed.push(...here);
-        writeFileSync(join(target, name), applyEdits(source, here.flatMap((p) => p.fixes![nth]!.edits)));
+        writeFileSync(join(target, name), applyEdits(source, round.filter((p) => p.file === join(dir, name)).flatMap((p) => p.fixes![nth]!.edits)));
       }
       const fresh = new API({ cwd: target });
       try {
@@ -1850,7 +1935,7 @@ describe("the changes fia/check offers", () => {
         const { program } = (await fresh.updateSnapshot({ openProject: "tsconfig.json" })).getProjects()[0]!;
         const errors: string[] = [];
         for (const name of Object.keys(FIXTURES)) for (const d of await program.getSemanticDiagnostics(join(target, name))) errors.push(`${name}: ${d.text}`);
-        return { fixed, left, errors };
+        return { left, errors };
       } finally {
         await fresh.close();
       }
@@ -1858,21 +1943,31 @@ describe("the changes fia/check offers", () => {
       rmSync(target, { recursive: true, force: true });
     }
   }
-  const count = (list: readonly CheckProblem[]): Record<string, number> => {
-    const counts: Record<string, number> = {};
-    for (const p of list) { const key = `${basename(p.file)} ${p.code}`; counts[key] = (counts[key] ?? 0) + 1; }
+  const count = (list: readonly CheckProblem[]): Map<string, number> => {
+    const counts = new Map<string, number>();
+    for (const p of list) { const key = `${basename(p.file)} ${p.code}`; counts.set(key, (counts.get(key) ?? 0) + 1); }
     return counts;
   };
   for (const [nth, title, codes] of [
-    [0, "the first fix of each problem", ["W104", "W115", "W120", "W122", "W201", "W203", "W204", "W205", "W221", "W232", "W233", "W237", "W238", "W243", "W245"]],
-    [1, "the other fix, where there are two", ["W201"]],
+    [0, "the first fix of each problem", FIRST_FIXES],
+    [1, "the second", SECOND_FIXES],
   ] as const) {
     test(`${title} settles it, adds no other problem, and compiles`, async () => {
-      const { fixed, left, errors } = await applied(nth);
-      expect([...new Set(fixed.map((p) => p.code))].sort()).toEqual([...codes]);
-      expect(errors).toEqual([]);
-      expect(count(left)).toEqual(count(problems.filter((p) => !fixed.includes(p))));
-    }, 60_000);
+      const all = rounds(nth);
+      const results: string[] = [];
+      const run = async (round: readonly CheckProblem[], i: number): Promise<void> => {
+        const { left, errors } = await applied(round, nth, `fixed-${nth}-${i}`);
+        const about = (file: string): string => round.filter((p) => basename(p.file) === file).map((p) => `${p.line} ${p.code} ${p.fixes![nth]!.title}`).join("; ");
+        for (const e of errors) results.push(`round ${i}: ${e} (after ${about(e.split(":")[0]!)})`);
+        const before = count(problems.filter((p) => !round.includes(p)));
+        for (const [key, n] of count(left)) if (n > (before.get(key) ?? 0)) results.push(`round ${i}: ${n - (before.get(key) ?? 0)} more ${key} (after ${about(key.split(" ")[0]!)})`);
+      };
+      // A few compilers at a time
+      const queue = all.map((round, i) => [round, i] as const);
+      await Promise.all(Array.from({ length: 4 }, async () => { for (let next = queue.shift(); next !== undefined; next = queue.shift()) await run(...next); }));
+      expect(results).toEqual([]);
+      expect([...new Set(all.flat().map((p) => p.code))].sort()).toEqual([...codes]);
+    }, 110_000);
   }
   test("applyEdits() writes edits in any order, and leaves out one that overlaps another", () => {
     const edit = (line: number, column: number, endLine: number, endColumn: number, text: string) => ({ line, column, endLine, endColumn, text });
@@ -1895,7 +1990,7 @@ describe("the changes fia/check offers", () => {
     const crossed = problems.find((p) => p.code === "W114" && p.file.endsWith("/cross-main.ts") && p.message.includes("CrossItem() → li()"))!;
     expect(crossed.related!.map((r) => r.message)).toContain("<li> is rendered here");
     expect(crossed.related!.some((r) => !r.file.endsWith("/cross-main.ts"))).toBe(true);
-    expect(crossed.fixes).toBeUndefined();
+    expect(crossed.fixes!.map((f) => f.title)).toEqual(["Put it in ul()"]);
     expect(at("W104", "render-reads.ts").fixes!.map((f) => f.applicability)).toEqual(["safe"]);
   });
 });

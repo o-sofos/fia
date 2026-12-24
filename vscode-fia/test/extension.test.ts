@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bu
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { exampleFor } from "../src/examples";
 import { CodeActionKind, Range, SnippetString, fakeVscode, freshState, TextDocument, type Diagnostic, type FakeState } from "./fake-vscode";
 import { startLanguageServer, type LanguageServer } from "./lsp-server";
 
@@ -246,12 +247,16 @@ export const App = () => main(() => {
     expect(submits.relatedInformation!.map((r) => [r.message, r.location.range.start.line])).toEqual([["<form> is rendered here", 4]]);
 
     const offered = (range: Range, only?: CodeActionKind) => state.codeActions!.provideCodeActions(doc, range, { only });
-    const [pass, ...others] = offered(new Range(3, 6, 3, 6));
+    const [pass, copy, ...others] = offered(new Range(3, 6, 3, 6));
     expect(others).toEqual([]);
+    expect([copy!.title, copy!.isPreferred, copy!.edit, copy!.diagnostics]).toEqual(["Copy an example of correct code for W104", undefined, undefined, [diagnostics[0]!]]);
+    expect(copy!.command!.command).toBe("fia.copy");
+    await state.commands.get("fia.copy")!(copy!.command!.arguments![0]);
+    expect(state.clipboard).toBe(exampleFor("W104")!.code);
     expect([pass!.title, pass!.isPreferred, pass!.diagnostics]).toEqual(["Pass the signal itself: count", true, [diagnostics[0]!]]);
     expect(pass!.edit!.files.get(doc.uri.toString())!.map((e) => e.newText)).toEqual(["count"]);
     const named = offered(new Range(6, 6, 6, 6), CodeActionKind.QuickFix);
-    expect(named.map((a) => a.title)).toEqual(['Add type: "button"', "Add ariaLabel", "Allow W203 here, with a reason"]);
+    expect(named.map((a) => a.title)).toEqual(['Add type: "button"', "Add ariaLabel", "Allow W203 here, with a reason", "Copy an example of correct code for W120", "Copy an example of correct code for W203"]);
     expect(named[1]!.edit!.files.get(doc.uri.toString())![0]!.newText).toEqual(new SnippetString(', ariaLabel: "${1:Say what it does}"'));
 
     const [all, ...none] = offered(new Range(0, 0, 0, 0), CodeActionKind.SourceFixAll);

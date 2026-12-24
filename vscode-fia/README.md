@@ -14,7 +14,7 @@ div(() => {
 It also reports what it can't prove accessible, such as a field with no label or a click no key can make, across your components.
 
 - **Copy the answer** from the hover of anything underlined: your own line with the fix in it, and an example of the correct code. Each has a **Copy** link.
-- **Quick fixes** write the change. Where it takes your words, such as alt text, the cursor is on them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
+- **Quick fixes** write the change. Where it takes your words, such as alt text, the cursor is on them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement. Where only you can decide what to write, the menu still copies an example of correct code.
 - **Hover an element** for its role, its accessible name, and where the name comes from.
 - **Hover a handler** for the elements it hears the event from, the control a keyboard reaches it with, and what stops the event on the way.
 

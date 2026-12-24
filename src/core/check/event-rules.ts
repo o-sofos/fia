@@ -13,9 +13,10 @@
 
 import { ACTIVATION, BUBBLING_TWIN, DELEGATED, PRESS, bubbles, originOf } from "./event-data";
 import { formatTag } from "./nesting";
-import { alternatives, type Closure, type HandlerStep, type Interpreter, type RenderElement, type RenderNode, type RenderOpaque, type TreeFile, type Value } from "./render-tree";
+import { alternatives, type CallNode, type Closure, type HandlerStep, type Interpreter, type RenderElement, type RenderNode, type RenderOpaque, type TreeFile, type Value } from "./render-tree";
 import { closest, current, matches, mayMeanPage, parseSelector } from "./selectors";
 import type { TsNode } from "./check";
+import type { Hint } from "./fixes";
 import type { Finding, Spot } from "./tree-rules";
 
 /** The file with Fia's one listener per event type. */
@@ -263,7 +264,7 @@ export function events(places: readonly Place[], interpreter: Interpreter, found
       // W117: only what a Portal renders somewhere else could start it
       const away = l.place.elsewhere.find((p) => startsOn(l.type, p.el) === true);
       if (bubbles(l.type) && away !== undefined) found.push(inPortal(l, away.el, label(l)));
-      else found.push({ code: "W115", at: el, with: undefined, spot: l.spot, ...(l.place.inside.some((p) => startsOn(l.type, p.el) !== false) ? { attr: `on${l.type}` } : {}), message: () => `${label(l)} never runs: ${whyNever(l)}` });
+      else found.push({ code: "W115", at: el, with: undefined, spot: l.spot, hints: [...(present(el, "disabled") === true ? [{ kind: "drop" as const, attr: "disabled" }] : []), ...unheard(l)], ...(l.place.inside.some((p) => startsOn(l.type, p.el) !== false) ? { attr: `on${l.type}` } : {}), message: () => `${label(l)} never runs: ${whyNever(l)}` });
       continue;
     }
     selectors(l);
@@ -283,7 +284,7 @@ export function events(places: readonly Place[], interpreter: Interpreter, found
     blamed.add(ended.call);
     const outer = by.place.el;
     found.push({
-      code: "W116", at: outer, with: l.place.el, spot: { node: ended.call, file: ended.file, inHandler: true },
+      code: "W116", at: outer, with: l.place.el, hints: by.name.startsWith("addEventListener") && !outer.tag.startsWith("svg:") ? [{ kind: "own", add: by.spot.node as CallNode, type: l.type }] : [], spot: { node: ended.call, file: ended.file, inHandler: true },
       message: (name) => `This stops every ${l.type} inside ${name(outer)} before Fia sees it, so the ${l.name === "click handler" ? "click handler" : l.name} on ${name(l.place.el)} never runs: Fia handles ${l.type} with one listener on document. ${outer.tag.startsWith("svg:") ? `Handlers on SVG elements are native listeners: put this one on an HTML element around the svg()` : `Use on${l.type} here instead of addEventListener`}, where stopPropagation() stops only Fia's handlers further out.`,
     });
   }
@@ -292,7 +293,7 @@ export function events(places: readonly Place[], interpreter: Interpreter, found
     // W119: button("Save", { onclick: a }, b) runs only b
     const prop = el.attrs.get("onclick");
     if (el.onclick !== undefined && prop !== undefined && alternatives(prop.value).every((a) => a.k === "fn" || (a.k === "?" && a.is === "fn"))) {
-      found.push({ code: "W119", at: el, with: undefined, spot: prop, message: (name) => `${name(el)} has two click handlers, and only the last argument runs: an element keeps one handler for each event. Call both from one function.` });
+      found.push({ code: "W119", at: el, with: undefined, spot: prop, hints: [{ kind: "drop", attr: "onclick", why: "which never runs" }], message: (name) => `${name(el)} has two click handlers, and only the last argument runs: an element keeps one handler for each event. Call both from one function.` });
     }
   }
   submits();
@@ -319,8 +320,11 @@ export function events(places: readonly Place[], interpreter: Interpreter, found
         found.push(inPortal(l, away.el, label(l)));
         continue;
       }
+      // What it can start on and a selector for it, a control first
+      const tags = [...new Set(starts.filter((p) => p !== l.place && p.el.tag.startsWith("html:")).map((p) => p.el.tag.slice(5)))].sort((a, b) => Number(b === "button" || b === "a") - Number(a === "button" || a === "a"));
+      const other = tags.map((t) => parseSelector(t)).find((s) => s !== undefined && starts.some((p) => ask(p.el, p.ancestors, s, p.onPage) === true));
       found.push({
-        code: "W118", at: l.place.el, with: undefined, spot: { node: step.call, file: step.file, inHandler: true },
+        code: "W118", at: l.place.el, with: undefined, hints: other !== undefined ? [{ kind: "selector", text: other.text }] : [], spot: { node: step.call, file: step.file, inHandler: true },
         message: (name) => `No element ${step.on === "target" ? `this ${l.type} can start on` : `with this handler`} matches "${selector.text}", so ${step.method}() always gives ${step.method === "closest" ? "null" : "false"}. ${name(l.place.el)} renders ${sample(starts)}: match one of those, or give the element you mean what the selector asks for.`,
       });
     }
@@ -372,9 +376,12 @@ export function events(places: readonly Place[], interpreter: Interpreter, found
   }
 }
 
+/** Take away a handler that never runs, when it is a prop. */
+const unheard = (l: Listener): readonly Hint[] => (l.name.startsWith("on") && l.place.el.attrs.has(l.name) ? [{ kind: "drop", attr: l.name, why: "which never runs" }] : []);
+
 function inPortal(l: Listener, away: RenderElement, label: string): Finding {
   return {
-    code: "W117", at: l.place.el, with: away, spot: l.spot,
+    code: "W117", at: l.place.el, with: away, spot: l.spot, hints: unheard(l),
     message: (name) => `${label} waits for a ${l.type} from ${name(away)}, which a Portal renders somewhere else in the document: events go up through the DOM, not through components, so it never gets here. Put the handler inside the Portal.`,
   };
 }
@@ -407,8 +414,8 @@ function sample(places: readonly Place[]): string {
  * W121: listeners a component adds to `document` or `window`, and never
  * removes. `renders`: whether the function around the call renders elements.
  */
-export function leaks(file: TreeFile, outermost: (n: TsNode) => TsNode | undefined, renders: (fn: TsNode) => boolean): { readonly node: TsNode; readonly message: string }[] {
-  const found: { node: TsNode; message: string }[] = [];
+export function leaks(file: TreeFile, outermost: (n: TsNode) => TsNode | undefined, renders: (fn: TsNode) => boolean): { readonly node: CallNode; readonly component: TsNode; readonly message: string }[] {
+  const found: { node: CallNode; component: TsNode; message: string }[] = [];
   for (const add of file.globalListeners) {
     if (add.does !== "add" || add.ends) continue;
     const component = outermost(add.call);
@@ -416,7 +423,7 @@ export function leaks(file: TreeFile, outermost: (n: TsNode) => TsNode | undefin
     const removed = file.globalListeners.some((r) => r.does === "remove" && r.on === add.on && (r.type === undefined || add.type === undefined || r.type === add.type) && outermost(r.call) === component);
     if (removed) continue;
     const type = add.type !== undefined ? `"${add.type}"` : "type";
-    found.push({ node: add.call, message: `This listener stays on ${add.on} after the component is removed, and one more is added each time it renders. Remove it with the component: onCleanup(() => ${add.on}.removeEventListener(${type}, handler)), or pass { signal } from an AbortController that onCleanup aborts.` });
+    found.push({ node: add.call, component, message: `This listener stays on ${add.on} after the component is removed, and one more is added each time it renders. Remove it with the component: onCleanup(() => ${add.on}.removeEventListener(${type}, handler)), or pass { signal } from an AbortController that onCleanup aborts.` });
   }
   return found;
 }

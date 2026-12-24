@@ -22,7 +22,7 @@ import {
   type QualTag,
 } from "./nesting";
 import { accessibility } from "./a11y";
-import { fixesFor, type CheckFix } from "./fixes";
+import { fixesAtCall, fixesFor, writerOf, type CheckFix, type Hint } from "./fixes";
 import { events, layOut, leaks, listenersOf } from "./event-rules";
 import { singleKeys } from "./keyboard";
 import { alternatives, declKey, truthy, type FnNode, type Frame, type Interpreter, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
@@ -52,6 +52,8 @@ export interface Finding {
   readonly attr?: string;
   /** Whether removing `attr` changes nothing for anyone. */
   readonly moot?: boolean;
+  /** Changes that settle it, that take knowing what is around the element; the best one first. */
+  readonly hints?: readonly Hint[];
   /** Other code it is about, and what that does: `this may be undefined`. */
   readonly related?: readonly { readonly spot: Spot; readonly says: string }[];
   /** The message, given how to name an element: `Row() → tr()`. */
@@ -261,7 +263,7 @@ export class TreeRules {
         placed.push({
           code: finding.code, node, related,
           // Reported where a component is used, its element is someone else's to change
-          fixes: direct ? fixesFor(finding, interpreter.K) : [],
+          fixes: direct ? fixesFor(finding, interpreter.K) : spot === undefined ? fixesAtCall(finding, path[from]!.call, file, interpreter.K) : [],
           message: finding.message((el) => {
             // Named from the place reported, or from the first call in this function that leads to it
             const list = frames(el);
@@ -278,8 +280,8 @@ export class TreeRules {
       for (let p: TsNode | undefined = n; p !== undefined; p = p.parent) if (interpreter.isFunction(p) && roots.has(p)) found = p;
       return found;
     };
-    for (const leak of leaks(file, outermost, (fn) => rendering(roots.get(fn as FnNode)?.nodes ?? []))) placed.push({ code: "W121", ...leak });
-    for (const key of singleKeys(file, interpreter)) placed.push({ code: "W246", ...key });
+    for (const leak of leaks(file, outermost, (fn) => rendering(roots.get(fn as FnNode)?.nodes ?? []))) placed.push({ code: "W121", node: leak.node, message: leak.message, fixes: writerOf(file, interpreter.K).removed(leak.node, leak.component) });
+    for (const key of singleKeys(file, interpreter)) placed.push({ code: "W246", node: key.node, message: key.message, fixes: key.handler.file === file ? writerOf(file, interpreter.K).chord(key.handler.node, key.key) : [] });
     return placed;
   }
 }
@@ -364,24 +366,24 @@ function headScopes(nodes: readonly RenderNode[], atTop: boolean, found: Finding
   const loose: RenderElement[] = [];
   let body: RenderElement | undefined;
   walk<Place>(nodes, { in: "none", el: undefined }, (el, place) => {
-    const add = (message: Finding["message"]): void => { found.push({ code: "W113", at: el, with: place.el, message }); };
+    const add = (message: Finding["message"], hints: readonly Hint[] = []): void => { found.push({ code: "W113", at: el, with: place.el, message, hints }); };
     if (HEAD_ONLY.has(el.tag)) {
       // Microdata `<meta itemprop>` and `<link itemprop>` are valid in the body
       if ((el.tag === "html:meta" || el.tag === "html:link") && el.attrs.has("itemprop")) return undefined;
-      if (place.in === "body" || (place.in === "none" && atTop)) add((name) => `${name(el)} renders ${formatTag(el.tag)}, which is only valid inside head(). Move ${name(el).split(" → ")[0]} into head(() => ...).`);
+      if (place.in === "body" || (place.in === "none" && atTop)) add((name) => `${name(el)} renders ${formatTag(el.tag)}, which is only valid inside head(). Move ${name(el).split(" → ")[0]} into head(() => ...).`, place.el === undefined && el.tag === "html:title" ? [{ kind: "wrap", in: "head" }] : [{ kind: "gone", why: "it belongs in head()" }]);
       else if (place.in === "none") loose.push(el);
       return undefined;
     }
     if (el.tag === "html:head") {
-      if (place.in === "body") add(() => "head() cannot be called inside body() or a body element. Call head() at the top level or directly inside html(() => ...).");
+      if (place.in === "body") add(() => "head() cannot be called inside body() or a body element. Call head() at the top level or directly inside html(() => ...).", [{ kind: "gone", why: "a page has one, at the top" }]);
       return { in: "head", el };
     }
     if (el.tag === "html:body") {
-      if (place.in === "head") add(() => "body() cannot be called inside head(). Call body() at the top level or directly inside html(() => ...).");
+      if (place.in === "head") add(() => "body() cannot be called inside head(). Call body() at the top level or directly inside html(() => ...).", [{ kind: "gone", why: "a page has one, at the top" }]);
       return { in: "body", el };
     }
     if (el.tag === "html:html") {
-      if (place.in !== "none") add(() => "html() cannot be called inside head() or body(). Call html() at the top level of the page.");
+      if (place.in !== "none") add(() => "html() cannot be called inside head() or body(). Call html() at the top level of the page.", [{ kind: "gone", why: "a page has one, at the top" }]);
       return { in: "none", el: undefined };
     }
     if (el.tag === "html:noscript" || el.tag === "html:style" || el.tag === "html:script" || el.tag === "html:template") return place;
@@ -392,8 +394,43 @@ function headScopes(nodes: readonly RenderNode[], atTop: boolean, found: Finding
   // A function that renders both can't be called anywhere
   if (body !== undefined && !atTop) {
     const other = body;
-    for (const el of loose) found.push({ code: "W113", at: el, with: other, message: (name) => `This function calls both ${name(el)} (head-only) and body content (${name(other)}). Move ${name(el).split(" → ")[0]} into head(() => ...).` });
+    for (const el of loose) found.push({ code: "W113", at: el, with: other, hints: [{ kind: "gone", why: "it belongs in head()" }], message: (name) => `This function calls both ${name(el)} (head-only) and body content (${name(other)}). Move ${name(el).split(" → ")[0]} into head(() => ...).` });
   }
+}
+
+/** Whether an element may be right inside another, as far as those two go. */
+const fits = (child: QualTag, parent: QualTag): boolean =>
+  DIRECT_CHILD_ALLOWLIST[parent]?.allowed.has(child) !== false && REQUIRED_DIRECT_PARENT[child]?.parents.includes(parent) !== false;
+/** Whether what is around a place allows a plain element of this tag there. */
+const allowedUnder = (tag: QualTag, chain: readonly RenderElement[]): boolean => {
+  const traits = traitsOfTag(tag, { isHiddenInput: false, hasControls: false, hasItemProp: false, isLinkWithoutHref: false });
+  return !chain.some((a) => forbiddenRulesFor(a.tag).some((r) => (traits & r.trait) !== 0));
+};
+const nameOf = (tag: QualTag): string => tag.slice(tag.indexOf(":") + 1);
+
+/** W114's fixes for an element right inside the wrong one: another element between them, or in place of a plain one. */
+function between(el: RenderElement, chain: readonly RenderElement[]): readonly Hint[] {
+  const [parent] = chain;
+  if (parent === undefined || !el.tag.startsWith("html:") || !parent.tag.startsWith("html:")) return [];
+  const hints: Hint[] = [];
+  const siblings = parent.children.filter((n) => n.kind === "element");
+  for (const tag of ["html:ul", "html:dl", "html:li", "html:tbody", "html:tr", "html:td", "html:dd", "html:colgroup"] as const) {
+    if (!allowedUnder(tag, chain)) continue;
+    // div(() => { li(); li(); }) is a ul() with another name
+    if (parent.tag === "html:div" && !parent.attrs.has("role") && chain[1]?.tag !== "html:dl" && (chain[1] === undefined || fits(tag, chain[1].tag)) && siblings.length === parent.children.length && siblings.every((s) => fits(s.tag, tag) && DIRECT_CHILD_ALLOWLIST[tag]?.allowed.has(s.tag) === true)) hints.push({ kind: "rename", el: parent, to: nameOf(tag) });
+    if (fits(el.tag, tag) && DIRECT_CHILD_ALLOWLIST[parent.tag]?.allowed.has(el.tag) !== true && (DIRECT_CHILD_ALLOWLIST[tag]?.allowed.has(el.tag) === true || tag === "html:li" || tag === "html:td" || tag === "html:dd") && fits(tag, parent.tag)) hints.push({ kind: "wrap", in: nameOf(tag) });
+  }
+  return hints;
+}
+
+/** W114's and W223's fixes for an element somewhere inside one that can't have it. */
+function apart(el: RenderElement, chain: readonly RenderElement[], ancestor: RenderElement): readonly Hint[] {
+  const hints: Hint[] = [];
+  // Only text and the like may be in p(): a div() holds anything
+  if (ancestor.tag === "html:p" && allowedUnder("html:div", chain.slice(chain.indexOf(ancestor) + 1)) && !el.tag.startsWith("svg:")) hints.push({ kind: "rename", el: ancestor, to: "div" });
+  if ((el.tag === "html:div" || el.tag === "html:p") && ancestor.tag !== "html:p" && el.children.every((n) => n.kind === "element" && allowedUnder(n.tag, chain)) && allowedUnder("html:span", chain)) hints.push({ kind: "rename", el, to: "span" });
+  if (chain[0] === ancestor) hints.push({ kind: "after", el: ancestor });
+  return hints;
 }
 
 /** W114 and W223: what may be inside what. */
@@ -406,7 +443,7 @@ function nesting(nodes: readonly RenderNode[], found: Finding[]): void {
     const parentEl = chain[0];
     const parent = parentEl?.tag;
     const has = (tag: QualTag): RenderElement | undefined => chain.find((a) => a.tag === tag);
-    const add = (other: RenderElement | undefined, message: Finding["message"]): true => { found.push({ code: "W114", at: el, with: other, message }); return true; };
+    const add = (other: RenderElement | undefined, message: Finding["message"]): true => { found.push({ code: "W114", at: el, with: other, message, hints: between(el, chain) }); return true; };
     if (parentEl === undefined || parent === undefined) return false;
     // W113's to report
     if (HEAD_NESTED.has(`${parent}>${child}`)) return true;
@@ -443,7 +480,7 @@ function nesting(nodes: readonly RenderNode[], found: Finding[]): void {
       if (ancestor.tag === "html:summary") continue; // may hold a heading
       for (const rule of forbiddenRulesFor(ancestor.tag)) {
         if (!ALL_TRAITS.some((bit) => (traits & rule.trait & bit) !== 0)) continue;
-        found.push({ code: rule.code, at: el, with: ancestor, message: (name) => rule.message(ancestor.tag, name(el)) });
+        found.push({ code: rule.code, at: el, with: ancestor, hints: apart(el, chain, ancestor), message: (name) => rule.message(ancestor.tag, name(el)) });
         return;
       }
     }
@@ -461,7 +498,7 @@ function nesting(nodes: readonly RenderNode[], found: Finding[]): void {
 /** W114: how many of a child there may be, and where among its siblings. */
 function order(parent: RenderElement, found: Finding[]): void {
   const items = parent.children.filter((n) => n.kind === "element");
-  const add = (at: RenderElement, other: RenderElement, message: string): void => { found.push({ code: "W114", at, with: other, message: () => message }); };
+  const add = (at: RenderElement, other: RenderElement, message: string, hints: readonly Hint[] = []): void => { found.push({ code: "W114", at, with: other, message: () => message, hints }); };
   const only = (matches: (tag: QualTag) => boolean, what: string): RenderElement | undefined => {
     const same = items.filter((it) => matches(it.tag));
     for (const extra of same.slice(1)) add(extra, same[0]!, `${formatTag(parent.tag)} may contain only one ${what}.`);
@@ -469,7 +506,7 @@ function order(parent: RenderElement, found: Finding[]): void {
   };
   const is = (tag: QualTag) => (t: QualTag): boolean => t === tag;
   const first = (it: RenderElement | undefined, name: string): void => {
-    if (it !== undefined && items[0] !== it) add(it, items[0]!, `${name}() must be the first child of ${formatTag(parent.tag)}.`);
+    if (it !== undefined && items[0] !== it) add(it, items[0]!, `${name}() must be the first child of ${formatTag(parent.tag)}.`, [{ kind: "before", el: items[0]! }]);
   };
   switch (parent.tag) {
     case "html:details": first(only(is("html:summary"), "summary()"), "summary"); break;
@@ -483,7 +520,7 @@ function order(parent: RenderElement, found: Finding[]): void {
     }
     case "html:picture": {
       const img = only(is("html:img"), "img()");
-      if (img !== undefined) for (const it of items.slice(items.indexOf(img))) if (it.tag === "html:source") add(it, img, "source() after img() inside <picture> is ignored by browsers. Put source() before img().");
+      if (img !== undefined) for (const it of items.slice(items.indexOf(img))) if (it.tag === "html:source") add(it, img, "source() after img() inside <picture> is ignored by browsers. Put source() before img().", [{ kind: "before", el: img }]);
       break;
     }
     case "html:table":
@@ -498,6 +535,9 @@ function order(parent: RenderElement, found: Finding[]): void {
       break;
   }
 }
+
+/** Give a heading another level. */
+const atLevel = (el: RenderElement, level: number): Hint => (/^html:h[1-6]$/.test(el.tag) ? { kind: "rename", el, to: `h${level}` } : { kind: "set", attr: "aria-level", value: String(level) });
 
 /** W210 and W235: heading levels go down one at a time, from a single `h1`. */
 function headings(nodes: readonly RenderNode[], found: Finding[]): void {
@@ -539,11 +579,11 @@ function headings(nodes: readonly RenderNode[], found: Finding[]): void {
         const { level, el } = it;
         const { previous, h1 } = state;
         if (level === 1 && h1 !== undefined) {
-          found.push({ code: "W235", at: el, with: h1, message: (name) => `${name(el)} creates a second level-1 heading (<h1>) after ${name(h1)}. Use a single h1() for the page's main heading and h2()–h6() for subsections.` });
+          found.push({ code: "W235", at: el, with: h1, hints: [atLevel(el, 2)], message: (name) => `${name(el)} creates a second level-1 heading (<h1>) after ${name(h1)}. Use a single h1() for the page's main heading and h2()–h6() for subsections.` });
         } else if (previous === undefined && level > 1 && h1 === undefined && next !== undefined) {
-          found.push({ code: "W210", at: el, with: next, message: (name) => `${name(el)} appears before h1(). Put h1() first and go down one heading level at a time.` });
+          found.push({ code: "W210", at: el, with: next, hints: [{ kind: "lead", el: next }], message: (name) => `${name(el)} appears before h1(). Put h1() first and go down one heading level at a time.` });
         } else if (previous !== undefined && level > previous.level + 1) {
-          found.push({ code: "W210", at: el, with: previous.el, message: (name) => `${name(el)} follows h${previous.level}() without h${previous.level + 1}(). Go one heading level at a time and use CSS to change how it looks.` });
+          found.push({ code: "W210", at: el, with: previous.el, hints: [atLevel(el, previous.level + 1)], message: (name) => `${name(el)} follows h${previous.level}() without h${previous.level + 1}(). Go one heading level at a time and use CSS to change how it looks.` });
         }
         state.previous = { level, el };
         if (level === 1) state.h1 ??= el;

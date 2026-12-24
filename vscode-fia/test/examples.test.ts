@@ -33,6 +33,13 @@ describe("the code a problem's hover shows to copy", () => {
     expect(fixedCode(w205, text)).toEqual({ title: "Your code, fixed: Add ariaLabel", language: "ts", code: 'type: "email", ariaLabel: "Email"' });
     expect(fixedCode(w205, text.replaceAll("\n", "\r\n"))?.code).toBe('type: "email", ariaLabel: "Email"');
     expect(fixedCode({ ...w205, fixes: [] }, text)).toBeUndefined();
+    // An import the fix adds isn't shown: it is at the top of the file
+    const [fix] = w205.fixes!;
+    const imports = (text: string): CheckProblem => ({ ...w205, fixes: [{ ...fix!, edits: [{ line: 1, column: 1, endLine: 1, endColumn: 1, text }, ...fix!.edits] }] });
+    expect(fixedCode(imports(", label"), text)?.code).toBe('type: "email", ariaLabel: "Email"');
+    expect(fixedCode(imports('import { label } from "fia";\n'), text)?.code).toBe('type: "email", ariaLabel: "Email"');
+    // One that only takes code away has nothing to show
+    expect(fixedCode({ ...w205, fixes: [{ ...fix!, edits: [{ line: 4, column: 1, endLine: 5, endColumn: 1, text: "" }] }] }, text)).toBeUndefined();
   });
   test("a copy link carries any text whole, and code can't end its own block", () => {
     const code = "p(`100% (\"it's\") %20`); // ``` [x](y)";

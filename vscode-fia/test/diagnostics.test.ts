@@ -78,6 +78,10 @@ describe("a problem's quick fixes", () => {
   test("fixing everything takes each problem's safe fix, and one of two that overlap", () => {
     const other: CheckProblem = { ...safe, fixes: [{ title: "x", applicability: "safe", edits: [{ line: 2, column: 1, endLine: 2, endColumn: 1, text: "a" }] }] };
     const input: CheckProblem = { ...safe, fixes: [{ title: "x", applicability: "needs-input", edits: [{ line: 1, column: 1, endLine: 1, endColumn: 1, text: "b" }] }] };
+    // Whole or not at all: imports share a place, and the second to declare a name waits
+    const at = (line: number, text: string) => ({ line, column: 1, endLine: line, endColumn: 1, text });
+    const named = (line: number, name: string, uses: string): CheckProblem => ({ ...w104, fixes: [{ title: "", applicability: "safe", edits: [at(1, `, ${uses}`), at(line, `const ${name} = 1;\n`)] }] });
+    expect(safeEdits([named(5, "a", "$"), named(7, "a", "$e"), named(9, "b", "batch"), named(11, "c", "$")]).map((e) => e.text)).toEqual([", $", ", batch", "const a = 1;\n", "const b = 1;\n", "const c = 1;\n"]);
     expect(safeEdits([safe, other, input, safe, w104])).toEqual([
       { start: { line: 1, character: 0 }, end: { line: 1, character: 0 }, text: "a" },
       { start, end, text: "count" },

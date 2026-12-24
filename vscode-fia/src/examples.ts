@@ -6,6 +6,7 @@
  */
 import page from "../../src/docs/content/errors.md" with { type: "text" };
 import { applyEdits, type CheckProblem } from "../../src/core/check/check";
+import { IMPORT_EDIT } from "./diagnostics";
 
 /** Code to show, and to copy. */
 export interface Snippet {
@@ -68,12 +69,16 @@ export function exampleFor(code: CheckProblem["code"]): Snippet | undefined {
 /** The lines a problem's first quick fix changes, as they are after it. */
 export function fixedCode(problem: CheckProblem, text: string): Snippet | undefined {
   const fix = problem.fixes?.[0];
-  if (fix === undefined || fix.edits.length === 0) return undefined;
-  const first = Math.min(...fix.edits.map((e) => e.line)) - 1;
-  const last = Math.max(...fix.edits.map((e) => e.endLine));
-  const after = applyEdits(text, fix.edits).split(/\r?\n/);
+  // An import it adds is far from the code it changes: the editor offers it on paste
+  const edits = fix?.edits.filter((e) => !IMPORT_EDIT.test(e.text)) ?? [];
+  if (fix === undefined || edits.length === 0) return undefined;
+  const first = Math.min(...edits.map((e) => e.line)) - 1;
+  // A whole line ends where the next one starts
+  const last = Math.max(...edits.map((e) => (e.endColumn === 1 && e.endLine > e.line ? e.endLine - 1 : e.endLine)));
+  const after = applyEdits(text, edits).split(/\r?\n/);
   const fixed = after.slice(first, last + after.length - text.split("\n").length);
-  if (fixed.length > MAX_FIXED_LINES) return undefined;
+  // Nothing left to show where the fix takes the code away
+  if (fixed.length > MAX_FIXED_LINES || fixed.every((l) => l.trim() === "")) return undefined;
   const indent = Math.min(...fixed.filter((l) => l.trim() !== "").map((l) => /^\s*/.exec(l)![0].length));
   return { title: `Your code, fixed: ${fix.title}`, language: "ts", code: fixed.map((l) => l.slice(indent)).join("\n").trimEnd() };
 }

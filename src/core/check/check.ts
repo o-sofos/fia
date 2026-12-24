@@ -32,7 +32,7 @@
 
 import { fiaMessage } from "../errors";
 import type { CheckCache } from "./cache";
-import { editAt, type CheckEdit, type CheckFix } from "./fixes";
+import { editAt, writerOf, type CheckEdit, type CheckFix } from "./fixes";
 import { explainAt } from "./explain";
 import { Interpreter, type CallNode, type TreeFile } from "./render-tree";
 import { FIA_FILE, TypeFacts, defaultInclude, readTreeFile } from "./tree-file";
@@ -96,7 +96,7 @@ export interface TsType {
   /** Whether this type is a union type (`A | B`). */
   isUnionType(): this is TsUnionType;
   /** Whether this type is an intersection (`A & B`). */
-  isIntersectionType(): boolean;
+  isIntersectionType(): this is TsIntersectionType;
   /** Whether this type is an object type: an interface, a class, an array, a function. */
   isObjectType(): boolean;
   /** Whether this type is a string literal (`"p"`). */
@@ -118,6 +118,12 @@ export interface TsType {
 /** A union type from the TypeScript compiler API. */
 export interface TsUnionType extends TsType {
   /** The constituent members of the union. */
+  getTypes(): Promise<readonly TsType[]>;
+}
+
+/** An intersection type from the TypeScript compiler API. */
+export interface TsIntersectionType extends TsType {
+  /** The types it combines. */
   getTypes(): Promise<readonly TsType[]>;
 }
 
@@ -196,7 +202,7 @@ export type TsSyntaxKind = Readonly<
     | "VoidExpression" | "ParenthesizedExpression" | "AwaitExpression" | "CommaToken"
     | "AmpersandAmpersandToken" | "BarBarToken" | "QuestionQuestionToken"
     | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken" | "QuestionQuestionEqualsToken"
-    | "ExportAssignment" | "ImportClause" | "ImportSpecifier" | "NamespaceImport"
+    | "ExportAssignment" | "ImportClause" | "ImportSpecifier" | "NamespaceImport" | "SourceFile"
     | "ExportSpecifier" | "ImportEqualsDeclaration" | "ObjectLiteralExpression" | "PropertyAssignment",
     number
   >
@@ -521,7 +527,8 @@ export function formatProblem(problem: CheckProblem, cwd?: string): string {
 
 /**
  * Apply edits to a file's text: those of one {@link CheckFix}, or of several
- * fixes of the same file. An edit that overlaps one before it is left out.
+ * fixes of the same file. An edit that overlaps one before it, or repeats it
+ * (two fixes that import the same name), is left out.
  *
  * @param source - The file's text, as it was checked
  * @param edits - The edits, in any order
@@ -541,8 +548,10 @@ export function applyEdits(source: string, edits: readonly CheckEdit[]): string 
   const offset = (line: number, column: number): number => (starts[line - 1] ?? source.length) + column - 1;
   const parts: string[] = [];
   let from = 0;
+  const inserted = new Set<string>();
   for (const { start, end, text } of edits.map((e) => ({ start: offset(e.line, e.column), end: offset(e.endLine, e.endColumn), text: e.text })).sort((a, b) => a.start - b.start || a.end - b.end)) {
-    if (start < from) continue;
+    if (start < from || (start === end && inserted.has(`${start} ${text}`))) continue;
+    if (start === end) inserted.add(`${start} ${text}`);
     parts.push(source.slice(from, start), text);
     from = end;
   }
@@ -694,10 +703,11 @@ async function checkSource(
       const say = (message: string, fixes: readonly CheckFix[] = []): void => {
         problems.push({ code: "W122", file: file.fileName, line: i + 1, column: m[1]!.length + 1, endLine: i + 1, endColumn: line.length + 1, message: fiaMessage("W122", message), ...(fixes.length > 0 && { fixes }) });
       };
-      if (!/^W2\d\d$/.test(code)) say(`@fia-allow names the accessibility rule it allows: // @fia-allow W203: why this is accessible anyway. ${code === "" ? "This one names none." : `${code} can't be allowed: it is reported only when the code can't work.`}`);
-      else if (reason === "") say(`@fia-allow ${code} gives no reason. Say why this is accessible anyway, so the next reader can check it: // @fia-allow ${code}: the reason.`);
+      const remove: CheckFix = { title: "Remove this comment", applicability: "needs-input", edits: [editAt(file, at, Math.min(at + line.length + 1, file.end), "")] };
+      if (!/^W2\d\d$/.test(code)) say(`@fia-allow names the accessibility rule it allows: // @fia-allow W203: why this is accessible anyway. ${code === "" ? "This one names none." : `${code} can't be allowed: it is reported only when the code can't work.`}`, [remove]);
+      else if (reason === "") say(`@fia-allow ${code} gives no reason. Say why this is accessible anyway, so the next reader can check it: // @fia-allow ${code}: the reason.`, [{ title: "Give a reason", applicability: "needs-input", edits: [editAt(file, at, at + line.length, `${m[1]!}// @fia-allow ${code}: why this is accessible anyway`, "why this is accessible anyway")] }]);
       else if (own.length > 0) for (const p of own) problems.splice(problems.indexOf(p), 1);
-      else if (rules.strict) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`, [{ title: "Remove this comment", applicability: "safe", edits: [editAt(file, at, Math.min(at + line.length + 1, file.end), "")] }]);
+      else if (rules.strict) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`, [{ ...remove, applicability: "safe" }]);
     });
     return sorted(problems);
   };
@@ -713,6 +723,7 @@ async function checkSource(
     return found;
   };
   const text = (node: TsNode): string => node.getText(file);
+  const write = writerOf(tree, K);
 
   // 1. Every call, signal-shaped access, delete, discarded expression, and (in strict mode) throw/try
   const calls: CallNode[] = [];
@@ -776,10 +787,10 @@ async function checkSource(
 
   // W110 / W111 (strictErrors): disallow throw and try/catch in app code
   for (const node of throws) {
-    report("W110", node, "`throw` is disallowed in error-first mode. Return `err(...)` as a `Result<T, E>` so callers handle the failure explicitly.");
+    report("W110", node, "`throw` is disallowed in error-first mode. Return `err(...)` as a `Result<T, E>` so callers handle the failure explicitly.", write.returned(node));
   }
   for (const node of tries) {
-    report("W111", node, "`try`/`catch` is disallowed in error-first mode. Wrap throwing JS or Web APIs with `tryCatch(...)` or `tryAsync(...)` at the boundary.");
+    report("W111", node, "`try`/`catch` is disallowed in error-first mode. Wrap throwing JS or Web APIs with `tryCatch(...)` or `tryAsync(...)` at the boundary.", write.caught(node));
   }
 
   // The symbol of each type, fetched once per type
@@ -840,7 +851,12 @@ async function checkSource(
     for (let i = 0; i < discarded.length; i++) {
       if (await containsResult(discardedTypes[i], new Set<number>(), { hit: false })) {
         const node = discarded[i]!;
-        report("W109", node, `The Result returned by ${text(node)} is discarded without checking \`ok\`. Assign it and handle \`!result.ok\`, or return it to the caller.`);
+        // `.ok` can be asked of a Result, or of a promise of one that is awaited: not of `false | Result<T, E>`
+        const type = discardedTypes[i];
+        const waits = node.parent?.kind === K.AwaitExpression && type?.isTypeReference() === true && PROMISE_NAMES.has((await symbolOf(type))?.name ?? "");
+        const [value] = waits ? await checker.getTypeArguments(type) : [type];
+        const plain = isResultSymbol(await value?.getAliasSymbol(), RESULT_ALIAS);
+        report("W109", node, `The Result returned by ${text(node)} is discarded without checking \`ok\`. Assign it and handle \`!result.ok\`, or return it to the caller.`, plain ? write.handled(node) : []);
       }
     }
   }
@@ -862,7 +878,7 @@ async function checkSource(
       const name = keySymbols[i]?.name;
       if (name === undefined || name === "__index" || /^\d+$/.test(name)) continue;
       const { node, object } = deleted[i]!;
-      report("P301", node, `${text(node)} removes a property its type declares, so V8 stops using the object's hidden class and stores it as a dictionary: every later read or write of ${text(object)}'s properties is slower. Assign undefined instead (under exactOptionalPropertyTypes, declare it ${name}?: T | undefined), copy it without the property (const { ${name}, ...rest } = ${text(object)}), or use a Map for keys that come and go.`);
+      report("P301", node, `${text(node)} removes a property its type declares, so V8 stops using the object's hidden class and stores it as a dictionary: every later read or write of ${text(object)}'s properties is slower. Assign undefined instead (under exactOptionalPropertyTypes, declare it ${name}?: T | undefined), copy it without the property (const { ${name}, ...rest } = ${text(object)}), or use a Map for keys that come and go.`, write.kept(node, (node as DeleteNode).expression));
     }
   }
   if (calls.length === 0) return allowed();
@@ -905,7 +921,11 @@ async function checkSource(
     return found;
   };
   const reported = new Set<TsNode>();
-  const importsComputed = /\bimport\s*\{[^}]*(?<=[\s{,])\$(?=[\s,}])/.test(tree.source);
+  /** W102's fix: the write goes, when it is a statement of its own. */
+  const removable = (a: Access): readonly CheckFix[] => {
+    const edits = write.without(isCall(a.node) ? a.node : a.node.parent ?? a.node);
+    return edits === undefined ? [] : [{ title: "Take the write out", applicability: "needs-input", edits }];
+  };
   /** W104's fix: `p(count.value)` becomes `p(count)`, and `p(count.value + 1)` becomes `p($(() => count.value + 1))`. */
   const passed = (arg: TsNode, a: Access): readonly CheckFix[] => {
     // The argument, or the prop in it, that has the read
@@ -918,7 +938,8 @@ async function checkSource(
     const start = whole.getStart(file);
     const signal = text(a.target);
     if (whole === a.node) return [{ title: `Pass the signal itself: ${signal}`, applicability: "safe", edits: [editAt(file, start, whole.end, signal)] }];
-    return importsComputed ? [{ title: "Derive it with $(() => ...), so it updates", applicability: "safe", edits: [editAt(file, start, whole.end, `$(() => ${text(whole)})`)] }] : [];
+    const computed = write.use("$");
+    return computed !== undefined ? [{ title: "Derive it with $(() => ...), so it updates", applicability: "safe", edits: [...computed.edits, editAt(file, start, whole.end, `${computed.name}(() => ${text(whole)})`)] }] : [];
   };
 
   for (const [call, kind] of fia) {
@@ -927,14 +948,14 @@ async function checkSource(
     const fn = call.arguments[0];
     if (kind === "effect") {
       if (atModuleScope(call)) {
-        report("W101", call, `${name}() runs at the top level of the module, outside any owner, so nothing disposes it. Create it inside a component (under mount() or render()), or in root() and keep the dispose function.`);
+        report("W101", call, `${name}() runs at the top level of the module, outside any owner, so nothing disposes it. Create it inside a component (under mount() or render()), or in root() and keep the dispose function.`, write.owned(call));
       }
       if (fn !== undefined && isFunction(fn)) {
         const inBody = signalsIn(fn);
         const readTargets = new Set(inBody.filter((a) => a.read).map((a) => text(a.target)));
         for (const a of inBody) {
           if (a.write && readTargets.has(text(a.target))) {
-            report("W106", a.node, `This effect writes ${text(a.target)} and reads it in the same run, so it re-runs itself. Derive the value with $(() => ...) instead, or read it with ${text(a.target)}.peek() if the effect shouldn't depend on it.`);
+            report("W106", a.node, `This effect writes ${text(a.target)} and reads it in the same run, so it re-runs itself. Derive the value with $(() => ...) instead, or read it with ${text(a.target)}.peek() if the effect shouldn't depend on it.`, write.peeked(text(a.target), inBody.filter((r) => r.read && !r.write && text(r.target) === text(a.target)).map((r) => r.node), a.read ? a.node : undefined));
             readTargets.delete(text(a.target));
           }
         }
@@ -942,12 +963,12 @@ async function checkSource(
     } else if (kind === "signal") {
       if (fn !== undefined && isFunction(fn)) {
         for (const a of signalsIn(fn)) {
-          if (a.write) report("W102", a.node, `This computed writes ${text(a.target)}. Computeds must be pure: derive ${text(a.target)} with its own $(() => ...), or write it from an effect or an event handler.`);
+          if (a.write) report("W102", a.node, `This computed writes ${text(a.target)}. Computeds must be pure: derive ${text(a.target)} with its own $(() => ...), or write it from an effect or an event handler.`, removable(a));
         }
       }
     } else {
       if (kind !== "document" && kind !== "headOnly" && atModuleScope(call)) {
-        report("W103", call, `${name}() runs at the top level of the module, with no parent element, so it is appended to document.body. Create it inside a component passed to mount(), or inside a parent element's children callback.`);
+        report("W103", call, `${name}() runs at the top level of the module, with no parent element, so it is appended to document.body. Create it inside a component passed to mount(), or inside a parent element's children callback.`, write.component(call));
       }
       for (const arg of call.arguments) {
         if (isFunction(arg)) continue; // children, handlers and conditions run later, tracked
@@ -1164,6 +1185,13 @@ async function checkSource(
       return out;
     };
 
+    /** Every read written like this one in a region, whether it runs each time or not. */
+    const same = (region: Region, read: string): TsNode[] => {
+      const found: TsNode[] = [];
+      const walk = (n: TsNode): void => { if ((isAccess(n) || isCall(n)) && text(n) === read) found.push(n); else n.forEachChild(walk); };
+      for (const part of region.parts) walk(part);
+      return found;
+    };
     const reportedIn = new Map<TsNode, Set<string>>();
     const reportedAbove = (scope: TsNode, target: string): boolean => {
       for (let n = scope.parent; n !== undefined; n = n.parent) if (reportedIn.get(n)?.has(target)) return true;
@@ -1193,11 +1221,14 @@ async function checkSource(
         if (writes.some((w) => prefixes.includes(w) || w.startsWith(name + ".") || w.startsWith(name + "[") || w === name + "()")) continue;
         done.add(name);
         const read_ = text(read.node);
+        // Before the outermost loop that doesn't change it either, or it is still read in a loop
+        const unchanged = (r: Region): boolean => !declaredIn(r.scope).has(root) && !writesIn(r.scope).some((w) => prefixes.includes(w) || w.startsWith(name + ".") || w.startsWith(name + "[") || w === name + "()");
+        const out = regions.find((r) => r.scope.getStart(file) <= region.scope.getStart(file) && region.scope.end <= r.scope.end && unchanged(r)) ?? region;
         if (kind === "signal") {
           const local = `${text(read.source).split(".").pop()}Value`;
-          report("P302", read.node, `${read_} is read ${region.label}, inside ${region.where}, though nothing in ${region.noun} writes it. Each read runs Fia's dependency tracking again. Read it once ${region.before} and use the local inside: const ${local} = ${read_};`);
+          report("P302", read.node, `${read_} is read ${region.label}, inside ${region.where}, though nothing in ${region.noun} writes it. Each read runs Fia's dependency tracking again. Read it once ${region.before} and use the local inside: const ${local} = ${read_};`, write.hoisted(out.scope, same(out, read_), read_, local));
         } else {
-          report("P302", read.node, `${name} is read ${region.label}, inside ${region.where}, though nothing in ${region.noun} writes it. Each read is a store Proxy trap plus Fia's dependency tracking. Read it once ${region.before} and use the local inside: const ${read.property} = ${name}; (reads through the local are still tracked).`);
+          report("P302", read.node, `${name} is read ${region.label}, inside ${region.where}, though nothing in ${region.noun} writes it. Each read is a store Proxy trap plus Fia's dependency tracking. Read it once ${region.before} and use the local inside: const ${read.property} = ${name}; (reads through the local are still tracked).`, write.hoisted(out.scope, same(out, name), name, read.property!));
         }
       }
       reportedIn.set(region.scope, done);

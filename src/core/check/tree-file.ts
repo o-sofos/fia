@@ -92,6 +92,11 @@ export class TypeFacts {
       const members = (await type.getTypes()).filter((m) => !(m.isIntrinsicType() && (m.intrinsicName === "undefined" || m.intrinsicName === "null")));
       return members.length === 1 ? this.calleeOf(members[0]) : NOTHING;
     }
+    if (type.isIntersectionType()) {
+      // window.addEventListener: Window's and globalThis's, one function
+      const [first, ...rest] = await Promise.all((await type.getTypes()).map((m) => this.calleeOf(m)));
+      return first?.lib !== undefined && rest.every((c) => c.lib === first.lib) ? first : NOTHING;
+    }
     const symbol = await this.symbolOf(type);
     const decl = symbol?.declarations[0];
     if (symbol === undefined || decl === undefined) return NOTHING;

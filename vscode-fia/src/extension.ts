@@ -144,6 +144,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const wants = (kind: vscode.CodeActionKind): boolean => context.only === undefined || context.only.contains(kind);
     const found: vscode.CodeAction[] = [];
     if (wants(vscode.CodeActionKind.QuickFix)) {
+      const copies = new Map<string, vscode.CodeAction>();
       last.problems.forEach((problem, i) => {
         const diagnostic = last.diagnostics[i]!;
         if (diagnostic.range.intersection(range) === undefined) return;
@@ -157,7 +158,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             : new vscode.TextEdit(rangeOf(e), e.text))));
           found.push(action);
         }
+        // For the problems no edit can solve, and to see how it is done: the errors page's example
+        const example = exampleFor(problem.code);
+        if (example === undefined) return;
+        const title = `Copy an example of correct code for ${problem.code}`;
+        const copy = copies.get(problem.code) ?? new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
+        copy.command = { command: COPY_COMMAND, title, arguments: [example.code] };
+        copy.diagnostics = [...copy.diagnostics ?? [], diagnostic];
+        copies.set(problem.code, copy);
       });
+      found.push(...copies.values());
     }
     const all = safeEdits(last.problems);
     if (context.only?.contains(FIX_ALL) === true && all.length > 0) {

@@ -93,6 +93,7 @@ export class CodeAction {
   diagnostics: Diagnostic[] | undefined;
   isPreferred: boolean | undefined;
   edit: WorkspaceEdit | undefined;
+  command: { readonly command: string; readonly title: string; readonly arguments?: readonly unknown[] } | undefined;
   readonly title: string;
   readonly kind: CodeActionKind;
   constructor(title: string, kind: CodeActionKind) { this.title = title; this.kind = kind; }

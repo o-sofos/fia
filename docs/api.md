@@ -997,7 +997,8 @@ function applyEdits(source: string, edits: readonly CheckEdit[]): string;
 ```
 
 Apply edits to a file's text: those of one {@link CheckFix}, or of several
-fixes of the same file. An edit that overlaps one before it is left out.
+fixes of the same file. An edit that overlaps one before it, or repeats it
+(two fixes that import the same name), is left out.
 
 **Parameters**
 
@@ -1015,7 +1016,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L538)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L545)
 
 
 ### `audit` {#audit}
@@ -1144,7 +1145,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L368)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L374)
 
 
 ### `CheckCache` {#CheckCache}
@@ -1242,7 +1243,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L437)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L443)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -1316,7 +1317,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L481)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L487)
 
 
 ### `formatProblem` {#formatProblem}
@@ -1344,7 +1345,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L512)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L518)
 
 
 ### `isErr` {#isErr}
@@ -2430,7 +2431,7 @@ interface CheckEdit {
 
 A piece of a source file to replace; `line` and `column` are 1-based, and the end is just past the last character.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/fixes.ts#L13)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/fixes.ts#L18)
 
 
 ### `CheckFileOptions` {#CheckFileOptions}
@@ -2461,7 +2462,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L390)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L396)
 
 
 ### `CheckFix` {#CheckFix}
@@ -2482,7 +2483,7 @@ interface CheckFix {
 
 A change that settles a problem.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/fixes.ts#L29)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/fixes.ts#L34)
 
 
 ### `CheckHover` {#CheckHover}
@@ -2504,7 +2505,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L450)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L456)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -2540,7 +2541,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L206)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L212)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -2575,7 +2576,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L234)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L240)
 
 
 ### `CheckRelated` {#CheckRelated}
@@ -2599,7 +2600,7 @@ interface CheckRelated {
 
 Code a {@link CheckProblem} is about, besides the place it is reported at.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L261)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L267)
 
 
 ### `Child` {#Child}
@@ -4007,7 +4008,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L174)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L180)
 
 
 ### `TsApi70` {#TsApi70}
@@ -4021,7 +4022,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L162)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L168)
 
 
 ### `TsApi71` {#TsApi71}
@@ -4035,7 +4036,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L168)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L174)
 
 
 ### `TsChecker` {#TsChecker}
@@ -4058,6 +4059,20 @@ interface TsChecker {
 ```
 
 The type checker of a TypeScript project.
+
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L131)
+
+
+### `TsIntersectionType` {#TsIntersectionType}
+
+```ts nocheck
+interface TsIntersectionType extends TsType {
+  /** The types it combines. */
+  getTypes(): Promise<readonly TsType[]>;
+}
+```
+
+An intersection type from the TypeScript compiler API.
 
 Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L125)
 
@@ -4104,7 +4119,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L141)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L147)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -4120,7 +4135,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L154)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L160)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -4186,7 +4201,7 @@ type TsSyntaxKind = Readonly<
     | "VoidExpression" | "ParenthesizedExpression" | "AwaitExpression" | "CommaToken"
     | "AmpersandAmpersandToken" | "BarBarToken" | "QuestionQuestionToken"
     | "AmpersandAmpersandEqualsToken" | "BarBarEqualsToken" | "QuestionQuestionEqualsToken"
-    | "ExportAssignment" | "ImportClause" | "ImportSpecifier" | "NamespaceImport"
+    | "ExportAssignment" | "ImportClause" | "ImportSpecifier" | "NamespaceImport" | "SourceFile"
     | "ExportSpecifier" | "ImportEqualsDeclaration" | "ObjectLiteralExpression" | "PropertyAssignment",
     number
   >
@@ -4195,7 +4210,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L177)
+Exported from `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/check/check.ts#L183)
 
 
 ### `TsType` {#TsType}
@@ -4211,7 +4226,7 @@ interface TsType {
   /** Whether this type is a union type (`A | B`). */
   isUnionType(): this is TsUnionType;
   /** Whether this type is an intersection (`A & B`). */
-  isIntersectionType(): boolean;
+  isIntersectionType(): this is TsIntersectionType;
   /** Whether this type is an object type: an interface, a class, an array, a function. */
   isObjectType(): boolean;
   /** Whether this type is a string literal (`"p"`). */

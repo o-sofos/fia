@@ -18,6 +18,7 @@ import { hidden, rolesOf, type Names } from "./names";
 import { alternatives, type Act, type Closure, type HandlerStep, type Interpreter, type RenderElement, type Scenario, type Spotted, type Trace, type TreeFile, type Value } from "./render-tree";
 import { closest, current, matches, parseSelector } from "./selectors";
 import type { TsNode } from "./check";
+import type { Hint } from "./fixes";
 import type { Finding } from "./tree-rules";
 
 const POINTER = new Set(["click", "dblclick", "auxclick", "contextmenu", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend"]);
@@ -201,6 +202,20 @@ function merge(traces: readonly Trace[], l: Listener, interpreter: Interpreter):
 }
 
 const matter = (a: Act): boolean => a.kind !== "focus";
+
+/** Whether an element is plain text, which a `button()` can hold as well. */
+function plainText(el: RenderElement): boolean {
+  return (el.tag === "html:span" || el.tag === "html:div") && !el.open && (el.text !== undefined || el.children.length > 0) && el.children.every((n) => n.kind === "element" && n.tag === "html:span" && plainText(n));
+}
+/** The first element in this one whose only argument is its text. */
+function pressable(el: RenderElement): RenderElement | undefined {
+  if (el.text !== undefined && el.call.arguments.length === 1 && el.tag.startsWith("html:") && !["html:button", "html:a", "html:label", "html:option"].includes(el.tag)) return el;
+  for (const n of el.children) {
+    const found = n.kind === "element" ? pressable(n) : undefined;
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
 
 /** Check the pointer handlers and widgets of one tree. */
 export function keyboard(places: readonly Place[], names: Names, interpreter: Interpreter, found: Finding[]): void {
@@ -387,23 +402,26 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
     const own = rolesOf(el).find((r) => PRESS_KEYS[r] !== undefined);
     const button = "Use button() for an action and a() for a link: they take focus, and Enter and Space click them";
     const item = subject(l, start, trace);
+    // A press on a button is a click: on this event's own button, or on one put around the text people click
+    const onclick = clicksFromKeyboard(el) !== false && el.attrs.has(`on${l.type}`) ? [{ kind: "event" as const, attr: `on${l.type}`, to: "onclick" }] : [];
+    const press = (from: RenderElement): readonly Hint[] => { const text = pressable(from); const at = text !== undefined ? handlers.place(text) : undefined; return text !== undefined && at !== undefined && handlers.run(l, at).acts.length > 0 ? [{ kind: "press", el: text }] : []; };
     const more = { ...settled(l), unproven: why === "sometimes" };
     if (l.type === "dblclick" || l.type === "auxclick") {
-      add("W219", el, (say) => `Only a mouse can do what the ${l.name} on ${say(el)} does: no key fires ${l.type}. Add a button() that does the same.${wcag("2.1.1")}`, more);
+      add("W219", el, (say) => `Only a mouse can do what the ${l.name} on ${say(el)} does: no key fires ${l.type}. Add a button() that does the same.${wcag("2.1.1")}`, { ...more, hints: onclick });
     } else if (l.type !== "click" && l.type !== "contextmenu") {
-      add("W219", el, (say) => `Only a pointer can do what the ${l.name} on ${say(el)} does: Enter and Space fire click, not ${l.type}. Use onclick${clicksFromKeyboard(el) === false ? " on a button()" : ""}.${wcag("2.1.1")}`, more);
+      add("W219", el, (say) => `Only a pointer can do what the ${l.name} on ${say(el)} does: Enter and Space fire click, not ${l.type}. Use onclick${clicksFromKeyboard(el) === false ? " on a button()" : ""}.${wcag("2.1.1")}`, { ...more, hints: onclick });
     } else if (why === "with") {
-      add("W219", el, (say) => `The ${l.name} on ${say(el)} can't be used from the keyboard by itself: a key press on a control inside does something else as well. Add a control that does only this: a link or button around the title, for example.${wcag("2.1.1")}`, more);
+      add("W219", el, (say) => `The ${l.name} on ${say(el)} can't be used from the keyboard by itself: a key press on a control inside does something else as well. Add a control that does only this: a link or button around the title, for example.${wcag("2.1.1")}`, { ...more, hints: press(el) });
     } else if (why === "item") {
-      add("W219", el, (say) => `The ${l.name} on ${say(el)} also handles clicks in ${say(item ?? start.el)}, which has nothing a keyboard can press. Put a button() or a link in it.${wcag("2.1.1")}`, { ...more, with: item ?? start.el });
+      add("W219", el, (say) => `The ${l.name} on ${say(el)} also handles clicks in ${say(item ?? start.el)}, which has nothing a keyboard can press. Put a button() or a link in it.${wcag("2.1.1")}`, { ...more, with: item ?? start.el, hints: plainText(item ?? start.el) ? [{ kind: "rename", el: item ?? start.el, to: "button" }] : press(item ?? start.el) });
     } else if (why === "sometimes") {
       add("W219", el, (say) => `Can't prove that a keyboard can always do what the ${l.name} on ${say(el)} does: the control for it isn't there every time ${say(start.el)} is. Render a button() or a link in each case.${wcag("2.1.1")}`, { ...more, with: start.el });
     } else if (own !== undefined && el.attrs.has("role")) {
-      add("W219", el, (say) => `The ${l.name} on ${say(el)} works only with a mouse: role: "${own}" says it is ${article(own)}, but no key does the same. Add ${focusable(el) === false ? "tabIndex: 0 and " : ""}an onkeydown for ${PRESS_KEYS[own]!.map((k) => k.map(keyName).join(" or ")).join(" and ")}${ITEMS.has(own) && own !== "radio" ? "" : `, or use ${own === "link" ? "a()" : own === "checkbox" || own === "radio" ? `input({ type: "${own}" })` : "button()"}, which has them`}.${wcag("2.1.1")}`, more);
+      add("W219", el, (say) => `The ${l.name} on ${say(el)} works only with a mouse: role: "${own}" says it is ${article(own)}, but no key does the same. Add ${focusable(el) === false ? "tabIndex: 0 and " : ""}an onkeydown for ${PRESS_KEYS[own]!.map((k) => k.map(keyName).join(" or ")).join(" and ")}${ITEMS.has(own) && own !== "radio" ? "" : `, or use ${own === "link" ? "a()" : own === "checkbox" || own === "radio" ? `input({ type: "${own}" })` : "button()"}, which has them`}.${wcag("2.1.1")}`, { ...more, hints: own === "button" && plainText(el) ? [{ kind: "rename", el, to: "button", drop: "role" }] : [] });
     } else if (clicksFromKeyboard(el) !== false) {
-      add("W219", el, (say) => `The ${l.name} on ${say(el)} works only with a mouse: tabIndex: -1 keeps it out of the tab order, and nothing moves focus to it. Remove the tabIndex.${wcag("2.1.1")}`, more);
+      add("W219", el, (say) => `The ${l.name} on ${say(el)} works only with a mouse: tabIndex: -1 keeps it out of the tab order, and nothing moves focus to it. Remove the tabIndex.${wcag("2.1.1")}`, { ...more, hints: [{ kind: "drop", attr: "tabindex" }] });
     } else {
-      add("W219", el, (say) => `The ${l.name} on ${say(el)} works only with a mouse: ${formatTag(el.tag)} can't take focus, and no control or key does the same. ${button}.${wcag("2.1.1")}`, more);
+      add("W219", el, (say) => `The ${l.name} on ${say(el)} works only with a mouse: ${formatTag(el.tag)} can't take focus, and no control or key does the same. ${button}.${wcag("2.1.1")}`, { ...more, hints: [...(plainText(el) ? [{ kind: "rename" as const, el, to: "button" }] : []), ...press(el)] });
     }
   }
 
@@ -428,7 +446,7 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
     const act = trace.acts.find((a) => (a.kind === "write" || a.kind === "call") && !native(a) && !keyboardWays().some((w) => w.trace.acts.some((b) => sameAct(a, b))));
     if (act === undefined) return;
     const twin = focusable(el) === false && !l.place.inside.some((p) => reachable(p)) ? "Do it from a button(), which people can also press" : `Do the same in on${focusable(el) === false ? "focusin" : "focus"}`;
-    add("W244", el, (say) => `What the ${l.name} on ${say(el)} does happens only on hover, which a keyboard or a finger can't do. ${twin}.${wcag("2.1.1")}`, { ...settled(l) });
+    add("W244", el, (say) => `What the ${l.name} on ${say(el)} does happens only on hover, which a keyboard or a finger can't do. ${twin}.${wcag("2.1.1")}`, { ...settled(l), hints: twin.startsWith("Do the same") && el.attrs.has(`on${l.type}`) ? [{ kind: "also", attr: `on${l.type}`, on: focusable(el) === false ? "onfocusin" : "onfocus" }] : [] });
   }
 
   /** Whether a pointer that isn't dragged, or a keyboard, makes a change. */
@@ -534,7 +552,7 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
         const list = lacks.map((keys) => keys.map(keyName).join(" or ")).join(lacks.some((k) => k.length > 1) ? ", and " : " and ");
         const effect = RANGES.has(role) ? "change its value" : role === "combobox" ? "move into its list" : "move between its items";
         add("W248", el, (say) => `${unproven ? `Can't prove that the arrow keys work in ${say(el)}` : `The arrow keys do nothing in ${say(el)}`}: people expect ${list} to ${effect} in ${article(role)}. Handle ${lacks.length > 1 ? "them" : "it"} in onkeydown${RANGES.has(role) ? `, or use input({ type: "${role === "slider" ? "range" : "number"}" }), which has them` : ""}. (ARIA Authoring Practices)`, {
-          unproven, fromCaller: !p.onPage,
+          unproven, fromCaller: !p.onPage, hints: arrowsFor(wants, items),
         });
         continue;
       }
@@ -551,6 +569,16 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
       add("W219", el, (say) => `${lacks.map((k) => k.map(keyName).join(" or ")).join(" and ")} ${lacks.length > 1 ? "do" : "does"} nothing on ${say(el)}, and people expect ${lacks.length > 1 ? "them" : "it"} to work on ${article(role)}. Handle ${keys.map((k) => k.map(keyName).join(" or ")).join(" and ")} in onkeydown, or use ${role === "link" ? "a()" : "button()"}, which has ${keys.length > 1 ? "both" : "it"}.${wcag("2.1.1")}`, { spot: l.spot, fromCaller: !p.onPage });
     }
   }
+}
+
+/** Arrow keys for a widget that moves focus between its items, when they all say what they are and can take it. */
+function arrowsFor(wants: readonly (readonly string[])[], items: readonly Place[]): readonly Hint[] {
+  const next = wants.find((keys) => keys.some((k) => k === "ArrowRight" || k === "ArrowDown"));
+  const previous = wants.find((keys) => keys.some((k) => k === "ArrowLeft" || k === "ArrowUp"));
+  const roles = new Set(items.map((i) => i.el.attrs.get("role")?.value).map((v) => (v?.k === "lit" ? v.v : undefined)));
+  const [role] = roles;
+  if (wants.length !== 2 || next === undefined || previous === undefined || roles.size !== 1 || typeof role !== "string" || items.some((i) => focusable(i.el) === false)) return [];
+  return [{ kind: "arrows", role, next, previous }];
 }
 
 const pageKeys = new WeakMap<Interpreter, readonly Trace[]>();
@@ -574,14 +602,14 @@ function globalKeys(interpreter: Interpreter, of?: TreeFile): { readonly type: s
 }
 
 /** W246: a shortcut that is one character, for the whole page, that people can't turn off. */
-export function singleKeys(file: TreeFile, interpreter: Interpreter): { readonly node: TsNode; readonly message: string }[] {
+export function singleKeys(file: TreeFile, interpreter: Interpreter): { readonly node: TsNode; readonly message: string; readonly handler: Closure; readonly key: string }[] {
   return globalKeys(interpreter, file).flatMap(({ type, handler, call }) => {
     const general = interpreter.play(handler, scenario(type, "page", undefined, undefined), undefined);
     for (const key of general.keys) {
       if ([...key].length !== 1 || key === " ") continue;
       const { acts } = interpreter.play(handler, scenario(type, "page", undefined, key), undefined);
       if (!acts.some((a) => !a.optional)) continue;
-      return [{ node: call, message: `The "${key}" key works everywhere on the page, so people who speak to their computer set it off by talking, and others by touching a key. Ask for Ctrl, Alt or ⌘ with it, or let people turn it off: if (shortcuts.value && e.key === "${key}"). (WCAG 2.1.4)` }];
+      return [{ node: call, handler, key, message: `The "${key}" key works everywhere on the page, so people who speak to their computer set it off by talking, and others by touching a key. Ask for Ctrl, Alt or ⌘ with it, or let people turn it off: if (shortcuts.value && e.key === "${key}"). (WCAG 2.1.4)` }];
     }
     return [];
   });
