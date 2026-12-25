@@ -168,6 +168,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W205](../errors.md#w205) | a form field that has, or may have, no label |
 | [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
 | [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language |
+| [W250](../errors.md#w250) | content of a page outside `main`, `header`, `nav`, `aside` and `footer` |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
 | [W213](../errors.md#w213), [W225](../errors.md#w225), [W227](../errors.md#w227), [W228](../errors.md#w228) | a table without headers, a video without captions, a page that can't be zoomed or refreshes itself |

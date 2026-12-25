@@ -969,7 +969,7 @@ const close = button({ "aria-label": "Close dialog" }, () => span("×"));
 accessibleName(close); // "Close dialog"
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L467)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L489)
 
 
 ### `andThen` {#andThen}
@@ -1016,7 +1016,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L546)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L547)
 
 
 ### `audit` {#audit}
@@ -1030,7 +1030,7 @@ by default) and return each one as a violation with a `[Fia W2xx]`
 message saying what is wrong and how to fix it.
 
 Audit `document` to include the page-level rules (`<html lang>`, `<title>`,
-zoom, a main landmark, focus styles in stylesheets); audit an element to
+zoom, landmarks, focus styles in stylesheets); audit an element to
 check only that subtree. Hidden content (`hidden`, `display: none`,
 `aria-hidden`) is skipped where the rule allows.
 
@@ -1050,7 +1050,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1256)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1301)
 
 
 ### `check` {#check}
@@ -1118,6 +1118,7 @@ run time. The accessibility rules ask for proof instead, unless
   roles, ARIA attributes, ids, tables, media, links and landmarks.
 - **W207** to **W209**, **W227**, **W228**, **W231** and **W234**: the page's
   language, title, zoom, `main` and `h1`.
+- **W250**: content of a page that is certainly outside every landmark.
 - **W219**, **W221** and **W244** to **W248**: what a mouse can do and a
   keyboard can't, from running each handler for every element its event can
   start on: event delegation passes.
@@ -1146,7 +1147,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L375)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L376)
 
 
 ### `CheckCache` {#CheckCache}
@@ -1244,7 +1245,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L444)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L445)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -1270,7 +1271,7 @@ contrastRatio("#767676", "#ffffff"); // 4.54: passes AA
 contrastRatio("#999", "white");      // 2.85: fails
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L489)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L511)
 
 
 ### `err` {#err}
@@ -1318,7 +1319,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L488)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L489)
 
 
 ### `formatProblem` {#formatProblem}
@@ -1346,7 +1347,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L519)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L520)
 
 
 ### `isErr` {#isErr}
@@ -1615,7 +1616,7 @@ Fail the test if the rendered UI has any accessibility problem that
 lists every violation: its code, the element, what is wrong and how to fix it.
 
 Pass a `render()` result, an element, or `document` (which adds the
-page-level rules: `<html lang>`, `<title>`, zoom, a main landmark).
+page-level rules: `<html lang>`, `<title>`, zoom, landmarks).
 
 **Parameters**
 
@@ -2191,7 +2192,7 @@ interface A11yRule {
 
 What an audit rule checks.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L56)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L60)
 
 
 ### `A11yViolation` {#A11yViolation}
@@ -2215,7 +2216,7 @@ interface A11yViolation {
 
 One accessibility problem found by {@link audit}.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L70)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L74)
 
 
 ### `AnchorElementFactory` {#AnchorElementFactory}
@@ -2282,7 +2283,7 @@ interface AuditOptions {
    * to 7:1; `"A"` skips the AA rules.
    */
   level?: WcagLevel;
-  /** Include best-practice rules (heading order, a main landmark). Default `true`. */
+  /** Include best-practice rules (heading order, landmarks). Default `true`. */
   bestPractices?: boolean;
   /** Rule ids or codes to skip, e.g. `["color-contrast"]` or `["W224"]`. */
   disable?: readonly string[];
@@ -2291,7 +2292,7 @@ interface AuditOptions {
 
 Options for {@link audit}.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L86)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L90)
 
 
 ### `BaseElementFactory` {#BaseElementFactory}
@@ -2463,7 +2464,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L397)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L398)
 
 
 ### `CheckFix` {#CheckFix}
@@ -2506,7 +2507,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L457)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L458)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -2555,7 +2556,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -4331,7 +4332,7 @@ type WcagLevel = "A" | "AA" | "AAA";
 
 A WCAG conformance level.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L53)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L57)
 
 
 ### `WritableSignal` {#WritableSignal}

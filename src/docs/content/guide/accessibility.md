@@ -96,7 +96,7 @@ test("the todo list is accessible", () => {
 });
 ```
 
-Pass `document` instead of a render result to add the page-level rules (`<html lang>`, `<title>`, zoom, a main landmark, focus styles in stylesheets).
+Pass `document` instead of a render result to add the page-level rules (`<html lang>`, `<title>`, zoom, landmarks, focus styles in stylesheets).
 
 ## Running the audit yourself
 
@@ -174,6 +174,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W241](../errors.md#w241) | `label-control` | 1.3.1 A | Labels label a control |
 | [W242](../errors.md#w242) | `link-href` | 4.1.2, best practice | Links go somewhere |
 | [W243](../errors.md#w243) | `landmark-unique` | 1.3.1, best practice | Landmarks of a kind have different names |
+| [W250](../errors.md#w250) | `landmark-content` | 1.3.1, best practice | Content is in a landmark |
 
 These depend on what a handler does, which the rendered page doesn't show. `fia-analyzer` reads it from the source:
 

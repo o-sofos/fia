@@ -8,13 +8,13 @@
  */
 
 import {
-  ARIA_ATTRS, GROUPS, LABELABLE, LANDMARKS, LANG, ROLES, WIDGET_ROLES,
-  allowedRoles, blocksZoom, cantBeNamed, contextOf, goesNowhere, isCaptions, isTransparent, ownsOf, refreshDelay, refuses, supports, validAutofill, type ReadAttr,
+  ARIA_ATTRS, GROUPS, LABELABLE, LANDMARKS, LANG, NOT_READ, ROLES, SHOWS_ITSELF, STANDS_ALONE, WIDGET_ROLES,
+  allowedRoles, blocksZoom, cantBeNamed, contextOf, goesNowhere, isCaptions, isSkipLink, isTransparent, ownsOf, refreshDelay, refuses, supports, validAutofill, type ReadAttr,
 } from "../a11y/aria-data";
 import { blend, hex, parseColor, ratio, type RGBA } from "../a11y/color";
 import { focusable, present, type Place } from "./event-rules";
 import { fixed, hidden, rolesOf, type Names } from "./names";
-import { alternatives, type Interpreter, type RenderElement, type RenderNode, type RenderOpaque, type Value } from "./render-tree";
+import { alternatives, type Frame, type Interpreter, type RenderElement, type RenderNode, type RenderOpaque, type Value } from "./render-tree";
 import { current } from "./selectors";
 import { FILLER, type Hint } from "./fixes";
 import type { Finding } from "./tree-rules";
@@ -60,6 +60,9 @@ function unseen(nodes: readonly RenderNode[]): RenderOpaque | undefined {
   }
   return undefined;
 }
+
+/** Whether a text shows something, at least at times. */
+const says = (v: Value | undefined): boolean => v !== undefined && alternatives(current(v)).some((a) => a.k !== "lit" || (a.v !== undefined && a.v !== null && a.v !== false && String(a.v).trim() !== ""));
 
 /** Check the elements of one tree. `named` are the elements the rules about names already report. */
 export function structure(places: readonly Place[], names: Names, interpreter: Interpreter, named: ReadonlySet<RenderElement>, found: Finding[]): void {
@@ -341,6 +344,84 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
     }
   }
 
+  /** Whether the content of an element may be in a landmark, or stands on its own; `intro`: it comes before the main content. */
+  function settlesPlace(place: Place, intro: boolean): boolean {
+    const { el } = place;
+    if (el.open || el.escaped || landmark(place) !== undefined) return true;
+    const own = explicitRoles(el);
+    if (own === undefined) return true;
+    // A role it has at times, or a name the source leaves open, may make it one
+    if (own.some((r) => (r === undefined ? own.length > 1 && LANDMARKS.has(rolesOf(el)[0] ?? "") : LANDMARKS.has(r) && (r !== "form" && r !== "region" || names.name(el).some !== false)))) return true;
+    if (isTag(el, "aside", "section", "form") && names.name(el).some !== false) return true;
+    if (rolesAt(place).some((r) => STANDS_ALONE.has(r)) || present(el, "popover") !== false) return true;
+    if (present(el, "aria-live") !== false && fixed(el, "aria-live") !== "off") return true;
+    const href = isTag(el, "a") ? el.attrs.get("href")?.value : undefined;
+    return intro && href !== undefined && alternatives(current(href)).some((a) => a.k !== "lit" || (typeof a.v === "string" && isSkipLink(a.v)));
+  }
+
+  /** Whether an element shows people something by itself, apart from the elements in it. */
+  function showsSomething(el: RenderElement): boolean {
+    if (isTag(el, "input")) return !mayBe(el.attrs.get("type")?.value, "hidden");
+    if (isTag(el, "img")) return says(el.attrs.get("alt")?.value);
+    if (isTag(el, "audio")) return present(el, "controls") === true;
+    if (isHtml(el) && SHOWS_ITSELF.has(tagOf(el))) return true;
+    return says(el.text?.value) || says(el.attrs.get("textcontent")?.value) || (fixed(el, "role") === "img" && names.name(el).some === true);
+  }
+
+  /** W250: content that is certainly outside every landmark of a page that has a `main`. */
+  function strays(page: Place): void {
+    const mains = page.inside.filter((p) => landmark(p) === "main");
+    if (mains.length === 0) return; // W231 says so
+    const order = new Map(page.inside.map((p, i) => [p.el, i]));
+    const [first, last] = [order.get(mains[0]!.el)!, order.get(mains[mains.length - 1]!.el)!];
+    /** The component calls that also render something with a place of its own, or that the source doesn't show. */
+    const mixed = new Set<Frame>();
+    const settled = (frame: Frame | undefined): "both" => {
+      for (let f = frame; f !== undefined; f = f.parent) mixed.add(f);
+      return "both";
+    };
+    const outside: { readonly el: RenderElement; readonly parent: RenderElement }[] = [];
+    /** What the children of an element are: nothing to read, only content outside landmarks, or that and a place where content may be. */
+    const inside = (parent: RenderElement, own: boolean): "nothing" | "outside" | "both" => {
+      const parts: (readonly [el: RenderElement | undefined, what: "nothing" | "outside" | "both"])[] = [];
+      const go = (nodes: readonly RenderNode[]): void => {
+        for (const n of nodes) {
+          if (n.kind === "alt") n.branches.forEach(go);
+          else if (n.kind === "opt" || n.kind === "repeat") go(n.body);
+          else if (n.kind === "opaque") parts.push([undefined, settled(n.frame)]);
+          else if (n.kind === "element") parts.push([n, visit(n)]);
+        }
+      };
+      go(parent.children);
+      if (parent !== page.el && !parts.some(([, what]) => what === "both")) return own || parts.some(([, what]) => what === "outside") ? "outside" : "nothing";
+      for (const [el, what] of parts) if (el !== undefined && what === "outside") outside.push({ el, parent });
+      return settled(parent === page.el ? undefined : parent.frame);
+    };
+    const visit = (el: RenderElement): "nothing" | "outside" | "both" => {
+      if ((isHtml(el) && NOT_READ.has(tagOf(el))) || hidden(el) === true || present(el, "inert") === true) return "nothing";
+      if (settlesPlace(placeOf.get(el)!, order.get(el)! < first) || el.attrs.has("innerhtml") || el.attrs.has("outerhtml")) return settled(el.frame);
+      return inside(el, showsSomething(el));
+    };
+    inside(page.el, false);
+    const has = (kind: string): boolean => page.inside.some((p) => landmark(p) === kind);
+    for (const { el, parent } of outside) {
+      const at = order.get(el)!;
+      const start = at < first;
+      // Reported at the component call in the body that renders it: a fix there takes all it renders along
+      const own = new Set<Frame>();
+      for (let f = page.el.frame; f !== undefined; f = f.parent) own.add(f);
+      let call: Frame | undefined;
+      for (let f = el.frame; f !== undefined && !own.has(f); f = f.parent) call = f;
+      const hints: Hint[] = [];
+      if ((parent === page.el || isTag(parent, "div")) && (call === undefined || !mixed.has(call)) && (start || at > last)) {
+        const box = start ? "header" : "footer";
+        if (!has(start ? "banner" : "contentinfo")) hints.push({ kind: "wrap", in: box });
+        hints.push({ kind: "into", el: (start ? mains[0]! : mains[mains.length - 1]!).el, end: !start });
+      }
+      add("W250", el, (say) => `${say(el)} is outside every landmark, so people who move from landmark to landmark can miss it. Put it in main(), or in the header(), nav(), aside() or footer() it belongs to. (WCAG 1.3.1)`, { with: page.el, hints });
+    }
+  }
+
   /** W214: ids are unique. */
   function ids(): void {
     const byId = Map.groupBy(live.filter((p) => names.keyOf(p.el, "id")?.trim()), (p) => names.keyOf(p.el, "id")!);
@@ -392,7 +473,7 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
     }
   }
 
-  /** W209, W231 and W234: what a page needs, when the source renders the page itself. */
+  /** W209, W231, W234 and W250: what a page needs, when the source renders the page itself. */
   function page(): void {
     for (const place of live) {
       const { el } = place;
@@ -407,6 +488,7 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
       if (!place.inside.some((p) => landmark(p) === "main" || rolesAt(p).includes("main"))) {
         add("W231", el, (say) => `${say(el)} has no main() in it, so people who use a keyboard or screen reader can't jump to the content. ${why}Put the page's content in main(() => ...). (WCAG 2.4.1)`, { hints: [{ kind: "around", name: "main" }], unproven: !place.known });
       }
+      strays(place);
       const top = (p: Place): boolean => (isTag(p.el, "h1") && rolesOf(p.el).includes("heading")) || (rolesOf(p.el).includes("heading") && fixed(p.el, "aria-level") === "1");
       if (!place.inside.some(top)) {
         add("W234", el, (say) => `${say(el)} has no h1() in it, so the page has no heading that says what it is about. ${why}Add one h1() for its main content. (WCAG 1.3.1)`, { hints: [{ kind: "child", el: place.inside.find((p) => isTag(p.el, "main"))?.el ?? el, name: "h1", args: JSON.stringify(FILLER.page), placeholder: FILLER.page }], unproven: !place.known });

@@ -291,6 +291,18 @@ export const GROUPS = /*#__PURE__*/ words("group rowgroup");
 /** Landmarks people jump between by name when there is more than one. */
 export const LANDMARKS = /*#__PURE__*/ words("banner complementary contentinfo form main navigation region search");
 
+/** Roles whose content stands on its own outside landmarks: what pops up over the page, and what is announced by itself. */
+export const STANDS_ALONE = /*#__PURE__*/ words("alert alertdialog dialog listbox log marquee menu status timer tooltip");
+
+/** Elements that show something, or can be used, without any text in them. */
+export const SHOWS_ITSELF = /*#__PURE__*/ words("button embed iframe input meter object progress select textarea video");
+
+/** Elements whose content isn't part of the page people read. */
+export const NOT_READ = /*#__PURE__*/ words("link meta noscript script style template title");
+
+/** Whether a link before the main content goes to a part of the page, like "Skip to content"; `#/guide` is a route. */
+export const isSkipLink = (href: string): boolean => /^#[^/!]/.test(href.trim());
+
 /** Form controls a `label` can label. */
 export const LABELABLE = /*#__PURE__*/ words("button input meter output progress select textarea");
 

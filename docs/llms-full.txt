@@ -1823,7 +1823,7 @@ test("the todo list is accessible", () => {
 });
 ```
 
-Pass `document` instead of a render result to add the page-level rules (`<html lang>`, `<title>`, zoom, a main landmark, focus styles in stylesheets).
+Pass `document` instead of a render result to add the page-level rules (`<html lang>`, `<title>`, zoom, landmarks, focus styles in stylesheets).
 
 ## Running the audit yourself
 
@@ -1901,6 +1901,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W241](../errors.md#w241) | `label-control` | 1.3.1 A | Labels label a control |
 | [W242](../errors.md#w242) | `link-href` | 4.1.2, best practice | Links go somewhere |
 | [W243](../errors.md#w243) | `landmark-unique` | 1.3.1, best practice | Landmarks of a kind have different names |
+| [W250](../errors.md#w250) | `landmark-content` | 1.3.1, best practice | Content is in a landmark |
 
 These depend on what a handler does, which the rendered page doesn't show. `fia-analyzer` reads it from the source:
 
@@ -2206,6 +2207,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W205](../errors.md#w205) | a form field that has, or may have, no label |
 | [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
 | [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language |
+| [W250](../errors.md#w250) | content of a page outside `main`, `header`, `nav`, `aside` and `footer` |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
 | [W213](../errors.md#w213), [W225](../errors.md#w225), [W227](../errors.md#w227), [W228](../errors.md#w228) | a table without headers, a video without captions, a page that can't be zoomed or refreshes itself |
@@ -3076,7 +3078,7 @@ is the click handler — use `button(props, () => ...)` for child elements.
   them (`W238`), `ariaLabel` only on elements that can be named, so not a plain
   `div` or `span` (`W237`), and every id you point at exists (`W217`) and is
   unique, also in lists (`W214`). Links go somewhere: no `href: "#"` (`W242`).
-- A page has one `main`, one `h1` and a `title` (`W231`, `W234`, `W209`). Use `role: "status"` for live updates.
+- A page has one `main`, one `h1` and a `title` (`W231`, `W234`, `W209`), and its content is in `main`, `header`, `nav`, `aside` or `footer` (`W250`). Use `role: "status"` for live updates.
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).
@@ -4414,7 +4416,7 @@ const close = button({ "aria-label": "Close dialog" }, () => span("×"));
 accessibleName(close); // "Close dialog"
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L467)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L489)
 
 
 ### `andThen` {#andThen}
@@ -4461,7 +4463,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L546)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L547)
 
 
 ### `audit` {#audit}
@@ -4475,7 +4477,7 @@ by default) and return each one as a violation with a `[Fia W2xx]`
 message saying what is wrong and how to fix it.
 
 Audit `document` to include the page-level rules (`<html lang>`, `<title>`,
-zoom, a main landmark, focus styles in stylesheets); audit an element to
+zoom, landmarks, focus styles in stylesheets); audit an element to
 check only that subtree. Hidden content (`hidden`, `display: none`,
 `aria-hidden`) is skipped where the rule allows.
 
@@ -4495,7 +4497,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1256)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1301)
 
 
 ### `check` {#check}
@@ -4563,6 +4565,7 @@ run time. The accessibility rules ask for proof instead, unless
   roles, ARIA attributes, ids, tables, media, links and landmarks.
 - **W207** to **W209**, **W227**, **W228**, **W231** and **W234**: the page's
   language, title, zoom, `main` and `h1`.
+- **W250**: content of a page that is certainly outside every landmark.
 - **W219**, **W221** and **W244** to **W248**: what a mouse can do and a
   keyboard can't, from running each handler for every element its event can
   start on: event delegation passes.
@@ -4591,7 +4594,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L375)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L376)
 
 
 ### `CheckCache` {#CheckCache}
@@ -4689,7 +4692,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L444)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L445)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4715,7 +4718,7 @@ contrastRatio("#767676", "#ffffff"); // 4.54: passes AA
 contrastRatio("#999", "white");      // 2.85: fails
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L489)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L511)
 
 
 ### `err` {#err}
@@ -4763,7 +4766,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L488)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L489)
 
 
 ### `formatProblem` {#formatProblem}
@@ -4791,7 +4794,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L519)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L520)
 
 
 ### `isErr` {#isErr}
@@ -5060,7 +5063,7 @@ Fail the test if the rendered UI has any accessibility problem that
 lists every violation: its code, the element, what is wrong and how to fix it.
 
 Pass a `render()` result, an element, or `document` (which adds the
-page-level rules: `<html lang>`, `<title>`, zoom, a main landmark).
+page-level rules: `<html lang>`, `<title>`, zoom, landmarks).
 
 **Parameters**
 
@@ -5636,7 +5639,7 @@ interface A11yRule {
 
 What an audit rule checks.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L56)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L60)
 
 
 ### `A11yViolation` {#A11yViolation}
@@ -5660,7 +5663,7 @@ interface A11yViolation {
 
 One accessibility problem found by {@link audit}.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L70)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L74)
 
 
 ### `AnchorElementFactory` {#AnchorElementFactory}
@@ -5727,7 +5730,7 @@ interface AuditOptions {
    * to 7:1; `"A"` skips the AA rules.
    */
   level?: WcagLevel;
-  /** Include best-practice rules (heading order, a main landmark). Default `true`. */
+  /** Include best-practice rules (heading order, landmarks). Default `true`. */
   bestPractices?: boolean;
   /** Rule ids or codes to skip, e.g. `["color-contrast"]` or `["W224"]`. */
   disable?: readonly string[];
@@ -5736,7 +5739,7 @@ interface AuditOptions {
 
 Options for {@link audit}.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L86)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L90)
 
 
 ### `BaseElementFactory` {#BaseElementFactory}
@@ -5908,7 +5911,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L397)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L398)
 
 
 ### `CheckFix` {#CheckFix}
@@ -5951,7 +5954,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L457)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L458)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -6000,7 +6003,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -7776,7 +7779,7 @@ type WcagLevel = "A" | "AA" | "AAA";
 
 A WCAG conformance level.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L53)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L57)
 
 
 ### `WritableSignal` {#WritableSignal}
@@ -7930,6 +7933,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W247](#w247) | `fia-analyzer` | For `ondrop`, and for elements that follow the pointer. Drawing on a `canvas` is left out. |
 | [W248](#w248) | `fia-analyzer` | For custom widgets. Native controls have their keys. |
 | [W249](#w249) | `fia-analyzer` | For the exact words Fia's quick fixes write. |
+| [W250](#w250) | `fia-analyzer` | When the source has a `body()` with a `main()` in it, for content that is certainly outside. The audit reports the rest. |
 | [P301](#p301) | `fia-analyzer` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -9095,6 +9099,26 @@ button({ ariaLabel: "Close", onclick: () => {} }, () => span("×", { ariaHidden:
 ```
 
 It also reports the empty click handler that the fix for [W112](#w112) writes. The reason in an [`@fia-allow`](#w122) comment is reported as W122.
+
+### W250
+
+**Content outside every landmark** (best practice, WCAG 1.3.1). Landmarks are the parts of a page that `main()`, `header()`, `nav()`, `aside()` and `footer()` make, and `section()` or `form()` when it has a name. Many screen-reader users move from one to the next, so they can miss what is in none of them. Put it in the part it belongs to:
+
+```ts
+body(() => {
+  main(() => h1("Orders"));
+  p("© Acme"); // ❌ W250: in no landmark
+});
+```
+
+```ts
+body(() => {
+  main(() => h1("Orders"));
+  footer(() => p("© Acme"));
+});
+```
+
+Some content is fine outside: a "Skip to content" link before `main()`, dialogs, menus and tooltips, and messages that are announced by themselves (`role: "status"`, `ariaLive`, `output()`). `fia-analyzer` reports only content that is certainly outside, on a page whose `body()` is in the source, so a component on its own is never reported for where it might end up. A page with no `main()` at all gets [W231](#w231) instead.
 
 ---
 

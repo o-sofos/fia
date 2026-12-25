@@ -766,6 +766,7 @@ export function Both() { NoOne(); }
 `,
   "structure.ts": `
 import {
+  img, script, search,
   $, Mut, Each, Match, Portal, Show, a, article, aside, button, dialog, div, footer, h1, h2, header, input, label, li, main, map, nav, ol, option, p, section, select,
   span, style, svg, svgPath, table, tbody, td, th, thead, title, body, head, html, meta, tr, track, ul, video, output,
 } from "fia";
@@ -894,6 +895,60 @@ export function BadPage() {
       meta({ httpEquiv: "refresh", content: "5; url=/next" }); // W228
     });
     body(() => { p("No main, no heading"); }); // W231 W234
+  });
+}
+const Logo = () => { div(() => { a("/", "Acme"); }); };
+const Shell = (content: () => void) => { nav({ ariaLabel: "Main" }, () => { a("/", "Home"); }); content(); };
+const Chrome = () => { nav({ ariaLabel: "More" }, () => { a("/more", "More"); }); p("New here?"); };
+export function StrayPage() {
+  html({ lang: "en" }, () => {
+    head(() => { title("Stray"); });
+    body(() => {
+      Logo(); // W250
+      main(() => { h1("Page"); });
+      p("All rights reserved"); // W250
+    });
+  });
+}
+export function StrayParts() {
+  html({ lang: "en" }, () => {
+    head(() => { title("Stray"); });
+    body(() => {
+      header(() => { p("Acme"); });
+      Show(open, () => { p("New version"); }); // W250
+      Chrome(); // W250
+      div(() => {
+        img({ src: "/a.png", alt: "" });
+        button("Menu", go); // W250
+        aside(() => { p("Tip"); });
+      });
+      section(() => { p("No name, so no landmark"); }); // W250
+      main(() => { h1("Page"); });
+      input({ type: "search", ariaLabel: "Search" }); // W250
+      footer(() => { p("Acme"); });
+    });
+  });
+}
+export function SettledPage(children: () => void) {
+  html({ lang: "en" }, () => {
+    head(() => { title("Settled"); });
+    body(() => {
+      div(() => { a("#content", "Skip to content"); });
+      Shell(() => { search(() => { input({ type: "search", ariaLabel: "Search" }); }); });
+      section({ ariaLabel: "News" }, () => { p("New version"); });
+      section({ ariaLabel: user.id }, () => { p("New version"); });
+      div({ hidden: true }, () => { p("Later"); });
+      div({ ariaHidden: true }, () => { p("Decoration"); });
+      main({ id: "content" }, () => { h1("Page"); });
+      children();
+      p("", { role: "status" });
+      output("Saved");
+      div({ ariaLive: "polite" }, () => { p("Saved"); });
+      dialog({ ariaLabel: "Sure?" }, () => { p("It can't be undone"); });
+      div({ class: "backdrop" });
+      Portal(document.body, () => { p("Copied"); });
+      script("console.log(1)");
+    });
   });
 }
 export function GoodPage() {
@@ -1822,10 +1877,11 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W246: a one-character shortcut for the page", () => expect(found("W246")).toEqual(expected("W246")));
   test("W247: something only dragging does", () => expect(found("W247")).toEqual(expected("W247")));
   test("W248: a widget without its keys", () => expect(found("W248")).toEqual(expected("W248")));
+  test("W250: content outside every landmark of a page", () => expect(found("W250")).toEqual(expected("W250")));
   test("W249: the words of a quick fix, left in place", () => expect(found("W249")).toEqual(expected("W249")));
   test("nothing else is reported: correct code passes", () => {
     const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
-      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249"];
+      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);
@@ -1919,8 +1975,8 @@ describe("fia-analyzer on TypeScript 7.1, and checkFile() for editors", () => {
 });
 
 /** The codes with a fix: for at least one shape of the mistake, the source shows what to write. */
-const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248"];
-const SECOND_FIXES: readonly CheckProblem["code"][] = ["W114", "W115", "W201", "W202", "W205", "W219", "W225", "W230"];
+const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248", "W250"];
+const SECOND_FIXES: readonly CheckProblem["code"][] = ["W114", "W115", "W201", "W202", "W205", "W219", "W225", "W230", "W250"];
 
 describe("the changes fia-analyzer offers", () => {
   /** Problems whose fixes don't touch the same code or declare the same name, so they can be applied at once. */

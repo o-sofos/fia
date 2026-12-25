@@ -95,6 +95,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W247](#w247) | `fia-analyzer` | For `ondrop`, and for elements that follow the pointer. Drawing on a `canvas` is left out. |
 | [W248](#w248) | `fia-analyzer` | For custom widgets. Native controls have their keys. |
 | [W249](#w249) | `fia-analyzer` | For the exact words Fia's quick fixes write. |
+| [W250](#w250) | `fia-analyzer` | When the source has a `body()` with a `main()` in it, for content that is certainly outside. The audit reports the rest. |
 | [P301](#p301) | `fia-analyzer` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -1298,3 +1299,23 @@ button({ ariaLabel: "Close", onclick: () => {} }, () => span("×", { ariaHidden:
 ```
 
 It also reports the empty click handler that the fix for [W112](#w112) writes. The reason in an [`@fia-allow`](#w122) comment is reported as W122.
+
+### W250
+
+**Content outside every landmark** (best practice, WCAG 1.3.1). Landmarks are the parts of a page that `main()`, `header()`, `nav()`, `aside()` and `footer()` make, and `section()` or `form()` when it has a name. Many screen-reader users move from one to the next, so they can miss what is in none of them. Put it in the part it belongs to:
+
+```ts
+body(() => {
+  main(() => h1("Orders"));
+  p("© Acme"); // ❌ W250: in no landmark
+});
+```
+
+```ts
+body(() => {
+  main(() => h1("Orders"));
+  footer(() => p("© Acme"));
+});
+```
+
+Some content is fine outside: a "Skip to content" link before `main()`, dialogs, menus and tooltips, and messages that are announced by themselves (`role: "status"`, `ariaLive`, `output()`). `fia-analyzer` reports only content that is certainly outside, on a page whose `body()` is in the source, so a component on its own is never reported for where it might end up. A page with no `main()` at all gets [W231](#w231) instead.

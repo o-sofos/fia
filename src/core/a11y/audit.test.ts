@@ -288,6 +288,34 @@ describe("audit: page-level rules", () => {
     expect(pageCodes(noMain, { bestPractices: false })).toEqual([]);
   });
 
+  test("W250: content outside every landmark (best practice)", () => {
+    /** The ids of what is reported, with `before` and `after` the page's main content. */
+    const strays = (before: string, after = ""): string[] => {
+      const doc = document.implementation.createHTMLDocument("Page");
+      doc.documentElement.lang = "en";
+      doc.body.innerHTML = `${before}<main id="content"><h1>Hello</h1></main>${after}`;
+      return audit(doc).filter((v) => v.code === "W250").map((v) => v.element.id);
+    };
+    expect(strays('<p id="a">Hi</p>', '<div id="b"><span><button>Go</button></span></div>')).toEqual(["a", "b"]);
+    // Only the part that is outside, next to a landmark
+    expect(strays('<div id="a"><nav><a href="/">Home</a></nav><p id="b">Hi</p><img alt="" src="/a.png"></div>')).toEqual(["b"]);
+    expect(strays('<section id="a"><p>No name</p></section><section aria-label="News"><p>Named</p></section>')).toEqual(["a"]);
+    expect(strays('<img id="a" src="/a.png" alt="A lake"><input type="hidden"><input id="b" aria-label="City">')).toEqual(["a", "b"]);
+    expect(strays("", '<a id="a" href="#content">Back to the content</a>')).toEqual(["a"]);
+    // Skip links, what pops up, what is announced, and what nobody reads
+    expect(strays('<div><a href="#content">Skip to content</a></div>', '<dialog open aria-label="Sure?"><p>Really?</p></dialog><div role="tooltip">Tip</div><div popover>More</div>')).toEqual([]);
+    expect(strays("", '<div role="status">Saved</div><output>3</output><div aria-live="polite"><p>Saved</p></div>')).toEqual([]);
+    expect(strays('<div></div><p hidden>Later</p><div aria-hidden="true">x</div><script>1</script><noscript>No</noscript>')).toEqual([]);
+    expect(strays("<header><p>Acme</p></header><nav>x</nav><aside>x</aside>", "<footer>x</footer>")).toEqual([]);
+    // Without a main, W231 says it all; and a part of a page isn't judged as one
+    const loose = (d: Document) => { d.body.innerHTML = "<h1>Hello</h1><p>Hi</p>"; };
+    expect(pageCodes(loose)).toEqual(["W231"]);
+    expect(codes(() => { p("x"); main(() => p("y")); })).toEqual([]);
+    const beside = (d: Document) => { d.body.append("Hi"); };
+    expect(pageCodes(beside)).toEqual(["W250"]);
+    expect(pageCodes(beside, { bestPractices: false })).toEqual([]);
+  });
+
   test("W234: no level-1 heading (best practice)", () => {
     const noH1 = (d: Document) => d.querySelector("h1")!.remove();
     expect(pageCodes(noH1)).toEqual(["W234"]);

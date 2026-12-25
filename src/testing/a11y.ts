@@ -11,7 +11,7 @@ import { audit, type AuditOptions } from "../core/a11y/audit";
  * lists every violation: its code, the element, what is wrong and how to fix it.
  *
  * Pass a `render()` result, an element, or `document` (which adds the
- * page-level rules: `<html lang>`, `<title>`, zoom, a main landmark).
+ * page-level rules: `<html lang>`, `<title>`, zoom, landmarks).
  *
  * @example
  * ```ts

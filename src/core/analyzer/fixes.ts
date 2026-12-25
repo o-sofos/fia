@@ -75,6 +75,8 @@ export type Hint =
   | { readonly kind: "child"; readonly el: RenderElement; readonly name: string; readonly args: string; readonly placeholder: string }
   /** Put everything in the element in one more: a body's content in `main()`. */
   | { readonly kind: "around"; readonly name: string }
+  /** Move the element's statement into `el`, its sibling: to the start of its content, or the end. */
+  | { readonly kind: "into"; readonly el: RenderElement; readonly end: boolean }
   /** Give the text another color. */
   | { readonly kind: "color"; readonly value: string }
   /** Replace a listener's `addEventListener` call with the element's own prop. */
@@ -193,6 +195,7 @@ export function fixesAtCall(f: Finding, call: CallNode, file: TreeFile, K: TsSyn
   // What goes for the element goes for the component that renders it
   return (f.hints ?? []).flatMap((h) => {
     if (h.kind === "wrap") return fix(`Put it in ${h.in}()`, "needs-input", w.wrap(call, h.in, (name) => [`${name}(() => { `, "; })"]));
+    if (h.kind === "into" && h.el.file === file) return fix(`Move it into ${h.el.call.expression.getText(file.file)}()`, "needs-input", w.moveInto(call, h.el, h.end));
     if (h.kind === "after" && h.el.file === file) return fix(`Move it out, next to ${h.el.call.expression.getText(file.file)}()`, "needs-input", w.moveOut(call, h.el));
     return [];
   });
@@ -209,6 +212,7 @@ function hinted(f: Finding, h: Hint, w: Writer): readonly CheckFix[] {
     case "wrap": return fix(`Put it in ${h.in}()`, "needs-input", w.wrap(at.call, h.in, (name) => [`${name}(() => { `, "; })"]));
     case "rename": return fix(`Use ${h.to}()${h.el === at ? "" : ` instead of ${h.el.call.expression.getText(at.file.file)}()`}`, "needs-input", w.rename(h.el, h.to, h.drop));
     case "after": return fix(`Move it out, next to ${h.el.call.expression.getText(at.file.file)}()`, "needs-input", w.moveOut(at.call, h.el));
+    case "into": return fix(`Move it into ${h.el.call.expression.getText(at.file.file)}()`, "needs-input", w.moveInto(at.call, h.el, h.end));
     case "before": return fix(`Move it before ${h.el.call.expression.getText(at.file.file)}()`, "safe", w.moveBefore(at, h.el));
     case "lead": return fix(`Put ${h.el.call.expression.getText(at.file.file)}() before it`, "needs-input", w.moveBefore(h.el, at));
     case "role": return fix(`Add role: "${h.role}" to ${h.el.call.expression.getText(at.file.file)}()`, "needs-input", w.prop(h.el, { title: "", applicability: "needs-input", add: [["role", `"${h.role}"`]] }));
@@ -412,6 +416,28 @@ export class Writer {
     fn.forEachChild(collect);
     if ([...inside].some((name) => new RegExp(`(?<![\\w$])${name.replace(/\$/g, "\\$&")}(?![\\w$])`).test(this.text_(from)))) return undefined;
     return [this.cut(from), this.edit(to.end, to.end, `\n${this.shifted(from, this.indent(to.getStart(this.file)))}`)];
+  }
+  /** Move an element into its sibling. */
+  moveInto(call: CallNode, sibling: RenderElement, end: boolean): Edits {
+    const from = this.statement(call);
+    const to = this.statement(sibling.call);
+    const fn = this.children(sibling);
+    if (from === undefined || to === undefined || fn === undefined || from.parent !== to.parent) return undefined;
+    const { K } = this;
+    if (fn.body.kind !== K.Block) {
+      const own = this.text_(from).replace(/;?$/, ";");
+      const inner = `${this.text_(fn.body)};`;
+      return [this.replace(fn.body, `{ ${end ? `${inner} ${own}` : `${own} ${inner}`} }`), this.cut(from)];
+    }
+    const statements = fn.body.statements ?? [];
+    const next = end ? statements[statements.length - 1] : statements[0];
+    if (next === undefined) return [this.replace(fn.body, `{ ${this.text_(from)} }`), this.cut(from)];
+    if (next.kind === K.ReturnStatement) return undefined;
+    const start = next.getStart(this.file);
+    const indent = this.indent(start);
+    const alone = this.tree.source.slice(this.tree.source.lastIndexOf("\n", start - 1) + 1, start).trim() === "";
+    if (end) return [this.edit(next.end, next.end, alone ? `\n${this.shifted(from, indent)}` : ` ${this.text_(from)}`), this.cut(from)];
+    return [this.edit(start, start, alone ? `${this.shifted(from, indent).trimStart()}\n${indent}` : `${this.text_(from)} `), this.cut(from)];
   }
   /** Move an element before its sibling. */
   moveBefore(el: RenderElement, sibling: RenderElement): Edits {

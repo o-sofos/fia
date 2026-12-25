@@ -23,6 +23,9 @@ import {
   LABELABLE,
   LABELLED_ROLES,
   LANDMARKS,
+  NOT_READ,
+  SHOWS_ITSELF,
+  STANDS_ALONE,
   LANG,
   NAMED_ROLES,
   NAME_FROM_CONTENT,
@@ -38,6 +41,7 @@ import {
   goesNowhere,
   implicitRoleOf,
   isCaptions,
+  isSkipLink,
   isTransparent,
   ownsOf,
   poorAlt,
@@ -90,7 +94,7 @@ export interface AuditOptions {
    * to 7:1; `"A"` skips the AA rules.
    */
   level?: WcagLevel;
-  /** Include best-practice rules (heading order, a main landmark). Default `true`. */
+  /** Include best-practice rules (heading order, landmarks). Default `true`. */
   bestPractices?: boolean;
   /** Rule ids or codes to skip, e.g. `["color-contrast"]` or `["W224"]`. */
   disable?: readonly string[];
@@ -215,6 +219,24 @@ function landmark(el: Element): string | undefined {
     case "header": case "footer": return el.parentElement?.closest("article, aside, main, nav, section") ? undefined : tag(el) === "header" ? "banner" : "contentinfo";
     default: return undefined;
   }
+}
+
+/** Whether content may be in this element, outside every landmark: it is one, or it stands on its own. */
+function settlesPlace(el: Element, main: Element): boolean {
+  if (landmark(el) !== undefined || STANDS_ALONE.has(roleHere(el)) || has(el, "popover") || tag(el).includes("-")) return true;
+  if (has(el, "aria-live") && attr(el, "aria-live") !== "off") return true;
+  // DOCUMENT_POSITION_FOLLOWING: the main content comes after it
+  return tag(el) === "a" && isSkipLink(attr(el, "href") ?? "") && (el.compareDocumentPosition(main) & 4) !== 0;
+}
+
+/** Whether an element shows people something by itself, apart from the elements in it. */
+function showsSomething(el: Element): boolean {
+  const name = tag(el);
+  if (name === "input") return attr(el, "type") !== "hidden";
+  if (name === "img") return attr(el, "alt") !== "";
+  if (name === "audio") return has(el, "controls");
+  if (SHOWS_ITSELF.has(name) || (explicitRole(el) === "img" && accessibleName(el) !== "")) return true;
+  return [...el.childNodes].some((n) => n.nodeType === 3 && clean(n.textContent ?? "") !== "");
 }
 
 /** An `outline` that draws nothing. */
@@ -1148,6 +1170,29 @@ const RULES: readonly RuleDef[] = [
       });
     },
   },
+  {
+    code: "W250", id: "landmark-content", wcag: "1.3.1", level: "best-practice",
+    title: "Content is in a landmark",
+    check(ctx) {
+      const main = ctx.whole ? ctx.doc.querySelector('main, [role="main"]') : null;
+      if (main === null) return; // W231 says so
+      const report = (el: Element, what = "is"): void => {
+        ctx.report(el, `${what} outside every landmark, so people who move from landmark to landmark can miss it. Put it in main(), or in the header(), nav(), aside() or footer() it belongs to.`);
+      };
+      /** What is in `el`: nothing to read, only content outside landmarks, or both that and a place where content may be. */
+      const visit = (el: Element): "nothing" | "outside" | "both" => {
+        if (NOT_READ.has(tag(el)) || !ctx.exposed(el)) return "nothing";
+        if (el !== ctx.doc.body && settlesPlace(el, main)) return "both";
+        const own = showsSomething(el);
+        const parts = [...el.children].map((c) => [c, visit(c)] as const);
+        if (el !== ctx.doc.body && !parts.some(([, what]) => what === "both")) return own || parts.some(([, what]) => what === "outside") ? "outside" : "nothing";
+        if (own) report(el, "has content of its own");
+        else for (const [c, what] of parts) if (what === "outside") report(c);
+        return "both";
+      };
+      visit(ctx.doc.body);
+    },
+  },
 ];
 
 /** `a, b or c`. */
@@ -1235,7 +1280,7 @@ function allElements(root: Element | Document): Element[] {
  * message saying what is wrong and how to fix it.
  *
  * Audit `document` to include the page-level rules (`<html lang>`, `<title>`,
- * zoom, a main landmark, focus styles in stylesheets); audit an element to
+ * zoom, landmarks, focus styles in stylesheets); audit an element to
  * check only that subtree. Hidden content (`hidden`, `display: none`,
  * `aria-hidden`) is skipped where the rule allows.
  *
