@@ -1,7 +1,7 @@
 /**
- * Table-driven HTML5 & SVG 2 content-model rules for `fia/check` (`W114` and
+ * Table-driven HTML5 & SVG 2 content-model rules for `fia-analyzer` (`W114` and
  * `W223`). Pure data + lookup helpers — zero side effects, zero runtime bundle
- * cost (`fia/check` is compile-time only).
+ * cost (`fia-analyzer` is compile-time only).
  */
 
 /** Namespace of a DOM element. */

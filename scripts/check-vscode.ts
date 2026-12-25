@@ -7,8 +7,8 @@
  *   bun scripts/check-vscode.ts             # the gate (CI)
  *   bun scripts/check-vscode.ts --package   # also keep the .vsix, for publishing: vscode-fia/fia-<version>.vsix
  *
- * The bundle is built from vscode-fia/src/extension.ts with fia/check
- * (src/core/check) inside it, so the extension's rules are this checkout's.
+ * The bundle is built from vscode-fia/src/extension.ts with fia-analyzer
+ * (src/core/analyzer) inside it, so the extension's rules are this checkout's.
  */
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -59,7 +59,7 @@ const unexpected = [...imported].filter((name) => name !== "vscode" && !name.sta
 if (unexpected.length > 0) {
   failures.push(`the bundle requires ${unexpected.join(", ")}: the extension ships no dependencies (TypeScript comes from the TypeScript 7 extension).`);
 }
-if (!bundle.includes("checkFile")) failures.push("the bundle has no fia/check in it.");
+if (!bundle.includes("checkFile")) failures.push("the bundle has no fia-analyzer in it.");
 // VS Code loads it with Node's require: it must load there, with `vscode` provided, and export activate/deactivate
 const loads = run(["node", "-e", `
   const Module = require("node:module");

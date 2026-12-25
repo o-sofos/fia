@@ -2,7 +2,7 @@
  * Narrowed factories for all HTML `<head>` metadata elements:
  * `title`, `base`, `link`, `meta`, `style`, `script`, `noscript`, and `template`.
  *
- * All interface names end with `ElementFactory` so `fia/check` and the docs
+ * All interface names end with `ElementFactory` so `fia-analyzer` and the docs
  * API extractor classify them identically to standard element factories.
  */
 

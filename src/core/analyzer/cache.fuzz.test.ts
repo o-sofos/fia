@@ -15,7 +15,7 @@ import { join, resolve } from "path";
 import { API } from "typescript-7-1/async";
 import { SyntaxKind } from "typescript-7-1/ast";
 import { checkProperty } from "../../testing/mod";
-import { CheckCache, checkFile, type CheckProblem } from "./check";
+import { CheckCache, checkFile, type CheckProblem } from "./analyzer";
 
 /** The versions of each file. */
 const VERSIONS: Readonly<Record<string, readonly string[]>> = {

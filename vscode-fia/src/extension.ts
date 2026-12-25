@@ -1,5 +1,5 @@
 /**
- * Fia for VS Code: `fia/check` as you type. TypeScript 7 has no in-editor
+ * Fia for VS Code: `fia-analyzer` as you type. TypeScript 7 has no in-editor
  * plugins, so this extension asks TypeScript 7's own VS Code extension for an
  * API session on its language server, checks each open file against the
  * server's current snapshot (unsaved changes included), and shows each
@@ -7,7 +7,7 @@
  */
 import * as vscode from "vscode";
 import { DEFAULT_SEVERITIES, readSeverity, safeEdits, toActions, toDiagnosticData, type Severity, type SeveritySettings, type Span } from "./diagnostics";
-import type { CheckProblem } from "../../src/core/check/check";
+import type { CheckProblem } from "../../src/core/analyzer/analyzer";
 import { COPY_COMMAND, exampleFor, fixedCode, toMarkdown } from "./examples";
 import { createSession, type FiaSession, type SessionCheckOptions } from "./session";
 import { TS7_EXTENSION_ID, isApiModule, isAstModule, isTs7ExtensionApi, isTs7Sdk, type Ts7Sdk } from "./ts7";

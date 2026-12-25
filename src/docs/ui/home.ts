@@ -1,167 +1,34 @@
-import { $, $e, Each, Mut, a, button, code, div, h1, h2, li, main, p, section, span, strong, ul } from "fia";
+import { a, code, div, h1, h2, h3, li, main, p, section, span, strong, ul } from "fia";
+import count from "../demos/count";
 import { CodeLines, CopyButton } from "./code";
 import { Icon } from "./icons";
 import { SiteFooter } from "./layout";
-import { MISTAKES, type Mistake } from "./mistakes";
-import { NODES, SignalGraph, type NodeName, type WriteLog } from "./signal-graph";
+import { BARRIERS, NEVER_UPDATES, WRONG_PARENT } from "./mistakes";
+import { ProblemCode } from "./problem";
 import { SITE, VERSION } from "./site";
 
-const INSTALL = [
-  { label: "Deno", command: "deno add jsr:@fia/core" },
-  { label: "Bun", command: "bunx jsr add @fia/core" },
-  { label: "npm", command: "npx jsr add @fia/core" },
-  { label: "pnpm", command: "pnpm dlx jsr add @fia/core" },
-] as const;
+const INSTALL = "bun create fia my-app";
 
-function Install() {
-  // The selected entry, not its index: nothing to look up, so nothing to miss
-  const current = $(Mut<(typeof INSTALL)[number]["command"]>(INSTALL[0].command));
-  return div({ class: "install" }, () => {
-    div({ class: "install-tabs", role: "group", ariaLabel: "Package manager" }, () => {
-      INSTALL.forEach((pm) => {
-        button({
-          type: "button",
-          textContent: pm.label,
-          ariaPressed: $(() => (current.value === pm.command ? "true" : "false")),
-          class: $(() => (current.value === pm.command ? "active" : "")),
-          onclick: () => {
-            current.value = pm.command;
-          },
-        });
-      });
-    });
-    div({ class: "install-line" }, () => {
-      span({ class: "prompt", textContent: "$" });
-      code(current);
-      CopyButton(() => current.value);
-    });
+function More(href: string, text: string) {
+  return a({ class: "more", href }, () => {
+    span(text);
+    Icon("arrowRight", 16);
   });
 }
 
-/** How many presses the write log shows */
-const COLUMNS = 20;
-
-const LABELS: Record<NodeName, string> = { points: "Points", toGo: "To go", level: "Level" };
-
-/** Which text nodes each press wrote: one column a press, the latest 20 */
-function Writes(log: WriteLog) {
-  const shown = $(() => log.presses.slice(-COLUMNS));
-  div({ class: "writes" }, () => {
-    for (const name of NODES) {
-      div({ class: "writes-row" }, () => {
-        span({ class: "writes-name", textContent: LABELS[name] });
-        div({ class: "writes-dots", ariaHidden: "true" }, () => {
-          for (let i = 0; i < COLUMNS; i++) {
-            span({ class: $(() => (shown.value[i]?.includes(name) ? "on" : "")) });
-          }
-        });
-        strong($(() => log.presses.filter((press) => press.includes(name)).length));
-      });
-    }
-    div({ class: "writes-row total" }, () => {
-      span("Elements created or removed since the first render");
-      strong($(() => log.elements));
-    });
-  });
+/** What the demo's div() holds, as written in demos/count.ts */
+function countSource(): string {
+  const lines = (SITE.demos["count"] ?? "").split("\n");
+  const start = lines.findIndex((line) => line.includes("return div("));
+  const end = lines.findIndex((line) => line === "  });");
+  return lines
+    .slice(start + 1, end)
+    .map((line) => line.slice(4))
+    .join("\n");
 }
 
-/** The demo's source; the lines behind a text node light up when it's written */
-function ScoreSource(log: WriteLog) {
-  const el = CodeLines(SITE.demos["score"] ?? "");
-  const lines = [...el.querySelectorAll(".line")];
-  $e(() => {
-    const last = log.presses.at(-1);
-    if (!last || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    for (const name of last) {
-      for (const line of lines) {
-        const text = line.textContent ?? "";
-        if (!text.includes(`const ${name} `) && !text.includes(`strong(${name})`)) continue;
-        line.animate([{ backgroundColor: "rgb(20 184 166 / 0.35)" }, { backgroundColor: "rgb(20 184 166 / 0)" }], { duration: 900, easing: "ease-out" });
-      }
-    }
-  });
-}
-
-/** A mistake's code: the markers check:docs needs are hidden, the line they mark is underlined */
-function MistakeCode(mistake: Mistake) {
-  const lines = mistake.source.split("\n");
-  const wrong = lines.findIndex((line) => line.includes("❌"));
-  const marked = wrong >= 0 ? wrong : lines.findIndex((line) => line.includes("@ts-expect-error")) + 1;
-  const bad = (lines[marked] ?? "").replace(/\s*\/\/ ❌.*$/, "");
-  const shown = lines.map((line, i) => (i === marked ? bad : line)).filter((line) => !line.includes("@ts-expect-error"));
-  CodeLines(shown.join("\n"), (line) => (line === bad ? "wrong" : ""));
-}
-
-function Mistakes() {
-  const current = $(Mut(MISTAKES[0].title));
-  div({ class: "mistakes" }, () => {
-    div({ class: "mistake-list", role: "group", ariaLabel: "Mistakes" }, () => {
-      for (const mistake of MISTAKES) {
-        button({
-          type: "button",
-          textContent: mistake.title,
-          ariaPressed: $(() => (current.value === mistake.title ? "true" : "false")),
-          onclick: () => {
-            current.value = mistake.title;
-          },
-        });
-      }
-    });
-    div({ class: "mistake", ariaLive: "polite" }, () => {
-      Each(
-        () => MISTAKES.filter((mistake) => mistake.title === current.value),
-        (mistake) =>
-          div(() => {
-            MistakeCode(mistake);
-            p({ class: "mistake-error" }, () => {
-              strong(mistake.by);
-              span(mistake.error);
-            });
-            a({ class: "mistake-link", href: mistake.href }, () => {
-              span("How to fix it");
-              Icon("arrowRight", 16);
-            });
-          }),
-      );
-    });
-  });
-}
-
-const sizeOf = (name: string): string => ((SITE.sizes.find((s) => s.name === name)?.gzip ?? 0) / 1024).toFixed(1);
-
-const SIZES = [
-  { name: "signals-only", label: "Signals alone" },
-  { name: "hello-world", label: "A hello-world page" },
-  { name: "full", label: "Everything Fia exports" },
-].flatMap(({ name, label }) => {
-  const entry = SITE.sizes.find((s) => s.name === name);
-  return entry ? [{ label, bytes: entry.gzip, kb: sizeOf(name) }] : [];
-});
-
-function Sizes() {
-  const largest = Math.max(...SIZES.map((s) => s.bytes));
-  ul({ class: "sizes" }, () => {
-    for (const size of SIZES) {
-      li(() => {
-        span({ class: "size-label", textContent: size.label });
-        div({ class: "size-bar", style: { width: `${((size.bytes / largest) * 100).toFixed(1)}%` } }, () => {
-          strong(`${size.kb} KB`);
-        });
-      });
-    }
-  });
-}
-
-const LEARN = [
-  { title: "Tutorial", body: "Build a small task app in six steps.", href: "#/tutorial/1-first-app" },
-  { title: "Guides", body: "Elements, reactivity, stores, control flow and components.", href: "#/guide/elements" },
-  { title: "Best practices", body: "Conventions that keep Fia apps fast, typed and leak-free.", href: "#/best-practices" },
-  { title: "Coding agents", body: "Set up an agent to write Fia, check it and fix its own errors.", href: "#/agents" },
-  { title: "API reference", body: "Every export, generated from the source.", href: "#/api" },
-];
-
-function Hero(): ReturnType<typeof SignalGraph> {
-  div({ class: "hero-text" }, () => {
+function Hero() {
+  section({ class: "band hero" }, () => {
     h1(() => {
       span("Fast as vanilla. ");
       span("Safe for agents.");
@@ -172,79 +39,128 @@ function Hero(): ReturnType<typeof SignalGraph> {
         "Fia is a reactive UI library in plain TypeScript. A write updates only the text or attribute that reads it, and whole kinds of mistakes are caught before the code runs.",
     });
     div({ class: "hero-actions" }, () => {
-      a({ class: "btn primary", href: "#/tutorial/1-first-app" }, () => {
-        span("Start the tutorial");
-        Icon("arrowRight", 16);
-      });
+      a({ class: "btn primary", href: "#/tutorial/1-first-app", textContent: "Start the tutorial" });
       a({ class: "btn", href: "#/introduction", textContent: "Read the docs" });
     });
     p({ class: "status", textContent: `v${VERSION}, under active development: APIs may change.` });
   });
-  return SignalGraph();
 }
 
-function Measured({ log, press }: ReturnType<typeof SignalGraph>) {
-  div({ class: "band measured" }, () => {
-    div({ class: "measured-log" }, () => {
-      h2("Five presses change eleven numbers. Nothing re-renders.");
-      p("Each dot is a text node the browser saw change, counted by a MutationObserver on the F above. The component ran once, when this page opened.");
-      Writes(log);
-      button({ class: "btn", type: "button", textContent: "Add a point", onclick: press });
+function Strength(name: string, figure: string, body: string) {
+  div(() => {
+    h2(name);
+    strong(figure);
+    p(body);
+  });
+}
+
+function Strengths() {
+  const { all, accessibility } = SITE.caught;
+  const kb = ((SITE.sizes.find((size) => size.name === "full")?.gzip ?? 0) / 1024).toFixed(1);
+  section({ class: "band strengths", ariaLabel: "Why Fia" }, () => {
+    Strength("Fast", `${kb}\u00a0KB`, "That's all of Fia, gzipped. When something changes, only that spot on the page is updated.");
+    Strength("Reliable", `${all.early} of ${all.total}`, "kinds of mistake Fia knows are caught before the code runs.");
+    Strength("Accessible", `${accessibility.early} of ${accessibility.total}`, "accessibility rules are checked before the code runs.");
+  });
+}
+
+function Accessibility() {
+  section({ class: "band tight" }, () => {
+    h2("Accessibility is checked before the code runs");
+    p({
+      class: "band-lead",
+      textContent: "Fia stops code that would leave someone out, and says how to fix it. The rules follow WCAG 2.2 level AA, the level accessibility laws point to.",
     });
-    div({ class: "measured-code" }, () => {
-      ScoreSource(log);
+    p({ class: "hint", textContent: "Point at a red line, or tap it, to see the problem and the fix." });
+    ul({ class: "barriers" }, () => {
+      for (const barrier of BARRIERS) {
+        li(() => {
+          div(() => {
+            h3(barrier.title);
+            p(barrier.body);
+          });
+          ProblemCode(barrier);
+        });
+      }
+    });
+    More("#/guide/accessibility", "How Fia checks accessibility");
+  });
+}
+
+function Analyzer() {
+  section({ class: "analyzer" }, () => {
+    div({ class: "band" }, () => {
+      div({ class: "analyzer-row" }, () => {
+        div(() => {
+          p({ class: "analyzer-name", textContent: "fia-analyzer" });
+          h2("It reads your code before anyone runs it");
+          p({
+            class: "band-lead",
+            textContent:
+              "Some mistakes look fine to TypeScript. fia-analyzer finds them: numbers that never update, failures nobody handles, slow code, and pages some people can't use. It comes with Fia and adds nothing to your bundle.",
+          });
+          More("#/guide/type-safety#fia-check", "What fia-analyzer finds");
+        });
+        ProblemCode(NEVER_UPDATES);
+      });
+      div({ class: "analyzer-row" }, () => {
+        div(() => {
+          h3(WRONG_PARENT.title);
+          p({ class: "band-lead", textContent: WRONG_PARENT.body });
+          More("#/guide/type-safety#dom-nesting", "How nesting is checked");
+        });
+        ProblemCode(WRONG_PARENT);
+      });
+    });
+  });
+}
+
+function Helps() {
+  section({ class: "band" }, () => {
+    h2("An early error is a cheap error");
+    div({ class: "helps" }, () => {
+      div(() => {
+        h3("For developers");
+        p("You see the mistake while you build, with the line it's on and what to change. There's less to track down later, and less for a visitor to find.");
+        More("#/guide/type-safety", "See what Fia checks");
+      });
+      div(() => {
+        h3("For coding agents");
+        p("An agent can't always see that a page is broken, but it can read an error. The error says what to change, so the agent fixes the cause instead of spending tokens hunting for it.");
+        More("#/agents", "Set up an agent");
+      });
+    });
+  });
+}
+
+function Start() {
+  section({ class: "band start" }, () => {
+    h2("Start a new app");
+    div({ class: "install-line" }, () => {
+      code(INSTALL);
+      CopyButton(INSTALL);
+    });
+    div({ class: "start-actions" }, () => {
+      More("#/tutorial/1-first-app", "Start the tutorial");
+      More("#/installation", "Other ways to install");
     });
   });
 }
 
 export function Home() {
   return main({ class: "home" }, () => {
-    // The F and the write log below it share one run of the demo
-    section(() => {
-      let graph: ReturnType<typeof SignalGraph> | undefined;
-      div({ class: "hero" }, () => {
-        graph = Hero();
-      });
-      if (graph) Measured(graph);
-    });
-
-    // Dark in both themes: every colour below comes from the dark palette
-    section({ class: "refused", "data-theme": "dark" }, () => {
-      div({ class: "band" }, () => {
-        h2("Mistakes caught before the code runs");
-        p({ class: "band-lead" }, () => {
-          span("TypeScript refuses some on its own. ");
-          code("fia/check");
-          span(" finds others in CI and in VS Code, and adds nothing to your bundle.");
-        });
-        Mistakes();
+    Hero();
+    section({ class: "band tight", ariaLabel: "Example" }, () => {
+      div({ class: "count" }, () => {
+        CodeLines(countSource());
+        count();
       });
     });
-
-    section({ class: "band" }, () => {
-      h2(`${sizeOf("signals-only")}\u00a0KB of signals, ${sizeOf("full")}\u00a0KB for everything`);
-      p({ class: "band-lead", textContent: "Gzipped, with no dependencies. These are the budgets CI enforces: a change that outgrows one fails." });
-      Sizes();
-    });
-
-    section({ class: "band start" }, () => {
-      div(() => {
-        h2("Add it to a project");
-        Install();
-      });
-      ul({ class: "learn" }, () => {
-        for (const l of LEARN) {
-          li(() => {
-            a({ href: l.href }, () => {
-              strong(l.title);
-              span(l.body);
-              Icon("arrowRight", 18);
-            });
-          });
-        }
-      });
-    });
-
+    Strengths();
+    Accessibility();
+    Analyzer();
+    Helps();
+    Start();
     SiteFooter();
   });
 }

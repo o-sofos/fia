@@ -61,7 +61,7 @@ const visible = $(() => {
 ul(() => Each(visible, (task) => li(task.title)));
 ```
 
-Read `filter.value` once, before `filter()`, not inside the callback: the callback runs once per task, and each signal read runs dependency tracking again. The computed still depends on `filter` either way; `fia/check` reports the slow version as [P302](../errors.md#p302).
+Read `filter.value` once, before `filter()`, not inside the callback: the callback runs once per task, and each signal read runs dependency tracking again. The computed still depends on `filter` either way; `fia-analyzer` reports the slow version as [P302](../errors.md#p302).
 
 ## Conditions with `Show`
 

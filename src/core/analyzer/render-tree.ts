@@ -1,7 +1,7 @@
 /**
  * What a component renders, worked out from its source.
  *
- * `fia/check` runs components the way the browser would, on values it knows
+ * `fia-analyzer` runs components the way the browser would, on values it knows
  * instead of real ones: a small abstract interpreter over the TypeScript AST.
  * Each call to an element factory becomes a {@link RenderElement} with its
  * props, text and children; `if`, `Show` and `Match` become branches; `Each`
@@ -17,11 +17,11 @@
  * per file into {@link TreeFile}; running is synchronous.
  */
 
-import type { TsNode, TsSourceFile, TsSyntaxKind } from "./check";
+import type { TsNode, TsSourceFile, TsSyntaxKind } from "./analyzer";
 import type { QualTag } from "./nesting";
 
 // =============================================================================
-// AST shapes (structural, like the ones in check.ts)
+// AST shapes (structural, like the ones in analyzer.ts)
 // =============================================================================
 
 /** A call expression. */
@@ -287,7 +287,7 @@ export type RenderNode = RenderElement | RenderBranches | RenderOptional | Rende
 // Files
 // =============================================================================
 
-/** Which of Fia's functions a call is; see `classify` in check.ts. */
+/** Which of Fia's functions a call is; see `classify` in analyzer.ts. */
 export type FiaCall = "element" | "headOnly" | "shared" | "document" | "control" | "effect" | "signal" | "mount";
 
 /** A declaration in a project file, by position (nodes differ between requests). */

@@ -9,7 +9,7 @@
  */
 
 import { NAME_FROM_CONTENT, implicitRoleOf } from "../a11y/aria-data";
-import type { TsNode } from "./check";
+import type { TsNode } from "./analyzer";
 import { present, type Guard, type Place } from "./event-rules";
 import { alternatives, type Frame, type Interpreter, type PropValue, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 import { current } from "./selectors";

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { CheckProblem } from "../../src/core/check/check";
+import type { CheckProblem } from "../../src/core/analyzer/analyzer";
 import { DEFAULT_SEVERITIES, readSeverity, safeEdits, toActions, inParagraphs, toDiagnosticData } from "../src/diagnostics";
 
 const w104: CheckProblem = {
@@ -13,7 +13,7 @@ const w104: CheckProblem = {
 };
 const p302: CheckProblem = { ...w104, code: "P302", message: "[Fia P302] rows.list is read on every iteration.\nRead it once. See https://o-sofos.github.io/fia/#/errors#p302" };
 
-describe("a fia/check problem as an editor diagnostic", () => {
+describe("a fia-analyzer problem as an editor diagnostic", () => {
   test("the range is 0-based and covers the code the problem is about", () => {
     const data = toDiagnosticData(w104);
     expect(data.start).toEqual({ line: 6, character: 6 });

@@ -82,14 +82,14 @@ is the click handler — use `button(props, () => ...)` for child elements.
   "button"` (`W120`). Prefer `on*` props to `addEventListener`: a native
   `stopPropagation()` silences Fia's handlers inside (`W116`). Remove `document`
   and `window` listeners in `onCleanup` (`W121`).
-- `fia/check` rejects what it can't prove accessible: a name that may be
+- `fia-analyzer` rejects what it can't prove accessible: a name that may be
   empty or missing needs a real fallback (`user.nick ?? user.name`, not `?? ""`). Fix the cause; don't
   add `// @fia-allow`.
 - Give every input a `label` (`W205`), icon-only buttons an `ariaLabel`
   (`W203`), dialogs a name (`W232`), every `iframe` a `title`, and every `img`
   real `alt` text (`""` only if decorative). An `svg` is either `ariaHidden:
   true` or `role: "img"` with an `ariaLabel` (`W201`).
-- Prefer native elements to roles. With roles, `fia/check` holds you to the spec:
+- Prefer native elements to roles. With roles, `fia-analyzer` holds you to the spec:
   `tab` in `tablist` (`W239`, `W240`), ARIA attributes only where the role has
   them (`W238`), `ariaLabel` only on elements that can be named, so not a plain
   `div` or `span` (`W237`), and every id you point at exists (`W217`) and is
@@ -98,7 +98,7 @@ is the click handler — use `button(props, () => ...)` for child elements.
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).
-- Keep HTML5/SVG nesting valid: metadata tags (`title`, `base`, `meta`, `link`) inside `head()` (`W113`); no block tags in `p()` or phrasing tags, no bare `tr()` in `table()`, no nested `form()`/`a()`/`button()`, SVG children inside `svg()`, HTML inside `svgForeignObject()` (`W114`); no interactive controls inside `a()`/`button()` (`W223`). `fia/check` enforces these at compile time with zero runtime overhead.
+- Keep HTML5/SVG nesting valid: metadata tags (`title`, `base`, `meta`, `link`) inside `head()` (`W113`); no block tags in `p()` or phrasing tags, no bare `tr()` in `table()`, no nested `form()`/`a()`/`button()`, SVG children inside `svg()`, HTML inside `svgForeignObject()` (`W114`); no interactive controls inside `a()`/`button()` (`W223`). `fia-analyzer` enforces these at compile time with zero runtime overhead.
 - `Each` keys objects by identity. A key function is for values that collide
   (duplicates); it doesn't keep rows for recreated objects. Never key or
   identify items by index.
@@ -113,7 +113,7 @@ is the click handler — use `button(props, () => ...)` for child elements.
   fetch(..., { signal }), toError))` and render it with `Match(res, "status",
   { loading, ready, error })`. Don't track requests by hand with flags.
 - Expected failures use `Result<T, E>` (`ok`, `err`, `tryCatch`, `tryAsync`):
-  handle `!result.ok` (never discard a `Result`; `fia/check` reports `W109`)
+  handle `!result.ok` (never discard a `Result`; `fia-analyzer` reports `W109`)
   and avoid `throw` / `try`/`catch` in app code (`W110` / `W111`).
 - Values many components need (user, theme, services) go through context:
   `createContext<T>(name)` (returns `T | undefined` without a default, `T` with
@@ -131,8 +131,8 @@ package directly instead of guessing from docs examples:
 - In development, call `enableDiagnostics()` from `@fia/core/dev` and fix every `[Fia W…]` warning, including the accessibility ones (W2xx). To see why something re-ran or leaked in a running page, use `startInspector({ global: "__fia" })` from `@fia/core/devtools` and read `__fia.snapshot()`.
 
 ### Before finishing
-- `bun run check` passes: `tsc --noEmit` in strict mode, then Fia's check
-  (`scripts/fia-check.ts`: the mistakes types can't see, like `p(count.value)`,
+- `bun run check` passes: `tsc --noEmit` in strict mode, then `fia-analyzer`
+  (`scripts/fia-analyzer.ts`: the mistakes types can't see, like `p(count.value)`,
   as errors with a `W1xx` code, and slow code, like a signal read inside a
   `.map()` callback in a computed, with a `P3xx` code), then the tests. Fix
   errors at their cause.

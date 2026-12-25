@@ -18,7 +18,7 @@ It also reports what it can't prove accessible, such as a field with no label or
 - **Hover an element** for its role, its accessible name, and where the name comes from.
 - **Hover a handler** for the elements it hears the event from, the control a keyboard reaches it with, and what stops the event on the way.
 
-The editor shows the same problems as `bun run check` (`fia/check`), with the same codes:
+The editor shows the same problems as `bun run check` (`fia-analyzer`), with the same codes:
 
 | Code | The mistake |
 |---|---|

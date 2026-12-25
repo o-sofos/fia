@@ -1,5 +1,5 @@
 /**
- * Type-level tests: the real TypeScript 7.0 and 7.1 APIs satisfy fia/check's
+ * Type-level tests: the real TypeScript 7.0 and 7.1 APIs satisfy fia-analyzer's
  * structural interfaces, so `check()` and `checkFile()` take either one.
  * `bun run test:types` is the gate; the runtime test only keeps bun happy.
  */
@@ -8,7 +8,7 @@ import type { API as API70, Project as Project70 } from "typescript/unstable/asy
 import type { SyntaxKind as SyntaxKind70 } from "typescript/unstable/ast";
 import type { API as API71, Project as Project71 } from "typescript-7-1/async";
 import type { SyntaxKind as SyntaxKind71 } from "typescript-7-1/ast";
-import type { CheckFileOptions, CheckOptions, TsApi, TsProject, TsSyntaxKind } from "./check";
+import type { CheckFileOptions, CheckOptions, TsApi, TsProject, TsSyntaxKind } from "./analyzer";
 
 type Assignable<From, To> = [From] extends [To] ? true : false;
 
@@ -27,7 +27,7 @@ const notAnApi: CheckOptions = { api: {}, SyntaxKind: {} as typeof SyntaxKind70,
 // @ts-expect-error: a project needs a program and a checker
 const notAProject: CheckFileOptions = { project: { configFileName: "tsconfig.json" }, SyntaxKind: {} as typeof SyntaxKind71, file: "/a.ts" };
 
-test("TypeScript 7.0 and 7.1 both fit fia/check's structural types", () => {
+test("TypeScript 7.0 and 7.1 both fit fia-analyzer's structural types", () => {
   expect([api70, api71, lspApi71, project70, project71, kind70, kind71]).toEqual([true, true, true, true, true, true, true]);
   expect([notAnApi.project, notAProject.file]).toEqual(["tsconfig.json", "/a.ts"]);
 });

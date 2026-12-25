@@ -1,5 +1,5 @@
 /**
- * What `fia/check` knows about DOM events: which ones bubble, which ones Fia
+ * What `fia-analyzer` knows about DOM events: which ones bubble, which ones Fia
  * delegates to one listener on `document`, and which elements they start on.
  * From the HTML, UI Events and Pointer Events specifications.
  */

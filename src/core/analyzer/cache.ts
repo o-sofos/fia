@@ -5,7 +5,7 @@
  * keystroke changes one file.
  */
 
-import type { TsProject, TsSyntaxKind } from "./check";
+import type { TsProject, TsSyntaxKind } from "./analyzer";
 import type { DeclRef } from "./render-tree";
 import { movedKeys, surfaceOf } from "./surface";
 import { importsOf, type ReadFile } from "./tree-file";

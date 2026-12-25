@@ -14,7 +14,8 @@
     "./a11y": "./src/core/a11y/audit.ts",
     "./devtools": "./src/core/devtools/devtools.ts",
     "./server": "./src/core/server/server.ts",
-    "./check": "./src/core/check/check.ts",
+    "./analyzer": "./src/core/analyzer/analyzer.ts",
+    "./check": "./src/core/check-entry.ts",
     "./build": "./src/core/build/build.ts",
     "./testing": "./src/testing/mod.ts"
   },

@@ -1,7 +1,7 @@
 /**
  * What WAI-ARIA 1.2 and HTML say about roles, attributes and names, shared by
  * the audit of rendered DOM (`fia/a11y`) and the compile-time check
- * (`fia/check`). Data only: nothing here touches the DOM.
+ * (`fia-analyzer`). Data only: nothing here touches the DOM.
  */
 
 import { ELEMENT_ROLES, GLOBAL_ATTRS, NO_ARIA, ROLE_ATTRS, ROLE_CONTEXT, ROLE_OWNS, UNNAMED_ELEMENTS, UNNAMED_ROLES } from "./aria-tables";

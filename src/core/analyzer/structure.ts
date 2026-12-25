@@ -1,5 +1,5 @@
 /**
- * The accessibility rules of `fia/check` about structure: which roles and ARIA
+ * The accessibility rules of `fia-analyzer` about structure: which roles and ARIA
  * attributes an element may have, what has to be around and inside it, ids and
  * what points at them, landmarks, tables, media and the page itself.
  *

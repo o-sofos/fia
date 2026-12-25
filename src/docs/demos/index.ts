@@ -6,8 +6,8 @@
  * register it here.
  */
 
+import count from "./count";
 import counter from "./counter";
-import score from "./score";
 import tutorial1 from "./tutorial-1";
 import tutorial2 from "./tutorial-2";
 import tutorial3 from "./tutorial-3";
@@ -16,8 +16,8 @@ import tutorial5 from "./tutorial-5";
 import tutorial6 from "./tutorial-6";
 
 export const demos: Record<string, () => HTMLElement> = {
+  count,
   counter,
-  score,
   "tutorial-1": tutorial1,
   "tutorial-2": tutorial2,
   "tutorial-3": tutorial3,

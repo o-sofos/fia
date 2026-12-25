@@ -1,12 +1,12 @@
 /**
- * How a `fia/check` problem shows in the editor: the range to underline, the
+ * How a `fia-analyzer` problem shows in the editor: the range to underline, the
  * severity the user chose for its kind, the message without the parts the
  * editor already shows, the errors-page link the code opens, the other code
  * it is about, and its quick fixes. Plain data, no VS Code API, so it is
  * tested without an editor.
  */
-import type { CheckEdit, CheckProblem } from "../../src/core/check/check";
-import { FILLER } from "../../src/core/check/fixes";
+import type { CheckEdit, CheckProblem } from "../../src/core/analyzer/analyzer";
+import { FILLER } from "../../src/core/analyzer/fixes";
 
 /** A diagnostic severity, as the settings spell it. */
 export type Severity = "error" | "warning" | "information" | "hint";

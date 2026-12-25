@@ -6,9 +6,9 @@
  *   below has the throwing line under `@ts-expect-error`, so `bun run
  *   test:types` fails if the types ever accept it, and the runtime half
  *   checks that the same line really throws (or warns with) that code.
- * - "check": `fia/check` reports it at compile time, from the TypeScript
+ * - "check": `fia-analyzer` reports it at compile time, from the TypeScript
  *   compiler's types. Its witness is the test of that code in
- *   check/check.test.ts, which runs the real compiler on fixtures.
+ *   analyzer/analyzer.test.ts, which runs the real compiler on fixtures.
  * - "audit": the accessibility audit finds it in the rendered page. Its
  *   witness is the test of that code in a11y/audit.test.ts.
  * - "runtime": no type can see the cause (it lives in the DOM, the component
@@ -76,12 +76,12 @@ const GATES: Readonly<Record<string, Gate>> = {
   W204: { by: "check", note: "`a()` and `a(href)` are compiler errors." },
   W205: { by: "check", note: "Follows ids and labels through components and lists." },
   W206: { by: "check", note: "`iframe` without `title` is a compiler error." },
-  W207: { by: "compiler", note: "`html()` requires `lang`. `fia/check` reports a value that isn't a language, and the audit a page with its own HTML file." },
+  W207: { by: "compiler", note: "`html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and the audit a page with its own HTML file." },
   W208: { by: "check", note: "For a `lang` written in the source." },
   W209: { by: "check", note: "When the source has a `head()`. The audit reports a page with its own HTML file." },
   W210: { by: "check", note: "In the headings one component renders, with the components it calls. The audit reports the whole page." },
   W211: { by: "check", note: "`h1()` to `h6()` with no arguments are compiler errors." },
-  W212: { by: "audit", note: "`fia/check` reports the same mistakes as W114." },
+  W212: { by: "audit", note: "`fia-analyzer` reports the same mistakes as W114." },
   W213: { by: "check", note: "Including rows that components and lists render." },
   W214: { by: "check", note: "Including an id a list repeats." },
   W215: { by: "compiler", note: "Values from outside the program are checked by the audit." },
@@ -123,11 +123,11 @@ const GATES: Readonly<Record<string, Gate>> = {
   P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
 };
 
-const BY_LABEL = { compiler: "Compiler", check: "`fia/check`", audit: "Audit", runtime: "Run time" } as const;
+const BY_LABEL = { compiler: "Compiler", check: "`fia-analyzer`", audit: "Audit", runtime: "Run time" } as const;
 
 const errorsPage = readFileSync(resolve(import.meta.dir, "../docs/content/errors.md"), "utf8");
 const ownSource = readFileSync(import.meta.path, "utf8");
-const checkSource = readFileSync(resolve(import.meta.dir, "check/check.test.ts"), "utf8");
+const checkSource = readFileSync(resolve(import.meta.dir, "analyzer/analyzer.test.ts"), "utf8");
 const auditSource = readFileSync(resolve(import.meta.dir, "a11y/audit.test.ts"), "utf8");
 
 describe("every error code is classified, and the errors page says the same", () => {
@@ -149,7 +149,7 @@ describe("every error code is classified, and the errors page says the same", ()
   test("every compiler-caught code has a witness the types reject; every code has a witness", () => {
     for (const [code, gate] of Object.entries(GATES)) {
       if (gate.by === "check") {
-        expect(checkSource.includes(`test("${code}: `), `${code} has no fia/check test in check/check.test.ts`).toBe(true);
+        expect(checkSource.includes(`test("${code}: `), `${code} has no fia-analyzer test in analyzer/analyzer.test.ts`).toBe(true);
         continue;
       }
       if (gate.by === "audit") {

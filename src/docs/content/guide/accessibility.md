@@ -5,7 +5,7 @@ Fia checks accessibility at every stage: the types reject inaccessible markup as
 | Stage | What checks it | What it catches |
 |---|---|---|
 | Writing code | The types | Images without `alt`, frames without a title, pages without a language, invalid ARIA values, roles missing a required name or state |
-| Writing code | [`fia/check`](type-safety.md#names) | Buttons, links, fields, headings and dialogs that aren't sure to have a name, through your components |
+| Writing code | [`fia-analyzer`](type-safety.md#names) | Buttons, links, fields, headings and dialogs that aren't sure to have a name, through your components |
 | Developing | `enableDiagnostics()` from `fia/dev` | Every rule below, live in the console, after each DOM change |
 | Testing | `expectAccessible()` from `fia/testing` | Every rule below, as a failing test |
 | Anywhere | `audit()` from `fia/a11y` | Every rule below, as data |
@@ -48,7 +48,7 @@ ARIA props take only the values the spec allows, and roles get the attributes th
 
 ## At compile time
 
-Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia/check`](type-safety.md#names) works out what your components render and checks it there: names and labels, roles and what belongs in them, ids and what points at them, headings, tables, landmarks, the page itself, and whether everything [a mouse can do](type-safety.md#keyboard) works from the keyboard too. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
+Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia-analyzer`](type-safety.md#names) works out what your components render and checks it there: names and labels, roles and what belongs in them, ids and what points at them, headings, tables, landmarks, the page itself, and whether everything [a mouse can do](type-safety.md#keyboard) works from the keyboard too. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
 
 ## While you develop
 
@@ -175,7 +175,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W242](../errors.md#w242) | `link-href` | 4.1.2, best practice | Links go somewhere |
 | [W243](../errors.md#w243) | `landmark-unique` | 1.3.1, best practice | Landmarks of a kind have different names |
 
-These depend on what a handler does, which the rendered page doesn't show. `fia/check` reads it from the source:
+These depend on what a handler does, which the rendered page doesn't show. `fia-analyzer` reads it from the source:
 
 | Code | WCAG | What it requires |
 |---|---|---|

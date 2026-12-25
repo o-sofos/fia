@@ -5,7 +5,7 @@
  * file, and answers about a type are kept for the whole project.
  */
 
-import type { TsChecker, TsNode, TsProject, TsSourceFile, TsSymbol, TsSyntaxKind, TsType } from "./check";
+import type { TsChecker, TsNode, TsProject, TsSourceFile, TsSymbol, TsSyntaxKind, TsType } from "./analyzer";
 import type { QualTag } from "./nesting";
 import { UNKNOWN, declKey, lit, oneOf, type CallNode, type DeclRef, type FiaCall, type GlobalListener, type TreeFile, type Value } from "./render-tree";
 

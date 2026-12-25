@@ -1,5 +1,5 @@
 /**
- * The accessibility rules of `fia/check`, on the render tree.
+ * The accessibility rules of `fia-analyzer`, on the render tree.
  *
  * They are strict: an element passes when the source proves it right. One the
  * source proves wrong is a violation; one it leaves open is reported too, and

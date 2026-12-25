@@ -45,7 +45,7 @@ const PAGES_FILES = new Set(["CNAME", ".nojekyll"]);
 import { ENTRY_POINTS, ROOT, extractApi } from "./docs/api";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { check } from "../src/core/check/check";
+import { check } from "../src/core/analyzer/analyzer";
 
 /** Start a command now and read its result later, so the slow checks overlap. */
 const start = (cmd: string[]): Promise<{ readonly out: string; readonly exitCode: number }> => {
@@ -270,8 +270,8 @@ await time("samples", async () => {
   let n = 0;
   // README is checked like a page
   const readmePage = { slug: "readme", file: "README.md", blocks: readmeBlocks } as Page;
-  // So are the landing page's mistakes: each must still be one
-  const homeBlocks = MISTAKES.map(({ source }): Block => ({ type: "code", lang: "ts", meta: "", code: source, line: 0 }));
+  // So are the landing page's mistakes: each must still be one, and its fix must pass
+  const homeBlocks = MISTAKES.flatMap(({ source, fixed }) => [source, fixed]).map((code): Block => ({ type: "code", lang: "ts", meta: "", code, line: 0 }));
   const homePage = { slug: "home", file: "src/docs/ui/mistakes.ts", blocks: homeBlocks } as Page;
   for (const p of [...pages, readmePage, homePage]) {
     if (!p.file) continue;
@@ -299,7 +299,7 @@ await time("samples", async () => {
 
   const typeCheck = start(["bun", "tsc", "--noEmit", "-p", join(dir, "tsconfig.json")]);
 
-  // fia/check: what agents copy from the docs must not hold the mistakes it
+  // fia-analyzer: what agents copy from the docs must not hold the mistakes it
   // reports. A deliberate one is marked like a deliberate type error: a line
   // with "❌ W104" must fail with that code, as @ts-expect-error must fail.
   // Samples are fragments of a component's body, so the rules about the top
@@ -319,13 +319,13 @@ await time("samples", async () => {
       if (line.includes(`❌ ${problem.code}`)) found.add(`${name}:${problem.line}:${problem.code}`);
       // The types reject the line already: that is the point of it
       else if (lines[problem.line - 2]?.includes("@ts-expect-error")) continue;
-      else fail(where(sample.page, sample.line + problem.line), `sample fails fia/check: ${problem.message} (if the mistake is the point, end the line with // ❌ ${problem.code}: why)`);
+      else fail(where(sample.page, sample.line + problem.line), `sample fails fia-analyzer: ${problem.message} (if the mistake is the point, end the line with // ❌ ${problem.code}: why)`);
     }
     for (const [name, sample] of files) {
       readFileSync(join(dir, name), "utf8").split("\n").forEach((text, i) => {
         const code = /❌ ((?:W[12]|P3)\d\d)\b/.exec(text)?.[1];
         if (code !== undefined && !found.has(`${name}:${i + 1}:${code}`)) {
-          fail(where(sample.page, sample.line + i + 1), `sample marks a line "❌ ${code}" but fia/check doesn't report ${code} there`);
+          fail(where(sample.page, sample.line + i + 1), `sample marks a line "❌ ${code}" but fia-analyzer doesn't report ${code} there`);
         }
       });
     }

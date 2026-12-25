@@ -44,7 +44,7 @@ function run(cmd: string[], what: string): void {
 try {
   linkedApp(app);
 
-  for (const f of [".gitignore", ".npmrc", "AGENTS.md", "src/App.ts", "src/App.test.ts", "src/css.d.ts", "scripts/fia-check.ts", "scripts/fia.ts"]) {
+  for (const f of [".gitignore", ".npmrc", "AGENTS.md", "src/App.ts", "src/App.test.ts", "src/css.d.ts", "scripts/fia-analyzer.ts", "scripts/fia.ts"]) {
     if (!existsSync(join(app, f))) problems.push(`the scaffolded app has no ${f}`);
   }
   // The page is generated from src/main.ts (fia/build), not written by hand
@@ -61,7 +61,7 @@ try {
 
   if (problems.length === 0) {
     run([join(ROOT, "node_modules/.bin/tsc"), "--noEmit", "-p", "."], "type-check");
-    run(["bun", "scripts/fia-check.ts"], "fia/check");
+    run(["bun", "scripts/fia-analyzer.ts"], "fia-analyzer");
     run(["bun", "test"], "tests");
     run(["bun", "run", "build"], "production build");
     // The build prerendered the page from src/main.ts: its language, title and content are in the HTML

@@ -113,14 +113,14 @@ is the click handler — use `button(props, () => ...)` for child elements.
   "button"` (`W120`). Prefer `on*` props to `addEventListener`: a native
   `stopPropagation()` silences Fia's handlers inside (`W116`). Remove `document`
   and `window` listeners in `onCleanup` (`W121`).
-- `fia/check` rejects what it can't prove accessible: a name that may be
+- `fia-analyzer` rejects what it can't prove accessible: a name that may be
   empty or missing needs a real fallback (`user.nick ?? user.name`, not `?? ""`). Fix the cause; don't
   add `// @fia-allow`.
 - Give every input a `label` (`W205`), icon-only buttons an `ariaLabel`
   (`W203`), dialogs a name (`W232`), every `iframe` a `title`, and every `img`
   real `alt` text (`""` only if decorative). An `svg` is either `ariaHidden:
   true` or `role: "img"` with an `ariaLabel` (`W201`).
-- Prefer native elements to roles. With roles, `fia/check` holds you to the spec:
+- Prefer native elements to roles. With roles, `fia-analyzer` holds you to the spec:
   `tab` in `tablist` (`W239`, `W240`), ARIA attributes only where the role has
   them (`W238`), `ariaLabel` only on elements that can be named, so not a plain
   `div` or `span` (`W237`), and every id you point at exists (`W217`) and is
@@ -129,7 +129,7 @@ is the click handler — use `button(props, () => ...)` for child elements.
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).
-- Keep HTML5/SVG nesting valid: metadata tags (`title`, `base`, `meta`, `link`) inside `head()` (`W113`); no block tags in `p()` or phrasing tags, no bare `tr()` in `table()`, no nested `form()`/`a()`/`button()`, SVG children inside `svg()`, HTML inside `svgForeignObject()` (`W114`); no interactive controls inside `a()`/`button()` (`W223`). `fia/check` enforces these at compile time with zero runtime overhead.
+- Keep HTML5/SVG nesting valid: metadata tags (`title`, `base`, `meta`, `link`) inside `head()` (`W113`); no block tags in `p()` or phrasing tags, no bare `tr()` in `table()`, no nested `form()`/`a()`/`button()`, SVG children inside `svg()`, HTML inside `svgForeignObject()` (`W114`); no interactive controls inside `a()`/`button()` (`W223`). `fia-analyzer` enforces these at compile time with zero runtime overhead.
 - `Each` keys objects by identity. A key function is for values that collide
   (duplicates); it doesn't keep rows for recreated objects. Never key or
   identify items by index.
@@ -144,7 +144,7 @@ is the click handler — use `button(props, () => ...)` for child elements.
   fetch(..., { signal }), toError))` and render it with `Match(res, "status",
   { loading, ready, error })`. Don't track requests by hand with flags.
 - Expected failures use `Result<T, E>` (`ok`, `err`, `tryCatch`, `tryAsync`):
-  handle `!result.ok` (never discard a `Result`; `fia/check` reports `W109`)
+  handle `!result.ok` (never discard a `Result`; `fia-analyzer` reports `W109`)
   and avoid `throw` / `try`/`catch` in app code (`W110` / `W111`).
 - Values many components need (user, theme, services) go through context:
   `createContext<T>(name)` (returns `T | undefined` without a default, `T` with
@@ -163,8 +163,8 @@ package directly instead of guessing from docs examples:
 
 ### Before finishing
 - `npx tsc --noEmit` passes in strict mode. Fix errors at their cause.
-- Fia's check passes, if the project has one (apps from `bun create fia` run
-  `scripts/fia-check.ts` in `bun run check`). It reports, as `W1xx` errors, the
+- `fia-analyzer` passes, if the project has one (apps from `bun create fia` run
+  `scripts/fia-analyzer.ts` in `bun run check`). It reports, as `W1xx` errors, the
   mistakes that type-check but misbehave, like `p(count.value)`, as `W2xx`
   errors what isn't proven accessible, and as `P3xx` errors code that works but is slow, like a signal read inside a `.map()`
   callback in a computed: read it once before the loop. A `fix:` line under

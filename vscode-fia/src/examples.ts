@@ -2,10 +2,10 @@
  * The code a problem's hover shows to copy: the line it is on with the first
  * quick fix applied, and the example from the code's entry on the errors page.
  * The page is bundled as text, so the examples are the ones `check:docs`
- * type-checks and runs through `fia/check`. No VS Code API here.
+ * type-checks and runs through `fia-analyzer`. No VS Code API here.
  */
 import page from "../../src/docs/content/errors.md" with { type: "text" };
-import { applyEdits, type CheckProblem } from "../../src/core/check/check";
+import { applyEdits, type CheckProblem } from "../../src/core/analyzer/analyzer";
 import { IMPORT_EDIT } from "./diagnostics";
 
 /** Code to show, and to copy. */

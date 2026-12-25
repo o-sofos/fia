@@ -23,7 +23,7 @@ type DocumentTag = "html" | "head" | "body";
  * any other parent they create a new element like any other element
  * function (a whole document in a server render, for example).
  *
- * Its own name lets `fia/check` tell them apart from other element
+ * Its own name lets `fia-analyzer` tell them apart from other element
  * functions: they're meant to be called at the top level, so W103 doesn't
  * apply to them.
  *

@@ -1,5 +1,5 @@
 /**
- * fia/check against the real TypeScript 7 compiler. Fixtures are written to a
+ * fia-analyzer against the real TypeScript 7 compiler. Fixtures are written to a
  * temporary project that imports this checkout as "fia"; every line ending
  * in `// W1xx` must be reported with that code, and nothing else may be.
  */
@@ -11,7 +11,7 @@ import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { API as API71 } from "typescript-7-1/async";
 import { SyntaxKind as SyntaxKind71 } from "typescript-7-1/ast";
-import { applyEdits, check, checkFile, formatProblem, type CheckEdit, type CheckOptions, type CheckProblem, type TsSnapshot } from "./check";
+import { applyEdits, check, checkFile, formatProblem, type CheckEdit, type CheckOptions, type CheckProblem, type TsSnapshot } from "./analyzer";
 import { isFiller } from "./fixes";
 
 const FIXTURES: Record<string, string> = {
@@ -1700,7 +1700,7 @@ function found(code: string): string[] {
   return problems.filter((p) => p.code === code).map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}`).sort();
 }
 
-describe("fia/check reports what the runtime would warn about, at compile time", () => {
+describe("fia-analyzer reports what the runtime would warn about, at compile time", () => {
   test("W101: $e at the top level of a module", () => {
     expect(found("W101")).toEqual(expected("W101"));
   });
@@ -1868,7 +1868,7 @@ async function checkEachFile(snapshot: TsSnapshot & { getDefaultProjectForFile(f
   return all;
 }
 
-describe("fia/check on TypeScript 7.1, and checkFile() for editors", () => {
+describe("fia-analyzer on TypeScript 7.1, and checkFile() for editors", () => {
   test("check() takes TypeScript 7.1's API and reports the same problems", async () => {
     const api71 = new API71({ cwd: dir });
     try {
@@ -1922,7 +1922,7 @@ describe("fia/check on TypeScript 7.1, and checkFile() for editors", () => {
 const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248"];
 const SECOND_FIXES: readonly CheckProblem["code"][] = ["W114", "W115", "W201", "W202", "W205", "W219", "W225", "W230"];
 
-describe("the changes fia/check offers", () => {
+describe("the changes fia-analyzer offers", () => {
   /** Problems whose fixes don't touch the same code or declare the same name, so they can be applied at once. */
   function rounds(nth: number): CheckProblem[][] {
     const left = problems.filter((p) => p.fixes?.[nth] !== undefined);

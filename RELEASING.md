@@ -127,7 +127,7 @@ gh release create v<version> --repo o-sofos/fia --verify-tag --latest --title v<
 
 ## 7. Publish the VS Code / LSP extension (`vscode-fia`)
 
-`vscode-fia` bundles this release's `fia/check` and must go out **before** `create-fia`.
+`vscode-fia` bundles this release's `fia-analyzer` and must go out **before** `create-fia`.
 
 ```bash
 bun run package:vscode                                                         # writes vscode-fia/fia-<version>.vsix (gitignored)

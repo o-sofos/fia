@@ -54,7 +54,7 @@ button({ textContent: "Menu", ariaExpanded: $(() => (open.value ? "true" : "fals
 div({ role: "progressbar", ariaLabel: "Upload", ariaValueNow: 40 });
 ```
 
-`img` requires `alt` the same way. The types catch what can be known from one call. [`fia/check`](#names) follows names and labels through your components, and the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast.
+`img` requires `alt` the same way. The types catch what can be known from one call. [`fia-analyzer`](#names) follows names and labels through your components, and the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast.
 
 ## Immutability in the types
 
@@ -137,9 +137,9 @@ const first = tags[0]; // string | undefined
 p(first ?? "no tags");
 ```
 
-## What types can't see: `fia/check` {#fia-check}
+## What types can't see: `fia-analyzer` {#fia-check}
 
-Some mistakes have the right types and still misbehave, because the problem is *when* the code runs. `p(count.value)` passes a valid string, but the string is read once, so the paragraph shows the first count forever. `fia/check` finds these at compile time. It reads your project with the TypeScript compiler's own type information, and reports each mistake with the code the runtime would warn with:
+Some mistakes have the right types and still misbehave, because the problem is *when* the code runs. `p(count.value)` passes a valid string, but the string is read once, so the paragraph shows the first count forever. `fia-analyzer` finds these at compile time. It reads your project with the TypeScript compiler's own type information, and reports each mistake with the code the runtime would warn with:
 
 | Code | It reports |
 |---|---|
@@ -183,14 +183,14 @@ All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `st
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
 ```
 
-The `W1xx` and `P3xx` rules only report what they can prove from the source, so correct code never fails them. The accessibility rules are [stricter](#names). Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. All `fia/check` rules run strictly at compile time with **zero runtime overhead** in production bundles; `enableDiagnostics()` from `fia/dev` still catches the cases the source alone can't show.
+The `W1xx` and `P3xx` rules only report what they can prove from the source, so correct code never fails them. The accessibility rules are [stricter](#names). Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. All `fia-analyzer` rules run strictly at compile time with **zero runtime overhead** in production bundles; `enableDiagnostics()` from `fia/dev` still catches the cases the source alone can't show.
 
 ### Valid DOM nesting & implicit scopes {#dom-nesting}
 
 Fia validates HTML5 and SVG 2 structure at compile time without requiring explicit scope parameters or changing your code:
 
 - **Implicit `<head>` scopes (`W113`).** `title()`, `base()`, `meta()`, and `link()` are only valid inside `head(() => ...)` (microdata `itemProp` is allowed in `body()`), and `head()`, `body()`, and `html()` cannot be illegally nested. Extracted helper functions (e.g. `function seo() { title(...); }`) are inferred automatically via call-graph propagation, with no error on the helper itself.
-- **Parent–child, ancestor–descendant & namespace rules (`W114`, `W223`).** `fia/check` enforces direct-child allowlists (`ul`/`ol`/`dl`/`table`/`tr`/`select`/`optgroup`/`picture`/`hgroup`/`head`/`svgFilter`/`svgClipPath`), orphan checks (`li`, `td`, `th`, `option`, `summary`, `legend`, `source`, `stop`, `feMergeNode`, …), phrasing-only and `<p>` auto-closing rules (including transparent `<a>`/`<ins>`/`<del>` pass-through), forbidden ancestors (`form`, `a`, `button`, headings, `label`, `header`/`footer`/`main`), nested interactive controls (`W223`), HTML↔SVG boundaries (`svg()` vs `svgForeignObject()`), and ordering/cardinality (`summary`, `legend`, `figcaption`, `source`/`img`, `caption`/`thead`/`tfoot`). Checks propagate through helper functions and reset cleanly at `Portal()`, `template()`, and `svgForeignObject()`.
+- **Parent–child, ancestor–descendant & namespace rules (`W114`, `W223`).** `fia-analyzer` enforces direct-child allowlists (`ul`/`ol`/`dl`/`table`/`tr`/`select`/`optgroup`/`picture`/`hgroup`/`head`/`svgFilter`/`svgClipPath`), orphan checks (`li`, `td`, `th`, `option`, `summary`, `legend`, `source`, `stop`, `feMergeNode`, …), phrasing-only and `<p>` auto-closing rules (including transparent `<a>`/`<ins>`/`<del>` pass-through), forbidden ancestors (`form`, `a`, `button`, headings, `label`, `header`/`footer`/`main`), nested interactive controls (`W223`), HTML↔SVG boundaries (`svg()` vs `svgForeignObject()`), and ordering/cardinality (`summary`, `legend`, `figcaption`, `source`/`img`, `caption`/`thead`/`tfoot`). Checks propagate through helper functions and reset cleanly at `Portal()`, `template()`, and `svgForeignObject()`.
 - **Project-wide heading order & single `<h1>` (`W210`, `W235`).** Tracks heading hierarchy across nested elements (`mount`, `body`, `main`, `div`, …), control flow (`Show`, `Match`, `Each`, `if/else`, `switch`, ternaries), static `role: "heading"` + `ariaLevel`, and imported helpers across files. Catches `h2`–`h6` before `h1`, skipped levels (`h1` → `h3`), and duplicate guaranteed `<h1>`s without flagging mutually exclusive branches.
 - **Strict element-level type locks.** `textarea`, `title`, `style`, and `script` reject child callbacks directly in `tsc`, `colgroup` rejects children when `span` is set, and `h1`–`h6` reject empty calls.
 
@@ -198,7 +198,7 @@ Because invalid HTML is silently rewritten by the browser parser during SSR/prer
 
 ### Events that can't work {#events}
 
-For every handler, `fia/check` works out where it is attached, how its event travels, and which rendered elements it can start on. It follows components, their callbacks, branches, lists and portals, and it runs the handler's own code to see which events it stops and which elements it looks for. So it knows that this is right, with one handler for every item:
+For every handler, `fia-analyzer` works out where it is attached, how its event travels, and which rendered elements it can start on. It follows components, their callbacks, branches, lists and portals, and it runs the handler's own code to see which events it stops and which elements it looks for. So it knows that this is right, with one handler for every item:
 
 ```ts
 declare function remove(id: string): void; // @hide
@@ -218,7 +218,7 @@ and reports a handler nothing can reach (`W115`), one an inner listener silences
 
 ### Names and labels {#names}
 
-Every button, link, field, image, frame, heading and dialog needs a name that assistive technology can announce. For these rules `fia/check` doesn't wait for a proven mistake: it asks for proof that the name is there. TypeScript treats `undefined` the same way. Code passes when the source shows the name, and otherwise the error says what is missing:
+Every button, link, field, image, frame, heading and dialog needs a name that assistive technology can announce. For these rules `fia-analyzer` doesn't wait for a proven mistake: it asks for proof that the name is there. TypeScript treats `undefined` the same way. Code passes when the source shows the name, and otherwise the error says what is missing:
 
 ```ts
 declare const user: { name: string; nickname?: string }; // @hide
@@ -306,22 +306,22 @@ Colours and focus outlines mostly live in CSS files, which the check doesn't rea
 
 ### Code that works but is slow {#fia-check-performance}
 
-`fia/check` also fails the build on code that is correct but provably slow, and says what to change:
+`fia-analyzer` also fails the build on code that is correct but provably slow, and says what to change:
 
 | Code | It reports |
 |---|---|
 | [P301](../errors.md#p301) | `delete obj.key` on a property the type declares: V8 then stores the object as a dictionary, and every later property access on it is slower |
 | [P302](../errors.md#p302) | a signal or store property read on every iteration of a loop, or every call of a `.map()`-style callback, inside an effect or computed, though nothing in the loop writes it |
 
-Each rule is there because the slowdown was measured, in V8 (Chrome, Edge, Node) and JavaScriptCore (Safari, Bun), not because a style guide says so; the errors page gives the numbers. Most engine slowdowns depend on values the source can't show (whether a number stays a small integer, how many object shapes reach one call), so `fia/check` doesn't guess at those.
+Each rule is there because the slowdown was measured, in V8 (Chrome, Edge, Node) and JavaScriptCore (Safari, Bun), not because a style guide says so; the errors page gives the numbers. Most engine slowdowns depend on values the source can't show (whether a number stays a small integer, how many object shapes reach one call), so `fia-analyzer` doesn't guess at those.
 
-Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the tests, from `scripts/fia-check.ts`. To add it to another project, save that script:
+Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the tests, from `scripts/fia-analyzer.ts`. To add it to another project, save that script:
 
 ```ts nocheck
-// scripts/fia-check.ts: run with `bun scripts/fia-check.ts` after `tsc --noEmit`
+// scripts/fia-analyzer.ts: run with `bun scripts/fia-analyzer.ts` after `tsc --noEmit`
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { check, formatProblem } from "@fia/core/check";
+import { check, formatProblem } from "@fia/core/analyzer";
 
 const api = new API({ cwd: process.cwd() });
 const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
@@ -331,7 +331,9 @@ for (const problem of problems) console.error(formatProblem(problem, process.cwd
 if (problems.length > 0) process.exit(1);
 ```
 
-Fia doesn't depend on TypeScript: you pass in the compiler's API, which your project already has. `check()` takes TypeScript 7.0's API (`typescript/unstable/async` and `typescript/unstable/ast`, as above) or 7.1's, which moved to `typescript/async` and `typescript/ast`: on 7.1, change the two import paths and nothing else. The [errors page](../errors.md#caught-by) lists, for every code, whether the compiler, `fia/check` or only the running app catches it.
+Before 0.15 the import was `@fia/core/check`. That name still works, with the same exports, but new code should use `@fia/core/analyzer`.
+
+Fia doesn't depend on TypeScript: you pass in the compiler's API, which your project already has. `check()` takes TypeScript 7.0's API (`typescript/unstable/async` and `typescript/unstable/ast`, as above) or 7.1's, which moved to `typescript/async` and `typescript/ast`: on 7.1, change the two import paths and nothing else. The [errors page](../errors.md#caught-by) lists, for every code, whether the compiler, `fia-analyzer` or only the running app catches it.
 
 ### In your editor {#fia-check-editor}
 
@@ -351,7 +353,7 @@ Every other editor tool can do the same with `checkFile()`. It checks one file o
 ```ts nocheck
 import { API } from "typescript/async";
 import { SyntaxKind } from "typescript/ast";
-import { CheckCache, checkFile } from "@fia/core/check";
+import { CheckCache, checkFile } from "@fia/core/analyzer";
 
 const cache = new CheckCache();
 // The pipe comes from the language server's custom/initializeAPISession request

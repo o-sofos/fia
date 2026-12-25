@@ -8,7 +8,7 @@
 // typescript on the 7.0 line (package.json pins ~7.0) until Fia moves.
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { check, formatProblem } from "@fia/core/check";
+import { check, formatProblem } from "@fia/core/analyzer";
 
 const api = new API({ cwd: process.cwd() });
 const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });

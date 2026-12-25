@@ -1,5 +1,5 @@
 /**
- * fia/check over this repo's own Fia apps: the docs site, its demos, the
+ * fia-analyzer over this repo's own Fia apps: the docs site, its demos, the
  * playground, the examples and the starter template. It finds, at compile
  * time, the mistakes Fia's runtime would warn about (W101, W102, W103, W104,
  * W106) and the provably slow code (P301, P302), the same check a scaffolded
@@ -13,7 +13,7 @@
 
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { check, formatProblem, type CheckProblem } from "../src/core/check/check";
+import { check, formatProblem, type CheckProblem } from "../src/core/analyzer/analyzer";
 
 const root = process.cwd();
 const library = /\/src\/(core|testing)\//;

@@ -54,7 +54,7 @@ Publishing happens in `.github/workflows/publish.yml` when a `v*` tag is pushed.
 
 8. **The starter template (`create-fia`).** After the JSR publish succeeds, `create-fia` can go to npm so `bun create fia` scaffolds an app on the new version. It's a separate, irreversible publish under the maintainer's npm account: ask first, then run `cd create-fia && npm publish` (check the contents beforehand with `npm pack --dry-run`).
 
-9. **The VS Code extension (`vscode-fia`).** It bundles this release's `fia/check`, so it goes out after the JSR publish, and **before `create-fia`**: the starter template recommends it in `.vscode/extensions.json`, so it must already be on the Marketplace. It is two more irreversible publishes, to the VS Code Marketplace and Open VSX (for VSCodium, Cursor and other forks). Ask first, then:
+9. **The VS Code extension (`vscode-fia`).** It bundles this release's `fia-analyzer`, so it goes out after the JSR publish, and **before `create-fia`**: the starter template recommends it in `.vscode/extensions.json`, so it must already be on the Marketplace. It is two more irreversible publishes, to the VS Code Marketplace and Open VSX (for VSCodium, Cursor and other forks). Ask first, then:
    ```bash
    bun run package:vscode                                   # gates, then writes vscode-fia/fia-<version>.vsix
    node_modules/.bin/vsce publish --packagePath vscode-fia/fia-<version>.vsix   # uses the token the maintainer saved with `vsce login o-sofos`

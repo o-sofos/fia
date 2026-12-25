@@ -15,7 +15,7 @@ import { ACTIVATION, BUBBLING_TWIN, DELEGATED, PRESS, bubbles, originOf } from "
 import { formatTag } from "./nesting";
 import { alternatives, type CallNode, type Closure, type HandlerStep, type Interpreter, type RenderElement, type RenderNode, type RenderOpaque, type TreeFile, type Value } from "./render-tree";
 import { closest, current, matches, mayMeanPage, parseSelector } from "./selectors";
-import type { TsNode } from "./check";
+import type { TsNode } from "./analyzer";
 import type { Hint } from "./fixes";
 import type { Finding, Spot } from "./tree-rules";
 

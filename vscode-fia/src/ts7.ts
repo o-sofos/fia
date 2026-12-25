@@ -1,11 +1,11 @@
 /**
  * What this extension uses from TypeScript 7's VS Code extension
  * (`TypeScriptTeam.native-preview`) and from the TypeScript API it hands out,
- * declared structurally the way `fia/check` declares the compiler API: the
+ * declared structurally the way `fia-analyzer` declares the compiler API: the
  * extension bundles no TypeScript, and a release that changes these shapes
  * fails the type tests in test/ts7.types.test.ts, not a user's editor.
  */
-import type { TsProject, TsSourceFile, TsSyntaxKind } from "../../src/core/check/check";
+import type { TsProject, TsSourceFile, TsSyntaxKind } from "../../src/core/analyzer/analyzer";
 
 /** The TypeScript 7 extension's id on the Marketplace and Open VSX. */
 export const TS7_EXTENSION_ID = "TypeScriptTeam.native-preview";

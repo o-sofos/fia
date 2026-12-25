@@ -4,7 +4,7 @@
  * how it is reached from the keyboard, and what keeps an event from it.
  */
 
-import type { TsNode, TsSourceFile, TsSyntaxKind } from "./check";
+import type { TsNode, TsSourceFile, TsSyntaxKind } from "./analyzer";
 import { bubbles } from "./event-data";
 import { deliver, focusable, layOut, startsOn, stopsOf, type Listener, type Place } from "./event-rules";
 import { Handlers, clicksFromKeyboard } from "./keyboard";

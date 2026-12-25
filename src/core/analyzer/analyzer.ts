@@ -1,7 +1,7 @@
 /**
  * @module
- * `fia/check`: the mistakes TypeScript's types can't see, found at compile
- * time. Some bugs type-check because the cause is *when* code runs, not what
+ * `fia/analyzer` is fia-analyzer: the mistakes TypeScript's types can't see,
+ * found at compile time. Some bugs type-check because the cause is *when* code runs, not what
  * type it has: `p(count.value)` is a valid string, but it is read once and the
  * page never updates. `check()` reads your project with the TypeScript
  * compiler's own type information and reports each one with the same code the
@@ -17,10 +17,10 @@
  *
  * @example
  * ```ts nocheck
- * // scripts/fia-check.ts, run with `bun scripts/fia-check.ts`
+ * // scripts/fia-analyzer.ts, run with `bun scripts/fia-analyzer.ts`
  * import { API } from "typescript/unstable/async";
  * import { SyntaxKind } from "typescript/unstable/ast";
- * import { check, formatProblem } from "@fia/core/check";
+ * import { check, formatProblem } from "@fia/core/analyzer";
  *
  * const api = new API({ cwd: process.cwd() });
  * const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
@@ -364,7 +364,7 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  * ```ts nocheck
  * import { API } from "typescript/unstable/async";
  * import { SyntaxKind } from "typescript/unstable/ast";
- * import { check, formatProblem } from "@fia/core/check";
+ * import { check, formatProblem } from "@fia/core/analyzer";
  *
  * const api = new API({ cwd: process.cwd() });
  * const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
@@ -381,7 +381,7 @@ export async function check(options: CheckOptions): Promise<CheckProblem[]> {
     // The snapshot holds every project the API has opened: pick this one
     const wanted = "/" + config.replace(/^\.\//, "");
     const project = snapshot.getProjects().find((p) => p.configFileName === config || p.configFileName?.endsWith(wanted) === true);
-    if (project === undefined) throw new Error(`fia/check: TypeScript opened no project for ${config}`);
+    if (project === undefined) throw new Error(`fia-analyzer: TypeScript opened no project for ${config}`);
     const K = options.SyntaxKind;
     const { sources, files } = await readProject(project, K, options.include);
     const rules = new TreeRules(new Interpreter(K, files), { strict: options.accessibility !== "proven" });
@@ -432,7 +432,7 @@ export interface CheckFileOptions {
  * ```ts nocheck
  * import { API } from "typescript/async";
  * import { SyntaxKind } from "typescript/ast";
- * import { checkFile } from "@fia/core/check";
+ * import { checkFile } from "@fia/core/analyzer";
  *
  * const api = await API.fromLSPConnection({ pipe }); // the editor's language server
  * const snapshot = await api.getCurrentLanguageServerSnapshot();

@@ -4,7 +4,7 @@
  * other file's facts as they were, but for where things are.
  */
 
-import type { TsNode, TsSourceFile, TsSyntaxKind } from "./check";
+import type { TsNode, TsSourceFile, TsSyntaxKind } from "./analyzer";
 import { declKey } from "./render-tree";
 
 /** A file as others see it. */

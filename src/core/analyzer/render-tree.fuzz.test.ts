@@ -21,7 +21,7 @@ import { SyntaxKind } from "typescript/unstable/ast";
 import * as fia from "../mod";
 import { $, Mut } from "../reactivity/reactivity";
 import { checkProperty, render, type Rng } from "../../testing/mod";
-import type { TsSourceFile } from "./check";
+import type { TsSourceFile } from "./analyzer";
 import { Interpreter, alternatives, type FnNode, type RenderElement, type RenderNode, type Value } from "./render-tree";
 import { TypeFacts, readTreeFile } from "./tree-file";
 

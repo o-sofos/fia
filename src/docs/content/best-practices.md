@@ -70,14 +70,14 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 
 - **Return `Result<T, E>` for expected failures.** Use `ok(value)` and `err(error)` instead of `throw` (`W110`). `Result` carries both `ok: true | false` for `if (res.ok)` narrowing and `status: "ok" | "err"` for exhaustive `Match(res, "status", { ok, err })`.
 - **Wrap throwing JS and Web APIs at the boundary.** Use `tryCatch` and `tryAsync` around `JSON.parse`, `new URL`, `localStorage`, `fetch` and third-party libraries instead of `try`/`catch` (`W111`).
-- **Never discard a `Result`.** Always branch on `result.ok` or return it to the caller; `fia/check` flags ignored `Result` and `Promise<Result>` values (including `void`) as `W109`.
+- **Never discard a `Result`.** Always branch on `result.ok` or return it to the caller; `fia-analyzer` flags ignored `Result` and `Promise<Result>` values (including `void`) as `W109`.
 - **Use `query` / `queryAll` for external DOM lookups.** They turn both missing nodes (`"not-found"`) and invalid CSS selectors (`"invalid-selector"`) into a `Result` instead of `null` or a thrown `DOMException`.
 - **Reserve `Catch` for unexpected panics.** Keep `Catch` around risky subtrees or third-party widgets so an unexpected defect degrades locally instead of taking down the page.
 
 ## Accessibility
 
 - Use the element for the job: `button` for actions, `a` for navigation, `label` around or for every input, headings in order (`h1` → `h2` → `h3`, never empty, one `h1` per page: `W210`, `W211`, `W234`).
-- Keep DOM nesting valid: metadata tags (`title`, `base`, `meta`, `link`) inside `head()` (`W113`); no block tags in `p()` or phrasing tags, no bare `tr()` in `table()`, no nested `form()`/`a()`/`button()`, SVG children inside `svg()` and HTML inside `svgForeignObject()` (`W114`); no interactive controls inside `a()` or `button()` (`W223`). `fia/check` verifies all of these at compile time with zero runtime cost.
+- Keep DOM nesting valid: metadata tags (`title`, `base`, `meta`, `link`) inside `head()` (`W113`); no block tags in `p()` or phrasing tags, no bare `tr()` in `table()`, no nested `form()`/`a()`/`button()`, SVG children inside `svg()` and HTML inside `svgForeignObject()` (`W114`); no interactive controls inside `a()` or `button()` (`W223`). `fia-analyzer` verifies all of these at compile time with zero runtime cost.
 - Give icon-only buttons an `ariaLabel`.
 - Fia's ARIA types reject roles without required names (`listbox`, `dialog`, …) and invalid `aria-*` values. Fix the markup rather than casting.
 - Prefer native `dialog`, `details` and form validation to hand-built versions.

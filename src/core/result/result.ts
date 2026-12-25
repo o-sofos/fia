@@ -53,7 +53,7 @@ export interface Err<E> {
  * Either a success ({@link Ok}) or an expected failure ({@link Err}).
  *
  * Narrow with `if (result.ok)` in TypeScript, or render both branches
- * exhaustively with `Match(signal, "status", { ok, err })`. `fia/check`
+ * exhaustively with `Match(signal, "status", { ok, err })`. `fia-analyzer`
  * reports a discarded `Result` as `W109`.
  */
 export type Result<T, E> = Ok<T> | Err<E>;

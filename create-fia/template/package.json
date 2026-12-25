@@ -7,8 +7,8 @@
     "build": "bun scripts/fia.ts build",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "check:fia": "bun scripts/fia-check.ts",
-    "check": "tsc --noEmit && bun scripts/fia-check.ts && bun test"
+    "analyze": "bun scripts/fia-analyzer.ts",
+    "check": "tsc --noEmit && bun scripts/fia-analyzer.ts && bun test"
   },
   "dependencies": {
     "@fia/core": "npm:@jsr/fia__core@^{{fiaVersion}}"

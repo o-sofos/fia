@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
-import type { CheckProblem } from "../../src/core/check/check";
+import type { CheckProblem } from "../../src/core/analyzer/analyzer";
 import { exampleFor, exampleIn, fixedCode, toMarkdown } from "../src/examples";
 
-/** Every code fia/check can report, from its type. */
-const source = await Bun.file(resolve(import.meta.dir, "../../src/core/check/check.ts")).text();
+/** Every code fia-analyzer can report, from its type. */
+const source = await Bun.file(resolve(import.meta.dir, "../../src/core/analyzer/analyzer.ts")).text();
 const CODES = [...(/readonly code: ("W101"[^;]*);/.exec(source)?.[1] ?? "").matchAll(/"([WP]\d{3})"/g)].map((m) => m[1] as CheckProblem["code"]);
 
 const w205: CheckProblem = {

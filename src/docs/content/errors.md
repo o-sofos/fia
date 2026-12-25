@@ -24,83 +24,83 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E106](#e106) | Run time | Returned as a `Result` error because what the entry does outside the browser shows only when it runs. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
-| [W101](#w101) | `fia/check` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
-| [W102](#w102) | `fia/check` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
-| [W103](#w103) | `fia/check` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there. An element created outside a parent some other way is reported by fia/dev. |
-| [W104](#w104) | `fia/check` | In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev. |
+| [W101](#w101) | `fia-analyzer` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
+| [W102](#w102) | `fia-analyzer` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
+| [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there. An element created outside a parent some other way is reported by fia/dev. |
+| [W104](#w104) | `fia-analyzer` | In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
-| [W106](#w106) | `fia/check` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
+| [W106](#w106) | `fia-analyzer` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
 | [W108](#w108) | Run time | The server's HTML and the client's state meet only in the browser. |
-| [W109](#w109) | `fia/check` | Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`). |
-| [W110](#w110) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`. |
-| [W111](#w111) | `fia/check` | On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. |
-| [W112](#w112) | `fia/check` | On a page `body()` or `mount()` shows, when nothing around the button could handle the click. Other buttons are reported by fia/dev. |
-| [W113](#w113) | `fia/check` | `<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting. |
-| [W114](#w114) | `fia/check` | Invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions). |
-| [W115](#w115) | `fia/check` | When the source shows everything the event could start on. |
-| [W116](#w116) | `fia/check` | When a listener added with `addEventListener` always stops the event. |
-| [W117](#w117) | `fia/check` | When only what a `Portal` renders could start the event the handler waits for. |
-| [W118](#w118) | `fia/check` | For a fixed selector, in a handler used by one element, when the source shows everything the event could start on. |
-| [W119](#w119) | `fia/check` | Anywhere in your code. |
-| [W120](#w120) | `fia/check` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
-| [W121](#w121) | `fia/check` | In a function that renders elements, when it never removes the listener. |
-| [W122](#w122) | `fia/check` | A comment that allows a rule must give a reason, and must have something to allow. |
-| [W201](#w201) | `fia/check` | `img` without `alt` is a compiler error. The audit reports images built by hand. |
-| [W202](#w202) | `fia/check` | For alt text written in the source. The audit reports the rest. |
-| [W203](#w203) | `fia/check` | `button()` with no arguments is a compiler error. |
-| [W204](#w204) | `fia/check` | `a()` and `a(href)` are compiler errors. |
-| [W205](#w205) | `fia/check` | Follows ids and labels through components and lists. |
-| [W206](#w206) | `fia/check` | `iframe` without `title` is a compiler error. |
-| [W207](#w207) | Compiler | `html()` requires `lang`. `fia/check` reports a value that isn't a language, and the audit a page with its own HTML file. |
-| [W208](#w208) | `fia/check` | For a `lang` written in the source. |
-| [W209](#w209) | `fia/check` | When the source has a `head()`. The audit reports a page with its own HTML file. |
-| [W210](#w210) | `fia/check` | In the headings one component renders, with the components it calls. The audit reports the whole page. |
-| [W211](#w211) | `fia/check` | `h1()` to `h6()` with no arguments are compiler errors. |
-| [W212](#w212) | Audit | `fia/check` reports the same mistakes as W114. |
-| [W213](#w213) | `fia/check` | Including rows that components and lists render. |
-| [W214](#w214) | `fia/check` | Including an id a list repeats. |
+| [W109](#w109) | `fia-analyzer` | Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`). |
+| [W110](#w110) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`. |
+| [W111](#w111) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. |
+| [W112](#w112) | `fia-analyzer` | On a page `body()` or `mount()` shows, when nothing around the button could handle the click. Other buttons are reported by fia/dev. |
+| [W113](#w113) | `fia-analyzer` | `<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting. |
+| [W114](#w114) | `fia-analyzer` | Invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions). |
+| [W115](#w115) | `fia-analyzer` | When the source shows everything the event could start on. |
+| [W116](#w116) | `fia-analyzer` | When a listener added with `addEventListener` always stops the event. |
+| [W117](#w117) | `fia-analyzer` | When only what a `Portal` renders could start the event the handler waits for. |
+| [W118](#w118) | `fia-analyzer` | For a fixed selector, in a handler used by one element, when the source shows everything the event could start on. |
+| [W119](#w119) | `fia-analyzer` | Anywhere in your code. |
+| [W120](#w120) | `fia-analyzer` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
+| [W121](#w121) | `fia-analyzer` | In a function that renders elements, when it never removes the listener. |
+| [W122](#w122) | `fia-analyzer` | A comment that allows a rule must give a reason, and must have something to allow. |
+| [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. The audit reports images built by hand. |
+| [W202](#w202) | `fia-analyzer` | For alt text written in the source. The audit reports the rest. |
+| [W203](#w203) | `fia-analyzer` | `button()` with no arguments is a compiler error. |
+| [W204](#w204) | `fia-analyzer` | `a()` and `a(href)` are compiler errors. |
+| [W205](#w205) | `fia-analyzer` | Follows ids and labels through components and lists. |
+| [W206](#w206) | `fia-analyzer` | `iframe` without `title` is a compiler error. |
+| [W207](#w207) | Compiler | `html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and the audit a page with its own HTML file. |
+| [W208](#w208) | `fia-analyzer` | For a `lang` written in the source. |
+| [W209](#w209) | `fia-analyzer` | When the source has a `head()`. The audit reports a page with its own HTML file. |
+| [W210](#w210) | `fia-analyzer` | In the headings one component renders, with the components it calls. The audit reports the whole page. |
+| [W211](#w211) | `fia-analyzer` | `h1()` to `h6()` with no arguments are compiler errors. |
+| [W212](#w212) | Audit | `fia-analyzer` reports the same mistakes as W114. |
+| [W213](#w213) | `fia-analyzer` | Including rows that components and lists render. |
+| [W214](#w214) | `fia-analyzer` | Including an id a list repeats. |
 | [W215](#w215) | Compiler | Values from outside the program are checked by the audit. |
 | [W216](#w216) | Compiler | When the role is written in the element's props. |
-| [W217](#w217) | `fia/check` | Follows ids through components, lists and portals. |
-| [W218](#w218) | `fia/check` | Including a region that is hidden only at times. |
-| [W219](#w219) | `fia/check` | Runs each handler for every element its event can start on. The audit reports elements built by hand. |
+| [W217](#w217) | `fia-analyzer` | Follows ids through components, lists and portals. |
+| [W218](#w218) | `fia-analyzer` | Including a region that is hidden only at times. |
+| [W219](#w219) | `fia-analyzer` | Runs each handler for every element its event can start on. The audit reports elements built by hand. |
 | [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. |
-| [W221](#w221) | `fia/check` | Through components and `aria-activedescendant`. |
-| [W222](#w222) | `fia/check` | For a rule in `style()`. The audit reads CSS files. |
-| [W223](#w223) | `fia/check` | Including through components. |
-| [W224](#w224) | `fia/check` | For colours in one element's `style`. The audit reads CSS files. |
-| [W225](#w225) | `fia/check` |  |
+| [W221](#w221) | `fia-analyzer` | Through components and `aria-activedescendant`. |
+| [W222](#w222) | `fia-analyzer` | For a rule in `style()`. The audit reads CSS files. |
+| [W223](#w223) | `fia-analyzer` | Including through components. |
+| [W224](#w224) | `fia-analyzer` | For colours in one element's `style`. The audit reads CSS files. |
+| [W225](#w225) | `fia-analyzer` |  |
 | [W226](#w226) | Compiler | `autoplay` requires `muted`. |
-| [W227](#w227) | `fia/check` | The audit reports a page with its own HTML file. |
-| [W228](#w228) | `fia/check` |  |
+| [W227](#w227) | `fia-analyzer` | The audit reports a page with its own HTML file. |
+| [W228](#w228) | `fia-analyzer` |  |
 | [W229](#w229) | Audit |  |
-| [W230](#w230) | `fia/check` | For a value written in the source. |
-| [W231](#w231) | `fia/check` | When the source has a `body()`. The audit reports a page with its own HTML file. |
-| [W232](#w232) | `fia/check` | The types require a name on roles such as `dialog` and `listbox`. |
-| [W233](#w233) | `fia/check` | When the source shows the name and the visible text. |
-| [W234](#w234) | `fia/check` | When the source has a `body()`. The audit reports a page with its own HTML file. |
-| [W235](#w235) | `fia/check` | When both headings are always on the page together. The audit reports the rest. |
-| [W236](#w236) | `fia/check` |  |
-| [W237](#w237) | `fia/check` |  |
-| [W238](#w238) | `fia/check` | An attribute ARIA doesn't have is a compiler error. |
-| [W239](#w239) | `fia/check` | Follows roles through components. |
-| [W240](#w240) | `fia/check` | Follows roles through components. |
-| [W241](#w241) | `fia/check` |  |
-| [W242](#w242) | `fia/check` |  |
-| [W243](#w243) | `fia/check` | In what one component renders, with the components it calls. The audit reports the whole page. |
-| [W244](#w244) | `fia/check` | In a handler that does more than change looks, when no key, click or focus does the same. |
-| [W245](#w245) | `fia/check` | When the release doesn't undo it. |
-| [W246](#w246) | `fia/check` | For listeners on `document` and `window` that compare `e.key` or `e.code`. A true-or-false signal around it counts as a way to turn it off. |
-| [W247](#w247) | `fia/check` | For `ondrop`, and for elements that follow the pointer. Drawing on a `canvas` is left out. |
-| [W248](#w248) | `fia/check` | For custom widgets. Native controls have their keys. |
-| [W249](#w249) | `fia/check` | For the exact words Fia's quick fixes write. |
-| [P301](#p301) | `fia/check` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
-| [P302](#p302) | `fia/check` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
+| [W230](#w230) | `fia-analyzer` | For a value written in the source. |
+| [W231](#w231) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
+| [W232](#w232) | `fia-analyzer` | The types require a name on roles such as `dialog` and `listbox`. |
+| [W233](#w233) | `fia-analyzer` | When the source shows the name and the visible text. |
+| [W234](#w234) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
+| [W235](#w235) | `fia-analyzer` | When both headings are always on the page together. The audit reports the rest. |
+| [W236](#w236) | `fia-analyzer` |  |
+| [W237](#w237) | `fia-analyzer` |  |
+| [W238](#w238) | `fia-analyzer` | An attribute ARIA doesn't have is a compiler error. |
+| [W239](#w239) | `fia-analyzer` | Follows roles through components. |
+| [W240](#w240) | `fia-analyzer` | Follows roles through components. |
+| [W241](#w241) | `fia-analyzer` |  |
+| [W242](#w242) | `fia-analyzer` |  |
+| [W243](#w243) | `fia-analyzer` | In what one component renders, with the components it calls. The audit reports the whole page. |
+| [W244](#w244) | `fia-analyzer` | In a handler that does more than change looks, when no key, click or focus does the same. |
+| [W245](#w245) | `fia-analyzer` | When the release doesn't undo it. |
+| [W246](#w246) | `fia-analyzer` | For listeners on `document` and `window` that compare `e.key` or `e.code`. A true-or-false signal around it counts as a way to turn it off. |
+| [W247](#w247) | `fia-analyzer` | For `ondrop`, and for elements that follow the pointer. Drawing on a `canvas` is left out. |
+| [W248](#w248) | `fia-analyzer` | For custom widgets. Native controls have their keys. |
+| [W249](#w249) | `fia-analyzer` | For the exact words Fia's quick fixes write. |
+| [P301](#p301) | `fia-analyzer` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
+| [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
-**Compiler** means `tsc` rejects the code. **`fia/check`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)). **Audit** means the [accessibility audit](guide/accessibility.md) finds it in the rendered page, while you develop and in tests.
+**Compiler** means `tsc` rejects the code. **`fia-analyzer`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)). **Audit** means the [accessibility audit](guide/accessibility.md) finds it in the rendered page, while you develop and in tests.
 
-Fia's tests hold this table to the truth: each Compiler row has a test whose failing line the type checker must reject and the runtime must reject with the same code, each `fia/check` row has a test that runs the TypeScript compiler on code with that mistake, and each Audit row has a test on a page with that mistake.
+Fia's tests hold this table to the truth: each Compiler row has a test whose failing line the type checker must reject and the runtime must reject with the same code, each `fia-analyzer` row has a test that runs the TypeScript compiler on code with that mistake, and each Audit row has a test on a page with that mistake.
 
 > [!TIP]
 > Coding agents: search this page for the code in an error message. Each entry names the cause and the fix to apply where the state is declared, not where it fails.
@@ -229,7 +229,7 @@ echo 'fs.inotify.max_user_instances=1024' | sudo tee /etc/sysctl.d/99-inotify.co
 
 ## Dev diagnostics
 
-Some mistakes type-check and throw nothing, but misbehave: a binding that never updates, an effect that is never disposed. [`fia/check`](guide/type-safety.md#fia-check) fails the build on most of them (the table [above](#caught-by) says which), and `enableDiagnostics()` from `fia/dev` warns about all of them while you develop. Load it only in development builds, so production bundles leave it out:
+Some mistakes type-check and throw nothing, but misbehave: a binding that never updates, an effect that is never disposed. [`fia-analyzer`](guide/type-safety.md#fia-check) fails the build on most of them (the table [above](#caught-by) says which), and `enableDiagnostics()` from `fia/dev` warns about all of them while you develop. Load it only in development builds, so production bundles leave it out:
 
 ```ts
 import { mount, div } from "fia";
@@ -434,11 +434,11 @@ declare function save(): void; // @hide
 button("Save", save);
 ```
 
-`fia/check` reports a button on a page it can see all of. `enableDiagnostics()` checks the rest once they are rendered; pass `deadButtons: false` to turn that off.
+`fia-analyzer` reports a button on a page it can see all of. `enableDiagnostics()` checks the rest once they are rendered; pass `deadButtons: false` to turn that off.
 
 ### W113
 
-**A `<head>`-only element (`title()`, `base()`, `meta()`, `link()`) was called outside `head()`, or document structure tags (`head()`, `body()`, `html()`) were nested illegally.** `fia/check` enforces implicit `<head>` scopes without requiring extra parameters: helper functions that call `<head>`-only elements are inferred automatically via call-graph propagation, and calling them (or the elements directly) inside `body()`, a body element, a mixed helper, or at module scope is flagged. It also flags `head()` inside `body()`, `body()` inside `head()`, and `html()` inside `head()` or `body()`:
+**A `<head>`-only element (`title()`, `base()`, `meta()`, `link()`) was called outside `head()`, or document structure tags (`head()`, `body()`, `html()`) were nested illegally.** `fia-analyzer` enforces implicit `<head>` scopes without requiring extra parameters: helper functions that call `<head>`-only elements are inferred automatically via call-graph propagation, and calling them (or the elements directly) inside `body()`, a body element, a mixed helper, or at module scope is flagged. It also flags `head()` inside `body()`, `body()` inside `head()`, and `html()` inside `head()` or `body()`:
 
 ```ts
 function seo(pageTitle: string) {
@@ -465,7 +465,7 @@ html({ lang: "en" }, () => {
 
 ### W114
 
-**Invalid HTML5 or SVG parent–child nesting.** Browsers silently rewrite invalid markup when parsing SSR/prerendered HTML (auto-closing `<p>`, injecting `<tbody>`, foster-parenting tags out of `<table>`, dropping nested `<form>`s, breaking out of `<svg>`), which causes hydration mismatches (`W108`), broken layout, and accessibility bugs. `fia/check` validates direct-child allowlists, orphan elements, phrasing-only parents (including transparent `<a>`/`<ins>`/`<del>` pass-through), forbidden ancestors, HTML↔SVG namespace boundaries, SVG internals, and ordering/cardinality (`summary`, `legend`, `figcaption`, `source`/`img`, `caption`/`thead`/`tfoot`, `hgroup`, `head`), following components wherever they are called and resetting at `Portal()`, `template()`, and `svgForeignObject()`:
+**Invalid HTML5 or SVG parent–child nesting.** Browsers silently rewrite invalid markup when parsing SSR/prerendered HTML (auto-closing `<p>`, injecting `<tbody>`, foster-parenting tags out of `<table>`, dropping nested `<form>`s, breaking out of `<svg>`), which causes hydration mismatches (`W108`), broken layout, and accessibility bugs. `fia-analyzer` validates direct-child allowlists, orphan elements, phrasing-only parents (including transparent `<a>`/`<ins>`/`<del>` pass-through), forbidden ancestors, HTML↔SVG namespace boundaries, SVG internals, and ordering/cardinality (`summary`, `legend`, `figcaption`, `source`/`img`, `caption`/`thead`/`tfoot`, `hgroup`, `head`), following components wherever they are called and resetting at `Portal()`, `template()`, and `svgForeignObject()`:
 
 ```ts
 p(() => {
@@ -662,7 +662,7 @@ function Drawer() {
 
 ### W122
 
-**An `@fia-allow` comment has no reason, or allows nothing.** `// @fia-allow W203: reason` on the line above a statement tells `fia/check` that you know better than one accessibility rule there. It is an escape hatch like a type cast, so it must say why the code is accessible anyway. The reason a quick fix writes for you to replace doesn't count as one. A comment that no longer has an error under it must go:
+**An `@fia-allow` comment has no reason, or allows nothing.** `// @fia-allow W203: reason` on the line above a statement tells `fia-analyzer` that you know better than one accessibility rule there. It is an escape hatch like a type cast, so it must say why the code is accessible anyway. The reason a quick fix writes for you to replace doesn't count as one. A comment that no longer has an error under it must go:
 
 ```ts
 declare const iconFont: (el: Element) => void; // @hide
@@ -675,7 +675,7 @@ Only accessibility rules (`W2xx`) can be allowed. The `W1xx` codes report code t
 
 ## Performance
 
-The `P3xx` codes mark code that works but is provably slow. Only [`fia/check`](guide/type-safety.md#fia-check-performance) reports them, at compile time, so they fail `bun run check` in apps made with `bun create fia`. A rule is here only when a real engine measurably slows down and the source alone proves the code triggers it. The numbers below are from Node 22 (V8, as in Chrome and Edge) and Bun (JavaScriptCore, as in Safari).
+The `P3xx` codes mark code that works but is provably slow. Only [`fia-analyzer`](guide/type-safety.md#fia-check-performance) reports them, at compile time, so they fail `bun run check` in apps made with `bun create fia`. A rule is here only when a real engine measurably slows down and the source alone proves the code triggers it. The numbers below are from Node 22 (V8, as in Chrome and Edge) and Bun (JavaScriptCore, as in Safari).
 
 ### P301
 
@@ -730,7 +730,7 @@ When each row of a rendered list asks "am I selected?", [`selector()`](guide/rea
 
 ## Accessibility
 
-The `W2xx` codes are accessibility problems, held against WCAG 2.2 AA. [`fia/check`](guide/type-safety.md#names) reports what the source can settle, as errors, before the code runs. Fia's accessibility audit checks the rendered page for all of them. You see its warnings in three places: live in the console while you develop (`enableDiagnostics()` runs the audit after every DOM change), as test failures from `expectAccessible()`, and from `audit()` in `fia/a11y` if you call it yourself. Each message names the element, what is wrong, how to fix it and the WCAG success criterion. [Accessibility](guide/accessibility.md) explains how the audit works and what it can't check.
+The `W2xx` codes are accessibility problems, held against WCAG 2.2 AA. [`fia-analyzer`](guide/type-safety.md#names) reports what the source can settle, as errors, before the code runs. Fia's accessibility audit checks the rendered page for all of them. You see its warnings in three places: live in the console while you develop (`enableDiagnostics()` runs the audit after every DOM change), as test failures from `expectAccessible()`, and from `audit()` in `fia/a11y` if you call it yourself. Each message names the element, what is wrong, how to fix it and the WCAG success criterion. [Accessibility](guide/accessibility.md) explains how the audit works and what it can't check.
 
 ```text
 [Fia W203] <button class="icon"> has no accessible name, so screen readers announce only "button". Give it text (button("Save", onSave)), or an aria-label for an icon-only button: button({ "aria-label": "Close" }, () => icon()). (WCAG 4.1.2) See https://o-sofos.github.io/fia/#/errors#w203
@@ -831,7 +831,7 @@ html({ lang: "en" }, () => {
 
 ### W210
 
-**A heading skips a level**, such as an `h4` right after an `h2` (best practice, WCAG 1.3.1). Screen-reader users move around a page by its headings, and a skipped level suggests missing content. `fia/check` follows headings through components and the callbacks passed to them, so a `Card` that renders an `h2` around an `h4` you passed is reported on your `h4`. Go down one level at a time and change how a heading looks with CSS, not by picking a different level. Turn best-practice rules off with `bestPractices: false`.
+**A heading skips a level**, such as an `h4` right after an `h2` (best practice, WCAG 1.3.1). Screen-reader users move around a page by its headings, and a skipped level suggests missing content. `fia-analyzer` follows headings through components and the callbacks passed to them, so a `Card` that renders an `h2` around an `h4` you passed is reported on your `h4`. Go down one level at a time and change how a heading looks with CSS, not by picking a different level. Turn best-practice rules off with `bestPractices: false`.
 
 ```ts
 h2("Billing");
@@ -929,7 +929,7 @@ button({ class: "card", onclick: () => {} }, () => {
 });
 ```
 
-`fia/check` runs each handler for every element its event can start on, and looks at what it changes. Then it asks whether a key press, focus or a submitted form changes the same thing. So **event delegation is fine**: Enter on a button clicks it, and that click bubbles to the list.
+`fia-analyzer` runs each handler for every element its event can start on, and looks at what it changes. Then it asks whether a key press, focus or a submitted form changes the same thing. So **event delegation is fine**: Enter on a button clicks it, and that click bubbles to the list.
 
 ```ts
 ul({ onclick: (e) => console.log((e.target as Element).closest("button")?.value) }, () => {
@@ -1118,7 +1118,7 @@ main(() => {
 
 ### W235
 
-**The page has more than one level-1 heading (`<h1>`)** (best practice, WCAG 1.3.1). HTML has no document outline algorithm: multiple visible `<h1>` headings make the page hierarchy ambiguous for screen-reader and keyboard users. Keep one `h1()` for the page's main heading and use `h2()`–`h6()` for subsections. `fia/check` enforces this across nested elements and imported helpers (treating `Show(cond, { then, else })`, `Match()`, `if/else`, `switch`, and ternaries as mutually exclusive branches), and `fia/a11y` checks exposed headings on the rendered page. Turn best-practice rules off with `bestPractices: false`.
+**The page has more than one level-1 heading (`<h1>`)** (best practice, WCAG 1.3.1). HTML has no document outline algorithm: multiple visible `<h1>` headings make the page hierarchy ambiguous for screen-reader and keyboard users. Keep one `h1()` for the page's main heading and use `h2()`–`h6()` for subsections. `fia-analyzer` enforces this across nested elements and imported helpers (treating `Show(cond, { then, else })`, `Match()`, `if/else`, `switch`, and ternaries as mutually exclusive branches), and `fia/a11y` checks exposed headings on the rendered page. Turn best-practice rules off with `bestPractices: false`.
 
 ```ts
 main(() => {
@@ -1271,7 +1271,7 @@ For a file drop zone, add `input({ type: "file" })` that passes its files to the
 
 ### W248
 
-**A custom widget doesn't have its keys.** A role tells people how something works: in a `tablist`, `listbox`, `menu`, `radiogroup`, `tree` or `grid` the arrow keys move between items, in a `slider` or `spinbutton` they change the value, and in a `combobox` Down moves into the list. The keys are those of the [ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/patterns/). `fia/check` presses each one on what can have focus in the widget and reports those that do nothing:
+**A custom widget doesn't have its keys.** A role tells people how something works: in a `tablist`, `listbox`, `menu`, `radiogroup`, `tree` or `grid` the arrow keys move between items, in a `slider` or `spinbutton` they change the value, and in a `combobox` Down moves into the list. The keys are those of the [ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/patterns/). `fia-analyzer` presses each one on what can have focus in the widget and reports those that do nothing:
 
 ```ts
 const sizes = ["S", "M", "L"] as const;

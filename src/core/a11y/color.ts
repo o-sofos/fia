@@ -1,6 +1,6 @@
 /**
  * CSS colours and WCAG contrast, shared by the audit (`fia/a11y`) and the
- * compile-time check (`fia/check`).
+ * compile-time check (`fia-analyzer`).
  */
 
 /** A colour as red, green, blue (0–255) and alpha (0–1). */

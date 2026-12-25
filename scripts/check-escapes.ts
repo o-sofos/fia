@@ -20,7 +20,7 @@
  * template, evals, hooks) must have none. That rule has no budget and no
  * --update: type it, use `unknown` and narrow, or use `never` for a value
  * a test deliberately feeds past the types. `// @fia-allow` comments, which
- * switch off an accessibility rule of fia/check, are banned the same way.
+ * switch off an accessibility rule of fia-analyzer, are banned the same way.
  */
 
 import { readFileSync, writeFileSync } from "fs";
@@ -113,7 +113,7 @@ export function findEscapes(file: string, source: string): Escape[] {
   for (const m of code.matchAll(/\bas\s+unknown\s+as\b/g)) add("asUnknown", m.index);
   for (const c of comments) {
     for (const m of c.text.matchAll(/@ts-(ignore|expect-error|nocheck)\b/g)) add("tsDirective", c.offset + m.index);
-    // Only as fia/check reads it: alone on its line, with nothing before it in the comment
+    // Only as fia-analyzer reads it: alone on its line, with nothing before it in the comment
     if (/^\/\/\s*@fia-allow\b/.test(c.text)) add("a11yAllow", c.offset);
   }
   return found;
@@ -168,7 +168,7 @@ if (import.meta.main) {
   }
   const banned: Readonly<Record<string, string>> = {
     ["any"]: "Give it a real type, use `unknown` and narrow it, or `never` for a value a test deliberately passes past the types.",
-    a11yAllow: "Make the element accessible, or teach fia/check to see that it is.",
+    a11yAllow: "Make the element accessible, or teach fia-analyzer to see that it is.",
   };
   const everywhere = scanEverywhere();
   for (const kind of ["any", "a11yAllow"] as const) {

@@ -127,7 +127,7 @@ That has two consequences:
 - Listeners you add yourself with `addEventListener` run before all of Fia's, and one that calls `stopPropagation()` keeps the event from every Fia handler inside its element ([W116](../errors.md#w116)). Prefer the `on*` props.
 - Handlers on SVG elements are native listeners, so they run before the handlers on the HTML around them.
 
-In a form, a `button` submits unless you say otherwise. Give the ones that only run a handler `type: "button"` ([W120](../errors.md#w120)). To handle clicks for a whole list, put one `onclick` on the `ul` and ask `event.target` which button it was: [`fia/check` follows the event](type-safety.md#events) and reports a handler that can't work.
+In a form, a `button` submits unless you say otherwise. Give the ones that only run a handler `type: "button"` ([W120](../errors.md#w120)). To handle clicks for a whole list, put one `onclick` on the `ul` and ask `event.target` which button it was: [`fia-analyzer` follows the event](type-safety.md#events) and reports a handler that can't work.
 
 ## Lifecycle
 
@@ -176,7 +176,7 @@ html({ lang: "en" }, () => {
 - `bun run build` runs `main.ts` once to write the page's HTML ahead of time, and the browser's run of `main.ts` takes it over: see [Dev server and build](dev-and-build.md).
 - Inside any other parent they're ordinary element functions: in a [server render](server-rendering.md), `html(() => { head(...); body(...) })` builds a whole document.
 
-`fia/check` and `fia/dev` don't report these three at the top level of a module: [W103](../errors.md#w103) is for the other elements.
+`fia-analyzer` and `fia/dev` don't report these three at the top level of a module: [W103](../errors.md#w103) is for the other elements.
 
 ### Head metadata elements
 

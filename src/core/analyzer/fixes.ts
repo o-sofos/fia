@@ -1,16 +1,16 @@
 /**
- * The changes `fia/check` offers for what it finds, as text edits. A rule
+ * The changes `fia-analyzer` offers for what it finds, as text edits. A rule
  * says what an element needs ({@link remedies}), or what only it can know
  * about the elements around it ({@link Hint}); {@link Writer} writes it into
  * the source, whichever way the element is called (`img()`, `img({ src })`,
  * `div(() => { ... })`, `button("Save", save)`), and imports what it uses.
  *
- * A fix is offered only where the source shows what to write: `check.test.ts`
+ * A fix is offered only where the source shows what to write: `analyzer.test.ts`
  * applies every one and requires that it settles its problem, adds none and
  * compiles.
  */
 
-import type { TsNode, TsSourceFile, TsSyntaxKind } from "./check";
+import type { TsNode, TsSourceFile, TsSyntaxKind } from "./analyzer";
 import type { CallNode, RenderElement, TreeFile } from "./render-tree";
 import type { Finding } from "./tree-rules";
 

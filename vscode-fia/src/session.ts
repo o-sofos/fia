@@ -1,10 +1,10 @@
 /**
- * Runs `fia/check` against TypeScript 7's language server through an API
+ * Runs `fia-analyzer` against TypeScript 7's language server through an API
  * session: each check reads the server's current snapshot, which holds the
  * editor's unsaved text, so nothing is re-parsed or re-typed here. No VS Code
  * API in this file: the tests run it against a real language server.
  */
-import { CheckCache, checkFile, explain, type CheckHover, type CheckProblem, type TsSyntaxKind } from "../../src/core/check/check";
+import { CheckCache, checkFile, explain, type CheckHover, type CheckProblem, type TsSyntaxKind } from "../../src/core/analyzer/analyzer";
 import type { LspApi, LspProject, LspSnapshot, LspSnapshotChanges } from "./ts7";
 
 /** The result of checking one file. */

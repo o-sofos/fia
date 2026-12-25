@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { API } from "typescript-7-1/async";
 import { SyntaxKind } from "typescript-7-1/ast";
-import { CheckCache, explain, type CheckHover, type TsProject } from "./check";
+import { CheckCache, explain, type CheckHover, type TsProject } from "./analyzer";
 
 const SOURCE = `
 import { $, Mut, Each, Portal, a, button, dialog, div, img, input, label, li, main, p, span, svg, ul } from "fia";

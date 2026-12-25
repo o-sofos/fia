@@ -8,7 +8,7 @@
  * else at the call that brings them together.
  */
 
-import type { CheckProblem, TsNode } from "./check";
+import type { CheckProblem, TsNode } from "./analyzer";
 import {
   ALL_TRAITS,
   DIRECT_CHILD_ALLOWLIST,

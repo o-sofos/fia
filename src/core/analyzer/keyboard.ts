@@ -17,7 +17,7 @@ import { formatTag } from "./nesting";
 import { hidden, rolesOf, type Names } from "./names";
 import { alternatives, type Act, type Closure, type HandlerStep, type Interpreter, type RenderElement, type Scenario, type Spotted, type Trace, type TreeFile, type Value } from "./render-tree";
 import { closest, current, matches, parseSelector } from "./selectors";
-import type { TsNode } from "./check";
+import type { TsNode } from "./analyzer";
 import type { Hint } from "./fixes";
 import type { Finding } from "./tree-rules";
 

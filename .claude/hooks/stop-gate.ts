@@ -2,7 +2,7 @@
  * Stop: before Claude finishes a turn that changed code, run the same gates
  * CI runs (types, tests incl. runtime-idle checks, size, check-pure, check-escapes, check-fia,
  * check:docs, check:template + check:evals when the starter template, the evals or what
- * they use changed, and check:vscode when the VS Code extension or fia/check changed).
+ * they use changed, and check:vscode when the VS Code extension or fia-analyzer changed).
  * On failure, exit 2 so Claude keeps working with the failure in front of it.
  *
  * - Docs reminder: when src/core source changed but no docs page did, block
@@ -85,7 +85,7 @@ const touchesCore = changed.some((f) => f.startsWith("src/core/"));
 const touchesDocs = changed.some((f) => /^(src\/(core|docs)\/|scripts\/(docs\/|build-docs|check-docs)|jsr\.json$|size-limits\.json$|README\.md$)/.test(f));
 // The starter template, what it's checked against, and its own gate
 const touchesTemplate = changed.some((f) => /^(create-fia\/|evals\/|scripts\/lib\/|src\/(core|testing)\/.*mod\.ts$|src\/docs\/content\/agents\.md$|jsr\.json$|scripts\/check-template\.ts$)/.test(f));
-// The VS Code extension, and the fia/check it bundles
+// The VS Code extension, and the fia-analyzer it bundles
 const touchesExtension = changed.some((f) => /^(vscode-fia\/|src\/core\/check\/|jsr\.json$|scripts\/check-vscode\.ts$)/.test(f));
 const gates: [string, string[]][] = [
     ["types", ["bun", "run", "test:types"]],

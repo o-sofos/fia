@@ -1,5 +1,5 @@
 /**
- * Property test: if `fia/check` finds nothing, the page has no accessibility
+ * Property test: if `fia-analyzer` finds nothing, the page has no accessibility
  * mistake that the source decides.
  *
  * Random components mix correct patterns (labelled fields, delegated clicks,
@@ -22,7 +22,7 @@ import * as fia from "../mod";
 import { $, Mut } from "../reactivity/reactivity";
 import { audit } from "../a11y/audit";
 import { checkProperty, render, type Rng } from "../../testing/mod";
-import { check } from "./check";
+import { check } from "./analyzer";
 
 const IMPORTS = "$, Mut, Each, Portal, Show, a, article, button, div, h1, h2, h3, img, input, label, li, nav, p, section, select, option, span, svg, svgPath, table, tbody, td, th, thead, tr, ul";
 
@@ -178,7 +178,7 @@ class Writer {
 
 interface Program { readonly name: string; readonly source: string; readonly mistakes: number }
 const RUNS = 60;
-const NAME = "property: what fia/check accepts is accessible";
+const NAME = "property: what fia-analyzer accepts is accessible";
 const KEYS = ["Enter", " ", "Escape", "ArrowRight", "ArrowLeft"] as const;
 
 describe("accessibility guarantee (property)", () => {
@@ -219,7 +219,7 @@ describe("accessibility guarantee (property)", () => {
     checkProperty(NAME, {
       runs: RUNS,
       generate,
-      show: (p) => `${p.source}\n\nfia/check: ${problems.get(p.name)!.join("\n") || "nothing"}`,
+      show: (p) => `${p.source}\n\nfia-analyzer: ${problems.get(p.name)!.join("\n") || "nothing"}`,
       check: (p) => {
         const found = problems.get(p.name)!;
         if (p.mistakes === 0) expect(found, "the check reports a program written without a mistake").toEqual([]);

@@ -33,11 +33,19 @@ export interface ApiEntry {
   source: string;
 }
 
+export interface CaughtCount {
+  /** Codes a compiler or fia-analyzer row covers: found before the code runs */
+  early: number;
+  total: number;
+}
+
 export interface SiteData {
   version: string;
   repo: string;
   /** Gzip budgets from size-limits.json, enforced in CI */
   sizes: { name: string; gzip: number }[];
+  /** The mistakes Fia knows, counted in the errors page's "What catches each code" table */
+  caught: { all: CaughtCount; accessibility: CaughtCount };
   /** Demo name → its source file, shown next to the live demo */
   demos: Record<string, string>;
 }

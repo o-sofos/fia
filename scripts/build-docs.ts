@@ -21,7 +21,7 @@ import { apiMarkdown } from "../src/docs/lib/api-md";
 import { visibleCode } from "../src/docs/lib/markdown";
 import { buildPages } from "../src/docs/lib/site-model";
 import { Page } from "../src/docs/page";
-import type { SiteData } from "../src/docs/site-data";
+import type { CaughtCount, SiteData } from "../src/docs/site-data";
 import { ROOT, extractApi } from "./docs/api";
 
 export const SITE_URL = "https://o-sofos.github.io/fia/";
@@ -33,12 +33,23 @@ const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 /** Files and folders in docs/ that this build owns */
 export const OUTPUTS = ["index.html", "main.js", "styles.css", "assets", "llms.txt", "llms-full.txt", "api.md"];
 
+/**
+ * How many of Fia's codes are found before the code runs, from the errors
+ * page's "What catches each code" table. soundness.codes.test.ts holds that
+ * table to the truth, so the landing page's numbers are true as well.
+ */
+function caught(codes: RegExp): CaughtCount {
+  const rows = [...read("src/docs/content/errors.md").matchAll(/^\| \[([EWP]\d{3})\]\(#\w+\) \| ([^|]+?) \|/gm)].filter(([, code = ""]) => codes.test(code));
+  return { early: rows.filter(([, , by]) => by === "Compiler" || by === "`fia-analyzer`").length, total: rows.length };
+}
+
 export function siteData(): SiteData {
   const demosDir = join(ROOT, "src/docs/demos");
   return {
     version: JSON.parse(read("jsr.json")).version,
     repo: REPO,
     sizes: (JSON.parse(read("size-limits.json")) as { name: string; gzip: number }[]).map(({ name, gzip }) => ({ name, gzip })),
+    caught: { all: caught(/./), accessibility: caught(/^W2/) },
     demos: Object.fromEntries(
       readdirSync(demosDir)
         .filter((f) => f.endsWith(".ts") && f !== "index.ts")
