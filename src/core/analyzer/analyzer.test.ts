@@ -81,6 +81,35 @@ export function Nested() {
   div(() => { later(); later(); });
   Late();
 }
+// A component that calls itself from its timer renders without a parent the second time
+export function Countdown(n: number) {
+  p(String(n));
+  if (n > 0) setTimeout(() => { Countdown(n - 1); }, 1000); // W103
+}
+export function ByName() {
+  p("again");
+  setTimeout(ByName, 1000); // W103
+}
+export function Tick() {
+  p("tick");
+  Tock();
+}
+function Tock() { setTimeout(() => { Tick(); }, 1000); } // W103
+export function StartsLate() {
+  setTimeout(() => { ByName(); }, 1000); // W103
+}
+export function Local() {
+  const again = (text: string) => {
+    p(text);
+    setTimeout(() => { again("more"); }, 1000); // W103
+  };
+  const byName = () => { p("again"); setTimeout(byName, 1000); }; // W103
+  const blink = (on: boolean) => {
+    if (on) p("on");
+    setTimeout(() => { blink(!on); }, 1000); // W103
+  };
+  div(() => { again("first"); byName(); blink(false); });
+}
 // Correct: the callback writes state, or gives what it creates a parent
 export function StateInstead() {
   const user = $(Mut(""));
@@ -100,6 +129,34 @@ export function Placed(host: HTMLElement) {
   void load().then((user) => p(user.name)).then((el) => { host.append(el); });
   setTimeout(() => { const probe = span("measured"); console.log(probe.offsetWidth); probe.remove(); });
 }
+export function OnlyFirst(first: boolean) {
+  if (first) p("shown once");
+  setTimeout(() => { OnlyFirst(false); }, 1000);
+}
+export function PlacedAgain(host: HTMLElement) {
+  host.append(p("appended"));
+  setTimeout(() => { PlacedAgain(host); }, 1000);
+}
+export function LocalAgain(host: HTMLElement) {
+  const onlyFirst = (first: boolean) => {
+    if (first) p("shown once");
+    setTimeout(() => { onlyFirst(false); }, 1000);
+  };
+  const row = () => {
+    const el = li("a row");
+    setTimeout(() => { rows.append(row()); }, 1000);
+    return el;
+  };
+  const show = () => {
+    const stop = mount(() => p("mounted", { id: "mounted-again" }), host);
+    setTimeout(() => { stop(); show(); }, 1000);
+  };
+  const poll = () => { setTimeout(poll, 1000); };
+  div(() => { onlyFirst(true); poll(); });
+  rows.append(row());
+  show();
+}
+export function Poll() { void load().then(() => { setTimeout(Poll, 1000); }); }
 export async function Handed(host: HTMLElement) {
   const el = await load().then((user) => p(user.name));
   host.append(el);

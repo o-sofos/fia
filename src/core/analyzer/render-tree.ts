@@ -282,6 +282,8 @@ export interface RenderOpaque {
   readonly frame: Frame | undefined;
   /** `param`: a callback the caller passes. `recursion`, `budget`: cut off here. `external`: code outside the project. */
   readonly why: "param" | "recursion" | "budget" | "external";
+  /** For a component that calls itself from a timer or a promise: what that call renders, with its own arguments. Only W103 needs it. */
+  readonly again?: readonly RenderNode[];
 }
 
 /** A node of the render tree. */
@@ -462,6 +464,10 @@ export class Interpreter {
   private late = false;
   /** Running functions that called themselves. */
   private readonly recursed = new Set<TsNode>();
+  /** The frame the callback of a timer or a promise that runs now was given in; undefined outside one. */
+  private timer: { readonly frame: Frame | undefined } | undefined;
+  /** Whether what a component renders when its timer calls it again is being worked out: once is enough. */
+  private repeating = false;
   /** What the handler being run does, and the event it runs with. */
   private tracing: Trace | undefined;
   private scenario: Scenario | undefined;
@@ -507,6 +513,8 @@ export class Interpreter {
     this.depth = 0;
     this.sure = true;
     this.optional = false;
+    this.timer = undefined;
+    this.repeating = false;
   }
 
   /** Run a handler with an event, and list what it does with it. What it renders is left out. */
@@ -1421,9 +1429,11 @@ export class Interpreter {
     let repeats = 0;
     for (let f = this.frame; f !== undefined; f = f.parent) if (f.fn === fn.node && ++repeats >= 1) break;
     if (repeats > 0 && name !== undefined) {
+      const again: RenderNode[] = [];
+      const value = this.runAgain(fn, args, call, file, again, name, direct);
       this.recursed.add(fn.node);
-      out.push({ kind: "opaque", call, file, frame: this.frame, why: "recursion" });
-      return UNKNOWN;
+      out.push({ kind: "opaque", call, file, frame: this.frame, why: "recursion", ...(onlyRecursion(again) ? {} : { again }) });
+      return value;
     }
     if (this.budget <= 0 || this.depth >= MAX_DEPTH) {
       out.push({ kind: "opaque", call, file, frame: this.frame, why: "budget" });
@@ -1438,6 +1448,25 @@ export class Interpreter {
     if (name !== undefined && this.recursed.delete(fn.node) && onlyRecursion(out.slice(start))) out.length = start;
     this.depth--;
     this.frame = frame;
+    return value;
+  }
+
+  /**
+   * Run a component its own timer calls: that call starts after rendering, so
+   * what it creates has no parent even when the first call's elements had one.
+   * One that calls itself while it renders stays cut off.
+   */
+  private runAgain(fn: Closure, args: readonly Value[], call: CallNode, file: TreeFile, out: RenderNode[], name: string, direct: boolean): Value {
+    const { timer, frame } = this;
+    if (timer === undefined || this.repeating || this.budget <= 0 || this.depth >= MAX_DEPTH) return UNKNOWN;
+    for (let f = frame; f !== undefined && f !== timer.frame; f = f.parent) if (f.fn === fn.node) return UNKNOWN;
+    this.repeating = true;
+    this.frame = { call, file, fn: fn.node, fnFile: fn.file, name, direct, parent: frame };
+    this.depth++;
+    const value = this.run(fn, args, out);
+    this.depth--;
+    this.frame = frame;
+    this.repeating = false;
     return value;
   }
 
@@ -1766,14 +1795,16 @@ export class Interpreter {
     const count = DEFERRING.get(name) ?? 0;
     const passed = name === "setTimeout" || name === "setInterval" ? args.slice(2) : name === "requestAnimationFrame" ? [NUMBER] : name === "then" || name === "catch" ? [UNKNOWN] : [];
     const body: RenderNode[] = [];
-    const late = this.late;
+    const { late, timer } = this;
     this.late = true;
+    this.timer = { frame: this.frame };
     for (const fn of args.slice(0, count)) {
       const value = this.maybe(() => this.callback(fn, passed, call, file, body));
       // load().then(() => div()) hands its element on, to code that may place it
       if (!this.isDiscarded(file, call)) this.escape(value);
     }
     this.late = late;
+    this.timer = timer;
     if (body.length > 0) out.push({ kind: "detached", call, file, via: "deferred", frame: this.frame, body });
   }
 
@@ -2015,7 +2046,7 @@ export class Interpreter {
 
 /** Whether nodes hold nothing but functions calling themselves. */
 function onlyRecursion(nodes: readonly RenderNode[]): boolean {
-  return nodes.every((n) => (n.kind === "opaque" ? n.why === "recursion" : n.kind === "alt" ? n.branches.every(onlyRecursion) : n.kind !== "element" && onlyRecursion(n.body)));
+  return nodes.every((n) => (n.kind === "opaque" ? n.why === "recursion" && n.again === undefined : n.kind === "alt" ? n.branches.every(onlyRecursion) : n.kind !== "element" && onlyRecursion(n.body)));
 }
 
 function text(n: TsNode, file: TreeFile): string {

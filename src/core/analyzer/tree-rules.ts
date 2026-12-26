@@ -245,7 +245,9 @@ export class TreeRules {
         if (!direct && from === -1) continue;
         // Reported by the function both elements are in, when it is checked by itself
         const inside = finding.with !== undefined ? path.slice(0, split) : path;
-        if (inside.some((f) => {
+        // (a timer's callback is wrong where it is written, whatever the components it calls do with timers of their own)
+        const own = finding.code === "W103" && finding.spot !== undefined && inRoot(finding.spot.file, finding.spot.node);
+        if (!own && inside.some((f) => {
           const inner = this.enclosingFunction(f.fn) === undefined && f.fn !== fn ? this.rootOf(f.fnFile, f.fn) : undefined;
           return inner !== undefined && this.reports(inner, key);
         })) continue;
@@ -403,6 +405,7 @@ function headScopes(nodes: readonly RenderNode[], atTop: boolean, found: Finding
  * W103: an element the callback of a timer or a promise creates. Rendering has
  * ended by the time it runs, so the element has no parent and lands at the end
  * of `document.body`. One that code has a reference to may be placed by it.
+ * A component that calls itself from its timer is followed into that call.
  */
 function orphans(nodes: readonly RenderNode[], found: Finding[]): void {
   const go = (list: readonly RenderNode[], timer: RenderDetached | undefined): void => {
@@ -410,6 +413,7 @@ function orphans(nodes: readonly RenderNode[], found: Finding[]): void {
       if (n.kind === "alt") for (const b of n.branches) go(b, timer);
       else if (n.kind === "opt" || n.kind === "repeat") go(n.body, timer);
       else if (n.kind === "detached") go(n.body, n.via === "deferred" ? n : undefined);
+      else if (n.kind === "opaque") { if (timer !== undefined && n.again !== undefined) go(n.again, timer); }
       else if (n.kind === "element") {
         if (timer !== undefined && !n.escaped && !PLACES_ITSELF.has(n.tag)) add(n, timer);
         go(n.children, undefined);

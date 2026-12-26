@@ -325,7 +325,7 @@ main(() => {
 });
 ```
 
-For data you load, [`resource`](guide/reactivity.md#async-data) keeps that signal for you. `fia-analyzer` follows the functions the callback calls, and leaves out an element your code places itself (`list.append(li("New"))`) or renders with `mount()`. An element created after an `await`, or in an event handler, has no parent either; `fia/dev` reports those as they happen.
+For data you load, [`resource`](guide/reactivity.md#async-data) keeps that signal for you. `fia-analyzer` follows the functions the callback calls, also when a component calls itself again from its own timer, and leaves out an element your code places itself (`list.append(li("New"))`) or renders with `mount()`. An element created after an `await`, or in an event handler, has no parent either; `fia/dev` reports those as they happen.
 
 ### W104
 
