@@ -200,6 +200,22 @@ const unknown = (nodes: readonly RenderNode[]): string[] => nodes.flatMap((n) =>
 
 const RUNS = 40;
 const NAME = "property: a render tree allows what the component renders";
+/** Found by the property: the timer's only content is the component itself. */
+const RECURSIVE: Program = {
+  name: "recursive",
+  source: `import { p, div } from "${resolve(import.meta.dir, "../mod.ts")}";
+export function C0(): void {
+Again();
+div(() => Poll());
+}
+function Again(): void {
+p("x");
+setTimeout(() => { Again(); }, 10);
+}
+function Poll(): void { setTimeout(() => { Poll(); }, 10); }
+export const connect = (): void => {};
+`,
+};
 interface Ready { readonly tree: readonly RenderNode[]; readonly module: Record<string, unknown> }
 
 describe("render tree (property)", () => {
@@ -212,6 +228,7 @@ describe("render tree (property)", () => {
     mkdirSync(join(dir, "src"));
     const programs: Program[] = [];
     checkProperty(NAME, { runs: RUNS, generate, check: (p) => { programs.push(p); } });
+    programs.push(RECURSIVE);
     writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({
       compilerOptions: { strict: true, target: "ES2024", module: "ESNext", moduleResolution: "bundler", lib: ["ES2024", "DOM"], types: [], noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true },
       include: ["src/*.ts"],
@@ -234,6 +251,11 @@ describe("render tree (property)", () => {
     }
   }, 120_000);
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("a timer in which a component calls itself is in its tree, and one that renders nothing isn't", () => {
+    const timers = deferred(ready.get(RECURSIVE.source)!.tree);
+    expect(timers.map(opaque)).toEqual([["recursion"]]);
+  });
 
   test(NAME, () => {
     checkProperty(NAME, {

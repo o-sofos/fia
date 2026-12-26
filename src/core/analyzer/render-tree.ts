@@ -1774,7 +1774,7 @@ export class Interpreter {
       if (!this.isDiscarded(file, call)) this.escape(value);
     }
     this.late = late;
-    if (!onlyRecursion(body)) out.push({ kind: "detached", call, file, via: "deferred", frame: this.frame, body });
+    if (body.length > 0) out.push({ kind: "detached", call, file, via: "deferred", frame: this.frame, body });
   }
 
   /** Whether nothing gets what a call returns: it is a statement, also when awaited or followed by `.catch()` or `.finally()`. */
