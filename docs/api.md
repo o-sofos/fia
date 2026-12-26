@@ -1016,7 +1016,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L547)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L550)
 
 
 ### `audit` {#audit}
@@ -1067,7 +1067,10 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
 - **W101**: `$e()` at the top level of a module, outside any owner.
 - **W102**: a computed `$(() => ...)` that writes a signal.
 - **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
-  (`head()` and `body()` are meant for the top level, so they aren't reported).
+  (`head()` and `body()` are meant for the top level, so they aren't reported),
+  or an element created in the callback of `setTimeout`, `setInterval`,
+  `requestAnimationFrame`, `queueMicrotask` or a promise's `then`, `catch`
+  or `finally`, directly or through helper functions: rendering has ended by then.
 - **W104**: a writable signal read in the arguments of an element or
   control-flow call (`p(count.value)`), which shows its first value forever.
 - **W106**: an effect that writes a signal it also reads.
@@ -1147,7 +1150,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L376)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L379)
 
 
 ### `CheckCache` {#CheckCache}
@@ -1245,7 +1248,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L445)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L448)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -1319,7 +1322,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L489)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L492)
 
 
 ### `formatProblem` {#formatProblem}
@@ -1347,7 +1350,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L520)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L523)
 
 
 ### `isErr` {#isErr}
@@ -2464,7 +2467,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L398)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L401)
 
 
 ### `CheckFix` {#CheckFix}
@@ -2507,7 +2510,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L458)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L461)
 
 
 ### `CheckOptions` {#CheckOptions}

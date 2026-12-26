@@ -26,7 +26,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
 | [W101](#w101) | `fia-analyzer` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
 | [W102](#w102) | `fia-analyzer` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
-| [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there. An element created outside a parent some other way is reported by fia/dev. |
+| [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
 | [W104](#w104) | `fia-analyzer` | In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
 | [W106](#w106) | `fia-analyzer` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
@@ -301,6 +301,31 @@ const mounted = mount(() => div(() => {
 }), "#app");
 if (!mounted.ok) console.error(mounted.error.message);
 ```
+
+**A timer or a promise creates elements too late.** An element's parent is the one being rendered when you call it. The callback of `setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`, `.then()`, `.catch()` or `.finally()` runs after that has ended, so what it creates lands at the end of the page, wherever the callback is written:
+
+```ts
+main(() => {
+  h1("Dashboard");
+  setTimeout(() => {
+    h2("Late"); // ❌ W103: appended to document.body, after main
+  }, 100);
+});
+```
+
+Write a signal in the callback, and render from it where the element belongs:
+
+```ts
+const ready = $(Mut(false));
+setTimeout(() => { ready.value = true; }, 100);
+
+main(() => {
+  h1("Dashboard");
+  Show(ready, () => h2("Late")); // ✅ inside main
+});
+```
+
+For data you load, [`resource`](guide/reactivity.md#async-data) keeps that signal for you. `fia-analyzer` follows the functions the callback calls, and leaves out an element your code places itself (`list.append(li("New"))`) or renders with `mount()`. An element created after an `await`, or in an event handler, has no parent either; `fia/dev` reports those as they happen.
 
 ### W104
 

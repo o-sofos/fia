@@ -25,7 +25,7 @@ import { accessibility } from "./a11y";
 import { fixesAtCall, fixesFor, writerOf, type CheckFix, type Hint } from "./fixes";
 import { events, layOut, leaks, listenersOf } from "./event-rules";
 import { singleKeys } from "./keyboard";
-import { alternatives, declKey, truthy, type FnNode, type Frame, type Interpreter, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
+import { alternatives, declKey, truthy, type FnNode, type Frame, type Interpreter, type RenderDetached, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 
 /** A place in a file. */
 export interface Spot {
@@ -331,6 +331,7 @@ function headingLevel(el: RenderElement): number | undefined {
 export function findings(nodes: readonly RenderNode[], atTop: boolean, interpreter: Interpreter): Finding[] {
   const found: Finding[] = [];
   headScopes(nodes, atTop, found);
+  orphans(nodes, found);
   nesting(nodes, found);
   // At the top level each statement is on its own: an element there has no page around it (W103)
   if (atTop) for (const n of nodes) headings([n], found);
@@ -397,6 +398,42 @@ function headScopes(nodes: readonly RenderNode[], atTop: boolean, found: Finding
     for (const el of loose) found.push({ code: "W113", at: el, with: other, hints: [{ kind: "gone", why: "it belongs in head()" }], message: (name) => `This function calls both ${name(el)} (head-only) and body content (${name(other)}). Move ${name(el).split(" → ")[0]} into head(() => ...).` });
   }
 }
+
+/**
+ * W103: an element the callback of a timer or a promise creates. Rendering has
+ * ended by the time it runs, so the element has no parent and lands at the end
+ * of `document.body`. One that code has a reference to may be placed by it.
+ */
+function orphans(nodes: readonly RenderNode[], found: Finding[]): void {
+  const go = (list: readonly RenderNode[], timer: RenderDetached | undefined): void => {
+    for (const n of list) {
+      if (n.kind === "alt") for (const b of n.branches) go(b, timer);
+      else if (n.kind === "opt" || n.kind === "repeat") go(n.body, timer);
+      else if (n.kind === "detached") go(n.body, n.via === "deferred" ? n : undefined);
+      else if (n.kind === "element") {
+        if (timer !== undefined && !n.escaped && !PLACES_ITSELF.has(n.tag)) add(n, timer);
+        go(n.children, undefined);
+      }
+    }
+  };
+  const add = (el: RenderElement, timer: RenderDetached): void => {
+    // The call in the callback that leads to the element is the one to move
+    let call: TsNode = el.call;
+    let { file } = el;
+    for (let f = el.frame; f !== undefined && f !== timer.frame; f = f.parent) { call = f.call; file = f.file; }
+    const callee = timer.call.expression.getText(timer.file.file);
+    const by = callee.split(".").pop() ?? callee;
+    const how = by === "then" || by === "catch" || by === "finally" ? `.${by}()` : `${by}()`;
+    found.push({
+      code: "W103", at: el, with: undefined, spot: { node: call, file },
+      related: [{ spot: { node: timer.call.expression, file: timer.file }, says: "this runs its callback after rendering has ended" }],
+      message: (name) => `${name(el)} is created in a ${how} callback, which runs after rendering has ended, so it has no parent and is appended to document.body. Write a signal in the callback instead, and render this from it with Show() or Each(), inside the element it belongs to.`,
+    });
+  };
+  go(nodes, undefined);
+}
+/** `html()`, `head()` and `body()` render into the page's own elements; those only `head()` can hold are W113's to report. */
+const PLACES_ITSELF: ReadonlySet<string> = new Set(["html:html", "html:head", "html:body", "html:title", "html:base", "html:meta", "html:link"]);
 
 /** Whether an element may be right inside another, as far as those two go. */
 const fits = (child: QualTag, parent: QualTag): boolean =>

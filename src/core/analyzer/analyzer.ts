@@ -297,7 +297,10 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  * - **W101**: `$e()` at the top level of a module, outside any owner.
  * - **W102**: a computed `$(() => ...)` that writes a signal.
  * - **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
- *   (`head()` and `body()` are meant for the top level, so they aren't reported).
+ *   (`head()` and `body()` are meant for the top level, so they aren't reported),
+ *   or an element created in the callback of `setTimeout`, `setInterval`,
+ *   `requestAnimationFrame`, `queueMicrotask` or a promise's `then`, `catch`
+ *   or `finally`, directly or through helper functions: rendering has ended by then.
  * - **W104**: a writable signal read in the arguments of an element or
  *   control-flow call (`p(count.value)`), which shows its first value forever.
  * - **W106**: an effect that writes a signal it also reads.

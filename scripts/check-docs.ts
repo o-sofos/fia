@@ -303,14 +303,14 @@ await time("samples", async () => {
   // reports. A deliberate one is marked like a deliberate type error: a line
   // with "❌ W104" must fail with that code, as @ts-expect-error must fail.
   // Samples are fragments of a component's body, so the rules about the top
-  // level of a module (W101, W103) don't apply to them.
+  // level of a module (W101, and W103 there) don't apply to them.
   const tsApi = new API({ cwd: ROOT });
   try {
     // The samples live under node_modules/.cache, which check() skips by default
     const include = (file: string): boolean => file.startsWith(dir + "/");
     const found = new Set<string>();
     for (const problem of await check({ api: tsApi, SyntaxKind, project: join(dir, "tsconfig.json"), include })) {
-      if (problem.code === "W101" || problem.code === "W103") continue;
+      if (problem.code === "W101" || (problem.code === "W103" && problem.message.includes("at the top level of the module"))) continue;
       const name = problem.file.split(/[\\/]/).pop()!;
       const sample = files.get(name);
       if (!sample) continue;

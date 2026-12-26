@@ -145,7 +145,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 |---|---|
 | [W101](../errors.md#w101) | `$e()` at the top level of a module, where nothing owns or disposes it |
 | [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal |
-| [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` at the top level of a module, with no parent |
+| [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` with no parent: at the top level of a module, or an element created in the callback of a timer or a promise |
 | [W104](../errors.md#w104) | a writable signal read in the arguments of an element or control-flow call: `p(count.value)`, `div({ class: open.value ? ... })` |
 | [W106](../errors.md#w106) | an effect that writes a signal it also reads |
 | [W109](../errors.md#w109) | a `Result` or `Promise<Result>` discarded without handling (including `void`) |

@@ -8,6 +8,8 @@
  *
  * - every DOM a program produces is one its render tree allows: the same
  *   elements in the same order, with text and `title` values the tree admits
+ * - what a timer's callback creates lands in `document.body`, not in the
+ *   component, and is something the tree says a timer creates (W103)
  * - the tree is not vague: nothing is opaque but recursion and callbacks the
  *   caller passes in, and it knows something about every text and title
  */
@@ -73,6 +75,7 @@ class Writer {
       [1, () => `${this.cond()} && b(${this.str()});`],
       [1, () => "slot?.();"],
       [1, () => `fragment(${inner()});`],
+      [1, () => `setTimeout(${inner()}, 10);`],
       [1, () => `NAMES.forEach((name) => p(name));`],
       [1, () => `[${this.str()}, ${this.str()}].map((item) => { b(item); ${r.bool() ? "span(item);" : ""} });`],
       [1, () => `for (const item of NAMES) { em(item); }`],
@@ -165,10 +168,18 @@ function show(nodes: readonly RenderNode[], indent = ""): string {
   }).join("");
 }
 
+/** What the callbacks of timers create, one entry for each `setTimeout` the tree has. */
+const deferred = (nodes: readonly RenderNode[]): (readonly RenderNode[])[] => nodes.flatMap((n) =>
+  n.kind === "opaque" ? [] : n.kind === "element" ? deferred(n.children) : n.kind === "alt" ? n.branches.flatMap(deferred)
+    : [...(n.kind === "detached" && n.via === "deferred" ? [n.body] : []), ...deferred(n.body)]);
+
+/** The timers the running program set, for the test to run when rendering has ended. */
+const timers: (() => void)[] = [];
+
 /** Run a program and return its exports. Not imported as a file: it would count as source in the coverage report. */
 function run(source: string): Record<string, unknown> {
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(source.replace(/^import .*$/m, "").replace(/^export /gm, ""));
-  return new Function("fia", `const { $, Mut, Each, Match, Show, fragment, div, section, article, main, span, p, b, em, h2 } = fia;\n${js}\nreturn { C0, connect };`)(fia) as Record<string, unknown>;
+  return new Function("fia", "setTimeout", `const { $, Mut, Each, Match, Show, fragment, div, section, article, main, span, p, b, em, h2 } = fia;\n${js}\nreturn { C0, connect };`)(fia, (fn: () => void) => { timers.push(fn); }) as Record<string, unknown>;
 }
 
 const opaque = (nodes: readonly RenderNode[]): string[] => nodes.flatMap((n) =>
@@ -234,12 +245,27 @@ describe("render tree (property)", () => {
         const C0 = module["C0"] as (input: object, slot?: () => void) => void;
         const connect = module["connect"] as (on: unknown, view: unknown) => void;
         for (const flag of [true, false]) for (const n of [0, 1, 3]) for (const more of [true, false]) {
+          timers.length = 0;
           connect($(Mut(flag)), $(Mut(more ? "a" : "b")));
           const ui = render(() => C0({ text: more ? "t" : "u", n, flag, ...(more ? { extra: "e", opts: { label: "L", dense: true } } : {}) }));
           const els = [...ui.container.children];
           if (!reach(tree, els, new Set([0])).has(els.length)) {
             throw new Error(`with flag=${flag} n=${n} more=${more} it renders\n${ui.html()}\nbut the tree is\n${show(tree)}`);
           }
+          const inside = ui.html();
+          const before = document.body.children.length;
+          const allowed = deferred(tree);
+          // A component that calls itself is left out of the tree, and so are its timers
+          const cut = opaque(tree).includes("recursion");
+          for (let i = 0; i < timers.length; i++) {
+            timers[i]!();
+            const late = [...document.body.children].slice(before);
+            if (late.length > 0 && !cut && !allowed.some((body) => reach(body, late, new Set([0])).has(late.length))) {
+              throw new Error(`with flag=${flag} n=${n} more=${more} a timer renders\n${late.map((el) => el.outerHTML).join("\n")}\nbut the tree is\n${show(tree)}`);
+            }
+            for (const el of late) el.remove();
+          }
+          expect(ui.html()).toBe(inside);
           ui.dispose();
         }
         expect(opaque(tree).filter((why) => why !== "recursion" && why !== "param")).toEqual([]);

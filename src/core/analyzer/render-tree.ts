@@ -268,8 +268,12 @@ export interface RenderBranches { readonly kind: "alt"; readonly branches: reado
 export interface RenderOptional { readonly kind: "opt"; readonly body: readonly RenderNode[] }
 /** Content rendered any number of times: `Each`, `.map()`, a loop. */
 export interface RenderRepeat { readonly kind: "repeat"; readonly body: readonly RenderNode[]; /** Whether it is once at most: its list has one item. */ readonly single?: boolean }
-/** Content rendered into another part of the document: `Portal`, `mount`, and what an effect or `onMount` creates. */
-export interface RenderDetached { readonly kind: "detached"; readonly call: CallNode; readonly file: TreeFile; readonly via: "Portal" | "mount" | "later"; readonly frame: Frame | undefined; readonly body: readonly RenderNode[] }
+/**
+ * Content rendered into another part of the document: `Portal`, `mount`, and
+ * what an effect or `onMount` creates. `deferred`: what the callback of a
+ * timer or a promise creates, after rendering ended, so with no parent at all.
+ */
+export interface RenderDetached { readonly kind: "detached"; readonly call: CallNode; readonly file: TreeFile; readonly via: "Portal" | "mount" | "later" | "deferred"; readonly frame: Frame | undefined; readonly body: readonly RenderNode[] }
 /** Something that may render content the source doesn't show. */
 export interface RenderOpaque {
   readonly kind: "opaque";
@@ -367,6 +371,12 @@ const MAX_DEPTH = 48;
 
 /** Array, Set and Map methods that call their callback once per item, at once. */
 const ITERATING = new Set(["forEach", "map", "flatMap", "filter", "reduce", "reduceRight", "some", "every", "find", "findIndex", "findLast", "findLastIndex", "from"]);
+/**
+ * Functions and methods that always call their callbacks after the code that
+ * called them has ended, with how many callbacks they take: by then the
+ * element that code was rendering is no longer the parent.
+ */
+const DEFERRING: ReadonlyMap<string, number> = new Map([["setTimeout", 1], ["setInterval", 1], ["requestAnimationFrame", 1], ["queueMicrotask", 1], ["then", 2], ["catch", 1], ["finally", 1]]);
 /** DOM methods that change an element's content, attributes or place. */
 const CHANGES = new Set(["append", "appendChild", "prepend", "insertBefore", "replaceChildren", "replaceChild", "replaceWith", "before", "after", "remove", "insertAdjacentElement", "insertAdjacentHTML", "insertAdjacentText", "setAttribute", "removeAttribute", "toggleAttribute", "attachShadow", "setHTMLUnsafe", "setHTML"]);
 /** Methods of an event that change what happens next. */
@@ -1436,7 +1446,12 @@ export class Interpreter {
     this.budget--;
     const kind = file.fia.get(call);
     const args = (): Value[] => call.arguments.map((a) => {
-      if (a.kind === K.SpreadElement) { this.eval(file, (a as ExpressionHolder).expression, env, out); return UNKNOWN; }
+      if (a.kind === K.SpreadElement) {
+        const spread = this.eval(file, (a as ExpressionHolder).expression, env, out);
+        // list.append(...rows)
+        if (file.libOf.has(call)) this.escape(spread);
+        return UNKNOWN;
+      }
       return this.refine(file, a, this.eval(file, a, env, out));
     });
 
@@ -1746,7 +1761,35 @@ export class Interpreter {
     return file.types.get(call) ?? UNKNOWN;
   }
 
-  /** A method of the JavaScript or DOM library: it renders only through a callback it calls at once. */
+  /** The callbacks of a timer or a promise: they run after rendering, so what they create has no parent. */
+  private deferred(file: TreeFile, call: CallNode, name: string, args: readonly Value[], out: RenderNode[]): void {
+    const count = DEFERRING.get(name) ?? 0;
+    const passed = name === "setTimeout" || name === "setInterval" ? args.slice(2) : name === "requestAnimationFrame" ? [NUMBER] : name === "then" || name === "catch" ? [UNKNOWN] : [];
+    const body: RenderNode[] = [];
+    const late = this.late;
+    this.late = true;
+    for (const fn of args.slice(0, count)) {
+      const value = this.maybe(() => this.callback(fn, passed, call, file, body));
+      // load().then(() => div()) hands its element on, to code that may place it
+      if (!this.isDiscarded(file, call)) this.escape(value);
+    }
+    this.late = late;
+    if (!onlyRecursion(body)) out.push({ kind: "detached", call, file, via: "deferred", frame: this.frame, body });
+  }
+
+  /** Whether nothing gets what a call returns: it is a statement, also when awaited or followed by `.catch()` or `.finally()`. */
+  private isDiscarded(file: TreeFile, call: CallNode): boolean {
+    const K = this.K;
+    for (let n: TsNode = call, p = n.parent; p !== undefined; n = p, p = n.parent) {
+      if (p.kind === K.ExpressionStatement) return true;
+      if (p.kind === K.PropertyAccessExpression ? !/^(?:catch|finally)$/.test((p as AccessNode).name.getText(file.file))
+        : p.kind === K.CallExpression ? (p as CallNode).expression !== n
+        : p.kind !== K.AwaitExpression && p.kind !== K.VoidExpression && p.kind !== K.ParenthesizedExpression) return false;
+    }
+    return false;
+  }
+
+  /** A method of the JavaScript or DOM library: it renders only through a callback it calls at once, or once rendering has ended. */
   private library(file: TreeFile, call: CallNode, name: string, receiver: Value | undefined, args: readonly Value[], out: RenderNode[], env: Env): Value {
     this.libraryAct(file, call, name, receiver, args, env);
     if (name === "addEventListener" && this.tracing === undefined && args[1] !== undefined && file.globalListeners.some((g) => g.call === call)) {
@@ -1785,6 +1828,7 @@ export class Interpreter {
       }
     }
     if (name !== "addEventListener") for (const a of args) this.escape(a);
+    if (DEFERRING.has(name) && this.tracing === undefined) this.deferred(file, call, name, args, out);
     if (ITERATING.has(name)) {
       const fn = args.find((a) => a.k === "fn");
       if (fn !== undefined) {

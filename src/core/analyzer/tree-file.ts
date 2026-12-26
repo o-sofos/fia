@@ -18,6 +18,9 @@ export const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|
 /** Fia's other modules with functions that run a callback. */
 const FIA_HELPER_FILE = /(?:^|\/)core\/(?:reactivity\/reactivity|context\/context|result\/result)(?:\.d)?\.ts$/i;
 const LIB_FILE = /(?:^|\/)lib\.[\w.]+\.d\.ts$/;
+/** Where Bun's and Node's types declare the global timers, which then hide the DOM library's (not `node:timers/promises`). */
+const TIMER_FILE = /(?:^|\/)(?:bun-types\/globals|@types\/node\/(?:web-globals\/)?(?:timers|globals))\.d\.ts$/;
+const TIMERS = new Set(["setTimeout", "setInterval", "queueMicrotask"]);
 const CONTROL = new Set(["Show", "Each", "Match", "Portal"]);
 const MOUNT = new Set(["mount", "hydrate"]);
 const HEAD_ONLY_FACTORIES = new Set(["TitleElementFactory", "BaseElementFactory", "LinkElementFactory", "MetaElementFactory"]);
@@ -106,7 +109,7 @@ export class TypeFacts {
       return { ...NOTHING, kind, factory: symbol.name, tag: await this.readTag(type, symbol) };
     }
     if (kind !== undefined) return { ...NOTHING, kind };
-    if (LIB_FILE.test(decl.path)) return { ...NOTHING, lib: symbol.name };
+    if (LIB_FILE.test(decl.path) || (TIMERS.has(symbol.name) && TIMER_FILE.test(decl.path))) return { ...NOTHING, lib: symbol.name };
     if (FIA_HELPER_FILE.test(decl.path)) return { ...NOTHING, helper: symbol.name };
     if (!defaultInclude(decl.path)) return NOTHING;
     return { ...NOTHING, target: await this.refOf(symbol) };

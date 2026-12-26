@@ -2184,7 +2184,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 |---|---|
 | [W101](../errors.md#w101) | `$e()` at the top level of a module, where nothing owns or disposes it |
 | [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal |
-| [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` at the top level of a module, with no parent |
+| [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` with no parent: at the top level of a module, or an element created in the callback of a timer or a promise |
 | [W104](../errors.md#w104) | a writable signal read in the arguments of an element or control-flow call: `p(count.value)`, `div({ class: open.value ? ... })` |
 | [W106](../errors.md#w106) | an effect that writes a signal it also reads |
 | [W109](../errors.md#w109) | a `Result` or `Promise<Result>` discarded without handling (including `void`) |
@@ -4463,7 +4463,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L547)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L550)
 
 
 ### `audit` {#audit}
@@ -4514,7 +4514,10 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
 - **W101**: `$e()` at the top level of a module, outside any owner.
 - **W102**: a computed `$(() => ...)` that writes a signal.
 - **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
-  (`head()` and `body()` are meant for the top level, so they aren't reported).
+  (`head()` and `body()` are meant for the top level, so they aren't reported),
+  or an element created in the callback of `setTimeout`, `setInterval`,
+  `requestAnimationFrame`, `queueMicrotask` or a promise's `then`, `catch`
+  or `finally`, directly or through helper functions: rendering has ended by then.
 - **W104**: a writable signal read in the arguments of an element or
   control-flow call (`p(count.value)`), which shows its first value forever.
 - **W106**: an effect that writes a signal it also reads.
@@ -4594,7 +4597,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L376)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L379)
 
 
 ### `CheckCache` {#CheckCache}
@@ -4692,7 +4695,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L445)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L448)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4766,7 +4769,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L489)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L492)
 
 
 ### `formatProblem` {#formatProblem}
@@ -4794,7 +4797,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L520)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L523)
 
 
 ### `isErr` {#isErr}
@@ -5911,7 +5914,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L398)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L401)
 
 
 ### `CheckFix` {#CheckFix}
@@ -5954,7 +5957,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L458)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L461)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -7864,7 +7867,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
 | [W101](#w101) | `fia-analyzer` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
 | [W102](#w102) | `fia-analyzer` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
-| [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there. An element created outside a parent some other way is reported by fia/dev. |
+| [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
 | [W104](#w104) | `fia-analyzer` | In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
 | [W106](#w106) | `fia-analyzer` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
@@ -8137,6 +8140,31 @@ const mounted = mount(() => div(() => {
 }), "#app");
 if (!mounted.ok) console.error(mounted.error.message);
 ```
+
+**A timer or a promise creates elements too late.** An element's parent is the one being rendered when you call it. The callback of `setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`, `.then()`, `.catch()` or `.finally()` runs after that has ended, so what it creates lands at the end of the page, wherever the callback is written:
+
+```ts
+main(() => {
+  h1("Dashboard");
+  setTimeout(() => {
+    h2("Late"); // ❌ W103: appended to document.body, after main
+  }, 100);
+});
+```
+
+Write a signal in the callback, and render from it where the element belongs:
+
+```ts
+const ready = $(Mut(false));
+setTimeout(() => { ready.value = true; }, 100);
+
+main(() => {
+  h1("Dashboard");
+  Show(ready, () => h2("Late")); // ✅ inside main
+});
+```
+
+For data you load, [`resource`](guide/reactivity.md#async-data) keeps that signal for you. `fia-analyzer` follows the functions the callback calls, and leaves out an element your code places itself (`list.append(li("New"))`) or renders with `mount()`. An element created after an `await`, or in an event handler, has no parent either; `fia/dev` reports those as they happen.
 
 ### W104
 

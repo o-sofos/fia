@@ -25,6 +25,101 @@ export const stop = root((dispose) => { $e(() => console.log(count.value)); retu
 const mounted = mount(() => p(count), "#app");
 if (!mounted.ok) console.error(mounted.error.message);
 `,
+  "deferred.ts": `
+import { $, $e, Mut, Show, Each, Portal, body, button, div, fragment, h1, h2, li, main, mount, p, root, span, ul } from "fia";
+import { Late, Notice } from "./deferred-parts";
+interface User { readonly name: string }
+declare function load(): Promise<User>;
+declare const rows: HTMLElement;
+const renderh2 = () => { h2("Late"); };
+const Pair = (text: string) => { p(text); p(text); };
+const Row = (text: string) => li(text);
+body(() => {
+  setTimeout(() => {
+    renderh2(); // W103
+  }, 100);
+  main(() => {
+    h1("Dashboard");
+  });
+});
+export function Timers(ready: boolean, onDone: () => void) {
+  div(() => {
+    setTimeout(() => { p("late"); }, 100); // W103
+    setTimeout(() => p("late"), 100); // W103
+    setTimeout(renderh2, 100); // W103
+    window.setTimeout(() => { p("late"); }); // W103
+    setInterval(() => { p("tick"); }, 1000); // W103
+    requestAnimationFrame(() => { p("frame"); }); // W103
+    queueMicrotask(() => { p("soon"); }); // W103
+    setTimeout(() => { if (ready) p("maybe"); }); // W103
+    setTimeout(() => { for (const n of [1, 2]) Pair(String(n)); }); // W103
+    setTimeout(() => { fragment(() => { p("in a fragment"); }); }); // W103
+    setTimeout(() => { root(() => { p("owned"); }); }); // W103
+    setTimeout((text: string) => { p(text); }, 10, "passed"); // W103
+    setTimeout(() => {
+      div(() => { // W103
+        p("only the outermost has no parent");
+      });
+      Show(() => ready, () => p("shown")); // W103
+    });
+    setTimeout(onDone, 100);
+  });
+}
+export function Promises() {
+  div(() => {
+    void load().then((user) => { p(user.name); }); // W103
+    void load().then((user) => p(user.name)).catch(() => {}); // W103
+    void load().then(() => {}, () => { p("failed"); }); // W103
+    load().catch(() => { p("failed"); }); // W103
+    void load().finally(() => { p("done"); }); // W103
+    void load().then(async () => { await load(); p("after more"); }); // W103
+    button("Save", () => { void load().then(() => { p("saved"); }); }); // W103
+  });
+}
+export function Nested() {
+  const later = () => { setTimeout(() => { p("from a helper"); }); }; // W103
+  div(() => { later(); later(); });
+  Late();
+}
+// Correct: the callback writes state, or gives what it creates a parent
+export function StateInstead() {
+  const user = $(Mut(""));
+  const items = $({ list: [] as string[] }, "list");
+  void load().then((loaded) => { user.value = loaded.name; items.list = [loaded.name]; });
+  div(() => {
+    Show(user, () => { p(user); });
+    ul(() => { Each(() => items.list, (item) => { li(item); }); });
+  });
+}
+export function Placed(host: HTMLElement) {
+  setTimeout(() => { mount(() => p("mounted"), host); });
+  setTimeout(() => { Portal(host, () => { p("in a portal"); }); });
+  setTimeout(() => { rows.append(li("appended")); });
+  setTimeout(() => { const row = Row("kept"); rows.prepend(row); });
+  setTimeout(() => { rows.append(...["a", "b"].map((text) => Row(text))); });
+  void load().then((user) => p(user.name)).then((el) => { host.append(el); });
+  setTimeout(() => { const probe = span("measured"); console.log(probe.offsetWidth); probe.remove(); });
+}
+export async function Handed(host: HTMLElement) {
+  const el = await load().then((user) => p(user.name));
+  host.append(el);
+}
+export function RunsAtOnce() {
+  div(() => { [1, 2].forEach((n) => { p(String(n)); }); });
+  $e(() => { console.log("no element"); });
+  setTimeout(function tick() { setTimeout(tick, 1000); });
+}
+export const Shown = () => { div(() => { Notice(); }); };
+`,
+  "deferred-parts.ts": `
+import { p } from "fia";
+export function Notice() { p("in place"); }
+export function Late() {
+  setTimeout(() => {
+    Notice(); // W103
+  }, 100);
+}
+`,
   "render-reads.ts": `
 import { $, Mut, p, div, button, Show, Each, untrack, svg, svgText } from "fia";
 const count = $(Mut(0));
@@ -1762,8 +1857,18 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W102: a computed that writes a signal", () => {
     expect(found("W102")).toEqual(expected("W102"));
   });
-  test("W103: an element or control flow at the top level of a module", () => {
+  test("W103: an element or control flow at the top level of a module, or an element made after rendering", () => {
     expect(found("W103")).toEqual(expected("W103"));
+  });
+  test("W103 names the way to an element a timer creates, and points to both", () => {
+    const line = 1 + FIXTURES["deferred.ts"]!.split("\n").findIndex((l) => l.includes("renderh2(); // W103"));
+    const problem = problems.find((p) => p.code === "W103" && p.file.endsWith("/deferred.ts") && p.line === line)!;
+    expect(problem.message).toStartWith("[Fia W103] renderh2() → h2() is created in a setTimeout() callback, which runs after rendering has ended");
+    expect(problem.related?.map((r) => `${r.line}: ${r.message}`)).toEqual([
+      "7: <h2> is rendered here",
+      `${line - 1}: this runs its callback after rendering has ended`,
+    ]);
+    expect(problems.find((p) => p.message.includes("p() is created in a .then() callback"))).toBeDefined();
   });
   test("W104: a writable signal read in the arguments of an element or control-flow call", () => {
     expect(found("W104")).toEqual(expected("W104"));
@@ -1886,6 +1991,21 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);
   });
+  test("W103: Bun's types declare the timers themselves, as in the starter template", async () => {
+    mkdirSync(join(dir, "bun"));
+    writeFileSync(join(dir, "bun.tsconfig.json"), JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { types: ["bun"], typeRoots: [resolve(import.meta.dir, "../../../node_modules/@types")] }, include: ["bun/*.ts"] }));
+    writeFileSync(join(dir, "bun/app.ts"), `import { div, p } from "fia";
+export const App = () => div(() => {
+  setTimeout(() => { p("late"); }, 10);
+  setInterval(() => { p("late"); }, 10);
+  queueMicrotask(() => { p("late"); });
+  requestAnimationFrame(() => { p("late"); });
+  void Promise.resolve().then(() => { p("late"); });
+});
+`);
+    const found = await check({ api: api!, SyntaxKind, project: "bun.tsconfig.json" });
+    expect(found.map((p) => `${p.line} ${p.code}`)).toEqual(["3 W103", "4 W103", "5 W103", "6 W103", "7 W103"]);
+  }, 30_000);
   test("with several projects open in one API, check() reads the one it's given", async () => {
     expect(await check({ api: api!, SyntaxKind, project: "clean.tsconfig.json" })).toEqual([]);
     expect(await check({ api: api!, SyntaxKind, project: "tsconfig.json" })).toHaveLength(problems.length);
