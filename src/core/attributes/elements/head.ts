@@ -3,16 +3,46 @@
  * Type-only module: adds zero runtime bytes.
  */
 
-import type { Bindable } from "../../reactivity/reactivity.ts";
+import type { Bindable, MaybeSignal } from "../../reactivity/reactivity.ts";
 import type { GlobalAttributes, StrictUnion } from "./common.ts";
 import type {
     CrossOrigin,
     FetchPriority,
     HttpEquiv,
     LinkAs,
+    ModulePreloadDestination,
     ReferrerPolicy,
     Target,
 } from "./enums.ts";
+
+// =============================================================================
+// TOKEN LISTS
+// =============================================================================
+
+/** `S` without the spaces around it. */
+type Trim<S extends string> = S extends ` ${infer R}` ? Trim<R> : S extends `${infer R} ` ? Trim<R> : S;
+
+/** The spaces `S` starts with. */
+type Indent<S extends string> = S extends ` ${infer R}` ? ` ${Indent<R>}` : "";
+
+/**
+ * Checks every token of a `Sep`-separated list against `Token`. A correct list
+ * resolves to itself. A wrong one resolves to the list up to its first wrong
+ * token, followed by each token allowed there, so the compile error names the
+ * fix. A `string` whose text isn't known at compile time passes.
+ */
+export type TokenList<S, Token extends string, Sep extends string = ",", Done extends string = ""> =
+    S extends string
+        ? string extends S
+            ? S
+            : S extends `${infer Head}${Sep}${infer Rest}`
+                ? Trim<Head> extends Token
+                    ? TokenList<Rest, Token, Sep, `${Done}${Head}${Sep}`>
+                    : `${Done}${Indent<Head>}${Token}`
+                : Trim<S> extends Token
+                    ? `${Done}${S}`
+                    : `${Done}${Indent<S>}${Token}`
+        : never;
 
 // =============================================================================
 // <base>
@@ -103,8 +133,8 @@ export interface LinkStylesheetAttrs extends BaseLinkAttrs {
     href: Bindable<string>;
     /** Whether the stylesheet is disabled. */
     disabled?: Bindable<boolean>;
-    /** MIME type of the stylesheet. */
-    type?: Bindable<"text/css" | (string & {})>;
+    /** MIME type of the stylesheet; browsers skip a stylesheet of any other type. */
+    type?: Bindable<"text/css">;
     as?: never;
     sizes?: never;
     imageSrcset?: never;
@@ -124,8 +154,8 @@ export interface LinkAlternateStylesheetAttrs extends BaseLinkAttrs {
     title: Bindable<string>;
     /** Whether the stylesheet is initially disabled. */
     disabled?: Bindable<boolean>;
-    /** MIME type of the stylesheet. */
-    type?: Bindable<"text/css" | (string & {})>;
+    /** MIME type of the stylesheet; browsers skip a stylesheet of any other type. */
+    type?: Bindable<"text/css">;
     as?: never;
     sizes?: never;
     imageSrcset?: never;
@@ -139,23 +169,24 @@ export interface LinkAlternateStylesheetAttrs extends BaseLinkAttrs {
 interface LinkPreloadBase extends BaseLinkAttrs {
     /** Relationship to the linked resource. */
     rel: Bindable<"preload">;
+    blocking?: never;
     sizes?: never;
     disabled?: never;
     color?: never;
 }
 
 /**
- * Attributes for `<link rel="preload" as="image">` with `href`.
+ * Attributes for `<link rel="preload" as="image">` with `href` only.
  */
 export interface LinkPreloadImageHrefAttrs extends LinkPreloadBase {
     /** Potential destination for a preload request. */
     as: Bindable<"image">;
     /** URL of the image to preload. */
     href: Bindable<string>;
-    /** Responsive image source set. */
-    imageSrcset?: Bindable<string>;
-    /** Responsive image sizes. */
-    imageSizes?: Bindable<string>;
+    /** MIME type of the image: browsers skip the preload of a type they don't support. */
+    type?: Bindable<`image/${string}`>;
+    imageSrcset?: never;
+    imageSizes?: never;
 }
 
 /**
@@ -166,6 +197,8 @@ export interface LinkPreloadImageSrcsetAttrs extends LinkPreloadBase {
     as: Bindable<"image">;
     /** Optional fallback URL when `imageSrcset` is provided. */
     href?: Bindable<string>;
+    /** MIME type of the image: browsers skip the preload of a type they don't support. */
+    type?: Bindable<`image/${string}`>;
     /** Responsive image source set. */
     imageSrcset: Bindable<string>;
     /** Responsive image sizes. */
@@ -173,16 +206,79 @@ export interface LinkPreloadImageSrcsetAttrs extends LinkPreloadBase {
 }
 
 /**
- * Attributes for `<link rel="preload">` for non-image destinations.
+ * Attributes shared by the preloads of anything but an image.
  */
-export interface LinkPreloadOtherAttrs extends LinkPreloadBase {
-    /** Potential destination for a preload request. */
-    as: Bindable<Exclude<LinkAs, "image">>;
+interface LinkPreloadFileBase extends LinkPreloadBase {
     /** URL of the resource to preload. */
     href: Bindable<string>;
     imageSrcset?: never;
     imageSizes?: never;
 }
+
+/**
+ * Attributes for `<link rel="preload" as="font">`. Browsers request fonts in
+ * anonymous CORS mode, so a preload without `crossOrigin` is never used and
+ * the font downloads twice.
+ */
+export interface LinkPreloadFontAttrs extends LinkPreloadFileBase {
+    /** Potential destination for a preload request. */
+    as: Bindable<"font">;
+    /** Required, for fonts on your own origin too: without it the font downloads twice. */
+    crossOrigin: MaybeSignal<"anonymous" | "">;
+    /** MIME type of the font, e.g. `"font/woff2"`. */
+    type?: Bindable<`font/${string}`>;
+}
+
+/**
+ * Attributes for `<link rel="preload" as="fetch">`. `fetch()` makes CORS
+ * requests, so a preload without `crossOrigin` is never used.
+ */
+export interface LinkPreloadFetchAttrs extends LinkPreloadFileBase {
+    /** Potential destination for a preload request. */
+    as: Bindable<"fetch">;
+    /** Required: without it `fetch()` can't use the preload and downloads again. */
+    crossOrigin: MaybeSignal<CrossOrigin>;
+}
+
+/**
+ * Attributes for `<link rel="preload" as="style">`.
+ */
+export interface LinkPreloadStyleAttrs extends LinkPreloadFileBase {
+    /** Potential destination for a preload request. */
+    as: Bindable<"style">;
+    /** MIME type of the stylesheet. */
+    type?: Bindable<"text/css">;
+}
+
+/**
+ * Attributes for `<link rel="preload" as="script">` (for an ES module, use `rel="modulepreload"`).
+ */
+export interface LinkPreloadScriptAttrs extends LinkPreloadFileBase {
+    /** Potential destination for a preload request. */
+    as: Bindable<"script">;
+    /** MIME type of the script. */
+    type?: Bindable<"text/javascript" | "application/javascript">;
+}
+
+/**
+ * Attributes for `<link rel="preload" as="track">`.
+ */
+export interface LinkPreloadTrackAttrs extends LinkPreloadFileBase {
+    /** Potential destination for a preload request. */
+    as: Bindable<"track">;
+    /** MIME type of the text track. */
+    type?: Bindable<"text/vtt">;
+}
+
+/**
+ * Attributes for `<link rel="preload">` for non-image destinations, discriminated by `as`.
+ */
+export type LinkPreloadOtherAttrs =
+    | LinkPreloadFontAttrs
+    | LinkPreloadFetchAttrs
+    | LinkPreloadStyleAttrs
+    | LinkPreloadScriptAttrs
+    | LinkPreloadTrackAttrs;
 
 /**
  * Attributes for `<link rel="preload">`.
@@ -201,7 +297,8 @@ export interface LinkModulepreloadAttrs extends BaseLinkAttrs {
     /** URL of the module script to preload. */
     href: Bindable<string>;
     /** Optional destination hint (defaults to `"script"`). */
-    as?: Bindable<LinkAs>;
+    as?: Bindable<ModulePreloadDestination>;
+    blocking?: never;
     sizes?: never;
     imageSrcset?: never;
     imageSizes?: never;
@@ -219,6 +316,8 @@ export interface LinkIconAttrs extends BaseLinkAttrs {
     href: Bindable<string>;
     /** Icon dimensions, e.g. `"32x32"`, `"16x16 32x32"`, or `"any"`. */
     sizes?: Bindable<LinkSizes>;
+    integrity?: never;
+    blocking?: never;
     as?: never;
     imageSrcset?: never;
     imageSizes?: never;
@@ -236,6 +335,8 @@ export interface LinkMaskIconAttrs extends BaseLinkAttrs {
     href: Bindable<string>;
     /** Mask icon tint color. */
     color?: Bindable<string>;
+    integrity?: never;
+    blocking?: never;
     as?: never;
     sizes?: never;
     imageSrcset?: never;
@@ -276,10 +377,10 @@ export interface LinkOriginHintAttrs extends GlobalAttributes {
 export interface LinkExpectAttrs extends GlobalAttributes {
     /** Relationship to the fragment. */
     rel: Bindable<"expect">;
-    /** Fragment identifier (e.g. `"#lead"`). */
-    href: Bindable<string>;
-    /** Render-blocking mode. */
-    blocking?: Bindable<"render">;
+    /** Fragment of the element to wait for (e.g. `"#lead"`). */
+    href: Bindable<`#${string}`>;
+    /** Required: an `expect` link that doesn't block rendering does nothing. */
+    blocking: Bindable<"render">;
     /** Media query determining when expectation applies. */
     media?: Bindable<string>;
     as?: never;
@@ -306,6 +407,10 @@ export interface LinkAlternateAttrs extends BaseLinkAttrs {
     href: Bindable<string>;
     /** MIME type of the alternate resource. */
     type?: Bindable<AlternateLinkType>;
+    crossOrigin?: never;
+    integrity?: never;
+    fetchPriority?: never;
+    blocking?: never;
     as?: never;
     sizes?: never;
     imageSrcset?: never;
@@ -333,13 +438,63 @@ export type LinkOtherRel =
     | "terms-of-service";
 
 /**
- * Attributes for standard `<link>` relationships without specialized props.
+ * Attributes for `<link rel="canonical">`. Search engines ignore a canonical
+ * link that carries `hreflang`, `media` or `type`, and nothing is fetched.
+ */
+export interface LinkCanonicalAttrs extends BaseLinkAttrs {
+    /** Relationship to the linked resource. */
+    rel: Bindable<"canonical">;
+    /** The page's preferred URL. */
+    href: Bindable<string>;
+    type?: never;
+    media?: never;
+    hreflang?: never;
+    crossOrigin?: never;
+    integrity?: never;
+    fetchPriority?: never;
+    blocking?: never;
+    sizes?: never;
+    imageSrcset?: never;
+    imageSizes?: never;
+    as?: never;
+    disabled?: never;
+    color?: never;
+}
+
+/**
+ * Attributes for `<link>` relationships that point to another page. The browser
+ * doesn't fetch them, so the attributes that control a fetch don't apply.
+ */
+export interface LinkHyperlinkAttrs extends BaseLinkAttrs {
+    /** Relationship to the linked page. */
+    rel: Bindable<Exclude<LinkOtherRel, "canonical" | LinkResourceRel>>;
+    /** URL of the linked page. */
+    href: Bindable<string>;
+    crossOrigin?: never;
+    integrity?: never;
+    fetchPriority?: never;
+    blocking?: never;
+    sizes?: never;
+    imageSrcset?: never;
+    imageSizes?: never;
+    as?: never;
+    disabled?: never;
+    color?: never;
+}
+
+/** The `LinkOtherRel` values whose target the browser fetches or connects to. */
+type LinkResourceRel = "manifest" | "pingback" | "prefetch" | "prerender";
+
+/**
+ * Attributes for `<link>` relationships to a resource, without specialized props.
  */
 export interface LinkOtherAttrs extends BaseLinkAttrs {
     /** Relationship to the linked resource. */
-    rel: Bindable<LinkOtherRel>;
+    rel: Bindable<LinkResourceRel>;
     /** URL of the linked resource. */
     href: Bindable<string>;
+    integrity?: never;
+    blocking?: never;
     sizes?: never;
     imageSrcset?: never;
     imageSizes?: never;
@@ -359,8 +514,8 @@ export interface LinkStylesheetUnionAttrs extends BaseLinkAttrs {
     href: Bindable<string>;
     /** Whether the stylesheet is disabled. */
     disabled?: Bindable<boolean>;
-    /** MIME type of the stylesheet. */
-    type?: Bindable<"text/css" | (string & {})>;
+    /** MIME type of the stylesheet; browsers skip a stylesheet of any other type. */
+    type?: Bindable<"text/css">;
     as?: never;
     sizes?: never;
     imageSrcset?: never;
@@ -450,15 +605,19 @@ export type RobotsToken =
     | "notranslate"
     | "nocache"
     | "indexifembedded"
+    | "noai"
+    | "noimageai"
     | `max-snippet:${number}`
     | `max-image-preview:${"none" | "standard" | "large"}`
     | `max-video-preview:${number}`;
 
 /**
  * Content grammar for `<meta name="robots">` and `<meta name="googlebot">`.
+ * `meta()` checks every directive of a literal, not only the first.
  */
 export type RobotsContent =
     | RobotsToken
+    | `unavailable_after:${string}`
     | `${RobotsToken}, ${string}`
     | `${RobotsToken},${string}`;
 
@@ -469,12 +628,51 @@ export type FormatDetectionToken =
     `${"telephone" | "date" | "address" | "email" | "url"}=${"yes" | "no"}`;
 
 /**
- * Content grammar for `<meta name="format-detection">`.
+ * Content grammar for `<meta name="format-detection">`. `meta()` checks every
+ * directive of a literal, not only the first.
  */
 export type FormatDetectionContent =
     | FormatDetectionToken
     | `${FormatDetectionToken}, ${string}`
     | `${FormatDetectionToken},${string}`;
+
+/**
+ * Individual `property=value` pair for `<meta name="viewport">`.
+ */
+export type ViewportToken =
+    | `width=${"device-width" | number}`
+    | `height=${"device-height" | number}`
+    | `${"initial-scale" | "minimum-scale" | "maximum-scale"}=${number}`
+    | `user-scalable=${"yes" | "no" | 0 | 1}`
+    | `interactive-widget=${"resizes-visual" | "resizes-content" | "overlays-content"}`
+    | `viewport-fit=${"auto" | "contain" | "cover"}`
+    | `shrink-to-fit=${"yes" | "no"}`;
+
+/**
+ * Checks a `robots` list. The date of `unavailable_after` may itself contain
+ * commas, so what follows it isn't checked.
+ */
+type RobotsList<S> =
+    S extends `unavailable_after:${string}`
+        ? S
+        : S extends `${infer Before},${"" | " "}unavailable_after:${string}`
+            ? TokenList<Before, RobotsToken> extends Before
+                ? S
+                : TokenList<Before, RobotsToken>
+            : TokenList<S, RobotsToken>;
+
+/**
+ * What a `<meta>`'s literal `content` must be for its `name`, for the names
+ * whose content is a list of directives; other names resolve to `S` itself.
+ */
+export type MetaContentList<Name, S> =
+    Name extends "robots" | "googlebot"
+        ? RobotsList<S>
+        : Name extends "viewport"
+            ? TokenList<S, ViewportToken>
+            : Name extends "format-detection"
+                ? TokenList<S, FormatDetectionToken>
+                : S;
 
 /**
  * Valid `content` values for `<meta name="color-scheme">`.
@@ -560,7 +758,7 @@ export interface MetaNameContentMap {
  * Narrowed `content` types for `<meta http-equiv="...">` directives.
  */
 export interface MetaHttpEquivContentMap {
-    "content-type": "text/html; charset=utf-8" | "text/html; charset=UTF-8" | `text/html; charset=${string}`;
+    "content-type": `text/html;${"" | " "}charset=${"utf-8" | "UTF-8"}`;
     "default-style": string;
     "refresh": RefreshContent;
     "x-ua-compatible": "IE=edge" | "ie=edge" | (string & {});
@@ -710,15 +908,49 @@ export interface ImportMap {
 }
 
 /**
- * Single rule entry for `<script type="speculationrules">`.
+ * A URL pattern of a document rule: a pattern string, or the parts of a `URLPattern`.
  */
-export interface SpeculationRule {
-    /** Whether the rule names URLs explicitly or matches document links. */
-    readonly source?: "list" | "document";
-    /** Explicit URLs when `source` is `"list"` (or omitted). */
-    readonly urls?: readonly string[];
-    /** Document predicate matcher when `source` is `"document"`. */
-    readonly where?: Readonly<Record<string, JsonValue | undefined>>;
+export type SpeculationUrlPattern =
+    | string
+    | {
+        readonly [Part in
+            | "protocol" | "username" | "password" | "hostname" | "port"
+            | "pathname" | "search" | "hash" | "baseURL"]?: string;
+    };
+
+/**
+ * Which of the document's links a rule applies to. Exactly one of `and`, `or`,
+ * `not`, `href_matches` and `selector_matches`; nest them to combine.
+ */
+export type SpeculationPredicate = StrictUnion<
+    | {
+        /** Links that match all of these. */
+        readonly and: readonly SpeculationPredicate[];
+    }
+    | {
+        /** Links that match any of these. */
+        readonly or: readonly SpeculationPredicate[];
+    }
+    | {
+        /** Links that don't match this. */
+        readonly not: SpeculationPredicate;
+    }
+    | {
+        /** Links whose URL matches a pattern, e.g. `"/articles/*"`. */
+        readonly href_matches: SpeculationUrlPattern | readonly SpeculationUrlPattern[];
+        /** What the patterns are relative to. */
+        readonly relative_to?: "ruleset" | "document";
+    }
+    | {
+        /** Links that match a CSS selector. */
+        readonly selector_matches: string | readonly string[];
+    }
+>;
+
+/**
+ * Keys every speculation rule may have.
+ */
+interface SpeculationRuleBase {
     /** How eagerly the browser should speculate. */
     readonly eagerness?: "immediate" | "eager" | "moderate" | "conservative";
     /** Requirements imposed on the speculation. */
@@ -734,9 +966,51 @@ export interface SpeculationRule {
 }
 
 /**
+ * A speculation rule that names its URLs.
+ */
+export interface SpeculationListRule extends SpeculationRuleBase {
+    /** The rule names its URLs (the default when `urls` is given). */
+    readonly source?: "list";
+    /** The URLs to load ahead of time. */
+    readonly urls: readonly string[];
+    /** What relative URLs in `urls` are relative to. */
+    readonly relative_to?: "ruleset" | "document";
+    readonly where?: never;
+}
+
+/**
+ * A speculation rule for the document's own links: `source: "document"`,
+ * `where`, or both.
+ */
+export type SpeculationDocumentRule = SpeculationRuleBase & {
+    readonly urls?: never;
+    readonly relative_to?: never;
+} & (
+    | {
+        /** The rule applies to the document's links. */
+        readonly source: "document";
+        /** Which links (all of them when omitted). */
+        readonly where?: SpeculationPredicate;
+    }
+    | {
+        readonly source?: never;
+        /** Which of the document's links. */
+        readonly where: SpeculationPredicate;
+    }
+);
+
+/**
+ * Single rule entry for `<script type="speculationrules">`: a list of URLs, or
+ * a match over the document's links. Browsers drop a rule that mixes the two.
+ */
+export type SpeculationRule = SpeculationListRule | SpeculationDocumentRule;
+
+/**
  * Structured payload for `<script type="speculationrules">`.
  */
 export interface SpeculationRules {
+    /** Tag sent in `Sec-Speculation-Tags` for every rule. */
+    readonly tag?: string;
     /** Rules for prefetching navigations. */
     readonly prefetch?: readonly SpeculationRule[];
     /** Rules for prerendering navigations. */

@@ -200,14 +200,36 @@ head(() => {
 });
 ```
 
-- `title` requires text (or `textContent`) and rejects element children.
+- `title` requires text (or `textContent`) that isn't an empty literal, and rejects element children.
 - `base` requires `href`, `target`, or both, and accepts `base(href)` as shorthand.
-- `link` is discriminated by `rel`: `stylesheet` / `alternate stylesheet` (requires `title`), `preload` (requires `as`; `imageSrcset`/`imageSizes` only for `as: "image"`), `modulepreload` (`as` optional), `icon` / `apple-touch-icon` (validated `sizes`), `mask-icon` (`color`), `preconnect` / `dns-prefetch`, `expect`, `alternate`, and standard link relations.
-- `meta` requires exactly one of `charset` (`"utf-8"`), `name`, `httpEquiv`, `property`, or `itemProp`. Known `name`, `httpEquiv`, and `property` values narrow `content` (e.g. `color-scheme`, `referrer`, `robots`, `format-detection`, `twitter:card`, `refresh`, `og:type`), and `media` is restricted to `name: "theme-color"`.
+- `link` is discriminated by `rel`: `stylesheet` / `alternate stylesheet` (requires `title`), `preload` (requires `as`, which decides the rest: see below), `modulepreload` (`as` optional), `icon` / `apple-touch-icon` (every size in `sizes` is checked), `mask-icon` (`color`), `preconnect` / `dns-prefetch`, `expect`, `alternate`, and standard link relations.
+- `meta` requires exactly one of `charset` (`"utf-8"`), `name`, `httpEquiv`, `property`, or `itemProp`. Known `name`, `httpEquiv`, and `property` values narrow `content` (e.g. `color-scheme`, `referrer`, `robots`, `format-detection`, `twitter:card`, `refresh`, `og:type`), and `media` is restricted to `name: "theme-color"`. In a literal `robots`, `googlebot`, `viewport` or `format-detection`, every directive is checked, not only the first.
 - `style` accepts CSS text, a reactive string signal, or a validated CSS rule object (supporting nested at-rules, custom properties, color objects, and auto-px numbers), plus props; child element callbacks are rejected.
-- `script` separates external (`src`) from inline scripts, forbids `defer` and `noModule` on `type: "module"`, and accepts typed payloads for `importmap` (`ImportMap`), `speculationrules` (`SpeculationRules`), `application/ld+json` (`JsonLd`), and `application/json` (`JsonValue`), escaping `<` as `\u003c`.
+- `script` separates external (`src`) from inline scripts, forbids `defer` and `noModule` on `type: "module"`, and accepts typed payloads for `importmap` (`ImportMap`), `speculationrules` (`SpeculationRules`: a rule either lists `urls` or matches the document's links with `where`), `application/ld+json` (`JsonLd`), and `application/json` (`JsonValue`), escaping `<` as `\u003c`.
 - `noscript` accepts text shorthand, props, or children.
 - `template` renders children into `element.content` (the inert `DocumentFragment`) so cloning and hydration work in real browsers, and requires `shadowRootMode` for declarative Shadow DOM attributes.
+
+One prop decides which others are allowed, so tags the browser would silently ignore don't compile:
+
+```ts
+declare const viewport: string; // @hide
+head(() => {
+  // @ts-expect-error fonts are requested with CORS: without crossOrigin the font downloads twice
+  link({ rel: "preload", as: "font", href: "/inter.woff2" });
+  // @ts-expect-error type contradicts as
+  link({ rel: "preload", as: "style", type: "font/woff2", href: "/app.css" });
+  // @ts-expect-error only stylesheet and expect links can block rendering
+  link({ rel: "canonical", href: "/", blocking: "render" });
+  // @ts-expect-error "nofolow" isn't a directive
+  meta({ name: "robots", content: "noindex, nofolow" });
+
+  meta({ name: "viewport", content: viewport }); // a string known only at run time isn't checked
+});
+```
+
+- A preload's `as` must be something browsers preload: `font` and `fetch` require `crossOrigin`, `image` allows `imageSrcset` (and `imageSizes` with it), and `type` must match `as`.
+- `integrity` is for `stylesheet`, `preload` and `modulepreload`. `blocking` is for `stylesheet` and `expect`, which requires it. `canonical` takes no `media`, `hreflang` or `type`, because search engines ignore a canonical link that has them.
+- For a wrong directive, the compile error lists the ones allowed at that place.
 
 ## How nesting works
 

@@ -16,14 +16,18 @@ import type {
   JsonValue,
   LinkAlternateAttrs,
   LinkAlternateStylesheetAttrs,
+  LinkCanonicalAttrs,
   LinkExpectAttrs,
+  LinkHyperlinkAttrs,
   LinkIconAttrs,
   LinkMaskIconAttrs,
   LinkModulepreloadAttrs,
   LinkOriginHintAttrs,
   LinkOtherAttrs,
   LinkPreloadAttrs,
+  LinkSizes,
   LinkStylesheetAttrs,
+  MetaContentList,
   MetaHttpEquivContentMap,
   MetaNameContentMap,
   MetaPropertyContentMap,
@@ -38,6 +42,7 @@ import type {
   SpeculationRules,
   TemplatePlainAttrs,
   TemplateShadowAttrs,
+  TokenList,
 } from "../attributes/elements/head";
 import type { StrictUnion } from "../attributes/elements/common";
 import type { StrictCSSProperties } from "../css/css-types";
@@ -71,6 +76,9 @@ type NonNullVal<V> = Exclude<UnwrapVal<V>, null | undefined>;
 // <title>
 // =============================================================================
 
+/** `never` for literal text with nothing in it: a page needs a title (WCAG 2.4.2). */
+type RejectBlank<T> = T extends string ? (T extends "" | " " ? never : unknown) : unknown;
+
 /** Props for `<title>` with required `textContent` (WCAG 2.4.2). */
 type TitleProps = LooseElementProps<"title"> & {
   textContent: NonNullable<LooseElementProps<"title">["textContent"]>;
@@ -88,17 +96,19 @@ type TitleProps = LooseElementProps<"title"> & {
  */
 export interface TitleElementFactory {
   /** Create `<title>` with static or reactive text. */
-  (text: TextContent): HTMLTitleElement;
+  <const T extends TextContent>(text: T & RejectBlank<T>): HTMLTitleElement;
 
   /** Create `<title>` with text and props. */
-  <const P extends LooseElementProps<"title">>(
-    text: TextContent,
+  <const T extends TextContent, const P extends LooseElementProps<"title">>(
+    text: T & RejectBlank<T>,
     props: P & ContextualValidateProps<P, LooseElementProps<"title">, "title">,
   ): SmartElement<"title", P>;
 
   /** Create `<title>` with props (`textContent` required). */
   <const P extends TitleProps>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"title">, "title">,
+    props: P & ContextualValidateProps<P, LooseElementProps<"title">, "title"> & {
+      textContent: RejectBlank<P["textContent"]>;
+    },
   ): SmartElement<"title", P>;
 }
 
@@ -154,6 +164,8 @@ type StrictLinkAttrs = StrictUnion<
   | LinkOriginHintAttrs
   | LinkExpectAttrs
   | LinkAlternateAttrs
+  | LinkCanonicalAttrs
+  | LinkHyperlinkAttrs
   | LinkOtherAttrs
 >;
 
@@ -161,6 +173,11 @@ type StrictLinkAttrs = StrictUnion<
 type LooseLinkProps = DistributiveOmit<StrictLinkAttrs, "style"> & {
   style?: LooseElementProps<"link">["style"];
 };
+
+/** Checks every size of a literal `sizes` list, not only the first. */
+type ValidateLink<P> = P extends { sizes: infer Z }
+  ? { sizes: Bindable<TokenList<NonNullVal<Z>, "any" | `${number}x${number}`, " "> & LinkSizes> }
+  : unknown;
 
 /**
  * Factory for `<link>`: void element requiring valid `rel`-discriminated props.
@@ -174,7 +191,7 @@ type LooseLinkProps = DistributiveOmit<StrictLinkAttrs, "style"> & {
 export interface LinkElementFactory {
   /** Create `<link>` with `rel`-narrowed props. */
   <const P extends LooseLinkProps>(
-    props: P & ContextualValidateProps<P, LooseLinkProps, "link">,
+    props: P & ContextualValidateProps<P, LooseLinkProps, "link"> & ValidateLink<P>,
   ): SmartElement<"link", P>;
 }
 
@@ -182,14 +199,23 @@ export interface LinkElementFactory {
 // <meta>
 // =============================================================================
 
+/** What `content` must be for a known `name`: a list is checked against its own text `C`. */
+type MetaContent<N extends keyof MetaNameContentMap, C> =
+  N extends "robots" | "googlebot" | "viewport" | "format-detection"
+    ? [C] extends [MetaNameContentMap[N]]
+      ? MetaContentList<N, C>
+      : MetaNameContentMap[N]
+    : MetaNameContentMap[N];
+
 /**
- * Narrows `content` by known `name`, `httpEquiv`, or `property` values, and
- * gates `media` strictly to `name="theme-color"`.
+ * Narrows `content` by known `name`, `httpEquiv`, or `property` values, checks
+ * every directive of a `content` that is a list (`robots`, `viewport`,
+ * `format-detection`), and gates `media` strictly to `name="theme-color"`.
  */
 type ValidateMeta<P> =
   P extends { name: infer N }
     ? (NonNullVal<N> extends keyof MetaNameContentMap
-        ? { content: Bindable<MetaNameContentMap[NonNullVal<N>]> }
+        ? { content: Bindable<MetaContent<NonNullVal<N>, P extends { content: infer C } ? NonNullVal<C> : never>> }
         : unknown) &
       (NonNullVal<N> extends "theme-color"
         ? unknown

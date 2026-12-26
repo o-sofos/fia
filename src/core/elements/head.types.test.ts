@@ -20,6 +20,7 @@ import {
   head,
 } from "./elements";
 import { $, Mut } from "../reactivity/reactivity";
+import type { TokenList } from "../attributes/elements/head";
 import { pushExecutionContext, popExecutionContext } from "../context/context";
 
 type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
@@ -50,6 +51,12 @@ describe("<title>", () => {
     if (false) title(() => span("bad"));
     // @ts-expect-error title props require textContent
     if (false) title({ id: "t" });
+    // @ts-expect-error a page needs a title, not an empty one
+    if (false) title("");
+    // @ts-expect-error nor an empty one with props
+    if (false) title("", { id: "t" });
+    // @ts-expect-error nor an empty textContent
+    if (false) title({ textContent: "" });
     expect(true).toBe(true);
   });
 });
@@ -148,6 +155,164 @@ describe("<link>", () => {
     if (false) link({ rel: "canonical", href: "/a", as: "document" });
     // @ts-expect-error preconnect forbids media
     if (false) link({ rel: "preconnect", href: "https://cdn.example", media: "screen" });
+    expect(true).toBe(true);
+  });
+});
+
+describe("<link> attributes depend on rel and as", () => {
+  test("accepts what each rel and preload destination allows", () => {
+    const type: string = "application/rss+xml";
+    const sizes = $(Mut<"16x16" | "32x32">("16x16"));
+    const cors = $(Mut<"anonymous" | "">("anonymous"));
+    // Detached: happy-dom fetches a preload in the document
+    pushExecutionContext(document.createDocumentFragment());
+    try {
+    const font = link({ rel: "preload", as: "font", type: "font/woff2", href: "/f.woff2", crossOrigin: "" });
+    const fontSignal = link({ rel: "preload", as: "font", href: "/f.woff2", crossOrigin: cors });
+    const data = link({ rel: "preload", as: "fetch", href: "/d.json", crossOrigin: "use-credentials" });
+    const css = link({ rel: "preload", as: "style", type: "text/css", href: "/a.css", integrity: "sha384-x" });
+    const js = link({ rel: "preload", as: "script", href: "/a.js", fetchPriority: "high" });
+    const image = link({ rel: "preload", as: "image", type: "image/avif", href: "/a.avif", imageSrcset: "/b.avif 2x" });
+    const worker = link({ rel: "modulepreload", as: "worker", href: "/w.js", integrity: "sha384-x" });
+    const icon = link({ rel: "icon", href: "/i.ico", sizes: "16x16 32x32 48x48", media: "(prefers-color-scheme: dark)" });
+    const iconSignal = link({ rel: "icon", href: "/i.ico", sizes });
+    const feed = link({ rel: "alternate", href: "/feed", type, hreflang: "fr" });
+    const manifest = link({ rel: "manifest", href: "/m.json", crossOrigin: "use-credentials" });
+    const next = link({ rel: "next", href: "/2" });
+    for (const el of [font, fontSignal, data, css, js, image, worker, icon, iconSignal, feed, manifest, next]) {
+      expect(el.tagName).toBe("LINK");
+    }
+    expect(icon.getAttribute("sizes")).toBe("16x16 32x32 48x48");
+    } finally {
+      popExecutionContext();
+    }
+  });
+
+  test("rejects a preload the browser can't use", () => {
+    // @ts-expect-error a font preload without crossOrigin downloads the font twice
+    if (false) link({ rel: "preload", as: "font", href: "/f.woff2" });
+    // @ts-expect-error fonts are requested without credentials
+    if (false) link({ rel: "preload", as: "font", href: "/f.woff2", crossOrigin: "use-credentials" });
+    // @ts-expect-error fetch() can't use a preload without crossOrigin
+    if (false) link({ rel: "preload", as: "fetch", href: "/d.json" });
+    // @ts-expect-error type contradicts as
+    if (false) link({ rel: "preload", as: "style", type: "font/woff2", href: "/a.css" });
+    // @ts-expect-error type contradicts as
+    if (false) link({ rel: "preload", as: "image", type: "text/css", href: "/a.png" });
+    // @ts-expect-error not a preload destination, so nothing is loaded
+    if (false) link({ rel: "preload", as: "document", href: "/next" });
+    // @ts-expect-error not a module preload destination
+    if (false) link({ rel: "modulepreload", as: "image", href: "/a.png" });
+    // @ts-expect-error imageSizes needs imageSrcset
+    if (false) link({ rel: "preload", as: "image", href: "/a.png", imageSizes: "100vw" });
+    expect(true).toBe(true);
+  });
+
+  test("rejects attributes that mean nothing for the rel", () => {
+    // @ts-expect-error only stylesheet and expect can block rendering
+    if (false) link({ rel: "canonical", href: "/a", blocking: "render" });
+    // @ts-expect-error only stylesheet and expect can block rendering
+    if (false) link({ rel: "preload", as: "script", href: "/a.js", blocking: "render" });
+    // @ts-expect-error search engines ignore a canonical link with media
+    if (false) link({ rel: "canonical", href: "/a", media: "print" });
+    // @ts-expect-error search engines ignore a canonical link with hreflang
+    if (false) link({ rel: "canonical", href: "/a", hreflang: "fr" });
+    // @ts-expect-error integrity is for stylesheet, preload and modulepreload
+    if (false) link({ rel: "icon", href: "/i.png", integrity: "sha384-x" });
+    // @ts-expect-error nothing is fetched for a link to another page
+    if (false) link({ rel: "author", href: "/me", crossOrigin: "anonymous" });
+    // @ts-expect-error browsers skip a stylesheet of another type
+    if (false) link({ rel: "stylesheet", href: "/a.css", type: "image/png" });
+    // @ts-expect-error expect does nothing unless it blocks rendering
+    if (false) link({ rel: "expect", href: "#main" });
+    // @ts-expect-error expect waits for a fragment of this page
+    if (false) link({ rel: "expect", href: "main", blocking: "render" });
+    // @ts-expect-error every size is checked, not only the first
+    if (false) link({ rel: "icon", href: "/i.png", sizes: "32x32 huge" });
+    expect(true).toBe(true);
+  });
+});
+
+describe("<meta> content lists", () => {
+  test("accepts lists of known directives, signals and text known only at run time", () => {
+    const fromConfig: string = "width=device-width";
+    const robots = $(Mut<"index, follow" | "noindex">("noindex"));
+    const zoom = 2;
+    const all = [
+      meta({ name: "robots", content: "noindex,nofollow, max-snippet:-1, max-image-preview:large" }),
+      meta({ name: "robots", content: "noarchive, unavailable_after: Sat, 25 Jun 2030 15:00:00 GMT" }),
+      meta({ name: "googlebot", content: "unavailable_after: 2030-06-25" }),
+      meta({ name: "robots", content: robots }),
+      meta({ name: "viewport", content: "width=device-width, initial-scale=1" }),
+      meta({ name: "viewport", content: "width=1024,initial-scale=0.5,viewport-fit=cover, interactive-widget=resizes-content" }),
+      meta({ name: "viewport", content: `width=device-width, initial-scale=${zoom}` }),
+      meta({ name: "viewport", content: fromConfig }),
+      meta({ name: "format-detection", content: "telephone=no, date=no, address=no" }),
+      meta({ name: "keywords", content: "any, text, here" }),
+      meta({ httpEquiv: "content-type", content: "text/html;charset=utf-8" }),
+    ];
+    expect(all.every((el) => el.hasAttribute("content"))).toBe(true);
+  });
+
+  test("rejects a wrong directive anywhere in the list", () => {
+    // @ts-expect-error unknown directive after a correct one
+    if (false) meta({ name: "robots", content: "index, banana" });
+    // @ts-expect-error unknown directive in the middle
+    if (false) meta({ name: "googlebot", content: "index, nofolow, noarchive" });
+    // @ts-expect-error unknown directive before unavailable_after
+    if (false) meta({ name: "robots", content: "banana, unavailable_after: 2030-06-25" });
+    // @ts-expect-error unknown directive
+    if (false) meta({ name: "format-detection", content: "telephone=no, phone=no" });
+    // @ts-expect-error misspelled property
+    if (false) meta({ name: "viewport", content: "widht=device-width" });
+    // @ts-expect-error misspelled value
+    if (false) meta({ name: "viewport", content: "width=device-widht, initial-scale=1" });
+    // @ts-expect-error the separator is a comma: not every browser accepts a semicolon
+    if (false) meta({ name: "viewport", content: "width=device-width; initial-scale=1" });
+    // @ts-expect-error HTML only allows utf-8
+    if (false) meta({ httpEquiv: "content-type", content: "text/html; charset=latin1" });
+    expect(true).toBe(true);
+  });
+
+  test("a wrong list resolves to what is allowed at the wrong token", () => {
+    assertType<Equal<TokenList<"a, b", "a" | "b">, "a, b">>(true);
+    assertType<Equal<TokenList<"a, x, b", "a" | "b">, "a, a" | "a, b">>(true);
+    assertType<Equal<TokenList<"x", "a" | "b">, "a" | "b">>(true);
+    assertType<Equal<TokenList<"a c", "a" | "b", " ">, "a a" | "a b">>(true);
+    assertType<Equal<TokenList<string, "a" | "b">, string>>(true);
+    expect(true).toBe(true);
+  });
+});
+
+describe("speculation rules", () => {
+  test("accepts lists of URLs and matches over the document's links", () => {
+    const urls = ["/a", "/b"].map((u) => u + "?x");
+    const rules = script({ type: "speculationrules" }, {
+      tag: "site",
+      prefetch: [{ urls, relative_to: "document" }, { source: "document" }],
+      prerender: [{
+        where: { and: [{ href_matches: "/*" }, { not: { selector_matches: ".no-prerender" } }] },
+        eagerness: "moderate",
+      }, { source: "document", where: { href_matches: [{ pathname: "/docs/*" }], relative_to: "document" } }],
+    });
+    expect(JSON.parse(rules.textContent ?? "").prefetch[0].urls).toEqual(["/a?x", "/b?x"]);
+  });
+
+  test("rejects rules browsers drop", () => {
+    // @ts-expect-error a list rule needs urls
+    if (false) script({ type: "speculationrules" }, { prefetch: [{ source: "list" }] });
+    // @ts-expect-error a list rule can't match links
+    if (false) script({ type: "speculationrules" }, { prefetch: [{ source: "list", urls: ["/a"], where: { href_matches: "/*" } }] });
+    // @ts-expect-error a document rule can't list urls
+    if (false) script({ type: "speculationrules" }, { prefetch: [{ source: "document", urls: ["/a"] }] });
+    // @ts-expect-error neither urls nor where
+    if (false) script({ type: "speculationrules" }, { prefetch: [{ eagerness: "eager" }] });
+    // @ts-expect-error unknown predicate
+    if (false) script({ type: "speculationrules" }, { prefetch: [{ where: { href_match: "/*" } }] });
+    // @ts-expect-error a predicate has exactly one condition
+    if (false) script({ type: "speculationrules" }, { prefetch: [{ where: { href_matches: "/*", selector_matches: "a" } }] });
+    // @ts-expect-error relative_to belongs to href_matches
+    if (false) script({ type: "speculationrules" }, { prefetch: [{ where: { selector_matches: "a", relative_to: "document" } }] });
     expect(true).toBe(true);
   });
 });

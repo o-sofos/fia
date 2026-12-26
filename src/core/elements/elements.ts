@@ -628,8 +628,12 @@ import type {
   ImportMap,
   JsonLd,
   JsonValue,
+  SpeculationDocumentRule,
+  SpeculationListRule,
+  SpeculationPredicate,
   SpeculationRule,
   SpeculationRules,
+  SpeculationUrlPattern,
 } from "../attributes/elements/head";
 
 // Re-export types for external use
@@ -657,8 +661,12 @@ export type {
   ImportMap,
   JsonLd,
   JsonValue,
+  SpeculationDocumentRule,
+  SpeculationListRule,
+  SpeculationPredicate,
   SpeculationRule,
   SpeculationRules,
+  SpeculationUrlPattern,
 };
 
 /**

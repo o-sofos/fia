@@ -2325,7 +2325,7 @@ base("https://example.com/");
 base({ href: "https://example.com/", target: "_blank" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L126)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L136)
 
 
 ### `Bindable` {#Bindable}
@@ -2974,7 +2974,7 @@ type ElementProps<K extends keyof HTMLElementTagNameMap> =
 
 Union of all attributes and event handlers for a given element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L571)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L585)
 
 
 ### `Err` {#Err}
@@ -3167,7 +3167,7 @@ interface ImportMap {
 
 Structured payload for `<script type="importmap">`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L703)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L901)
 
 
 ### `InteractiveElementFactory` {#InteractiveElementFactory}
@@ -3238,7 +3238,7 @@ interface JsonLd {
 
 Structured payload for `<script type="application/ld+json">` (Schema.org JSON-LD).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L749)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L1023)
 
 
 ### `JsonValue` {#JsonValue}
@@ -3255,7 +3255,7 @@ type JsonValue =
 
 JSON-serializable value for structured `<script>` data blocks.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L692)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L890)
 
 
 ### `LinkElementFactory` {#LinkElementFactory}
@@ -3264,7 +3264,7 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 interface LinkElementFactory {
   /** Create `<link>` with `rel`-narrowed props. */
   <const P extends LooseLinkProps>(
-    props: P & ContextualValidateProps<P, LooseLinkProps, "link">,
+    props: P & ContextualValidateProps<P, LooseLinkProps, "link"> & ValidateLink<P>,
   ): SmartElement<"link", P>;
 }
 ```
@@ -3276,7 +3276,7 @@ link({ rel: "stylesheet", href: "/app.css" });
 link({ rel: "preload", as: "font", href: "/inter.woff2", crossOrigin: "anonymous" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L174)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L191)
 
 
 ### `MaybeSignal` {#MaybeSignal}
@@ -3312,7 +3312,7 @@ meta({ name: "theme-color", content: "#000", media: "(prefers-color-scheme: dark
 meta({ property: "og:title", content: "My app" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L221)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L247)
 
 
 ### `Mutable` {#Mutable}
@@ -3578,7 +3578,7 @@ script({ type: "importmap" }, { imports: { fia: "/esm/fia.js" } });
 script({ type: "application/ld+json" }, { "@context": "https://schema.org", "@type": "WebSite" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L337)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L363)
 
 
 ### `ServerWindow` {#ServerWindow}
@@ -3637,40 +3637,105 @@ double.value; // 10
 Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L864)
 
 
-### `SpeculationRule` {#SpeculationRule}
+### `SpeculationDocumentRule` {#SpeculationDocumentRule}
 
 ```ts nocheck
-interface SpeculationRule {
-    /** Whether the rule names URLs explicitly or matches document links. */
-    readonly source?: "list" | "document";
-    /** Explicit URLs when `source` is `"list"` (or omitted). */
-    readonly urls?: readonly string[];
-    /** Document predicate matcher when `source` is `"document"`. */
-    readonly where?: Readonly<Record<string, JsonValue | undefined>>;
-    /** How eagerly the browser should speculate. */
-    readonly eagerness?: "immediate" | "eager" | "moderate" | "conservative";
-    /** Requirements imposed on the speculation. */
-    readonly requires?: readonly ("anonymous-client-ip-when-cross-origin")[];
-    /** Referrer policy for speculative fetches. */
-    readonly referrer_policy?: ReferrerPolicy;
-    /** Optional tag sent in `Sec-Speculation-Tags`. */
-    readonly tag?: string;
-    /** Target browsing context hint for prerendering. */
-    readonly target_hint?: "_self" | "_blank";
-    /** Expected `No-Vary-Search` header value. */
-    readonly expects_no_vary_search?: string;
+type SpeculationDocumentRule = SpeculationRuleBase & {
+    readonly urls?: never;
+    readonly relative_to?: never;
+} & (
+    | {
+        /** The rule applies to the document's links. */
+        readonly source: "document";
+        /** Which links (all of them when omitted). */
+        readonly where?: SpeculationPredicate;
+    }
+    | {
+        readonly source?: never;
+        /** Which of the document's links. */
+        readonly where: SpeculationPredicate;
+    }
+);
+```
+
+A speculation rule for the document's own links: `source: "document"`,
+`where`, or both.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L985)
+
+
+### `SpeculationListRule` {#SpeculationListRule}
+
+```ts nocheck
+interface SpeculationListRule extends SpeculationRuleBase {
+    /** The rule names its URLs (the default when `urls` is given). */
+    readonly source?: "list";
+    /** The URLs to load ahead of time. */
+    readonly urls: readonly string[];
+    /** What relative URLs in `urls` are relative to. */
+    readonly relative_to?: "ruleset" | "document";
+    readonly where?: never;
 }
 ```
 
-Single rule entry for `<script type="speculationrules">`.
+A speculation rule that names its URLs.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L715)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L971)
+
+
+### `SpeculationPredicate` {#SpeculationPredicate}
+
+```ts nocheck
+type SpeculationPredicate = StrictUnion<
+    | {
+        /** Links that match all of these. */
+        readonly and: readonly SpeculationPredicate[];
+    }
+    | {
+        /** Links that match any of these. */
+        readonly or: readonly SpeculationPredicate[];
+    }
+    | {
+        /** Links that don't match this. */
+        readonly not: SpeculationPredicate;
+    }
+    | {
+        /** Links whose URL matches a pattern, e.g. `"/articles/*"`. */
+        readonly href_matches: SpeculationUrlPattern | readonly SpeculationUrlPattern[];
+        /** What the patterns are relative to. */
+        readonly relative_to?: "ruleset" | "document";
+    }
+    | {
+        /** Links that match a CSS selector. */
+        readonly selector_matches: string | readonly string[];
+    }
+>;
+```
+
+Which of the document's links a rule applies to. Exactly one of `and`, `or`,
+`not`, `href_matches` and `selector_matches`; nest them to combine.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L925)
+
+
+### `SpeculationRule` {#SpeculationRule}
+
+```ts nocheck
+type SpeculationRule = SpeculationListRule | SpeculationDocumentRule;
+```
+
+Single rule entry for `<script type="speculationrules">`: a list of URLs, or
+a match over the document's links. Browsers drop a rule that mixes the two.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L1006)
 
 
 ### `SpeculationRules` {#SpeculationRules}
 
 ```ts nocheck
 interface SpeculationRules {
+    /** Tag sent in `Sec-Speculation-Tags` for every rule. */
+    readonly tag?: string;
     /** Rules for prefetching navigations. */
     readonly prefetch?: readonly SpeculationRule[];
     /** Rules for prerendering navigations. */
@@ -3680,7 +3745,24 @@ interface SpeculationRules {
 
 Structured payload for `<script type="speculationrules">`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L739)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L1011)
+
+
+### `SpeculationUrlPattern` {#SpeculationUrlPattern}
+
+```ts nocheck
+type SpeculationUrlPattern =
+    | string
+    | {
+        readonly [Part in
+            | "protocol" | "username" | "password" | "hostname" | "port"
+            | "pathname" | "search" | "hash" | "baseURL"]?: string;
+    };
+```
+
+A URL pattern of a document rule: a pattern string, or the parts of a `URLPattern`.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L913)
 
 
 ### `StyleElementFactory` {#StyleElementFactory}
@@ -3723,7 +3805,7 @@ style("body { margin: 0; }");
 style({ body: { margin: 0, color: "CanvasText" } }, { media: "screen" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L268)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L294)
 
 
 ### `StyleSheetInput` {#StyleSheetInput}
@@ -3737,7 +3819,7 @@ type StyleSheetInput = {
 Recursive typed CSS rule map accepted by `style(rules)`.
 Supports selectors, custom properties, color objects, and nested at-rules.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L236)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L262)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -3875,7 +3957,7 @@ template(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L404)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L430)
 
 
 ### `TextareaElementFactory` {#TextareaElementFactory}
@@ -3979,17 +4061,19 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 ```ts nocheck
 interface TitleElementFactory {
   /** Create `<title>` with static or reactive text. */
-  (text: TextContent): HTMLTitleElement;
+  <const T extends TextContent>(text: T & RejectBlank<T>): HTMLTitleElement;
 
   /** Create `<title>` with text and props. */
-  <const P extends LooseElementProps<"title">>(
-    text: TextContent,
+  <const T extends TextContent, const P extends LooseElementProps<"title">>(
+    text: T & RejectBlank<T>,
     props: P & ContextualValidateProps<P, LooseElementProps<"title">, "title">,
   ): SmartElement<"title", P>;
 
   /** Create `<title>` with props (`textContent` required). */
   <const P extends TitleProps>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"title">, "title">,
+    props: P & ContextualValidateProps<P, LooseElementProps<"title">, "title"> & {
+      textContent: RejectBlank<P["textContent"]>;
+    },
   ): SmartElement<"title", P>;
 }
 ```
@@ -4002,7 +4086,7 @@ title("My App");
 title($(() => `Inbox (${unread.value})`));
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L89)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L97)
 
 
 ### `TsApi` {#TsApi}
@@ -4288,7 +4372,7 @@ The event an element's `on*` handler receives: the DOM event `Ev` with
 `currentTarget` typed as the element `E` itself, so handlers read
 `e.currentTarget.value` without a cast.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L386)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L400)
 
 
 ### `VoidElementFactory` {#VoidElementFactory}

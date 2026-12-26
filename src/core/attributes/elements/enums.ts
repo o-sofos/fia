@@ -54,7 +54,16 @@ export type Autocomplete =
     | "shipping street-address" | "billing street-address" | "shipping postal-code" | "billing postal-code"
     | (string & {});
 
-export type LinkAs = "audio" | "document" | "embed" | "fetch" | "font" | "image" | "json" | "object" | "script" | "style" | "track" | "video" | "worker";
+/** What `<link rel="preload" as="...">` can load; browsers ignore any other value. */
+export type PreloadDestination = "fetch" | "font" | "image" | "script" | "style" | "track";
+
+/** What `<link rel="modulepreload" as="...">` can load. */
+export type ModulePreloadDestination =
+    | "audioworklet" | "json" | "paintworklet" | "script" | "serviceworker"
+    | "sharedworker" | "style" | "text" | "worker";
+
+/** Every value of a `<link>`'s `as`. */
+export type LinkAs = PreloadDestination | ModulePreloadDestination;
 
 export type HttpEquiv = "content-type" | "default-style" | "refresh" | "x-ua-compatible" | "content-security-policy";
 
