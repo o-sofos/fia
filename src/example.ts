@@ -1,7 +1,7 @@
 /**
  * The page `bun run dev` serves
  */
-import { body, h1, h2, head, html, link, main, p, title } from "fia";
+import { $, body, h1, h2, head, html, link, main, Mut, p, Show, title } from "fia";
 import { enableDiagnostics } from "fia/dev";
 import logo from "./docs/assets/logo.svg";
 
@@ -20,8 +20,12 @@ html({ lang: "en" }, () => {
     });
     body(() => {
         main(() => {
+            const showExamples = $(Mut(false));
+            setTimeout(() => {
+                showExamples.value = true;
+            }, 2000);
             h1("Welcome to Fia Examples");
-            rendertext("Examples");
+            Show(showExamples, () => rendertext("Examples"));
         });
     });
 });
