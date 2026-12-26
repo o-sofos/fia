@@ -216,6 +216,34 @@ function Poll(): void { setTimeout(() => { Poll(); }, 10); }
 export const connect = (): void => {};
 `,
 };
+/** Components that call themselves, or each other, with other arguments. One `div` each; the property found `Slotted`. */
+const OTHER_ARGUMENTS: Program = {
+  name: "other-arguments",
+  source: `import { b, div } from "${resolve(import.meta.dir, "../mod.ts")}";
+export function C0({ n }: { n: number }): void {
+div(() => First(true));
+div(() => Slotted(n, () => {}));
+div(() => Outer(n));
+const local = (first: boolean): void => { if (first) { local(false); return; } b("local"); };
+div(() => local(true));
+div(() => Walk(3, () => {}));
+div(() => Ping(n));
+const down = (left: number): void => { if (left > 0) down(left - n - 1); };
+div(() => down(3));
+}
+function First(first: boolean): void { if (first) { First(false); return; } b("x"); }
+function Slotted(n: number, slot?: () => void): void {
+if (slot) { if (n > 0) Slotted(n - 1); return; }
+b("x");
+}
+function Outer(n: number): void { b("x"); Inner(n); }
+function Inner(n: number): void { if (n > 0) Outer(n - 1); if (n > 1) Inner(n - 2); }
+function Walk(n: number, visit: (n: number) => void): void { visit(n); if (n > 0) Walk(n - 1, visit); }
+function Ping(n: number): void { if (n > 0) Pong(n - 1, true); }
+function Pong(n: number, again: boolean): void { if (again) Pong(n, false); Ping(n); }
+export const connect = (): void => {};
+`,
+};
 interface Ready { readonly tree: readonly RenderNode[]; readonly module: Record<string, unknown> }
 
 describe("render tree (property)", () => {
@@ -228,7 +256,7 @@ describe("render tree (property)", () => {
     mkdirSync(join(dir, "src"));
     const programs: Program[] = [];
     checkProperty(NAME, { runs: RUNS, generate, check: (p) => { programs.push(p); } });
-    programs.push(RECURSIVE);
+    programs.push(RECURSIVE, OTHER_ARGUMENTS);
     writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({
       compilerOptions: { strict: true, target: "ES2024", module: "ESNext", moduleResolution: "bundler", lib: ["ES2024", "DOM"], types: [], noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true },
       include: ["src/*.ts"],
@@ -255,6 +283,20 @@ describe("render tree (property)", () => {
   test("a timer in which a component calls itself is in its tree, and one that renders nothing isn't", () => {
     const timers = deferred(ready.get(RECURSIVE.source)!.tree);
     expect(timers.map(opaque)).toEqual([["recursion"]]);
+  });
+
+  test("a call a component makes to itself is in the tree when it renders with those arguments, and left out when it doesn't", () => {
+    const { tree, module } = ready.get(OTHER_ARGUMENTS.source)!;
+    const cut = tree.map((n) => n.kind === "element" && opaque(n.children).length > 0);
+    expect(cut).toEqual([true, true, true, true, false, false, false]);
+    const C0 = module["C0"] as (input: object) => void;
+    for (const n of [0, 1, 2, 3, 5]) {
+      const ui = render(() => C0({ n }));
+      const els = [...ui.container.children];
+      expect(reach(tree, els, new Set([0])).has(els.length)).toBe(true);
+      expect(els.slice(4).map((el) => el.childNodes.length)).toEqual([0, 0, 0]);
+      ui.dispose();
+    }
   });
 
   test(NAME, () => {

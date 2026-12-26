@@ -362,6 +362,8 @@ export class Env {
     return undefined;
   }
   set(decl: TsNode, value: Value): void { this.values.set(decl, value); }
+  /** The variables of this scope alone. */
+  own(): Iterable<[TsNode, Value]> { return this.values; }
 }
 
 /** HTML attribute name of a prop: `ariaLabel` → `aria-label`, `className` → `class`. */
@@ -375,6 +377,9 @@ export function attrName(prop: string): string {
 /** Nodes one root may render, and calls it may run through, before the rest is left opaque. */
 const MAX_NODES = 20_000;
 const MAX_DEPTH = 48;
+/** How many calls, and nodes, {@link Interpreter.silent} follows before it takes a function that calls itself to render something. */
+const MAX_SILENT = 8;
+const MAX_SILENT_NODES = 2_000;
 
 /** Array, Set and Map methods that call their callback once per item, at once. */
 const ITERATING = new Set(["forEach", "map", "flatMap", "filter", "reduce", "reduceRight", "some", "every", "find", "findIndex", "findLast", "findLastIndex", "from"]);
@@ -435,6 +440,9 @@ function isSwitch(v: Value): boolean {
   return alts.length > 0 && alts.every((a) => a.k === "bool" || (a.k === "lit" && typeof a.v === "boolean")) && !(alts.length === 1 && alts[0]!.k === "lit");
 }
 
+/** A call that was cut off because its function was already running. */
+interface SelfCall { readonly fn: Closure; readonly args: readonly Value[]; readonly call: CallNode; readonly file: TreeFile; readonly name: string; readonly direct: boolean }
+
 /** What an expression is made of; see {@link Interpreter.origin}. */
 export interface Origin {
   /** Its text, with tokens (between U+0001 and U+0002) for the parts the source doesn't fix. */
@@ -467,8 +475,10 @@ export class Interpreter {
   private sure = true;
   /** Whether an `onMount` callback is running. */
   private late = false;
-  /** Running functions that called themselves. */
-  private readonly recursed = new Set<TsNode>();
+  /** The calls cut off because their function was running, by the node that stands for them; without those known to render something. */
+  private readonly selfCalls = new WeakMap<RenderNode, SelfCall>();
+  /** Whether {@link silent} is running functions again: only what they render counts. */
+  private settling = false;
   /** The frame the callback of a timer or a promise that runs now was given in; undefined outside one. */
   private timer: { readonly frame: Frame | undefined } | undefined;
   /** Whether what a component renders when its timer calls it again is being worked out: once is enough. */
@@ -1194,7 +1204,7 @@ export class Interpreter {
     if (this.tracing !== undefined && this.scenario !== undefined) return;
     if (/^on[a-z]+$/.test(prop)) {
       const sure = this.sure && this.tracing === undefined;
-      if (!el.native.some((l) => l.call === left)) el.native.push({ type: lit(prop.slice(2)), handler: value, options: undefined, call: left as CallNode, file, frame: this.frame, sure, late: this.late });
+      if (!this.settling && !el.native.some((l) => l.call === left)) el.native.push({ type: lit(prop.slice(2)), handler: value, options: undefined, call: left as CallNode, file, frame: this.frame, sure, late: this.late });
       return;
     }
     if (CONTENT_PROPS.has(prop)) { el.escaped = true; return; }
@@ -1462,13 +1472,12 @@ export class Interpreter {
   /** Run `fn` unless it is already running or the budget is spent. With a name, it is a component call. */
   private guarded(fn: Closure, args: readonly Value[], call: CallNode, file: TreeFile, out: RenderNode[], name: string | undefined, direct = false): Value {
     if (fn.node.body === undefined) this.declared(fn, call, file, args[0], direct ? call.arguments[0] : undefined);
-    let repeats = 0;
-    for (let f = this.frame; f !== undefined; f = f.parent) if (f.fn === fn.node && ++repeats >= 1) break;
-    if (repeats > 0 && name !== undefined) {
+    if (name !== undefined && this.isRunning(fn.node, this.frame)) {
       const again: RenderNode[] = [];
       const value = this.runAgain(fn, args, call, file, again, name, direct);
-      this.recursed.add(fn.node);
-      out.push({ kind: "opaque", call, file, frame: this.frame, why: "recursion", ...(onlyRecursion(again) ? {} : { again }) });
+      const node: RenderOpaque = { kind: "opaque", call, file, frame: this.frame, why: "recursion", ...(onlyRecursion(again) ? {} : { again }) };
+      this.selfCalls.set(node, { fn, args, call, file, name, direct });
+      out.push(node);
       return value;
     }
     if (this.budget <= 0 || this.depth >= MAX_DEPTH) {
@@ -1480,11 +1489,119 @@ export class Interpreter {
     this.depth++;
     const start = out.length;
     const value = this.run(fn, args, out);
-    // A function that renders nothing itself renders nothing by calling itself
-    if (name !== undefined && this.recursed.delete(fn.node) && onlyRecursion(out.slice(start))) out.length = start;
+    if (name !== undefined && out.length > start && this.silent({ fn, args, call, file, name, direct }, out.slice(start))) out.length = start;
     this.depth--;
     this.frame = frame;
     return value;
+  }
+
+  /**
+   * Whether a function that just ran, and rendered `nodes`, renders nothing:
+   * there is nothing but calls to functions that were already running, and
+   * those render nothing either with the arguments they get. Another argument
+   * may take another branch, so each call is followed until its arguments
+   * repeat. When that takes too long, it may render something.
+   */
+  private silent(ran: SelfCall, nodes: readonly RenderNode[]): boolean {
+    if (this.settling || this.tracing !== undefined) return false;
+    const cut: RenderNode[] = [];
+    if (!this.selfCallsIn(nodes, cut)) return false;
+    const { frame, budget, sure, gone } = this;
+    const outer = frame?.parent;
+    const visited = new Set(this.visited);
+    const executed = new Set(this.executed);
+    const todo = cut.map((n) => this.selfCalls.get(n)!);
+    const done = [ran];
+    let result = true;
+    this.settling = true;
+    this.sure = false;
+    this.budget = Math.min(budget, MAX_SILENT_NODES);
+    for (const next of todo) {
+      if (done.some((d) => this.sameCall(d, next))) continue;
+      // A function that still runs further out settles it when it ends
+      if (this.isRunning(next.fn.node, outer)) { result = false; break; }
+      const body: RenderNode[] = [];
+      const more: RenderNode[] = [];
+      if (done.length <= MAX_SILENT) {
+        this.frame = { call: next.call, file: next.file, fn: next.fn.node, fnFile: next.fn.file, name: next.name, direct: next.direct, parent: outer };
+        this.run(next.fn, next.args, body);
+      }
+      if (done.length > MAX_SILENT || !this.selfCallsIn(body, more)) {
+        for (const n of cut) this.selfCalls.delete(n);
+        result = false;
+        break;
+      }
+      done.push(next);
+      for (const n of more) todo.push(this.selfCalls.get(n)!);
+    }
+    this.settling = false;
+    this.sure = sure;
+    this.gone = gone;
+    this.budget = budget;
+    this.frame = frame;
+    this.visited.clear();
+    for (const v of visited) this.visited.add(v);
+    this.executed.clear();
+    for (const v of executed) this.executed.add(v);
+    return result;
+  }
+
+  /** Whether `nodes` hold nothing but calls to running functions that may render nothing; adds them to `found`. */
+  private selfCallsIn(nodes: readonly RenderNode[], found: RenderNode[]): boolean {
+    return nodes.every((n) => {
+      if (n.kind === "opaque") return n.again === undefined && this.selfCalls.has(n) && found.push(n) > 0;
+      return n.kind === "alt" ? n.branches.every((b) => this.selfCallsIn(b, found)) : n.kind !== "element" && this.selfCallsIn(n.body, found);
+    });
+  }
+
+  /** Whether two calls run the same function with the same arguments. */
+  private sameCall(a: SelfCall, b: SelfCall): boolean {
+    if (!this.sameClosure(a.fn, b.fn)) return false;
+    for (let i = 0; i < Math.max(a.args.length, b.args.length); i++) if (!this.same(a.args[i] ?? UNDEFINED, b.args[i] ?? UNDEFINED)) return false;
+    return true;
+  }
+
+  /** Whether two values are certainly the same to the code that gets them. */
+  private same(a: Value, b: Value): boolean {
+    if (a === b) return true;
+    switch (a.k) {
+      case "lit": return b.k === "lit" && Object.is(a.v, b.v);
+      case "str": case "num": case "bool": return a.k === b.k;
+      case "fn": return b.k === "fn" && this.sameClosure(a.fn, b.fn);
+      case "obj": return b.k === "obj" && a.open === b.open && a.props.size === b.props.size && [...a.props].every(([key, p]) => { const q = b.props.get(key); return q !== undefined && this.same(p.value, q.value); });
+      case "arr": return b.k === "arr" && a.single === b.single && this.same(a.item, b.item);
+      case "sig": return b.k === "sig" && a.writable === b.writable && this.same(a.of, b.of);
+      case "el": return b.k === "el" && a.el === b.el;
+      case "host": return b.k === "host" && a.name === b.name;
+      case "one": return b.k === "one" && a.of.length === b.of.length && a.of.every((v, i) => this.same(v, b.of[i]!));
+      case "?": return b.k === "?" && a.is === b.is && a.unmounts === b.unmounts;
+      default: return false;
+    }
+  }
+
+  /** Whether two values are the same function, and the variables around it hold the same. A name gives a function the scope it is used in, so the scopes themselves may differ. */
+  private sameClosure(a: Closure, b: Closure): boolean {
+    if (a.node !== b.node) return false;
+    if (a.env === b.env) return true;
+    const around = (fn: Closure): Map<TsNode, Value> => {
+      const seen = new Map<TsNode, Value>();
+      for (let env = fn.env; env !== undefined; env = env.parent) for (const [decl, value] of env.own()) if (!seen.has(decl) && this.isAround(decl, fn.node)) seen.set(decl, value);
+      return seen;
+    };
+    const [x, y] = [around(a), around(b)];
+    return x.size === y.size && [...x].every(([decl, value]) => y.get(decl) === value);
+  }
+
+  /** Whether `decl` belongs to a function around `fn`. */
+  private isAround(decl: TsNode, fn: FnNode): boolean {
+    let owner = decl.parent;
+    while (owner !== undefined && !this.isFunction(owner)) owner = owner.parent;
+    return owner !== fn && (owner === undefined || this.isWithin(fn, owner));
+  }
+
+  private isRunning(fn: FnNode, frame: Frame | undefined): boolean {
+    for (let f = frame; f !== undefined; f = f.parent) if (f.fn === fn) return true;
+    return false;
   }
 
   /**
@@ -1879,7 +1996,7 @@ export class Interpreter {
     this.libraryAct(file, call, name, receiver, args, env);
     if (name === "addEventListener" && this.tracing === undefined && args[1] !== undefined && file.globalListeners.some((g) => g.call === call)) {
       const [type, handler] = args;
-      if (type?.k === "lit" && typeof type.v === "string") this.pageListeners.push({ type: type.v, handlers: alternatives(handler).flatMap((a) => (a.k === "fn" ? [a.fn] : [])), frame: this.frame });
+      if (type?.k === "lit" && typeof type.v === "string" && !this.settling) this.pageListeners.push({ type: type.v, handlers: alternatives(handler).flatMap((a) => (a.k === "fn" ? [a.fn] : [])), frame: this.frame });
     }
     const known = this.libraryValue(name, receiver, args);
     if (known !== undefined) return known;
@@ -1890,7 +2007,7 @@ export class Interpreter {
         if (this.scenario !== undefined) continue; // what it changes, it changed before
         if (name === "addEventListener" && type !== undefined && handler !== undefined) {
           // One a handler adds is there only later, and once however often this runs
-          if (this.tracing !== undefined && el.native.some((l) => l.call === call)) continue;
+          if (this.settling || (this.tracing !== undefined && el.native.some((l) => l.call === call))) continue;
           el.native.push({ type, handler, options, call, file, frame: this.frame, sure: this.sure && this.tracing === undefined && receiver?.k === "el", late: this.late });
         }
         else if (name === "setAttribute" && this.sure && receiver?.k === "el" && type?.k === "lit" && typeof type.v === "string" && !type.v.startsWith("on") && handler !== undefined) {
