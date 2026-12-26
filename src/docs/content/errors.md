@@ -907,6 +907,18 @@ function Field(text: string) {
 }
 ```
 
+Elements that are never there together may share an id: in two branches of a `Show` or `Match`, or when the first has left the page before the second is created. `fia-analyzer` knows it has left when the code has just called its unmount function or `remove()`, or when a later `mount()` has the same target, which it clears:
+
+```ts
+declare const left: HTMLElement; // @hide
+declare const right: HTMLElement; // @hide
+const stop = mount(() => p("Saving", { id: "status" }), left);
+setTimeout(() => {
+  stop();
+  mount(() => p("Saved", { id: "status" }), right); // ✅ the first is gone
+}, 1000);
+```
+
 ### W215
 
 **A role or ARIA attribute doesn't exist, or has a value it doesn't accept** (WCAG 4.1.2): `role="buton"`, `aria-labeledby` (the attribute is `aria-labelledby`), `aria-pressed="yes"`. Fia's ARIA types reject these at compile time; the warning catches markup that crossed the type checker. Prefer the native element to an ARIA role wherever one exists.

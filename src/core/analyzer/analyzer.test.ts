@@ -919,7 +919,7 @@ export function Both() { NoOne(); }
   "structure.ts": `
 import {
   img, script, search,
-  $, Mut, Each, Match, Portal, Show, a, article, aside, button, dialog, div, footer, h1, h2, header, input, label, li, main, map, nav, ol, option, p, section, select,
+  $, Mut, Each, Match, Portal, Show, a, article, aside, button, dialog, div, footer, h1, h2, header, input, label, li, main, map, mount, nav, ol, option, p, section, select,
   span, style, svg, svgPath, table, tbody, td, th, thead, title, body, head, html, meta, tr, track, ul, video, output,
 } from "fia";
 import { Frame, Panel, Tab, Tabs } from "./structure-parts";
@@ -1004,6 +1004,97 @@ export function Ids() {
   Panel("right");
   Panel("left"); // W214
   Panel(user.id);
+}
+// Correct: the first one is gone before the second is there
+const Note = () => p("note", { id: "note" });
+export function StopsFirst(hosts: { readonly a: HTMLElement; readonly b: HTMLElement }) {
+  const stop = mount(Note, hosts.a);
+  setTimeout(() => { stop(); mount(Note, hosts.b); }, 1000);
+}
+export function StopsInHelper(hosts: { readonly a: HTMLElement; readonly b: HTMLElement }) {
+  const stop = mount(Note, hosts.a);
+  const close = () => { stop(); };
+  setTimeout(() => { close(); if (words.length > 1) mount(Note, hosts.b); }, 1000);
+}
+export function StopsItself(host: HTMLElement) {
+  const stop = mount(() => p("mounted", { id: "stops-itself" }), host);
+  setTimeout(() => { stop(); StopsItself(host); }, 1000);
+}
+export function SameTarget(host: HTMLElement) {
+  mount(Note, host);
+  setTimeout(() => { mount(Note, host); }, 1000);
+}
+export function SameSelector() {
+  const shown = mount(Note, "#notes");
+  if (!shown.ok) return;
+  setTimeout(() => { const again = mount(Note, "#notes"); if (!again.ok) console.error(again.error.message); }, 1000);
+}
+export function SamePage() {
+  mount(Note);
+  setTimeout(() => { mount(Note, document.body); }, 1000);
+}
+export function RemovesFirst(host: HTMLElement) {
+  const note = p("note", { id: "removed" });
+  host.append(note);
+  setTimeout(() => { note.remove(); host.append(p("note", { id: "removed" })); }, 1000);
+}
+// Not gone, or not for certain
+export function TwoTargets(a: HTMLElement, b: HTMLElement) {
+  mount(() => p("a", { id: "two" }), a);
+  mount(() => p("b", { id: "two" }), b); // W214
+}
+export function MayStop(a: HTMLElement, b: HTMLElement) {
+  const stop = mount(() => p("a", { id: "may-stop" }), a);
+  setTimeout(() => {
+    if (words.length > 1) stop();
+    mount(() => p("b", { id: "may-stop" }), b); // W214
+  }, 1000);
+}
+export function StopsOrShows(a: HTMLElement, b: HTMLElement) {
+  const stop = mount(() => p("a", { id: "or" }), a);
+  setTimeout(() => { void (words.length > 1 ? stop() : mount(() => p("b", { id: "or" }), b)); }, 1000); // W214
+}
+export function MayReturn(a: HTMLElement, b: HTMLElement) {
+  const stop = mount(() => p("a", { id: "may-return" }), a);
+  const close = () => { if (words.length > 1) return; stop(); };
+  setTimeout(() => { close(); mount(() => p("b", { id: "may-return" }), b); }, 1000); // W214
+}
+export function StopsLater(a: HTMLElement, b: HTMLElement) {
+  const stop = mount(() => p("a", { id: "later" }), a);
+  const close = async () => { await Promise.resolve(); stop(); };
+  setTimeout(() => { void close(); mount(() => p("b", { id: "later" }), b); }, 1000); // W214
+}
+export function StopsInOther(a: HTMLElement, b: HTMLElement) {
+  const stop = mount(() => p("a", { id: "other" }), a);
+  setTimeout(() => { stop(); }, 1000);
+  setTimeout(() => { mount(() => p("b", { id: "other" }), b); }, 500); // W214
+}
+// Both are there until stop() runs
+export function StopsAfter(a: HTMLElement, b: HTMLElement) {
+  const stop = mount(() => p("a", { id: "after" }), a);
+  setTimeout(() => { mount(() => p("b", { id: "after" }), b); stop(); }, 1000); // W214
+}
+export function ChangingTarget(a: HTMLElement, b: HTMLElement) {
+  let host = a;
+  mount(() => p("a", { id: "changing" }), host);
+  host = b;
+  mount(() => p("b", { id: "changing" }), host); // W214
+}
+export function PutBack(host: HTMLElement) {
+  const note = p("note", { id: "back" });
+  setTimeout(() => {
+    note.remove();
+    host.append(note);
+    host.append(p("note", { id: "back" })); // W214
+  }, 1000);
+}
+export function MountedBack(a: HTMLElement, b: HTMLElement) {
+  const note = p("note", { id: "mounted-back" });
+  setTimeout(() => {
+    note.remove();
+    mount(() => note, a);
+    b.append(p("note", { id: "mounted-back" })); // W214
+  }, 1000);
 }
 export function References() {
   button("Go", { ariaDescribedBy: "nope" }, go); // W217

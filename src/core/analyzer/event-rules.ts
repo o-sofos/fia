@@ -13,7 +13,7 @@
 
 import { ACTIVATION, BUBBLING_TWIN, DELEGATED, PRESS, bubbles, originOf } from "./event-data";
 import { formatTag } from "./nesting";
-import { alternatives, type CallNode, type Closure, type HandlerStep, type Interpreter, type RenderElement, type RenderNode, type RenderOpaque, type TreeFile, type Value } from "./render-tree";
+import { alternatives, type CallNode, type Closure, type HandlerStep, type Interpreter, type RenderDetached, type RenderElement, type RenderNode, type RenderOpaque, type TreeFile, type Value } from "./render-tree";
 import { closest, current, matches, mayMeanPage, parseSelector } from "./selectors";
 import type { TsNode } from "./analyzer";
 import type { Hint } from "./fixes";
@@ -45,7 +45,10 @@ export interface Place {
   readonly guards: readonly Guard[];
   /** Whether nothing the source doesn't show is around it: it is on a page. */
   readonly onPage: boolean;
+  /** The `mount()` that rendered it. `portal`: into another element than its target, with `Portal`. */
+  readonly mounted: Mounted | undefined;
 }
+interface Mounted { readonly by: RenderDetached; readonly portal: boolean }
 
 /** A handler on an element. */
 export interface Listener {
@@ -68,26 +71,26 @@ export interface Listener {
 /** Find every element's place. */
 export function layOut(nodes: readonly RenderNode[]): Place[] {
   const places: Place[] = [];
-  const go = (list: readonly RenderNode[], around: readonly Place[], hosts: readonly Place[], onPage: boolean, guards: readonly Guard[]): void => {
+  const go = (list: readonly RenderNode[], around: readonly Place[], hosts: readonly Place[], onPage: boolean, guards: readonly Guard[], mounted: Mounted | undefined): void => {
     for (const n of list) {
-      if (n.kind === "alt") n.branches.forEach((b, branch) => { go(b, around, hosts, onPage, [...guards, { node: n, branch }]); });
-      else if (n.kind === "opt" || n.kind === "repeat") go(n.body, around, hosts, onPage, [...guards, { node: n, branch: 0 }]);
-      else if (n.kind === "detached") go(n.body, [], n.via === "Portal" ? [...around, ...hosts] : [], n.via === "mount", guards);
+      if (n.kind === "alt") n.branches.forEach((b, branch) => { go(b, around, hosts, onPage, [...guards, { node: n, branch }], mounted); });
+      else if (n.kind === "opt" || n.kind === "repeat") go(n.body, around, hosts, onPage, [...guards, { node: n, branch: 0 }], mounted);
+      else if (n.kind === "detached") go(n.body, [], n.via === "Portal" ? [...around, ...hosts] : [], n.via === "mount", guards, n.via === "mount" ? { by: n, portal: false } : n.via === "Portal" && mounted !== undefined ? { by: mounted.by, portal: true } : undefined);
       else if (n.kind === "opaque") { if (n.why !== "recursion") for (const p of around) { p.known = false; p.holes.push(n); } }
       else {
         const place: Place = {
           el: n, ancestors: around.map((p) => p.el), inside: [], elsewhere: [], holes: [],
           known: !n.escaped && !n.attrs.has("innerhtml") && !n.attrs.has("outerhtml") && !n.open,
-          onPage: onPage || n.tag === "html:body", guards,
+          onPage: onPage || n.tag === "html:body", guards, mounted,
         };
         places.push(place);
         for (const p of around) { p.inside.push(place); if (!place.known) p.known = false; }
         for (const p of hosts) p.elsewhere.push(place);
-        go(n.children, [place, ...around], hosts, place.onPage, guards);
+        go(n.children, [place, ...around], hosts, place.onPage, guards, mounted);
       }
     }
   };
-  go(nodes, [], [], false, []);
+  go(nodes, [], [], false, [], undefined);
   return places;
 }
 
