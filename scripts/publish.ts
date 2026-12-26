@@ -43,6 +43,11 @@ interface OpenVsxInfo {
   readonly error?: unknown;
 }
 
+/** What `vsce show --json` prints, newest version first. */
+interface MarketplaceInfo {
+  readonly versions?: readonly { readonly version?: unknown }[];
+}
+
 interface StepResult {
   readonly name: string;
   readonly status: "published" | "already-live" | "dry-run" | "skipped" | "failed";
@@ -88,6 +93,25 @@ function capture(cmd: readonly string[], cwd: string = ROOT): { code: number; st
   };
 }
 
+/**
+ * Uploads a version, and tells "this version is already there" from a real
+ * failure. A store can hold a version it doesn't list yet, while it scans or
+ * activates the upload, so the check before the upload can't see it.
+ */
+function upload(name: string, version: string, cmd: readonly string[], hint: string = ""): StepResult {
+  console.log(`\n$ ${cmd.join(" ")}`);
+  // Only stderr is read: a question on stdout must reach the terminal at once
+  const proc = Bun.spawnSync([...cmd], { cwd: ROOT, stdin: "inherit", stdout: "inherit", stderr: "pipe", env: process.env });
+  const errors = proc.stderr.toString("utf8");
+  process.stderr.write(errors);
+  if (proc.exitCode === 0) return { name, status: "published", detail: version };
+  // vsce: "o-sofos.fia v1.2.3 already exists." ovsx: "Extension o-sofos.fia 1.2.3 is already published"
+  if (errors.includes(`${version} already exists`) || errors.includes(`${version} is already published`)) {
+    return { name, status: "already-live", detail: `${version} (uploaded before; the store may not list it yet)` };
+  }
+  return { name, status: "failed", detail: `exit ${proc.exitCode ?? 1}${hint}` };
+}
+
 async function getJsrStatus(): Promise<{ latestVersion: string | null; score: number | null }> {
   const result = await tryAsync(async () => {
     const res = await fetch("https://api.jsr.io/scopes/fia/packages/core");
@@ -114,10 +138,11 @@ async function getOpenVsxVersion(): Promise<string | null> {
 function getMarketplaceVersion(): string | null {
   const vsceBin = path.join(ROOT, "node_modules/.bin/vsce");
   if (!existsSync(vsceBin)) return null;
-  const out = capture([vsceBin, "show", "o-sofos.fia"]);
+  const out = capture([vsceBin, "show", "o-sofos.fia", "--json"]);
   if (out.code !== 0) return null;
-  const match = out.stdout.match(/^\s*Version:\s+(\S+)\s*$/m);
-  return match?.[1] ?? null;
+  const info = tryCatch(() => JSON.parse(out.stdout) as MarketplaceInfo | undefined);
+  const version = info.ok ? info.value?.versions?.[0]?.version : undefined;
+  return typeof version === "string" ? version : null;
 }
 
 function getNpmVersion(): string | null {
@@ -259,11 +284,8 @@ async function main(): Promise<Result<void, string>> {
       detail: `would publish vscode-fia/fia-${version}.vsix (live: ${vsceLive ?? "unknown"})`,
     });
   } else {
-    const code = run([vsceBin, "publish", "--packagePath", vsixPath]);
     results.push(
-      code === 0
-        ? { name: "VS Code Marketplace", status: "published", detail: version }
-        : { name: "VS Code Marketplace", status: "failed", detail: `exit ${code} (run \`${vsceBin} login o-sofos\`?)` },
+      upload("VS Code Marketplace", version, [vsceBin, "publish", "--packagePath", vsixPath], ` (run \`${vsceBin} login o-sofos\`?)`),
     );
   }
 
@@ -283,12 +305,7 @@ async function main(): Promise<Result<void, string>> {
   } else if (!process.env["OVSX_PAT"]) {
     results.push({ name: "Open VSX", status: "failed", detail: "OVSX_PAT is not set" });
   } else {
-    const code = run(["bun", "x", "ovsx", "publish", vsixPath]);
-    results.push(
-      code === 0
-        ? { name: "Open VSX", status: "published", detail: version }
-        : { name: "Open VSX", status: "failed", detail: `exit ${code}` },
-    );
+    results.push(upload("Open VSX", version, ["bun", "x", "ovsx", "publish", vsixPath]));
   }
 
   // 5. npm (create-fia)
