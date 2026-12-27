@@ -4,6 +4,7 @@
  */
 
 import type { Bindable, MaybeSignal } from "../../reactivity/reactivity.ts";
+import type { MediaQuery } from "../../css/media-query.ts";
 import type { GlobalAttributes, StrictUnion } from "./common.ts";
 import type {
     CrossOrigin,
@@ -120,7 +121,7 @@ export interface BaseLinkAttrs extends GlobalAttributes {
     /** Whether the resource blocks rendering. */
     blocking?: Bindable<"render">;
     /** Media query determining when the link applies. */
-    media?: Bindable<string>;
+    media?: Bindable<MediaQuery>;
 }
 
 /**
@@ -382,7 +383,7 @@ export interface LinkExpectAttrs extends GlobalAttributes {
     /** Required: an `expect` link that doesn't block rendering does nothing. */
     blocking: Bindable<"render">;
     /** Media query determining when expectation applies. */
-    media?: Bindable<string>;
+    media?: Bindable<MediaQuery>;
     as?: never;
     sizes?: never;
     imageSrcset?: never;
@@ -831,7 +832,7 @@ export interface MetaNameAttrs extends BaseMetaAttrs {
     /** Name of the metadata. */
     name: Bindable<keyof MetaNameContentMap | (string & {})>;
     /** Media query (only valid with `name="theme-color"`). */
-    media?: Bindable<string>;
+    media?: Bindable<MediaQuery>;
     httpEquiv?: never;
     charset?: never;
     property?: never;
@@ -1234,7 +1235,7 @@ export type ScriptAttrs = StrictUnion<
  */
 export interface StyleAttrs extends GlobalAttributes {
     /** Media query determining when the stylesheet applies. */
-    media?: Bindable<string>;
+    media?: Bindable<MediaQuery>;
     /** Whether the style blocks rendering. */
     blocking?: Bindable<"render">;
     /** Whether the stylesheet is disabled. */

@@ -231,6 +231,30 @@ head(() => {
 - `integrity` is for `stylesheet`, `preload` and `modulepreload`. `blocking` is for `stylesheet` and `expect`, which requires it. `canonical` takes no `media`, `hreflang` or `type`, because search engines ignore a canonical link that has them.
 - For a wrong directive, the compile error lists the ones allowed at that place.
 
+## Media queries in `media`
+
+`link`, `style`, `source` and `meta({ name: "theme-color" })` take a media query in `media`. Editors suggest common ones, and a literal is parsed: a browser never applies a query it can't read, and nothing says so.
+
+```ts
+declare const query: string; // @hide
+head(() => {
+  link({ rel: "stylesheet", href: "/print.css", media: "print" });
+  link({ rel: "stylesheet", href: "/wide.css", media: "screen and (width >= 60rem)" });
+  style({ body: { color: "white" } }, { media: "(prefers-color-scheme: dark)" });
+
+  // @ts-expect-error it's "prefers-color-scheme"
+  link({ rel: "stylesheet", href: "/dark.css", media: "(prefer-color-scheme: dark)" });
+  // @ts-expect-error a length needs a unit: 600px
+  link({ rel: "stylesheet", href: "/wide.css", media: "(min-width: 600)" });
+  // @ts-expect-error "and" needs a space before the parenthesis
+  link({ rel: "stylesheet", href: "/wide.css", media: "screen and(min-width: 600px)" });
+
+  link({ rel: "stylesheet", href: "/wide.css", media: query }); // known only at run time: not checked
+});
+```
+
+The compile error names the fix: for `(min-width: 600)` it's `(min-width: 600px)`. Features and values are those of [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/) and a few newer ones. Vendor-prefixed features, `env()` and `calc()` pass without a check. For a feature Fia doesn't know yet, pass a `string`: `const query: string = "(new-feature: on)"`.
+
 ## `rel` on links and forms
 
 `a`, `area` and `form` take a list of words in `rel`, and every word of a literal is checked. A misspelled one does nothing in the browser, and nothing says so:
