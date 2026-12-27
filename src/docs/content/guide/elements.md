@@ -202,7 +202,7 @@ head(() => {
 
 - `title` requires text (or `textContent`) that isn't an empty literal, and rejects element children.
 - `base` requires `href`, `target`, or both, and accepts `base(href)` as shorthand.
-- `link` is discriminated by `rel`: `stylesheet` / `alternate stylesheet` (requires `title`), `preload` (requires `as`, which decides the rest: see below), `modulepreload` (`as` optional), `icon` / `apple-touch-icon` (every size in `sizes` is checked), `mask-icon` (`color`), `preconnect` / `dns-prefetch`, `expect`, `alternate`, and standard link relations.
+- `link` is discriminated by `rel`: `stylesheet` / `alternate stylesheet` (requires `title`), `preload` (requires `as`, which decides the rest: see below), `modulepreload` (`as` optional), `icon` / `apple-touch-icon` (every size in `sizes` is checked), `mask-icon` (`color`), `preconnect` / `dns-prefetch`, `expect`, `alternate`, and the other link relations of [MDN's table](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel), such as `canonical`, `manifest` and `me`. `shortcut icon` is rejected, because browsers ignore `shortcut`: write `icon`. `prerender` still compiles but is deprecated: use speculation rules (`script`, below).
 - `meta` requires exactly one of `charset` (`"utf-8"`), `name`, `httpEquiv`, `property`, or `itemProp`. Known `name`, `httpEquiv`, and `property` values narrow `content` (e.g. `color-scheme`, `referrer`, `robots`, `format-detection`, `twitter:card`, `refresh`, `og:type`), and `media` is restricted to `name: "theme-color"`. In a literal `robots`, `googlebot`, `viewport` or `format-detection`, every directive is checked, not only the first.
 - `style` accepts CSS text, a reactive string signal, or a validated CSS rule object (supporting nested at-rules, custom properties, color objects, and auto-px numbers), plus props; child element callbacks are rejected.
 - `script` separates external (`src`) from inline scripts, forbids `defer` and `noModule` on `type: "module"`, and accepts typed payloads for `importmap` (`ImportMap`), `speculationrules` (`SpeculationRules`: a rule either lists `urls` or matches the document's links with `where`), `application/ld+json` (`JsonLd`), and `application/json` (`JsonValue`), escaping `<` as `\u003c`.
@@ -230,6 +230,27 @@ head(() => {
 - A preload's `as` must be something browsers preload: `font` and `fetch` require `crossOrigin`, `image` allows `imageSrcset` (and `imageSizes` with it), and `type` must match `as`.
 - `integrity` is for `stylesheet`, `preload` and `modulepreload`. `blocking` is for `stylesheet` and `expect`, which requires it. `canonical` takes no `media`, `hreflang` or `type`, because search engines ignore a canonical link that has them.
 - For a wrong directive, the compile error lists the ones allowed at that place.
+
+## `rel` on links and forms
+
+`a`, `area` and `form` take a list of words in `rel`, and every word of a literal is checked. A misspelled one does nothing in the browser, and nothing says so:
+
+```ts
+declare const fromCms: string; // @hide
+a({ href: "https://example.com", rel: "noopener nofollow", textContent: "Example" });
+form({ action: "/search", rel: "search" }, () => {});
+
+// @ts-expect-error "nofolow" isn't a link type
+a({ href: "https://example.com", rel: "noopener nofolow", textContent: "Example" });
+// @ts-expect-error a stylesheet is loaded with link()
+a({ href: "/app.css", rel: "stylesheet", textContent: "Styles" });
+// @ts-expect-error a form can't be a bookmark
+form({ action: "/search", rel: "bookmark" }, () => {});
+
+a({ href: "https://example.com", rel: fromCms, textContent: "Example" }); // known only at run time: not checked
+```
+
+Each element takes the values [MDN lists for it](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel). `a` and `area` also take `ugc` and `sponsored`, which search engines read. For a value from another vocabulary, such as a microformat, pass a `string`: `const rel: string = "webmention"`.
 
 ## How nesting works
 

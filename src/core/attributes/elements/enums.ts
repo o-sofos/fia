@@ -67,18 +67,30 @@ export type LinkAs = PreloadDestination | ModulePreloadDestination;
 
 export type HttpEquiv = "content-type" | "default-style" | "refresh" | "x-ua-compatible" | "content-security-policy";
 
+/** Every value of a `<link>`'s `rel`. */
 export type LinkRel =
     | "alternate" | "alternate stylesheet" | "apple-touch-icon" | "apple-touch-icon-precomposed"
-    | "author" | "canonical" | "dns-prefetch" | "expect" | "help" | "icon" | "license"
-    | "manifest" | "mask-icon" | "modulepreload" | "next" | "pingback" | "preconnect"
+    | "author" | "canonical" | "compression-dictionary" | "dns-prefetch" | "expect" | "help" | "icon"
+    | "license" | "manifest" | "mask-icon" | "me" | "modulepreload" | "next" | "pingback" | "preconnect"
     | "prefetch" | "preload" | "prerender" | "prev" | "privacy-policy" | "search"
-    | "shortcut icon" | "stylesheet" | "terms-of-service";
+    | "stylesheet" | "terms-of-service";
 
-export type AnchorRel =
-    | "alternate" | "author" | "bookmark" | "external" | "help" | "license"
-    | "next" | "nofollow" | "noopener" | "noreferrer" | "opener" | "prev"
-    | "search" | "tag"
-    | (string & {});
+/** Each word an `<a>`'s or `<area>`'s `rel` may hold. */
+export type AnchorRelToken =
+    | "alternate" | "author" | "bookmark" | "external" | "help" | "license" | "me"
+    | "next" | "nofollow" | "noopener" | "noreferrer" | "opener" | "prev" | "privacy-policy"
+    | "search" | "sponsored" | "tag" | "terms-of-service" | "ugc";
+
+/** The `rel` of `<a>` and `<area>`: {@link AnchorRelToken} words separated by spaces. Each word of a literal is checked. */
+export type AnchorRel = AnchorRelToken | (string & {});
+
+/** Each word a `<form>`'s `rel` may hold. */
+export type FormRelToken =
+    | "external" | "help" | "license" | "next" | "nofollow" | "noopener" | "noreferrer"
+    | "opener" | "prev" | "search";
+
+/** The `rel` of `<form>`: {@link FormRelToken} words separated by spaces. Each word of a literal is checked. */
+export type FormRel = FormRelToken | (string & {});
 
 type ControlsListToken = "nodownload" | "nofullscreen" | "noremoteplayback";
 

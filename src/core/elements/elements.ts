@@ -27,6 +27,8 @@ import {
 import { registerEventHandler } from "../events/events";
 import { hydration, serverRendering } from "../context/context";
 import type { ElementProps, TypedEvent } from "../attributes/html-attributes";
+import type { AnchorRelToken, FormRelToken } from "../attributes/elements/enums";
+import type { TokenList } from "../attributes/elements/head";
 import type { ReactiveCSSProperties } from "../css/css-types";
 import type { IsValidStyleValue } from "../css/grammar";
 import type { AriaRoleRequirements } from "../a11y/aria";
@@ -85,7 +87,7 @@ export type ContextualValidateProps<P, Target, K = never> = {
   : Key extends `data-${string}`
   ? P[Key]
   : never;
-} & AriaRoleRequirements<K, P>;
+} & AriaRoleRequirements<K, P> & RelRequirements<K, P>;
 
 /**
  * Object styles: every key must be a known CSS property or `--custom` one,
@@ -106,6 +108,24 @@ type ValidateStyle<S, Declared> = S extends Signal<unknown>
     : never;
   }
   : Declared;
+
+/**
+ * Checks every word of a literal `rel` on `<a>`, `<area>` and `<form>`: a
+ * misspelled `noopener` or `nofollow` does nothing, silently. A `string` whose
+ * text is known only at run time passes. (`<link>` is a union over `rel`.)
+ *
+ * Beside the mapped type above, not in it: one more condition there costs
+ * handlers written next to a `style` their event types.
+ */
+type RelRequirements<K, P> = [K] extends [never]
+  ? unknown
+  : [K] extends ["a" | "area" | "form"]
+  ? P extends { rel: infer R }
+    ? { rel: Bindable<RelList<Exclude<R extends Signal<infer U> ? U : R, null | undefined>, K extends "form" ? FormRelToken : AnchorRelToken>> }
+    : unknown
+  : unknown;
+/** `""` is an empty list, as in `rel: external ? "noopener" : ""`. */
+type RelList<S, Token extends string> = S extends "" ? "" : TokenList<S, Token, " ">;
 
 /**
  * Types that can be rendered as text content in an element.

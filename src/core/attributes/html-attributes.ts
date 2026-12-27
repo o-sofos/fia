@@ -38,6 +38,9 @@ export type {
     HttpEquiv,
     LinkRel,
     AnchorRel,
+    AnchorRelToken,
+    FormRel,
+    FormRelToken,
     ControlsList,
     Sandbox
 } from "./elements/enums.ts";
@@ -122,6 +125,7 @@ export type {
     LinkOtherRel,
     LinkCanonicalAttrs,
     LinkHyperlinkAttrs,
+    LinkPrerenderAttrs,
     LinkOtherAttrs,
     LinkAttrs,
     RobotsToken,
