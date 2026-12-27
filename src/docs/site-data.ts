@@ -33,6 +33,21 @@ export interface ApiEntry {
   source: string;
 }
 
+/** js-framework-benchmark results: bench/frameworks/results.ts computes them from the raw samples */
+export interface FrameworkBenchmark {
+  /** Day of the run, YYYY-MM-DD */
+  date: string;
+  /** Chrome's major version */
+  chrome: string;
+  cpu: string;
+  /** Timed runs per framework and test */
+  samples: number;
+  /** `score`: how many times the fastest framework's time it takes, over all tests; 1 is the fastest in every test */
+  frameworks: { name: string; version: string; score: number }[];
+  /** Median milliseconds per test, in the order of `frameworks` */
+  tests: { name: string; ms: number[] }[];
+}
+
 export interface SiteData {
   version: string;
   repo: string;
@@ -40,6 +55,7 @@ export interface SiteData {
   sizes: { name: string; gzip: number }[];
   /** Kinds of mistakes found before the code runs: the compiler and fia-analyzer rows in the errors page's "What catches each code" table */
   caught: { all: number; accessibility: number };
+  benchmark: FrameworkBenchmark;
   /** Demo name → its source file, shown next to the live demo */
   demos: Record<string, string>;
 }

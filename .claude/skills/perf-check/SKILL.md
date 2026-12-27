@@ -43,7 +43,7 @@ Suites in `bench/suites/*.bench.ts` receive the library as an argument (`benches
 - Macro (DOM): `{ name, setup, run, teardown }`. Only `run` is timed. Set `dom: true` on the suite.
 - To add a new suite file, also add it to `SUITE_FILES` in `bench/run.ts`.
 
-happy-dom is much slower than a browser at DOM work. The DOM suite catches regressions in Fia's own overhead. For real browser numbers, use `bun run benchmark` (needs the gitignored `benchmark_repo/` checkout).
+happy-dom is much slower than a browser at DOM work. The DOM suite catches regressions in Fia's own overhead. For real browser numbers, use `bun run bench:frameworks` (needs a js-framework-benchmark checkout; see `bench/frameworks/README.md`).
 
 ## Bundle size
 

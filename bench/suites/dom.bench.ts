@@ -2,7 +2,7 @@
  * DOM macro-benchmarks modelled on js-framework-benchmark's keyed rows, run
  * under happy-dom. Absolute numbers aren't browser numbers — happy-dom is far
  * slower at DOM work — but relative changes in Fia's own overhead show up.
- * For real-browser numbers use `bun run benchmark` (benchmark_repo).
+ * For real-browser numbers use `bun run bench:frameworks` (see bench/frameworks).
  */
 
 import { defineSuite, type FiaLib } from "../lib";

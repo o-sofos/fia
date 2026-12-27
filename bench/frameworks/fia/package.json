@@ -1,0 +1,10 @@
+{
+  "name": "js-framework-benchmark-fia",
+  "version": "1.0.0",
+  "type": "module",
+  "js-framework-benchmark": {
+    "frameworkVersion": "{{fiaVersion}}",
+    "frameworkHomeURL": "https://o-sofos.github.io/fia/",
+    "language": "TypeScript"
+  }
+}

@@ -6,6 +6,7 @@ import { SiteFooter } from "./layout";
 import { BARRIERS, INFERRED, NEVER_UPDATES, SURPRISES, WRONG_PARENT, type Mistake } from "./mistakes";
 import { ProblemCode } from "./problem";
 import { SITE, VERSION } from "./site";
+import { Speed } from "./speed";
 
 const INSTALL = "bun create fia my-app";
 
@@ -30,7 +31,7 @@ function countSource(): string {
 function Hero() {
   section({ class: "band hero" }, () => {
     h1(() => {
-      span("Fast as vanilla. ");
+      span("Near vanilla speed. ");
       span("Safe for agents.");
     });
     p({
@@ -175,6 +176,7 @@ export function Home() {
       });
     });
     Strengths();
+    Speed();
     Analyzer();
     Accessibility();
     Types();

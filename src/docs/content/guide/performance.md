@@ -71,4 +71,6 @@ Common bubbling events (`click`, `dblclick`, `input`, `change`, `submit`, `keydo
 
 ## Measuring
 
-The repository's benchmark suite compares builds against any git ref (`bun run bench --against <ref>`), and Fia runs in the [js-framework-benchmark](https://github.com/krausest/js-framework-benchmark) harness. See [Contributing](../contributing.md).
+The repository's benchmark suite compares builds against any git ref (`bun run bench --against <ref>`). See [Contributing](../contributing.md).
+
+The comparison with other frameworks on the home page comes from [js-framework-benchmark](https://github.com/krausest/js-framework-benchmark), run in Chrome. The [benchmark folder](https://github.com/o-sofos/fia/tree/main/bench/frameworks) has every sample, how they were taken, and the command to run it yourself. It measures creating and changing a large table on one computer, so measure your own app before you decide anything on it.
