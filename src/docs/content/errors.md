@@ -38,7 +38,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W112](#w112) | `fia-analyzer` | On a page `body()` or `mount()` shows, when nothing around the button could handle the click. Other buttons are reported by fia/dev. |
 | [W113](#w113) | `fia-analyzer` | `<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting. |
 | [W114](#w114) | `fia-analyzer` | Invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions). |
-| [W115](#w115) | `fia-analyzer` | When the source shows everything the event could start on. |
+| [W115](#w115) | `fia-analyzer` | When the source shows everything the event could start on. An event that never reaches the element, such as `load` on a `div`, is a compiler error. |
 | [W116](#w116) | `fia-analyzer` | When a listener added with `addEventListener` always stops the event. |
 | [W117](#w117) | `fia-analyzer` | When only what a `Portal` renders could start the event the handler waits for. |
 | [W118](#w118) | `fia-analyzer` | For a fixed selector, in a handler used by one element, when the source shows everything the event could start on. |
@@ -81,9 +81,9 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W233](#w233) | `fia-analyzer` | When the source shows the name and the visible text. |
 | [W234](#w234) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
 | [W235](#w235) | `fia-analyzer` | When both headings are always on the page together. The audit reports the rest. |
-| [W236](#w236) | `fia-analyzer` |  |
-| [W237](#w237) | `fia-analyzer` |  |
-| [W238](#w238) | `fia-analyzer` | An attribute ARIA doesn't have is a compiler error. |
+| [W236](#w236) | `fia-analyzer` | The types reject it first, where they know the element's props. |
+| [W237](#w237) | `fia-analyzer` | The types reject it first, where they know the element's props. |
+| [W238](#w238) | `fia-analyzer` | The types reject it first, where they know the element's props. |
 | [W239](#w239) | `fia-analyzer` | Follows roles through components. |
 | [W240](#w240) | `fia-analyzer` | Follows roles through components. |
 | [W241](#w241) | `fia-analyzer` |  |

@@ -32,10 +32,16 @@ export type UnionKeys<T> = T extends unknown ? keyof T : never;
 export type StrictUnion<T, All extends PropertyKey = UnionKeys<T>> =
     T extends unknown ? T & Partial<Record<Exclude<All, keyof T>, never>> : never;
 
+/** A union without the keys a member can't have (`key?: never`), so editors don't offer them. */
+export type OnlyValid<T> = T extends unknown
+    ? { [K in keyof T as [Exclude<T[K], undefined>] extends [never] ? never : K]: T[K] }
+    : never;
+
 /**
- * Global attributes shared by all HTML elements
+ * The attributes of every HTML element, also the ones that are never shown
+ * (`<meta>`, `<link>`, `<template>`, …).
  */
-export interface GlobalAttributes {
+export interface MetadataAttributes {
     // Core
     /** Unique identifier for the element. */
     id?: Bindable<string>;
@@ -45,6 +51,39 @@ export interface GlobalAttributes {
     className?: Bindable<string> | Bindable<string[]> | Record<string, Bindable<boolean>>;
     /** Array of class names to apply. */
     classList?: Bindable<string[]>;
+    /** Advisory information for the element (tooltip). */
+    title?: Bindable<string>;
+    /** Language of the element's content. */
+    lang?: Bindable<string>;
+    /** Text directionality. */
+    dir?: Bindable<Dir>;
+    /** Whether translation tools translate the element's text. */
+    translate?: Bindable<"yes" | "no">;
+
+    // Microdata
+    itemScope?: Bindable<boolean>;
+    itemType?: Bindable<string>;
+    itemId?: Bindable<string>;
+    itemProp?: Bindable<string>;
+    itemRef?: Bindable<string>;
+}
+
+/** Attributes of the elements a Content Security Policy checks: `<script>`, `<style>` and `<link>`. */
+export interface NoncedAttributes extends MetadataAttributes {
+    /** The number a Content Security Policy allows this element by. */
+    nonce?: Bindable<string>;
+}
+
+/** Text given as a prop, on the elements that may contain text. */
+export interface TextAttributes {
+    /** The text content of the element and its descendants. */
+    textContent?: Bindable<string | number | null | undefined>;
+    /** The rendered text content of the element. */
+    innerText?: Bindable<string | number | null | undefined>;
+}
+
+/** Attributes of `<html>`, and of every element the page shows. */
+export interface RootAttributes extends MetadataAttributes {
     /**
      * Inline CSS styles. Can be:
      * - A CSS string: "color: red; font-size: 16px"
@@ -52,22 +91,68 @@ export interface GlobalAttributes {
      * - A style object with mixed reactive/static: { color: $(c), fontSize: "16px" }
      */
     style?: Bindable<string> | ReactiveCSSProperties;
-    /** Advisory information for the element (tooltip). */
-    title?: Bindable<string>;
-    /** Language of the element's content. */
-    lang?: Bindable<string>;
-    /** Text directionality. */
-    dir?: Bindable<Dir>;
+}
 
-    // Content
-    /** The text content of the element and its descendants. */
-    textContent?: Bindable<string | number | null | undefined>;
-    /** The rendered text content of the element. */
-    innerText?: Bindable<string | number | null | undefined>;
+/** How text typed inside the element is checked and capitalized. The elements in it inherit both. */
+export interface TypingAttributes {
+    /** Indicates whether spell checking is allowed. Enumerated: serializes as "true"/"false". */
+    spellcheck?: Bindable<boolean | "true" | "false">;
+    /** Controls whether and how text input is automatically capitalized. */
+    autoCapitalize?: Bindable<AutoCapitalize>;
+}
 
-    // Accessibility (Strict Types)
-    /** ARIA role indicating the semantic purpose of the element. */
-    role?: Bindable<ConcreteAriaRole>;
+/** Hints for the on-screen keyboard. */
+export interface KeyboardAttributes extends TypingAttributes {
+    /** Hint for the type of data that might be entered by the user. */
+    inputMode?: Bindable<InputMode>;
+    /** Hint for the action label (or icon) to present for the enter key on virtual keyboards. */
+    enterKeyHint?: Bindable<EnterKeyHint>;
+}
+
+/**
+ * Attributes of every element the page shows. ARIA isn't here: which ARIA
+ * attributes an element takes depends on the element and its role.
+ */
+export interface GlobalAttributes extends RootAttributes {
+    /** Whether the element takes focus: `0` in page order, `-1` only from code. A higher number would put it before the rest of the page (WCAG 2.4.3). */
+    tabIndex?: Bindable<0 | -1>;
+    /** Indicates whether the element is draggable. Enumerated: serializes as "true"/"false". */
+    draggable?: Bindable<boolean | "true" | "false">;
+
+    // Boolean
+    /** Indicates whether the element is not yet, or is no longer, relevant. */
+    hidden?: Bindable<boolean | "until-found">;
+    /** Indicates that the browser should ignore this section. */
+    inert?: Bindable<boolean>;
+
+    // Popover
+    /** Designates an element as a popover element. */
+    popover?: Bindable<"auto" | "manual" | "hint">;
+
+    // Custom element
+    is?: Bindable<string>;
+
+    // Part (for shadow DOM styling)
+    part?: Bindable<string>;
+
+    // Slot
+    slot?: Bindable<string>;
+
+    // Export parts
+    exportparts?: Bindable<string>;
+}
+
+/** Attributes of an element that has content people could edit. */
+export interface ContainerAttributes extends GlobalAttributes, KeyboardAttributes {
+    /** Indicates whether the element is editable. */
+    contentEditable?: Bindable<"true" | "false" | "plaintext-only">;
+}
+
+/** Attributes of an element that may contain text directly. */
+export interface ContentAttributes extends ContainerAttributes, TextAttributes {}
+
+/** The camelCase ARIA props (`ariaLabel`): the same attributes and values as `"aria-label"`. */
+export interface AriaCamelAttributes {
     /** Identifies the currently active element when focus is on a composite widget, combobox, textbox, group, or application. */
     ariaActiveDescendant?: AriaProp<"aria-activedescendant">;
     /** Indicates whether assistive technologies will present all, or only parts of, the changed region based on the change notifications defined by the aria-relevant attribute. */
@@ -174,70 +259,7 @@ export interface GlobalAttributes {
     ariaColIndexText?: AriaProp<"aria-colindextext">;
     /** Defines a human readable text alternative of aria-rowindex. */
     ariaRowIndexText?: AriaProp<"aria-rowindextext">;
-
-    // Accessibility (Legacy)
-    /** Whether the element takes focus: `0` in page order, `-1` only from code. A higher number would put it before the rest of the page (WCAG 2.4.3). */
-    tabIndex?: Bindable<0 | -1>;
-
-    // Editing
-    /** Indicates whether the element is editable. */
-    contentEditable?: Bindable<"true" | "false" | "plaintext-only">;
-    /** Indicates whether spell checking is allowed. Enumerated: serializes as "true"/"false". */
-    spellcheck?: Bindable<boolean | "true" | "false">;
-    /** Indicates whether the element is draggable. Enumerated: serializes as "true"/"false". */
-    draggable?: Bindable<boolean | "true" | "false">;
-
-    // Input hints
-    /** Hint for the type of data that might be entered by the user. */
-    inputMode?: Bindable<InputMode>;
-    /** Hint for the action label (or icon) to present for the enter key on virtual keyboards. */
-    enterKeyHint?: Bindable<EnterKeyHint>;
-    /** Controls whether and how text input is automatically capitalized. */
-    autoCapitalize?: Bindable<AutoCapitalize>;
-
-    // Boolean
-    /** Indicates whether the element is not yet, or is no longer, relevant. */
-    hidden?: Bindable<boolean | "until-found">;
-    /** Indicates that the browser should ignore this section. */
-    inert?: Bindable<boolean>;
-
-    // Popover
-    /** Designates an element as a popover element. */
-    popover?: Bindable<"auto" | "manual">;
-
-    // Security
-    nonce?: Bindable<string>;
-
-    // Translation
-    translate?: Bindable<"yes" | "no">;
-
-    // Microdata
-    itemScope?: Bindable<boolean>;
-    itemType?: Bindable<string>;
-    itemId?: Bindable<string>;
-    itemProp?: Bindable<string>;
-    itemRef?: Bindable<string>;
-
-    // Custom element
-    is?: Bindable<string>;
-
-    // Part (for shadow DOM styling)
-    part?: Bindable<string>;
-
-    // Slot
-    slot?: Bindable<string>;
-
-    // Export parts
-    exportparts?: Bindable<string>;
-
-    // Anchor positioning (new)
-    anchor?: Bindable<string>;
 }
-
-/** The role and ARIA props every element accepts, HTML or SVG: `role`, `ariaLabel`, `"aria-label"`, … */
-export type AccessibilityProps =
-    & Pick<GlobalAttributes, Extract<keyof GlobalAttributes, `aria${string}`> | "role">
-    & AriaAttributes;
 
 /**
  * Data attributes (data-*) - allows any custom data attributes
@@ -247,9 +269,13 @@ export interface DataAttributes {
 }
 
 /**
- * Kebab-case ARIA attributes ("aria-label", "aria-expanded", ...), typed from
- * the same value maps as the camelCase props
+ * Every ARIA attribute, kebab-case (`"aria-label"`) and camelCase (`ariaLabel`),
+ * typed from the same value maps.
  */
-export interface AriaAttributes extends AriaKebabAttributes {
-    // camelCase forms (ariaLabel, ...) live in GlobalAttributes
+export interface AriaAttributes extends AriaKebabAttributes, AriaCamelAttributes {}
+
+/** The role and ARIA props an SVG element accepts: `role`, `ariaLabel`, `"aria-label"`, … */
+export interface AccessibilityProps extends AriaAttributes {
+    /** ARIA role indicating the semantic purpose of the element. */
+    role?: Bindable<ConcreteAriaRole>;
 }

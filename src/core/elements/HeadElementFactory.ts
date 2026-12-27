@@ -45,7 +45,7 @@ import type {
   TemplateShadowAttrs,
   TokenList,
 } from "../attributes/elements/head";
-import type { StrictUnion } from "../attributes/elements/common";
+import type { StrictUnion, TextAttributes } from "../attributes/elements/common";
 import type { StrictCSSProperties } from "../css/css-types";
 import type { IsValidStyleValue } from "../css/grammar";
 import { renderChildren } from "./mount-callbacks";
@@ -61,12 +61,15 @@ import {
   transformStyleValue,
   type ChildrenCallback,
   type ContextualValidateProps,
+  type DeclaredProps,
   type DistributiveOmit,
-  type ElementProps,
+  type HeadProps,
+  type ByVariant,
   type LooseElementProps,
   type TextContent,
 } from "./elements";
 import type { SmartElement } from "./SmartElement";
+import type { Reject } from "../attributes/aria-props";
 
 /** Unwrap a Signal type to its payload for conditional prop validation. */
 type UnwrapVal<V> = V extends Signal<infer U> ? U : V;
@@ -82,7 +85,7 @@ type RejectBlank<T> = T extends string ? (T extends "" | " " ? never : unknown) 
 
 /** Props for `<title>` with required `textContent` (WCAG 2.4.2). */
 type TitleProps = LooseElementProps<"title"> & {
-  textContent: NonNullable<LooseElementProps<"title">["textContent"]>;
+  textContent: NonNullable<TextAttributes["textContent"]>;
 };
 
 /**
@@ -96,20 +99,23 @@ type TitleProps = LooseElementProps<"title"> & {
  * ```
  */
 export interface TitleElementFactory {
+  // Props first: an editor takes its suggestions from the first overload while
+  // the call is incomplete.
+
+  /** Create `<title>` with props (`textContent` required). */
+  <const P extends TitleProps>(
+    props: P & ContextualValidateProps<P, DeclaredProps<"title">, "title"> & {
+      textContent: RejectBlank<P["textContent"]>;
+    },
+  ): SmartElement<"title", P>;
+
   /** Create `<title>` with static or reactive text. */
   <const T extends TextContent>(text: T & RejectBlank<T>): HTMLTitleElement;
 
   /** Create `<title>` with text and props. */
   <const T extends TextContent, const P extends LooseElementProps<"title">>(
     text: T & RejectBlank<T>,
-    props: P & ContextualValidateProps<P, LooseElementProps<"title">, "title">,
-  ): SmartElement<"title", P>;
-
-  /** Create `<title>` with props (`textContent` required). */
-  <const P extends TitleProps>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"title">, "title"> & {
-      textContent: RejectBlank<P["textContent"]>;
-    },
+    props: P & ContextualValidateProps<P, DeclaredProps<"title">, "title">,
   ): SmartElement<"title", P>;
 }
 
@@ -118,12 +124,10 @@ export interface TitleElementFactory {
 // =============================================================================
 
 /** Full `<base>` props union: requires `href`, `target`, or both. */
-type BaseProps = DistributiveOmit<BaseHrefAttrs | BaseTargetAttrs, "style"> & {
-  style?: LooseElementProps<"base">["style"];
-};
+type BaseProps = HeadProps<"base", BaseHrefAttrs | BaseTargetAttrs>;
 
 /** Props for `<base>` without `href` (used with `base(href, props)`). */
-type BaseWithoutHref = DistributiveOmit<LooseElementProps<"base">, "href">;
+type BaseWithoutHref = DistributiveOmit<DeclaredProps<"base">, "href">;
 
 /**
  * Factory for `<base>`: requires `href`, `target`, or both.
@@ -135,6 +139,14 @@ type BaseWithoutHref = DistributiveOmit<LooseElementProps<"base">, "href">;
  * ```
  */
 export interface BaseElementFactory {
+  // Props first: an editor takes its suggestions from the first overload while
+  // the call is incomplete.
+
+  /** Create `<base>` with props (`href`, `target`, or both required). */
+  <const P extends BaseProps>(
+    props: P & ContextualValidateProps<P, BaseProps, "base">,
+  ): SmartElement<"base", P>;
+
   /** Create `<base>` with `href` shorthand. */
   <const H extends string>(href: H): SmartElement<"base", { href: H }>;
 
@@ -143,11 +155,6 @@ export interface BaseElementFactory {
     href: H,
     props: P & ContextualValidateProps<P, BaseWithoutHref, "base">,
   ): SmartElement<"base", P & { href: H }>;
-
-  /** Create `<base>` with props (`href`, `target`, or both required). */
-  <const P extends BaseProps>(
-    props: P & ContextualValidateProps<P, BaseProps, "base">,
-  ): SmartElement<"base", P>;
 }
 
 // =============================================================================
@@ -171,10 +178,8 @@ type StrictLinkAttrs = StrictUnion<
   | LinkOtherAttrs
 >;
 
-/** Loose `<link>` props preserving literal style values. */
-type LooseLinkProps = DistributiveOmit<StrictLinkAttrs, "style"> & {
-  style?: LooseElementProps<"link">["style"];
-};
+/** What an editor offers for a `<link>`, by its `rel`. */
+type LooseLinkProps = HeadProps<"link", ByVariant<StrictLinkAttrs, "rel" | "as">>;
 
 /** Checks every size of a literal `sizes` list, not only the first. */
 type ValidateLink<P> = P extends { sizes: infer Z }
@@ -193,7 +198,7 @@ type ValidateLink<P> = P extends { sizes: infer Z }
 export interface LinkElementFactory {
   /** Create `<link>` with `rel`-narrowed props. */
   <const P extends LooseLinkProps>(
-    props: P & ContextualValidateProps<P, LooseLinkProps, "link"> & ValidateLink<P>,
+    props: P & ContextualValidateProps<P, HeadProps<"link", StrictLinkAttrs>, "link"> & ValidateLink<P>,
   ): SmartElement<"link", P>;
 }
 
@@ -249,7 +254,7 @@ type ValidateMeta<P> =
 export interface MetaElementFactory {
   /** Create `<meta>` with discriminated and content-narrowed props. */
   <const P extends LooseElementProps<"meta">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"meta">, "meta"> & ValidateMeta<P>,
+    props: P & ContextualValidateProps<P, DeclaredProps<"meta">, "meta"> & ValidateMeta<P>,
   ): SmartElement<"meta", P>;
 }
 
@@ -297,13 +302,21 @@ export interface StyleElementFactory {
   /** Create an empty `<style>` element (e.g. for `el.sheet.insertRule`). */
   (): HTMLStyleElement;
 
+  // Props first: an editor takes its suggestions from the first overload while
+  // the call is incomplete.
+
+  /** Create `<style>` with props only. */
+  <const P extends LooseElementProps<"style">>(
+    props: P & ContextualValidateProps<P, DeclaredProps<"style">, "style">,
+  ): SmartElement<"style", P>;
+
   /** Create `<style>` with static or reactive CSS text. */
   (css: TextContent): HTMLStyleElement;
 
   /** Create `<style>` with CSS text and props. */
   <const P extends LooseElementProps<"style">>(
     css: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<"style">, "style">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"style">, "style">,
   ): SmartElement<"style", P>;
 
   /** Create `<style>` from a typed CSS rule object. */
@@ -312,12 +325,7 @@ export interface StyleElementFactory {
   /** Create `<style>` from a typed CSS rule object and props. */
   <const R extends StyleSheetInput, const P extends LooseElementProps<"style">>(
     rules: R & ValidateStyleSheet<R>,
-    props: P & ContextualValidateProps<P, LooseElementProps<"style">, "style">,
-  ): SmartElement<"style", P>;
-
-  /** Create `<style>` with props only. */
-  <const P extends LooseElementProps<"style">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"style">, "style">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"style">, "style">,
   ): SmartElement<"style", P>;
 }
 
@@ -325,29 +333,32 @@ export interface StyleElementFactory {
 // <script>
 // =============================================================================
 
-/** External `<script>` props (`src` required). */
-type ScriptExternalProps = DistributiveOmit<ScriptClassicAttrs | ScriptModuleAttrs, "style"> & {
-  style?: LooseElementProps<"script">["style"];
-};
-
 /** Inline `<script>` props without `src` or fetch-only attributes. */
-type ScriptInlineProps = DistributiveOmit<
+type ScriptInlineAttrs =
   | ScriptInlineClassicAttrs
   | ScriptInlineModuleAttrs
   | ScriptImportMapAttrs
   | ScriptSpeculationRulesAttrs
   | ScriptJsonLdAttrs
-  | ScriptJsonDataAttrs,
-  "style"
-> & { style?: LooseElementProps<"script">["style"] };
+  | ScriptJsonDataAttrs;
 
-/** Inline `<script>` props with required `textContent`. */
-type ScriptInlineWithTextProps = ScriptInlineProps & {
-  textContent: NonNullable<LooseElementProps<"script">["textContent"]>;
-};
+/** Every `<script>` props union, external (`src` required) and inline. */
+type StrictScriptAttrs = StrictUnion<ScriptClassicAttrs | ScriptModuleAttrs | ScriptInlineAttrs>;
 
-/** Helper to forbid `textContent` when a structured payload argument is passed. */
-type WithoutText<T> = DistributiveOmit<T, "textContent"> & { textContent?: never };
+/** What an editor offers for a `<script>`, by its `type` and `src`. */
+type LooseScriptProps = HeadProps<"script", ByVariant<StrictScriptAttrs, "type" | "src">>;
+
+/** An inline script without code does nothing. */
+type NeedsText<P> = "src" | "textContent" extends keyof P ? unknown : P extends { src: unknown } | { textContent: unknown } ? unknown : { textContent: NonNullable<TextAttributes["textContent"]> };
+
+/** The value a data script holds, by its `type`; any other script takes none. */
+type ScriptPayload<P> = P extends { type: infer T }
+  ? NonNullVal<T> extends "importmap" ? ImportMap
+    : NonNullVal<T> extends "speculationrules" ? SpeculationRules
+    : NonNullVal<T> extends "application/ld+json" ? JsonLd
+    : NonNullVal<T> extends "application/json" ? JsonValue
+    : never
+  : never;
 
 /**
  * Factory for `<script>`: enforces external vs inline rules, forbids `defer`
@@ -363,47 +374,31 @@ type WithoutText<T> = DistributiveOmit<T, "textContent"> & { textContent?: never
  * ```
  */
 export interface ScriptElementFactory {
+  // The order matters. An editor takes its suggestions from the first overload
+  // with enough parameters while the call is incomplete, and an error message
+  // from the last: both know every kind of script.
+
+  /**
+   * Create a script that holds data, from a typed value: an {@link ImportMap},
+   * {@link SpeculationRules}, {@link JsonLd} or any {@link JsonValue}, by its `type`.
+   */
+  <const P extends LooseScriptProps>(
+    props: P & ContextualValidateProps<P, HeadProps<"script", StrictScriptAttrs>, "script"> & Reject<P, "textContent">,
+    payload: ScriptPayload<P>,
+  ): SmartElement<"script", P>;
+
   /** Create an inline `<script>` with code text (static or reactive). */
   (code: TextContent): HTMLScriptElement;
 
   /** Create an inline `<script>` with code text and inline-only props. */
-  <const P extends ScriptInlineProps>(
+  <const P extends HeadProps<"script", ByVariant<ScriptInlineAttrs, "type" | "src">>>(
     code: TextContent,
-    props: P & ContextualValidateProps<P, ScriptInlineProps, "script">,
+    props: P & ContextualValidateProps<P, HeadProps<"script", ScriptInlineAttrs>, "script">,
   ): SmartElement<"script", P>;
 
-  /** Create `<script type="importmap">` from a typed {@link ImportMap}. */
-  <const P extends WithoutText<ScriptImportMapAttrs>>(
-    props: P & ContextualValidateProps<P, WithoutText<ScriptImportMapAttrs>, "script">,
-    payload: ImportMap,
-  ): SmartElement<"script", P>;
-
-  /** Create `<script type="speculationrules">` from typed {@link SpeculationRules}. */
-  <const P extends WithoutText<ScriptSpeculationRulesAttrs>>(
-    props: P & ContextualValidateProps<P, WithoutText<ScriptSpeculationRulesAttrs>, "script">,
-    payload: SpeculationRules,
-  ): SmartElement<"script", P>;
-
-  /** Create `<script type="application/ld+json">` from typed {@link JsonLd}. */
-  <const P extends WithoutText<ScriptJsonLdAttrs>>(
-    props: P & ContextualValidateProps<P, WithoutText<ScriptJsonLdAttrs>, "script">,
-    payload: JsonLd,
-  ): SmartElement<"script", P>;
-
-  /** Create `<script type="application/json">` from a typed {@link JsonValue}. */
-  <const P extends WithoutText<ScriptJsonDataAttrs>>(
-    props: P & ContextualValidateProps<P, WithoutText<ScriptJsonDataAttrs>, "script">,
-    payload: JsonValue,
-  ): SmartElement<"script", P>;
-
-  /** Create an external `<script src="...">` with validated attributes. */
-  <const P extends ScriptExternalProps>(
-    props: P & ContextualValidateProps<P, ScriptExternalProps, "script">,
-  ): SmartElement<"script", P>;
-
-  /** Create an inline `<script>` with `textContent` required. */
-  <const P extends ScriptInlineWithTextProps>(
-    props: P & ContextualValidateProps<P, ScriptInlineWithTextProps, "script">,
+  /** Create an external `<script src="...">`, or an inline one with `textContent`. */
+  <const P extends LooseScriptProps>(
+    props: P & ContextualValidateProps<P, HeadProps<"script", StrictScriptAttrs>, "script"> & NeedsText<P>,
   ): SmartElement<"script", P>;
 }
 
@@ -412,10 +407,7 @@ export interface ScriptElementFactory {
 // =============================================================================
 
 /** Strict `<template>` props requiring `shadowRootMode` for shadow-root attributes. */
-type StrictTemplateProps = DistributiveOmit<
-  StrictUnion<TemplatePlainAttrs | TemplateShadowAttrs>,
-  "style"
-> & { style?: LooseElementProps<"template">["style"] };
+type StrictTemplateAttrs = StrictUnion<TemplatePlainAttrs | TemplateShadowAttrs>;
 
 /**
  * Factory for `<template>`: renders children into `element.content` (the inert
@@ -434,16 +426,16 @@ export interface TemplateElementFactory {
   (): HTMLTemplateElement;
 
   /** Create `<template>` with props only. */
-  <const P extends StrictTemplateProps>(
-    props: P & ContextualValidateProps<P, StrictTemplateProps, "template">,
+  <const P extends HeadProps<"template", ByVariant<StrictTemplateAttrs, "shadowRootMode">>>(
+    props: P & ContextualValidateProps<P, HeadProps<"template", StrictTemplateAttrs>, "template">,
   ): SmartElement<"template", P>;
 
   /** Create `<template>` with inert children rendered into `element.content`. */
   (children: ChildrenCallback<HTMLTemplateElement>): HTMLTemplateElement;
 
   /** Create `<template>` with props and inert children rendered into `element.content`. */
-  <const P extends StrictTemplateProps>(
-    props: P & ContextualValidateProps<P, StrictTemplateProps, "template">,
+  <const P extends HeadProps<"template", ByVariant<StrictTemplateAttrs, "shadowRootMode">>>(
+    props: P & ContextualValidateProps<P, HeadProps<"template", StrictTemplateAttrs>, "template">,
     children: ChildrenCallback<SmartElement<"template", P>>,
   ): SmartElement<"template", P>;
 }
@@ -511,8 +503,8 @@ function headEl<K extends keyof HTMLElementTagNameMap>(
  */
 export function createBaseElement(): BaseElementFactory {
   return ((
-    arg1: string | ElementProps<"base">,
-    arg2?: ElementProps<"base">,
+    arg1: string | object,
+    arg2?: object,
   ): HTMLBaseElement =>
     headEl("base", (el, claimed) => {
       if (typeof arg1 === "string") {
@@ -529,8 +521,8 @@ export function createBaseElement(): BaseElementFactory {
  */
 export function createStyleElement(): StyleElementFactory {
   return ((
-    arg1?: TextContent | ElementProps<"style"> | Record<string, unknown>,
-    arg2?: ElementProps<"style">,
+    arg1?: TextContent | object | Record<string, unknown>,
+    arg2?: object,
   ): HTMLStyleElement =>
     headEl("style", (el) => {
       if (arg1 === undefined) return;
@@ -541,7 +533,7 @@ export function createStyleElement(): StyleElementFactory {
         if (isRuleSheet(arg1)) {
           applyTextContent(el, serializeStyles(arg1 as Record<string, unknown>));
           if (arg2) applyProps(el, arg2);
-        } else applyProps(el, arg1 as ElementProps<"style">);
+        } else applyProps(el, arg1 as object);
       }
     })) as StyleElementFactory;
 }
@@ -553,14 +545,14 @@ export function createStyleElement(): StyleElementFactory {
  */
 export function createScriptElement(): ScriptElementFactory {
   return ((
-    arg1: TextContent | ElementProps<"script">,
+    arg1: TextContent | object,
     arg2?: unknown,
   ): HTMLScriptElement =>
     headEl("script", (el) => {
       if (isTextContent(arg1)) {
         applyTextContent(el, arg1);
-        if (arg2 && isProps<"script">(arg2)) applyProps(el, arg2);
-      } else if (isProps<"script">(arg1)) {
+        if (arg2 && isProps(arg2)) applyProps(el, arg2);
+      } else if (isProps(arg1)) {
         applyProps(el, arg1);
         if (arg2 !== undefined) applyTextContent(el, serializeJson(arg2));
       }
@@ -573,13 +565,13 @@ export function createScriptElement(): ScriptElementFactory {
  */
 export function createTemplateElement(): TemplateElementFactory {
   return ((
-    arg1?: ElementProps<"template"> | ChildrenCallback<HTMLTemplateElement>,
+    arg1?: object | ChildrenCallback<HTMLTemplateElement>,
     arg2?: ChildrenCallback<HTMLTemplateElement>,
   ): HTMLTemplateElement =>
     headEl("template", (el) => {
       if (isChildrenCallback<HTMLTemplateElement>(arg1)) {
         renderChildren(el, arg1, el.content);
-      } else if (arg1 !== undefined && isProps<"template">(arg1)) {
+      } else if (arg1 !== undefined && isProps(arg1)) {
         applyProps(el, arg1);
         if (arg2 !== undefined) renderChildren(el, arg2, el.content);
       }

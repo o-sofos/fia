@@ -2226,31 +2226,34 @@ Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/sr
 
 ```ts nocheck
 interface AnchorElementFactory {
+  // The order matters. An editor takes its suggestions from the first overload
+  // with enough parameters while the call is incomplete, and an error message
+  // from the last: both are the ones with props.
+
+  /** Create anchor with props and children (generic) */
+  <const P extends LooseElementProps<"a">>(
+    props: P & ContextualValidateProps<P, DeclaredProps<"a">, "a">,
+    children: ChildrenCallback<SmartElement<"a", P>>,
+  ): SmartElement<"a", P>;
+
   /** Create anchor with children callback only */
   (children: ChildrenCallback<HTMLAnchorElement>): HTMLAnchorElement;
-
 
   /** Create anchor with href and text shorthand */
   (href: string, text: TextContent): HTMLAnchorElement;
 
-  /** Create anchor with props only (generic, for SmartElement inference) */
-  <const P extends LooseElementProps<"a">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"a">, "a">,
-  ): SmartElement<"a", P>;
-
-  /** Create anchor with props and children (generic) */
-  <const P extends LooseElementProps<"a">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"a">, "a">,
-    children: ChildrenCallback<SmartElement<"a", P>>,
-  ): SmartElement<"a", P>;
-
   /** Create anchor with href, text, and additional props */
-  <const P extends Omit<LooseElementProps<"a">, "href">>(
+  <const P extends LinkProps>(
     href: string,
     text: TextContent,
     props: P &
-      ContextualValidateProps<P, Omit<LooseElementProps<"a">, "href">, "a">,
+      ContextualValidateProps<P, Omit<DeclaredProps<"a">, "href">, "a">,
   ): SmartElement<"a", P & { href: string }>;
+
+  /** Create anchor with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<"a">>(
+    props: P & ContextualValidateProps<P, DeclaredProps<"a">, "a">,
+  ): SmartElement<"a", P>;
 }
 ```
 
@@ -2258,7 +2261,7 @@ Factory for anchor elements with href/text shorthand.
 Overloads: a(href, text), a(href, text, props), a(props), a(children), a(props, children).
 Every form gives the link content: a link with no text has no name (WCAG 2.4.4).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/AnchorElementFactory.ts#L22)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/AnchorElementFactory.ts#L23)
 
 
 ### `AssignableString` {#AssignableString}
@@ -2273,7 +2276,7 @@ Branded string type that prevents union simplification.
 This allows `"1rem" | AssignableString` to remain as-is instead of
 being simplified to just `string` or `CSSLength`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L232)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L324)
 
 
 ### `AuditOptions` {#AuditOptions}
@@ -2302,6 +2305,14 @@ Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/sr
 
 ```ts nocheck
 interface BaseElementFactory {
+  // Props first: an editor takes its suggestions from the first overload while
+  // the call is incomplete.
+
+  /** Create `<base>` with props (`href`, `target`, or both required). */
+  <const P extends BaseProps>(
+    props: P & ContextualValidateProps<P, BaseProps, "base">,
+  ): SmartElement<"base", P>;
+
   /** Create `<base>` with `href` shorthand. */
   <const H extends string>(href: H): SmartElement<"base", { href: H }>;
 
@@ -2310,11 +2321,6 @@ interface BaseElementFactory {
     href: H,
     props: P & ContextualValidateProps<P, BaseWithoutHref, "base">,
   ): SmartElement<"base", P & { href: H }>;
-
-  /** Create `<base>` with props (`href`, `target`, or both required). */
-  <const P extends BaseProps>(
-    props: P & ContextualValidateProps<P, BaseProps, "base">,
-  ): SmartElement<"base", P>;
 }
 ```
 
@@ -2325,7 +2331,7 @@ base("https://example.com/");
 base({ href: "https://example.com/", target: "_blank" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L137)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L141)
 
 
 ### `Bindable` {#Bindable}
@@ -2413,6 +2419,24 @@ The part of the `Bun` global the dev server and build use. Typed
 structurally so Fia needs no Bun types: pass `Bun` itself.
 
 Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L27)
+
+
+### `ByVariant` {#ByVariant}
+
+```ts nocheck
+type ByVariant<Variants, D extends PropertyKey> =
+    & Mark
+    & Common<Variants, D>
+    & (EachVariant<Variants, D, D | keyof OnlyValid<Variants>> | AnyVariant<Variants, D>);
+```
+
+What an editor offers for an element whose props depend on some of them (D):
+one member per variant, told apart by D, and one for when D isn't written (an
+input is a text input). This is where the names come from before anything is
+written, and the values always: inside `role: "…"` an editor looks at nothing
+else, so what `UnlockedAria` and `VariantCheck` add comes too late for it.
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L780)
 
 
 ### `CheckEdit` {#CheckEdit}
@@ -2626,7 +2650,7 @@ type Child =
 Valid child types for element content.
 Can be text, numbers, booleans, reactive signals, elements, or render callbacks.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L212)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L304)
 
 
 ### `ChildrenCallback` {#ChildrenCallback}
@@ -2645,7 +2669,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L206)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L298)
 
 
 ### `ColgroupElementFactory` {#ColgroupElementFactory}
@@ -2657,7 +2681,7 @@ interface ColgroupElementFactory {
 
   /** Create `<colgroup>` with props only (including `span`). */
   <const P extends LooseElementProps<"colgroup">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"colgroup">, "colgroup">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"colgroup">, "colgroup">,
   ): SmartElement<"colgroup", P>;
 
   /** Create `<colgroup>` with `<col>` children. */
@@ -2674,7 +2698,7 @@ interface ColgroupElementFactory {
 Factory for `<colgroup>`: matches {@link ElementFactory} except children
 callbacks are rejected when `span` is provided (WHATWG content model).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L128)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L132)
 
 
 ### `Context` {#Context}
@@ -2715,15 +2739,11 @@ Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/bl
 ### `ContextualValidateProps` {#ContextualValidateProps}
 
 ```ts nocheck
-type ContextualValidateProps<P, Target, K = never> = {
-  [Key in keyof P]: Key extends keyof Target
-  ? Key extends "style"
-    ? ValidateStyle<P[Key], Target[Key]>
-    : Target[Key]
-  : Key extends `data-${string}`
-  ? P[Key]
-  : never;
-} & AriaRoleRequirements<K, P> & RelRequirements<K, P> & MediaRequirements<K, P>;
+type ContextualValidateProps<P, Target, K = never> = IsOffered<P> extends true
+  ? AlwaysNeeded<K> & AnyProp
+  : ValidateKeys<P, Target, K extends keyof Discriminants ? Exclude<keyof P, Discriminants[K]> : keyof P>
+    & Reject<P, Exclude<keyof P, keyof Target | `data-${string}`>>
+    & ([P] extends [infer Written] ? Requirements<K, Written, Target> : unknown);
 ```
 
 Validates that all properties in P are present in Target or match allowable
@@ -2743,7 +2763,7 @@ Style objects are validated one level deeper: `const P` inference means the
 object is checked by assignability, not as a fresh literal, so without this
 misspelled CSS properties (`colr`, `widht`) would slip through silently.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L83)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L91)
 
 
 ### `DevOptions` {#DevOptions}
@@ -2803,7 +2823,7 @@ Helper to make Omit distributive over unions.
 This ensures that keys unique to specific union members (like 'capture' on file input)
 are preserved, and discriminated unions stay discriminated.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L52)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L47)
 
 
 ### `DocumentElementFactory` {#DocumentElementFactory}
@@ -2853,13 +2873,17 @@ type DOMPropertyKey =
 Properties that should be set as DOM properties rather than attributes.
 These properties have special behavior and must be set directly on the element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L320)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L412)
 
 
 ### `ElementFactory` {#ElementFactory}
 
 ```ts nocheck
 interface ElementFactory<K extends keyof HTMLElementTagNameMap> {
+  // The order matters. An editor takes its suggestions from the first overload
+  // with enough parameters while the call is incomplete, and an error message
+  // from the last: both are the ones with props.
+
   /**
    * Create an empty element.
    * @example div()
@@ -2867,13 +2891,14 @@ interface ElementFactory<K extends keyof HTMLElementTagNameMap> {
   (): E<K>;
 
   /**
-   * Create element with props only.
+   * Create element with props and children (most common pattern).
    * @param props - Element attributes, styles, and event handlers
-   * @example div({ style: { color: "red" } })
-   * @example input({ type: "email", placeholder: "Enter email" })
+   * @param children - Function that creates child elements
+   * @example div({ class: "card" }, () => { h3("Title"); p("Body"); })
    */
   <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
   ): SmartElement<K, P>;
 
   /**
@@ -2884,14 +2909,13 @@ interface ElementFactory<K extends keyof HTMLElementTagNameMap> {
   (children: ChildrenCallback<E<K>>): E<K>;
 
   /**
-   * Create element with props and children (most common pattern).
+   * Create element with props only.
    * @param props - Element attributes, styles, and event handlers
-   * @param children - Function that creates child elements
-   * @example div({ class: "card" }, () => { h3("Title"); p("Body"); })
+   * @example div({ style: { color: "red" } })
+   * @example input({ type: "email", placeholder: "Enter email" })
    */
   <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-    children: ChildrenCallback<SmartElement<K, P>>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 }
 ```
@@ -2966,15 +2990,24 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 
 ```ts nocheck
 type ElementProps<K extends keyof HTMLElementTagNameMap> =
-    & (K extends keyof ElementPropsMap ? ElementPropsMap[K] : GlobalAttributes)
-    & EventHandlers<HTMLElementTagNameMap[K]>
+    & OwnAttributes<K>
+    & EventHandlers<K>
     & DataAttributes
-    & AriaAttributes;
+    & FlatAria<RowsOf<K>>;
 ```
 
-Union of all attributes and event handlers for a given element.
+The props an element function takes: the element's own attributes, `data-*`,
+the roles it may have, the ARIA props it takes with one of them, and the
+handlers of the events that can reach it.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L592)
+Use it to type a component that passes props on:
+
+```ts nocheck
+type CardProps = ElementProps<"section"> & { heading: string };
+const Card = ({ heading, ...props }: CardProps) => section(props, () => h2(heading));
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L696)
 
 
 ### `Err` {#Err}
@@ -3021,6 +3054,16 @@ Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blo
 
 ```ts nocheck
 interface HeadingElementFactory<K extends "h1" | "h2" | "h3" | "h4" | "h5" | "h6"> {
+  // The order matters. An editor takes its suggestions from the first overload
+  // with enough parameters while the call is incomplete, and an error message
+  // from the last: both are the ones with props.
+
+  /** Create heading with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
   /** Create heading with children callback only */
   (children: ChildrenCallback<E<K>>): E<K>;
 
@@ -3030,28 +3073,22 @@ interface HeadingElementFactory<K extends "h1" | "h2" | "h3" | "h4" | "h5" | "h6
   /** Create heading with text content and children */
   (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
 
-  /** Create heading with props (`textContent` required when there are no children) */
-  <const P extends HeadingProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-  ): SmartElement<K, P>;
-
-  /** Create heading with props and children (generic) */
-  <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-    children: ChildrenCallback<SmartElement<K, P>>,
-  ): SmartElement<K, P>;
-
   /** Create heading with text content and props */
   <const P extends LooseElementProps<K>>(
     text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 
   /** Create heading with text content, props, and children */
   <const P extends LooseElementProps<K>>(
     text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
     children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
+  /** Create heading with props (`textContent` required when there are no children) */
+  <const P extends HeadingProps<K>>(
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 }
 ```
@@ -3060,7 +3097,18 @@ Factory for heading elements (`h1`–`h6`). Matches {@link TextElementFactory}
 except empty headings are rejected at compile time (WCAG 2.4.6 / W211):
 pass text, a children callback, or props with `textContent`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L77)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L80)
+
+
+### `HeadProps` {#HeadProps}
+
+```ts nocheck
+type HeadProps<K extends keyof HTMLElementTagNameMap, Attrs> = Attrs & EventHandlers<K> & DataAttributes;
+```
+
+Props of an element in `<head>` whose variants its own factory declares: as offered, or with every variant's keys. @internal
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L824)
 
 
 ### `HtmlBundle` {#HtmlBundle}
@@ -3083,7 +3131,7 @@ Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/s
 interface HtmlElementFactory {
   /** Create or render into `<html>`; `lang` is its language, e.g. `"en"`. */
   <const P extends LooseElementProps<"html">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"html">, "html">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"html">, "html">,
     children?: ChildrenCallback<SmartElement<"html", P>>,
   ): SmartElement<"html", P>;
 }
@@ -3107,7 +3155,7 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 interface IframeElementFactory {
   /** Create a frame; `title` says what it holds. */
   <const P extends LooseElementProps<"iframe">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"iframe">, "iframe">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"iframe">, "iframe">,
   ): SmartElement<"iframe", P>;
 }
 ```
@@ -3115,29 +3163,43 @@ interface IframeElementFactory {
 The type of `iframe`: like {@link ElementFactory}, but always with props,
 because a frame needs a `title` (WCAG 4.1.2).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L114)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L118)
+
+
+### `ImageProps` {#ImageProps}
+
+```ts nocheck
+type ImageProps = Mark & LiteralStyle<Omit<ImgAttrs, "src" | "alt">> & OfferedAria<"img"> & EventHandlers<"img"> & DataAttributes;
+```
+
+The props of `img(src, alt, props)`. @internal
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L821)
 
 
 ### `ImgElementFactory` {#ImgElementFactory}
 
 ```ts nocheck
 interface ImgElementFactory {
-  /** Create img with src and alt shorthand */
-  (src: string, alt: string): HTMLImageElement;
+  // Props first: an editor takes its suggestions from the first overload while
+  // the call is incomplete.
 
   /** Create img with props only; `alt` is required (generic, for SmartElement inference) */
   <const P extends ImgProps>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"img">, "img">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"img">, "img">,
   ): SmartElement<"img", P>;
 
+  /** Create img with src and alt shorthand */
+  (src: string, alt: string): HTMLImageElement;
+
   /** Create img with src, alt, and additional props */
-  <const P extends Omit<LooseElementProps<"img">, "src" | "alt">>(
+  <const P extends ImageProps>(
     src: string,
     alt: string,
     props: P &
       ContextualValidateProps<
         P,
-        Omit<LooseElementProps<"img">, "src" | "alt">,
+        Omit<DeclaredProps<"img">, "src" | "alt">,
         "img"
       >,
   ): SmartElement<"img", P & { src: string; alt: string }>;
@@ -3149,7 +3211,7 @@ Factory for img elements with src/alt shorthand. Every form requires `alt`
 a purely decorative image so screen readers skip it.
 Overloads: img(src, alt), img(src, alt, props), img(props with alt)
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ImgElementFactory.ts#L17)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ImgElementFactory.ts#L19)
 
 
 ### `ImportMap` {#ImportMap}
@@ -3176,6 +3238,16 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 interface InteractiveElementFactory<
   K extends keyof HTMLElementTagNameMap,
 > {
+  // The order matters. An editor takes its suggestions from the first overload
+  // with enough parameters while the call is incomplete, and an error message
+  // from the last: both are the ones with props.
+
+  /** Create element with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
   /** Create element with children callback only */
   (children: ChildrenCallback<E<K>>): E<K>;
 
@@ -3185,28 +3257,22 @@ interface InteractiveElementFactory<
   /** Create element with text and click handler shorthand */
   (text: TextContent, onclick: (e: TypedEvent<E<K>, PointerEvent>) => void): E<K>;
 
-  /** Create element with props only (generic, for SmartElement inference) */
-  <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-  ): SmartElement<K, P>;
-
-  /** Create element with props and children (generic) */
-  <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-    children: ChildrenCallback<SmartElement<K, P>>,
-  ): SmartElement<K, P>;
-
   /** Create element with text content and props */
   <const P extends LooseElementProps<K>>(
     text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 
   /** Create element with text content, props and click handler shorthand */
   <const P extends LooseElementProps<K>>(
     text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
     onclick: (e: TypedEvent<E<K>, PointerEvent>) => void,
+  ): SmartElement<K, P>;
+
+  /** Create element with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 }
 ```
@@ -3264,7 +3330,7 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 interface LinkElementFactory {
   /** Create `<link>` with `rel`-narrowed props. */
   <const P extends LooseLinkProps>(
-    props: P & ContextualValidateProps<P, LooseLinkProps, "link"> & ValidateLink<P>,
+    props: P & ContextualValidateProps<P, HeadProps<"link", StrictLinkAttrs>, "link"> & ValidateLink<P>,
   ): SmartElement<"link", P>;
 }
 ```
@@ -3276,7 +3342,18 @@ link({ rel: "stylesheet", href: "/app.css" });
 link({ rel: "preload", as: "font", href: "/inter.woff2", crossOrigin: "anonymous" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L193)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L198)
+
+
+### `LinkProps` {#LinkProps}
+
+```ts nocheck
+type LinkProps = Mark & LiteralStyle<Omit<AnchorAttrs, "href">> & OfferedAria<"a[href]"> & EventHandlers<"a"> & DataAttributes;
+```
+
+The props of `a(href, text, props)`: a link's, without the `href` it already has. @internal
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L818)
 
 
 ### `MaybeSignal` {#MaybeSignal}
@@ -3297,7 +3374,7 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 interface MetaElementFactory {
   /** Create `<meta>` with discriminated and content-narrowed props. */
   <const P extends LooseElementProps<"meta">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"meta">, "meta"> & ValidateMeta<P>,
+    props: P & ContextualValidateProps<P, DeclaredProps<"meta">, "meta"> & ValidateMeta<P>,
   ): SmartElement<"meta", P>;
 }
 ```
@@ -3312,7 +3389,7 @@ meta({ name: "theme-color", content: "#000", media: "(prefers-color-scheme: dark
 meta({ property: "og:title", content: "My app" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L249)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L254)
 
 
 ### `Mutable` {#Mutable}
@@ -3361,7 +3438,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L192)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L284)
 
 
 ### `PrerenderDom` {#PrerenderDom}
@@ -3403,7 +3480,7 @@ type Renderable = string | number | boolean | null | undefined;
 Types that can be rendered as text content in an element.
 Includes primitives that will be converted to strings.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L148)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L240)
 
 
 ### `RenderToStringAsyncOptions` {#RenderToStringAsyncOptions}
@@ -3526,44 +3603,32 @@ Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/s
 
 ```ts nocheck
 interface ScriptElementFactory {
+  // The order matters. An editor takes its suggestions from the first overload
+  // with enough parameters while the call is incomplete, and an error message
+  // from the last: both know every kind of script.
+
+  /**
+   * Create a script that holds data, from a typed value: an {@link ImportMap},
+   * {@link SpeculationRules}, {@link JsonLd} or any {@link JsonValue}, by its `type`.
+   */
+  <const P extends LooseScriptProps>(
+    props: P & ContextualValidateProps<P, HeadProps<"script", StrictScriptAttrs>, "script"> & Reject<P, "textContent">,
+    payload: ScriptPayload<P>,
+  ): SmartElement<"script", P>;
+
   /** Create an inline `<script>` with code text (static or reactive). */
   (code: TextContent): HTMLScriptElement;
 
   /** Create an inline `<script>` with code text and inline-only props. */
-  <const P extends ScriptInlineProps>(
+  <const P extends HeadProps<"script", ByVariant<ScriptInlineAttrs, "type" | "src">>>(
     code: TextContent,
-    props: P & ContextualValidateProps<P, ScriptInlineProps, "script">,
+    props: P & ContextualValidateProps<P, HeadProps<"script", ScriptInlineAttrs>, "script">,
   ): SmartElement<"script", P>;
 
-  /** Create `<script type="importmap">` from a typed {@link ImportMap}. */
-  <const P extends WithoutText<ScriptImportMapAttrs>>(
-    props: P & ContextualValidateProps<P, WithoutText<ScriptImportMapAttrs>, "script">,
-    payload: ImportMap,
+  /** Create an external `<script src="...">`, or an inline one with `textContent`. */
+  <const P extends LooseScriptProps>(
+    props: P & ContextualValidateProps<P, HeadProps<"script", StrictScriptAttrs>, "script"> & NeedsText<P>,
   ): SmartElement<"script", P>;
-
-  /** Create `<script type="speculationrules">` from typed {@link SpeculationRules}. */
-  <const P extends WithoutText<ScriptSpeculationRulesAttrs>>(
-    props: P & ContextualValidateProps<P, WithoutText<ScriptSpeculationRulesAttrs>, "script">,
-    payload: SpeculationRules,
-  ): SmartElement<"script", P>;
-
-  /** Create `<script type="application/ld+json">` from typed {@link JsonLd}. */
-  <const P extends WithoutText<ScriptJsonLdAttrs>>(
-    props: P & ContextualValidateProps<P, WithoutText<ScriptJsonLdAttrs>, "script">,
-    payload: JsonLd,
-  ): SmartElement<"script", P>;
-
-  /** Create `<script type="application/json">` from a typed {@link JsonValue}. */
-  <const P extends WithoutText<ScriptJsonDataAttrs>>(
-    props: P & ContextualValidateProps<P, WithoutText<ScriptJsonDataAttrs>, "script">,
-    payload: JsonValue,
-  ): SmartElement<"script", P>;
-
-  /** Create an external `<script src="...">` with validated attributes. */
-  <const P extends ScriptExternalProps>(
-    props: P & ContextualValidateProps<P, ScriptExternalProps, "script">,
-  ): SmartElement<"script", P>;
-  // … see source
 }
 ```
 
@@ -3578,7 +3643,7 @@ script({ type: "importmap" }, { imports: { fia: "/esm/fia.js" } });
 script({ type: "application/ld+json" }, { "@context": "https://schema.org", "@type": "WebSite" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L365)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L376)
 
 
 ### `ServerWindow` {#ServerWindow}
@@ -3772,13 +3837,21 @@ interface StyleElementFactory {
   /** Create an empty `<style>` element (e.g. for `el.sheet.insertRule`). */
   (): HTMLStyleElement;
 
+  // Props first: an editor takes its suggestions from the first overload while
+  // the call is incomplete.
+
+  /** Create `<style>` with props only. */
+  <const P extends LooseElementProps<"style">>(
+    props: P & ContextualValidateProps<P, DeclaredProps<"style">, "style">,
+  ): SmartElement<"style", P>;
+
   /** Create `<style>` with static or reactive CSS text. */
   (css: TextContent): HTMLStyleElement;
 
   /** Create `<style>` with CSS text and props. */
   <const P extends LooseElementProps<"style">>(
     css: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<"style">, "style">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"style">, "style">,
   ): SmartElement<"style", P>;
 
   /** Create `<style>` from a typed CSS rule object. */
@@ -3787,12 +3860,7 @@ interface StyleElementFactory {
   /** Create `<style>` from a typed CSS rule object and props. */
   <const R extends StyleSheetInput, const P extends LooseElementProps<"style">>(
     rules: R & ValidateStyleSheet<R>,
-    props: P & ContextualValidateProps<P, LooseElementProps<"style">, "style">,
-  ): SmartElement<"style", P>;
-
-  /** Create `<style>` with props only. */
-  <const P extends LooseElementProps<"style">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"style">, "style">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"style">, "style">,
   ): SmartElement<"style", P>;
 }
 ```
@@ -3805,7 +3873,7 @@ style("body { margin: 0; }");
 style({ body: { margin: 0, color: "CanvasText" } }, { media: "screen" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L296)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L301)
 
 
 ### `StyleSheetInput` {#StyleSheetInput}
@@ -3819,7 +3887,7 @@ type StyleSheetInput = {
 Recursive typed CSS rule map accepted by `style(rules)`.
 Supports selectors, custom properties, color objects, and nested at-rules.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L264)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L269)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -3871,7 +3939,7 @@ Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src
 ### `SVGEventHandlers` {#SVGEventHandlers}
 
 ```ts nocheck
-type SVGEventHandlers<E extends Element = SVGElement> = PreciseEventHandlers<E>;
+type SVGEventHandlers<E extends Element = SVGElement> = Pick<PreciseEventHandlers<E>, SVGEvents>;
 ```
 
 UI event handlers for an SVG element: the same map as HTML elements
@@ -3932,16 +4000,16 @@ interface TemplateElementFactory {
   (): HTMLTemplateElement;
 
   /** Create `<template>` with props only. */
-  <const P extends StrictTemplateProps>(
-    props: P & ContextualValidateProps<P, StrictTemplateProps, "template">,
+  <const P extends HeadProps<"template", ByVariant<StrictTemplateAttrs, "shadowRootMode">>>(
+    props: P & ContextualValidateProps<P, HeadProps<"template", StrictTemplateAttrs>, "template">,
   ): SmartElement<"template", P>;
 
   /** Create `<template>` with inert children rendered into `element.content`. */
   (children: ChildrenCallback<HTMLTemplateElement>): HTMLTemplateElement;
 
   /** Create `<template>` with props and inert children rendered into `element.content`. */
-  <const P extends StrictTemplateProps>(
-    props: P & ContextualValidateProps<P, StrictTemplateProps, "template">,
+  <const P extends HeadProps<"template", ByVariant<StrictTemplateAttrs, "shadowRootMode">>>(
+    props: P & ContextualValidateProps<P, HeadProps<"template", StrictTemplateAttrs>, "template">,
     children: ChildrenCallback<SmartElement<"template", P>>,
   ): SmartElement<"template", P>;
 }
@@ -3957,7 +4025,7 @@ template(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L432)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L424)
 
 
 ### `TextareaElementFactory` {#TextareaElementFactory}
@@ -3967,18 +4035,18 @@ interface TextareaElementFactory {
   /** Create an empty `<textarea>`. */
   (): HTMLTextAreaElement;
 
-  /** Create `<textarea>` with initial text content. */
-  (text: TextContent): HTMLTextAreaElement;
-
   /** Create `<textarea>` with props only. */
   <const P extends LooseElementProps<"textarea">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"textarea">, "textarea">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"textarea">, "textarea">,
   ): SmartElement<"textarea", P>;
+
+  /** Create `<textarea>` with initial text content. */
+  (text: TextContent): HTMLTextAreaElement;
 
   /** Create `<textarea>` with initial text content and props. */
   <const P extends LooseElementProps<"textarea">>(
     text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<"textarea">, "textarea">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"textarea">, "textarea">,
   ): SmartElement<"textarea", P>;
 }
 ```
@@ -3986,7 +4054,7 @@ interface TextareaElementFactory {
 Factory for `<textarea>`: escapable raw text — accepts text or props, never
 child elements.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L116)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L123)
 
 
 ### `TextContent` {#TextContent}
@@ -3998,20 +4066,28 @@ type TextContent = string | number | Signal<string | number>;
 Text content that can be passed as a shorthand first argument.
 Supports static strings, numbers, or reactive signals.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L154)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L246)
 
 
 ### `TextElementFactory` {#TextElementFactory}
 
 ```ts nocheck
 interface TextElementFactory<K extends keyof HTMLElementTagNameMap> {
+  // The order matters. An editor takes its suggestions from the first overload
+  // with enough parameters while the call is incomplete, and an error message
+  // from the last: both are the ones with props.
+
   /** Create an empty element */
   (): E<K>;
 
+  /** Create element with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
 
   /** Create element with children callback only */
   (children: ChildrenCallback<E<K>>): E<K>;
-
 
   /** Create element with text content */
   (text: TextContent): E<K>;
@@ -4019,29 +4095,22 @@ interface TextElementFactory<K extends keyof HTMLElementTagNameMap> {
   /** Create element with text content and children */
   (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
 
-  /** Create element with props only (generic, for SmartElement inference) */
-  <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-  ): SmartElement<K, P>;
-
-  /** Create element with props and children (generic) */
-  <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-    children: ChildrenCallback<SmartElement<K, P>>,
-  ): SmartElement<K, P>;
-
   /** Create element with text content and props */
   <const P extends LooseElementProps<K>>(
     text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 
   /** Create element with text content, props, and children */
   <const P extends LooseElementProps<K>>(
     text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
     children: ChildrenCallback<SmartElement<K, P>>,
   ): SmartElement<K, P>;
+
+  /** Create element with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<K>>(
+  // … see source
 }
 ```
 
@@ -4053,27 +4122,30 @@ Elements: h1-h6, p, div, span, article, section, aside, header, footer,
           em, small, mark, code, pre, samp, kbd, var_, i, b, u, s, del,
           ins, sub, sup, li, td, th, output
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L27)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L28)
 
 
 ### `TitleElementFactory` {#TitleElementFactory}
 
 ```ts nocheck
 interface TitleElementFactory {
+  // Props first: an editor takes its suggestions from the first overload while
+  // the call is incomplete.
+
+  /** Create `<title>` with props (`textContent` required). */
+  <const P extends TitleProps>(
+    props: P & ContextualValidateProps<P, DeclaredProps<"title">, "title"> & {
+      textContent: RejectBlank<P["textContent"]>;
+    },
+  ): SmartElement<"title", P>;
+
   /** Create `<title>` with static or reactive text. */
   <const T extends TextContent>(text: T & RejectBlank<T>): HTMLTitleElement;
 
   /** Create `<title>` with text and props. */
   <const T extends TextContent, const P extends LooseElementProps<"title">>(
     text: T & RejectBlank<T>,
-    props: P & ContextualValidateProps<P, LooseElementProps<"title">, "title">,
-  ): SmartElement<"title", P>;
-
-  /** Create `<title>` with props (`textContent` required). */
-  <const P extends TitleProps>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"title">, "title"> & {
-      textContent: RejectBlank<P["textContent"]>;
-    },
+    props: P & ContextualValidateProps<P, DeclaredProps<"title">, "title">,
   ): SmartElement<"title", P>;
 }
 ```
@@ -4086,7 +4158,7 @@ title("My App");
 title($(() => `Inbox (${unread.value})`));
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L98)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L101)
 
 
 ### `TsApi` {#TsApi}
@@ -4372,7 +4444,7 @@ The event an element's `on*` handler receives: the DOM event `Ev` with
 `currentTarget` typed as the element `E` itself, so handlers read
 `e.currentTarget.value` without a cast.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L407)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L430)
 
 
 ### `VoidElementFactory` {#VoidElementFactory}
@@ -4391,7 +4463,7 @@ interface VoidElementFactory<K extends keyof HTMLElementTagNameMap> {
    * @example input({ type: "email", placeholder: "you@example.com" })
    */
   <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 }
 ```

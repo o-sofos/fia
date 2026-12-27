@@ -10,7 +10,7 @@
 import { getCurrentExecutionContext, pushExecutionContext, popExecutionContext, hydration, type ExecutionContext } from "../context/context";
 import { effect, type Signal, isSignal, type MaybeSignal } from "../reactivity/reactivity";
 import type { AccessibilityProps } from "../attributes/elements/common";
-import type { PreciseEventHandlers, TypedEvent } from "../attributes/html-attributes";
+import type { PreciseEventHandlers, SVGEvents, TypedEvent } from "../attributes/html-attributes";
 
 
 // =============================================================================
@@ -235,7 +235,7 @@ interface SVGAnimationTarget {
  * UI event handlers for an SVG element: the same map as HTML elements
  * (SVGElementEventMap = element + global event maps), element-typed.
  */
-export type SVGEventHandlers<E extends Element = SVGElement> = PreciseEventHandlers<E>;
+export type SVGEventHandlers<E extends Element = SVGElement> = Pick<PreciseEventHandlers<E>, SVGEvents>;
 
 /** SMIL timing events on animate/animateMotion/animateTransform/set */
 export interface SVGAnimationEventHandlers<E extends Element = SVGElement> {

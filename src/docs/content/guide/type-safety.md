@@ -14,9 +14,48 @@ a({ href: "/docs", target: "_blank", rel: "noopener", textContent: "Docs" });
 img({ src: "/a.png", href: "/b" }); // ❌ img has no href
 ```
 
+An editor offers what the types accept: `html({ })` suggests `lang` and `class` but no ARIA props, because a page takes none, and `div({ })` has no `href` and no `onload`.
+
+What you have written decides what comes next. An input's `type`, a link's `rel` and a button's `type` each bring their own props, and rule out the others':
+
+```ts
+input({ type: "number", min: 0, max: 10, ariaLabel: "Guests" });
+button({ type: "submit", textContent: "Save", formMethod: "post" });
+
+// @ts-expect-error
+input({ type: "checkbox", ariaLabel: "Agree", maxLength: 3 }); // ❌ a checkbox has no text to limit
+// @ts-expect-error
+button({ type: "button", textContent: "Save", formMethod: "post" }); // ❌ this button submits nothing
+// @ts-expect-error
+link({ rel: "stylesheet", href: "/app.css", sizes: "32x32" }); // ❌ sizes is for icons
+```
+
+When a signal decides, only the props that every possible value allows compile:
+
+```ts
+const shown = $(Mut(false)); // @hide
+input({ type: $(() => (shown.value ? "text" : "password")), minLength: 8, ariaLabel: "Password" });
+```
+
+To pass props through a component, type them with `ElementProps`:
+
+```ts
+import { section, h2, type ElementProps } from "fia";
+
+interface CardProps extends ElementProps<"section"> { heading: string }
+
+const Card = ({ heading, ...rest }: CardProps, children: () => void) =>
+  section(rest, () => {
+    h2(heading);
+    children();
+  });
+```
+
 The element functions return the specific element type (`HTMLInputElement`, `HTMLAnchorElement`, …), so references need no casts.
 
 ## Typed events
+
+An element takes handlers for the events that reach it: its own, and those that bubble up from what is inside it. A `div` has `onsubmit`, since a form in it may be submitted, but not `onload`.
 
 Handlers are typed for the element they're on. `e.currentTarget` is that element, and the event is the right subtype:
 
@@ -52,6 +91,20 @@ div({
 const open = $(Mut(false)); // @hide
 button({ textContent: "Menu", ariaExpanded: $(() => (open.value ? "true" : "false")), ariaHasPopup: "menu" });
 div({ role: "progressbar", ariaLabel: "Upload", ariaValueNow: 40 });
+```
+
+Each element takes only the roles [ARIA in HTML](https://www.w3.org/TR/html-aria/) allows on it, and the ARIA props its role supports. Write the role first, and the editor offers the rest:
+
+```ts
+declare function toggle(): void; // @hide
+button("Dark mode", { role: "switch", ariaChecked: true }, toggle);
+
+// @ts-expect-error
+button("Dark mode", { role: "switch", ariaChecked: true, ariaPressed: true }, toggle); // ❌ a switch isn't pressed
+// @ts-expect-error
+button("Bold", { ariaChecked: true }); // ❌ a toggle button has ariaPressed
+// @ts-expect-error
+a({ href: "/", role: "heading", textContent: "Home" }); // ❌ a link can't be a heading
 ```
 
 `img` requires `alt` the same way. The types catch what can be known from one call. [`fia-analyzer`](#names) follows names and labels through your components, and the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast.

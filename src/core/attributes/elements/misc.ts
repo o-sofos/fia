@@ -1,5 +1,5 @@
 import type { Bindable } from "../../reactivity/reactivity.ts";
-import type { GlobalAttributes, StrictUnion } from "./common.ts";
+import type { ContainerAttributes, ContentAttributes, GlobalAttributes, MetadataAttributes, RootAttributes, StrictUnion, TextAttributes, TypingAttributes } from "./common.ts";
 import type {
     ThScope,
     Target,
@@ -88,7 +88,7 @@ export type {
 /**
  * Attributes for map elements.
  */
-export interface MapAttrs extends GlobalAttributes {
+export interface MapAttrs extends ContentAttributes {
     /** Name of the image map. */
     name?: Bindable<string>;
 }
@@ -103,8 +103,6 @@ export interface BaseAreaAttrs extends GlobalAttributes {
     download?: Bindable<string | boolean>;
     /** Hyperlink target. */
     href?: Bindable<string>;
-    /** Language of the linked resource. */
-    hreflang?: Bindable<string>;
     /** URLs to ping for tracking. */
     ping?: Bindable<string>;
     /** Referrer policy for fetches. */
@@ -140,7 +138,7 @@ export type AreaAttrs = StrictUnion<AreaDefaultAttrs | AreaGeometricAttrs>;
 /**
  * Attributes for progress elements.
  */
-export interface ProgressAttrs extends GlobalAttributes {
+export interface ProgressAttrs extends GlobalAttributes, TextAttributes {
     /** Current value of the progress. */
     value?: Bindable<number>;
     /** Maximum value of the progress. */
@@ -150,7 +148,7 @@ export interface ProgressAttrs extends GlobalAttributes {
 /**
  * Attributes for meter elements.
  */
-export interface MeterAttrs extends GlobalAttributes {
+export interface MeterAttrs extends GlobalAttributes, TextAttributes {
     /** Current value of the meter. */
     value?: Bindable<number>;
     /** Minimum value. */
@@ -172,7 +170,7 @@ export interface MeterAttrs extends GlobalAttributes {
 /**
  * Attributes for time elements.
  */
-export interface TimeAttrs extends GlobalAttributes {
+export interface TimeAttrs extends ContentAttributes {
     /** Machine-readable equivalent of the time. */
     dateTime?: Bindable<string>;
 }
@@ -180,7 +178,7 @@ export interface TimeAttrs extends GlobalAttributes {
 /**
  * Attributes for data elements.
  */
-export interface DataElemAttrs extends GlobalAttributes {
+export interface DataElemAttrs extends ContentAttributes {
     /** Machine-readable value. */
     value?: Bindable<string>;
 }
@@ -192,7 +190,9 @@ export interface DataElemAttrs extends GlobalAttributes {
 /**
  * Attributes for dialog elements.
  */
-export interface DialogAttrs extends GlobalAttributes {
+export interface DialogAttrs extends Omit<ContentAttributes, "tabIndex"> {
+    /** What closes it besides your own code: `"any"` also a click outside, `"closerequest"` only Esc or a back gesture, `"none"` nothing. */
+    closedby?: Bindable<"any" | "closerequest" | "none">;
     /** Whether the dialog is open. */
     open?: Bindable<boolean>;
 }
@@ -200,7 +200,7 @@ export interface DialogAttrs extends GlobalAttributes {
 /**
  * Attributes for details elements.
  */
-export interface DetailsAttrs extends GlobalAttributes {
+export interface DetailsAttrs extends ContentAttributes {
     /** Whether the details are visible. */
     open?: Bindable<boolean>;
     /** Name of the details group. */
@@ -214,7 +214,7 @@ export interface DetailsAttrs extends GlobalAttributes {
 /**
  * Attributes for table cell elements (td).
  */
-export interface TableCellAttrs extends GlobalAttributes {
+export interface TableCellAttrs extends ContentAttributes {
     /** Number of columns to span. */
     colSpan?: Bindable<number>;
     /** Number of rows to span. */
@@ -256,7 +256,7 @@ export interface ColgroupAttrs extends GlobalAttributes {
 /**
  * Attributes for blockquote elements.
  */
-export interface BlockquoteAttrs extends GlobalAttributes {
+export interface BlockquoteAttrs extends ContentAttributes {
     /** URL of the source. */
     cite?: Bindable<string>;
 }
@@ -264,15 +264,34 @@ export interface BlockquoteAttrs extends GlobalAttributes {
 /**
  * Attributes for quote elements (q).
  */
-export interface QAttrs extends GlobalAttributes {
+export interface QAttrs extends ContentAttributes {
     /** URL of the source. */
     cite?: Bindable<string>;
 }
 
 /**
+ * Attributes for `<bdo>`, which exists to set a direction: it has no `"auto"`.
+ */
+export interface BdoAttrs extends Omit<ContentAttributes, "dir"> {
+    /** The direction of the text. */
+    dir?: Bindable<"ltr" | "rtl">;
+}
+
+/**
+ * Attributes for `<title>`: the page never shows it, so it has no style.
+ */
+export interface TitleAttrs extends MetadataAttributes, TextAttributes {}
+
+/**
+ * Attributes for `<html>`: the page declares its language and direction here,
+ * and what the elements in it inherit.
+ */
+export interface HtmlAttrs extends RootAttributes, TypingAttributes {}
+
+/**
  * Attributes for modification elements (ins, del).
  */
-export interface ModAttrs extends GlobalAttributes {
+export interface ModAttrs extends ContentAttributes {
     /** URL of the source explaining the change. */
     cite?: Bindable<string>;
     /** Date and time of the change. */
@@ -286,7 +305,7 @@ export interface ModAttrs extends GlobalAttributes {
 /**
  * Attributes for ordered list elements.
  */
-export interface OlAttrs extends GlobalAttributes {
+export interface OlAttrs extends ContainerAttributes {
     /** Starting value of the list. */
     start?: Bindable<number>;
     /** Whether the list is reversed. */
@@ -298,7 +317,7 @@ export interface OlAttrs extends GlobalAttributes {
 /**
  * Attributes for list item elements.
  */
-export interface LiAttrs extends GlobalAttributes {
+export interface LiAttrs extends ContentAttributes {
     /** Value of the list item. */
     value?: Bindable<number>;
 }
@@ -310,7 +329,7 @@ export interface LiAttrs extends GlobalAttributes {
 /**
  * Attributes for slot elements.
  */
-export interface SlotAttrs extends GlobalAttributes {
+export interface SlotAttrs extends ContentAttributes {
     /** Name of the slot. */
     name?: Bindable<string>;
 }

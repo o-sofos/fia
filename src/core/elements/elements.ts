@@ -26,7 +26,9 @@ import {
 } from "../reactivity/reactivity";
 import { registerEventHandler } from "../events/events";
 import { hydration, serverRendering } from "../context/context";
-import type { ElementProps, TypedEvent } from "../attributes/html-attributes";
+import type { Discriminants, ElementProps, HeadProps, ImageProps, LinkProps, ByVariant, IsOffered, OfferedProps, OwnAttributes, TypedEvent } from "../attributes/html-attributes";
+import type { AriaCheck, Reject, UnlockedAria } from "../attributes/aria-props";
+import type { OnlyValid } from "../attributes/elements/common";
 import type { AnchorRelToken, FormRelToken } from "../attributes/elements/enums";
 import type { TokenList } from "../attributes/elements/head";
 import type { ReactiveCSSProperties } from "../css/css-types";
@@ -35,15 +37,8 @@ import type { CheckMediaQuery } from "../css/media-query";
 import type { AriaRoleRequirements } from "../a11y/aria";
 
 export { type MaybeSignal, type Bindable, isSignal };
-export type { ElementProps, TypedEvent };
+export type { ElementProps, HeadProps, ImageProps, LinkProps, ByVariant, TypedEvent };
 
-/**
- * Loose props type that doesn't constrain style to a specific CSS type.
- * This allows `const P` to preserve literal types in style objects.
- *
- * Without this, the constraint `P extends ElementProps<K>` would widen
- * `{ borderRadius: "1rem" }` to `ReactiveCSSProperties`, losing the literal.
- */
 /**
  * Helper to make Omit distributive over unions.
  * This ensures that keys unique to specific union members (like 'capture' on file input)
@@ -54,13 +49,26 @@ export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
   : never;
 
 /**
- * Used by the element factories; exported for them, not part of the public API.
+ * What a props literal is inferred from, and so what an editor offers: only
+ * what is valid with nothing else written. {@link ContextualValidateProps} adds
+ * what the written props unlock, and rejects what doesn't belong.
+ *
+ * `style` stays loose so that `const P` preserves its literals:
+ * `ElementProps<K>` would widen `{ borderRadius: "1rem" }`.
  * @internal
  */
-export type LooseElementProps<K extends keyof HTMLElementTagNameMap> =
-  DistributiveOmit<ElementProps<K>, "style"> & {
-    style?: string | ReactiveCSSProperties | Signal<string>;
-  };
+export type LooseElementProps<K extends keyof HTMLElementTagNameMap> = OfferedProps<K>;
+
+/**
+ * Every prop an element takes in some variant: the target
+ * {@link ContextualValidateProps} checks against.
+ * @internal
+ */
+export type DeclaredProps<K extends keyof HTMLElementTagNameMap> = "style" extends keyof ElementProps<K>
+  ? DistributiveOmit<ElementProps<K>, "style"> & {
+    style?: string | ReactiveCSSProperties | Signal<string | null | undefined>;
+  }
+  : ElementProps<K>;
 
 /**
  * Validates that all properties in P are present in Target or match allowable
@@ -80,15 +88,99 @@ export type LooseElementProps<K extends keyof HTMLElementTagNameMap> =
  * object is checked by assignability, not as a fresh literal, so without this
  * misspelled CSS properties (`colr`, `widht`) would slip through silently.
  */
-export type ContextualValidateProps<P, Target, K = never> = {
-  [Key in keyof P]: Key extends keyof Target
+export type ContextualValidateProps<P, Target, K = never> = IsOffered<P> extends true
+  ? AlwaysNeeded<K> & AnyProp
+  : ValidateKeys<P, Target, K extends keyof Discriminants ? Exclude<keyof P, Discriminants[K]> : keyof P>
+    & Reject<P, Exclude<keyof P, keyof Target | `data-${string}`>>
+    & ([P] extends [infer Written] ? Requirements<K, Written, Target> : unknown);
+
+/**
+ * What the props already written ask for or rule out.
+ *
+ * P gets here through an `infer`, which has no constraint. With P itself, the
+ * compiler works all of this out for P's constraint too, at every call: for
+ * each variant of an input against each of the others.
+ */
+type Requirements<K, P, Target> = PassedOn<P> extends true
+  ? unknown
+  : AriaRoleRequirements<K, P> & RelRequirements<K, P> & MediaRequirements<K, P> & AriaCheck<K, P, Target> & UnlockedAria<K, P, Target> & VariantCheck<K, P, VariantsOf<K, Target>>;
+
+/**
+ * `Keys` is a parameter of its own so that this doesn't distribute over a union
+ * P: with one member per group of roles, that is a thousand types per call.
+ */
+type ValidateKeys<P, Target, Keys extends PropertyKey> = {
+  [Key in Keys]?: Key extends keyof Target
   ? Key extends "style"
-    ? ValidateStyle<P[Key], Target[Key]>
+    ? ValidateStyle<P[Key & keyof P], Target[Key]>
     : Target[Key]
-  : Key extends `data-${string}`
-  ? P[Key]
+  : unknown;
+};
+
+/** Whether P is props passed on as a whole (`div(props)`): all are optional, so there is no literal to check. */
+type PassedOn<P> = [keyof P] extends [never] ? false : [{}] extends [P] ? true : false;
+
+/**
+ * What an element needs whatever its props are. With `{}`, or with a computed
+ * in the props, P is first its constraint: see `IsOffered`.
+ */
+type AlwaysNeeded<K> =
+  K extends "html" ? { lang: string | Signal<string> }
+  : K extends "iframe" ? { [N in "title" | "aria-label" | "aria-labelledby" | "ariaLabel" | "ariaLabelledBy"]: { [X in N]: string | Signal<string> } }["title" | "aria-label" | "aria-labelledby" | "ariaLabel" | "ariaLabelledBy"]
+  : unknown;
+
+/** Accepts every prop, and offers none. */
+type AnyProp = { [name: string]: unknown } | object;
+
+type Plain<V> = V extends Signal<infer U> ? U : V;
+
+/**
+ * The members of a padded union that P's discriminants allow. Several when a
+ * value is one of several: `type: $(() => shown.value ? "text" : "password")`.
+ */
+type Fitting<P, Target, D extends PropertyKey> = Target extends unknown
+  ? false extends { [X in D & keyof Target]: {} extends Pick<P, X & keyof P>
+      ? ({} extends Pick<Target, X> ? true : false)
+      : [Plain<P[X & keyof P]> & Plain<Target[X]>] extends [never] ? false : true }[D & keyof Target] ? never : Target
   : never;
-} & AriaRoleRequirements<K, P> & RelRequirements<K, P> & MediaRequirements<K, P>;
+
+/** A variant's own props, without what every element of its kind takes, its discriminants and its other variants' `never`s. */
+type VariantProps<T, D extends PropertyKey> = T extends unknown
+  ? { [X in keyof T as X extends `on${string}` | `aria${string}` | `data-${string}` | "role" | "style" | D ? never
+      : [Exclude<T[X], undefined>] extends [never] ? never : X]: T[X] }
+  : never;
+
+/** The variants themselves, without the hundreds of props all share. The factories in `<head>` pass their own. */
+type VariantsOf<K, Target> = K extends "area" | "button" | "form" | "input" ? OwnAttributes<K> : Target;
+
+type RequiredKeys<P> = { [X in keyof P]-?: {} extends Pick<P, X> ? never : X }[keyof P];
+
+/**
+ * What a variant is told by, as an error to show when no variant fits: `rel`
+ * is missing or isn't one of these, or `name` and `property` are both there.
+ */
+type Telling<P, T, D extends PropertyKey> = T extends unknown
+  ? { [X in keyof T & D as [Exclude<T[X], undefined>] extends [never] ? never : X]: T[X] }
+    & Reject<P, { [X in keyof T & D]: [Exclude<T[X], undefined>] extends [never] ? X : never }[keyof T & D] & RequiredKeys<P>>
+  : never;
+
+type AnyKey<T> = T extends unknown ? keyof T : never;
+
+/**
+ * Adds the props of the variant that P's discriminants pick, required ones
+ * included, and rejects the props of another (`maxLength` on a checkbox). Of
+ * several variants, only the props they share are safe; a preloaded image is
+ * the exception, whose two variants (`href` or `imageSrcset`) have one `rel`.
+ */
+type VariantCheck<K, P, Target> = K extends keyof Discriminants
+  ? P extends unknown
+    ? [Fitting<P, Target, Discriminants[K]>] extends [infer Fits]
+      ? [Fits] extends [never]
+        ? Telling<P, Target, Discriminants[K]>
+        : VariantProps<Fits, Discriminants[K]> & Reject<P, Exclude<keyof P & keyof Target, K extends "link" ? AnyKey<OnlyValid<Fits>> : keyof OnlyValid<Fits>>>
+      : unknown
+    : never
+  : unknown;
 
 /**
  * Object styles: every key must be a known CSS property or `--custom` one,
@@ -497,9 +589,9 @@ export function assignProp(
  * Used by the element factories; exported for them, not part of the public API.
  * @internal
  */
-export function applyProps<K extends keyof HTMLElementTagNameMap>(
-  element: HTMLElementTagNameMap[K],
-  props: ElementProps<K>,
+export function applyProps(
+  element: HTMLElement,
+  props: object,
 ): void {
   for (const key in props) {
     const value = (props as Record<string, unknown>)[key];
@@ -998,9 +1090,9 @@ export function applyTextContent(
  * Used by the element factories; exported for them, not part of the public API.
  * @internal
  */
-export function isProps<K extends keyof HTMLElementTagNameMap>(
+export function isProps(
   value: unknown,
-): value is ElementProps<K> {
+): value is object {
   return (
     typeof value === "object" &&
     value !== null &&

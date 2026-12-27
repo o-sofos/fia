@@ -1,5 +1,5 @@
 import type { Bindable } from "../../reactivity/reactivity.ts";
-import type { GlobalAttributes, StrictUnion } from "./common.ts";
+import type { ContentAttributes, GlobalAttributes, KeyboardAttributes, MetadataAttributes, StrictUnion, TextAttributes } from "./common.ts";
 import type {
     Autocomplete,
     FormMethod,
@@ -14,34 +14,34 @@ import type {
 // =============================================================================
 
 /**
- * Base attributes shared by all input types.
+ * What the form gets from a control, whatever its type.
  */
-export interface BaseInputAttrs extends GlobalAttributes {
+interface FormInputAttrs {
     /** Name of the form control. Submitted with the form. */
     name?: Bindable<string>;
     /** The control is unavailable for interaction. */
     disabled?: Bindable<boolean>;
     /** ID of the form the element belongs to. */
     form?: Bindable<string>;
-    /** Automatically focus the element when the page loads. */
-    autofocus?: Bindable<boolean>;
-    /** Hint for form autofill feature. */
-    autocomplete?: Bindable<Autocomplete>;
-    /** ID of a `<datalist>` element. */
-    list?: Bindable<string>;
 }
 
-// Text-like inputs
 /**
- * Attributes for text-based inputs (text, password, search, tel, url).
+ * Attributes shared by every input the page shows. Which others an input takes
+ * depends on its `type`: https://html.spec.whatwg.org/multipage/input.html
  */
-export interface InputTextAttrs extends BaseInputAttrs {
-    /** Type of the input control. Defaults to "text". */
-    type?: Bindable<"text" | "password" | "search" | "tel" | "url">;
-    /** Current value of the control. */
-    value?: Bindable<string | number>;
+export interface BaseInputAttrs extends GlobalAttributes, FormInputAttrs {
+    /** Automatically focus the element when the page loads. */
+    autofocus?: Bindable<boolean>;
+}
+
+/**
+ * Attributes shared by the inputs people type text into.
+ */
+interface BaseTextInputAttrs extends BaseInputAttrs, KeyboardAttributes {
     /** Initial value of the control. */
     defaultValue?: Bindable<string>;
+    /** Hint for form autofill feature. */
+    autocomplete?: Bindable<Autocomplete>;
     /** Text that appears in the form control when it has no value set. */
     placeholder?: Bindable<string>;
     /** The user cannot edit the value. */
@@ -60,30 +60,39 @@ export interface InputTextAttrs extends BaseInputAttrs {
     dirname?: Bindable<string>;
 }
 
+// Text-like inputs
+/**
+ * Attributes for text-based inputs (text, search, tel, url).
+ */
+export interface InputTextAttrs extends BaseTextInputAttrs {
+    /** Type of the input control. Defaults to "text". */
+    type?: Bindable<"text" | "search" | "tel" | "url">;
+    /** Current value of the control. */
+    value?: Bindable<string | number>;
+    /** ID of a `<datalist>` element. */
+    list?: Bindable<string>;
+}
+
+/**
+ * Attributes for password inputs: they take no `list` of suggestions.
+ */
+export interface InputPasswordAttrs extends BaseTextInputAttrs {
+    /** Type of the input control. */
+    type: Bindable<"password">;
+    /** Current value of the control. */
+    value?: Bindable<string | number>;
+}
+
 /**
  * Attributes for email inputs.
  */
-export interface InputEmailAttrs extends BaseInputAttrs {
+export interface InputEmailAttrs extends BaseTextInputAttrs {
     /** Type of the input control. */
     type: Bindable<"email">;
     /** Current value of the control. */
     value?: Bindable<string>;
-    /** Initial value of the control. */
-    defaultValue?: Bindable<string>;
-    /** Text that appears in the form control when it has no value set. */
-    placeholder?: Bindable<string>;
-    /** The user cannot edit the value. */
-    readOnly?: Bindable<boolean>;
-    /** The value is required for form submission. */
-    required?: Bindable<boolean>;
-    /** Minimum length of value. */
-    minLength?: Bindable<number>;
-    /** Maximum length of value. */
-    maxLength?: Bindable<number>;
-    /** Regex pattern the value must match. */
-    pattern?: Bindable<string>;
-    /** Size of the control. */
-    size?: Bindable<number>;
+    /** ID of a `<datalist>` element. */
+    list?: Bindable<string>;
     /** Whether to allow multiple values. */
     multiple?: Bindable<boolean>;
 }
@@ -92,13 +101,17 @@ export interface InputEmailAttrs extends BaseInputAttrs {
 /**
  * Attributes for numeric inputs.
  */
-export interface InputNumberAttrs extends BaseInputAttrs {
+export interface InputNumberAttrs extends BaseInputAttrs, KeyboardAttributes {
     /** Type of the input control. */
     type: Bindable<"number">;
     /** Current value of the control. */
     value?: Bindable<number | string>;
     /** Initial value of the control. */
     defaultValue?: Bindable<number | string>;
+    /** Hint for form autofill feature. */
+    autocomplete?: Bindable<Autocomplete>;
+    /** ID of a `<datalist>` element. */
+    list?: Bindable<string>;
     /** Text that appears in the form control when it has no value set. */
     placeholder?: Bindable<string>;
     /** The user cannot edit the value. */
@@ -109,7 +122,7 @@ export interface InputNumberAttrs extends BaseInputAttrs {
     min?: Bindable<string | number>;
     /** Maximum value. */
     max?: Bindable<string | number>;
-    /** Incremental bounds for numeric values. */
+    /** How far apart the allowed values are; `"any"` allows all. */
     step?: Bindable<string | number>;
 }
 
@@ -123,11 +136,15 @@ export interface InputRangeAttrs extends BaseInputAttrs {
     value?: Bindable<number | string>;
     /** Initial value of the control. */
     defaultValue?: Bindable<number | string>;
+    /** Hint for form autofill feature. */
+    autocomplete?: Bindable<Autocomplete>;
+    /** ID of a `<datalist>` element. */
+    list?: Bindable<string>;
     /** Minimum value. */
     min?: Bindable<string | number>;
     /** Maximum value. */
     max?: Bindable<string | number>;
-    /** Incremental bounds. */
+    /** How far apart the allowed values are; `"any"` allows all. */
     step?: Bindable<string | number>;
 }
 
@@ -142,6 +159,10 @@ export interface InputDateAttrs extends BaseInputAttrs {
     value?: Bindable<string>;
     /** Initial value of the control. */
     defaultValue?: Bindable<string>;
+    /** Hint for form autofill feature. */
+    autocomplete?: Bindable<Autocomplete>;
+    /** ID of a `<datalist>` element. */
+    list?: Bindable<string>;
     /** The user cannot edit the value. */
     readOnly?: Bindable<boolean>;
     /** The value is required for form submission. */
@@ -150,23 +171,39 @@ export interface InputDateAttrs extends BaseInputAttrs {
     min?: Bindable<string>;
     /** Maximum value. */
     max?: Bindable<string>;
-    /** Incremental bounds. */
+    /** How far apart the allowed values are; `"any"` allows all. */
     step?: Bindable<string | number>;
 }
 
 // Boolean
 /**
- * Attributes for checkbox and radio inputs.
+ * Attributes for checkbox inputs.
  */
 export interface InputCheckboxAttrs extends BaseInputAttrs {
     /** Type of the input control. */
-    type: Bindable<"checkbox" | "radio">;
+    type: Bindable<"checkbox">;
     /** Whether the control is checked. */
     checked?: Bindable<boolean>;
     /** The initial checked state. */
     defaultChecked?: Bindable<boolean>;
-    /** Visual indeterminate state for checkboxes. */
+    /** Visual indeterminate state. */
     indeterminate?: Bindable<boolean>;
+    /** The value is required (must be checked). */
+    required?: Bindable<boolean>;
+    /** Value submitted when checked. */
+    value?: Bindable<string>;
+}
+
+/**
+ * Attributes for radio inputs.
+ */
+export interface InputRadioAttrs extends BaseInputAttrs {
+    /** Type of the input control. */
+    type: Bindable<"radio">;
+    /** Whether the control is checked. */
+    checked?: Bindable<boolean>;
+    /** The initial checked state. */
+    defaultChecked?: Bindable<boolean>;
     /** The value is required (must be checked). */
     required?: Bindable<boolean>;
     /** Value submitted when checked. */
@@ -203,26 +240,38 @@ export interface InputColorAttrs extends BaseInputAttrs {
     value?: Bindable<string>;
     /** Initial value of the control. */
     defaultValue?: Bindable<string>;
+    /** Hint for form autofill feature. */
+    autocomplete?: Bindable<Autocomplete>;
+    /** ID of a `<datalist>` element. */
+    list?: Bindable<string>;
+    /** Whether people can choose how transparent the color is. */
+    alpha?: Bindable<boolean>;
+    /** The color space of the value. */
+    colorspace?: Bindable<"limited-srgb" | "display-p3">;
 }
 
 // Hidden
 /**
- * Attributes for hidden input.
+ * Attributes for hidden input: the page never shows it, so it takes only what the form needs.
  */
-export interface InputHiddenAttrs extends BaseInputAttrs {
+export interface InputHiddenAttrs extends MetadataAttributes, FormInputAttrs {
     /** Type of the input control. */
     type: Bindable<"hidden">;
     /** Current value of the control. */
     value?: Bindable<string | number>;
+    /** Hint for form autofill feature. */
+    autocomplete?: Bindable<Autocomplete>;
+    /** Directionality of the element's text. */
+    dirname?: Bindable<string>;
 }
 
 // Buttons
 /**
- * Attributes for input buttons (submit, reset, button).
+ * Attributes for the inputs that submit their form.
  */
-export interface InputButtonAttrs extends BaseInputAttrs {
+export interface InputSubmitAttrs extends BaseInputAttrs {
     /** Type of the input control. */
-    type: Bindable<"submit" | "reset" | "button">;
+    type: Bindable<"submit">;
     /** Button label. */
     value?: Bindable<string>;
     /** URL for form submission. */
@@ -235,6 +284,26 @@ export interface InputButtonAttrs extends BaseInputAttrs {
     formNoValidate?: Bindable<boolean>;
     /** Browsing context for form submission. */
     formTarget?: Bindable<Target>;
+    /** ID of the element to control via popover API. */
+    popoverTarget?: Bindable<string>;
+    /** Action to perform on the popover target. */
+    popoverTargetAction?: Bindable<"toggle" | "show" | "hide">;
+    /** Directionality of the element's text. */
+    dirname?: Bindable<string>;
+}
+
+/**
+ * Attributes for the input buttons that don't submit (reset, button).
+ */
+export interface InputButtonAttrs extends BaseInputAttrs {
+    /** Type of the input control. */
+    type: Bindable<"reset" | "button">;
+    /** Button label. */
+    value?: Bindable<string>;
+    /** ID of the element to control via popover API. */
+    popoverTarget?: Bindable<string>;
+    /** Action to perform on the popover target. */
+    popoverTargetAction?: Bindable<"toggle" | "show" | "hide">;
 }
 
 /**
@@ -261,29 +330,38 @@ export interface InputImageAttrs extends BaseInputAttrs {
     formNoValidate?: Bindable<boolean>;
     /** Browsing context for form submission. */
     formTarget?: Bindable<Target>;
+    /** ID of the element to control via popover API. */
+    popoverTarget?: Bindable<string>;
+    /** Action to perform on the popover target. */
+    popoverTargetAction?: Bindable<"toggle" | "show" | "hide">;
 }
 
-/**
- * Discriminated union of all possible Input attribute types.
- */
-export type InputAttrs = StrictUnion<
+/** One member per kind of input, each with only the attributes its types take. */
+export type InputVariant =
     | InputTextAttrs
+    | InputPasswordAttrs
     | InputEmailAttrs
     | InputNumberAttrs
     | InputRangeAttrs
     | InputDateAttrs
     | InputCheckboxAttrs
+    | InputRadioAttrs
     | InputFileAttrs
     | InputColorAttrs
     | InputHiddenAttrs
+    | InputSubmitAttrs
     | InputButtonAttrs
-    | InputImageAttrs
->;
+    | InputImageAttrs;
+
+/**
+ * Discriminated union of all possible Input attribute types.
+ */
+export type InputAttrs = StrictUnion<InputVariant>;
 
 /**
  * Attributes for textarea elements.
  */
-export interface TextAreaAttrs extends GlobalAttributes {
+export interface TextAreaAttrs extends GlobalAttributes, KeyboardAttributes, TextAttributes {
     /** Name of the control. */
     name?: Bindable<string>;
     /** Current value of the control. */
@@ -345,7 +423,7 @@ export interface SelectAttrs extends GlobalAttributes {
 /**
  * Attributes for option elements.
  */
-export interface OptionAttrs extends GlobalAttributes {
+export interface OptionAttrs extends GlobalAttributes, TextAttributes {
     /** Value submitted with the form. */
     value?: Bindable<string>;
     /** The option is unavailable for interaction. */
@@ -366,10 +444,16 @@ export interface OptgroupAttrs extends GlobalAttributes {
     disabled?: Bindable<boolean>;
 }
 
+/** The commands a `<button>` can give a popover or a dialog, or one of your own: `"--rotate"`. */
+export type ButtonCommand =
+    | "toggle-popover" | "show-popover" | "hide-popover"
+    | "show-modal" | "close" | "request-close"
+    | `--${string}`;
+
 /**
  * Base attributes for button elements.
  */
-export interface BaseButtonAttrs extends GlobalAttributes {
+export interface BaseButtonAttrs extends GlobalAttributes, TextAttributes {
     /** Name of the button. Submitted with the form. */
     name?: Bindable<string>;
     /** Value associated with the button. */
@@ -384,10 +468,10 @@ export interface BaseButtonAttrs extends GlobalAttributes {
     popoverTarget?: Bindable<string>;
     /** Action to perform on the popover target. */
     popoverTargetAction?: Bindable<"toggle" | "show" | "hide">;
-    /** (Experimental) ID of element this button commands. */
+    /** ID of the element this button commands. */
     commandfor?: Bindable<string>;
-    /** (Experimental) Command to execute. */
-    command?: Bindable<string>;
+    /** What the button tells that element to do. Your own commands start with `--`. */
+    command?: Bindable<ButtonCommand>;
 }
 
 /**
@@ -429,7 +513,7 @@ export type ButtonAttrs = StrictUnion<ButtonSubmitAttrs | ButtonRestAttrs>;
 /**
  * Base attributes for form elements.
  */
-export interface BaseFormAttrs extends GlobalAttributes {
+export interface BaseFormAttrs extends ContentAttributes {
     /** URL to use for form submission. */
     action?: Bindable<string>;
     /** Browsing context for form submission. */
@@ -467,7 +551,7 @@ export type FormAttrs = StrictUnion<FormPostAttrs | FormGetAttrs>;
 /**
  * Attributes for label elements.
  */
-export interface LabelAttrs extends GlobalAttributes {
+export interface LabelAttrs extends ContentAttributes {
     /** ID of the element the label is bound to. */
     htmlFor?: Bindable<string>;
     /** Alias for htmlFor. */
@@ -477,7 +561,7 @@ export interface LabelAttrs extends GlobalAttributes {
 /**
  * Attributes for fieldset elements.
  */
-export interface FieldsetAttrs extends GlobalAttributes {
+export interface FieldsetAttrs extends ContentAttributes {
     /** The group is unavailable for interaction. */
     disabled?: Bindable<boolean>;
     /** ID of the form the element belongs to. */
@@ -489,7 +573,7 @@ export interface FieldsetAttrs extends GlobalAttributes {
 /**
  * Attributes for output elements.
  */
-export interface OutputAttrs extends GlobalAttributes {
+export interface OutputAttrs extends ContentAttributes {
     /** Name of the control. */
     name?: Bindable<string>;
     /** ID of the form the element belongs to. */

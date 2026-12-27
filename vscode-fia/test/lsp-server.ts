@@ -74,7 +74,9 @@ export async function startLanguageServer(tsc: string, root: string): Promise<La
 
   const rootUri = pathToFileURL(root).href;
   await request("initialize", {
-    processId: process.pid,
+    // Not this process's id: a server that can't see it (another PID namespace, as
+    // in a container) takes it for dead and exits. `stop()` ends it.
+    processId: null,
     rootUri,
     workspaceFolders: [{ uri: rootUri, name: "test" }],
     capabilities: { workspace: { configuration: true, workspaceFolders: true } },
