@@ -2273,7 +2273,7 @@ Branded string type that prevents union simplification.
 This allows `"1rem" | AssignableString` to remain as-is instead of
 being simplified to just `string` or `CSSLength`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L198)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L218)
 
 
 ### `AuditOptions` {#AuditOptions}
@@ -2325,7 +2325,7 @@ base("https://example.com/");
 base({ href: "https://example.com/", target: "_blank" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L136)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L137)
 
 
 ### `Bindable` {#Bindable}
@@ -2626,7 +2626,7 @@ type Child =
 Valid child types for element content.
 Can be text, numbers, booleans, reactive signals, elements, or render callbacks.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L178)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L198)
 
 
 ### `ChildrenCallback` {#ChildrenCallback}
@@ -2645,7 +2645,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L172)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L192)
 
 
 ### `ColgroupElementFactory` {#ColgroupElementFactory}
@@ -2723,7 +2723,7 @@ type ContextualValidateProps<P, Target, K = never> = {
   : Key extends `data-${string}`
   ? P[Key]
   : never;
-} & AriaRoleRequirements<K, P>;
+} & AriaRoleRequirements<K, P> & RelRequirements<K, P>;
 ```
 
 Validates that all properties in P are present in Target or match allowable
@@ -2743,7 +2743,7 @@ Style objects are validated one level deeper: `const P` inference means the
 object is checked by assignability, not as a fresh literal, so without this
 misspelled CSS properties (`colr`, `widht`) would slip through silently.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L80)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L82)
 
 
 ### `DevOptions` {#DevOptions}
@@ -2803,7 +2803,7 @@ Helper to make Omit distributive over unions.
 This ensures that keys unique to specific union members (like 'capture' on file input)
 are preserved, and discriminated unions stay discriminated.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L49)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L51)
 
 
 ### `DocumentElementFactory` {#DocumentElementFactory}
@@ -2853,7 +2853,7 @@ type DOMPropertyKey =
 Properties that should be set as DOM properties rather than attributes.
 These properties have special behavior and must be set directly on the element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L286)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L306)
 
 
 ### `ElementFactory` {#ElementFactory}
@@ -2974,7 +2974,7 @@ type ElementProps<K extends keyof HTMLElementTagNameMap> =
 
 Union of all attributes and event handlers for a given element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L585)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L589)
 
 
 ### `Err` {#Err}
@@ -3167,7 +3167,7 @@ interface ImportMap {
 
 Structured payload for `<script type="importmap">`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L901)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L924)
 
 
 ### `InteractiveElementFactory` {#InteractiveElementFactory}
@@ -3238,7 +3238,7 @@ interface JsonLd {
 
 Structured payload for `<script type="application/ld+json">` (Schema.org JSON-LD).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L1023)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L1046)
 
 
 ### `JsonValue` {#JsonValue}
@@ -3255,7 +3255,7 @@ type JsonValue =
 
 JSON-serializable value for structured `<script>` data blocks.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L890)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L913)
 
 
 ### `LinkElementFactory` {#LinkElementFactory}
@@ -3276,7 +3276,7 @@ link({ rel: "stylesheet", href: "/app.css" });
 link({ rel: "preload", as: "font", href: "/inter.woff2", crossOrigin: "anonymous" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L191)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L193)
 
 
 ### `MaybeSignal` {#MaybeSignal}
@@ -3312,7 +3312,7 @@ meta({ name: "theme-color", content: "#000", media: "(prefers-color-scheme: dark
 meta({ property: "og:title", content: "My app" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L247)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L249)
 
 
 ### `Mutable` {#Mutable}
@@ -3361,7 +3361,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L158)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L178)
 
 
 ### `PrerenderDom` {#PrerenderDom}
@@ -3403,7 +3403,7 @@ type Renderable = string | number | boolean | null | undefined;
 Types that can be rendered as text content in an element.
 Includes primitives that will be converted to strings.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L114)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L134)
 
 
 ### `RenderToStringAsyncOptions` {#RenderToStringAsyncOptions}
@@ -3578,7 +3578,7 @@ script({ type: "importmap" }, { imports: { fia: "/esm/fia.js" } });
 script({ type: "application/ld+json" }, { "@context": "https://schema.org", "@type": "WebSite" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L363)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L365)
 
 
 ### `ServerWindow` {#ServerWindow}
@@ -3661,7 +3661,7 @@ type SpeculationDocumentRule = SpeculationRuleBase & {
 A speculation rule for the document's own links: `source: "document"`,
 `where`, or both.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L985)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L1008)
 
 
 ### `SpeculationListRule` {#SpeculationListRule}
@@ -3680,7 +3680,7 @@ interface SpeculationListRule extends SpeculationRuleBase {
 
 A speculation rule that names its URLs.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L971)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L994)
 
 
 ### `SpeculationPredicate` {#SpeculationPredicate}
@@ -3715,7 +3715,7 @@ type SpeculationPredicate = StrictUnion<
 Which of the document's links a rule applies to. Exactly one of `and`, `or`,
 `not`, `href_matches` and `selector_matches`; nest them to combine.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L925)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L948)
 
 
 ### `SpeculationRule` {#SpeculationRule}
@@ -3727,7 +3727,7 @@ type SpeculationRule = SpeculationListRule | SpeculationDocumentRule;
 Single rule entry for `<script type="speculationrules">`: a list of URLs, or
 a match over the document's links. Browsers drop a rule that mixes the two.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L1006)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L1029)
 
 
 ### `SpeculationRules` {#SpeculationRules}
@@ -3745,7 +3745,7 @@ interface SpeculationRules {
 
 Structured payload for `<script type="speculationrules">`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L1011)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L1034)
 
 
 ### `SpeculationUrlPattern` {#SpeculationUrlPattern}
@@ -3762,7 +3762,7 @@ type SpeculationUrlPattern =
 
 A URL pattern of a document rule: a pattern string, or the parts of a `URLPattern`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L913)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L936)
 
 
 ### `StyleElementFactory` {#StyleElementFactory}
@@ -3805,7 +3805,7 @@ style("body { margin: 0; }");
 style({ body: { margin: 0, color: "CanvasText" } }, { media: "screen" });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L294)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L296)
 
 
 ### `StyleSheetInput` {#StyleSheetInput}
@@ -3819,7 +3819,7 @@ type StyleSheetInput = {
 Recursive typed CSS rule map accepted by `style(rules)`.
 Supports selectors, custom properties, color objects, and nested at-rules.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L262)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L264)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -3957,7 +3957,7 @@ template(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L430)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L432)
 
 
 ### `TextareaElementFactory` {#TextareaElementFactory}
@@ -3998,7 +3998,7 @@ type TextContent = string | number | Signal<string | number>;
 Text content that can be passed as a shorthand first argument.
 Supports static strings, numbers, or reactive signals.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L120)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L140)
 
 
 ### `TextElementFactory` {#TextElementFactory}
@@ -4086,7 +4086,7 @@ title("My App");
 title($(() => `Inbox (${unread.value})`));
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L97)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L98)
 
 
 ### `TsApi` {#TsApi}
@@ -4372,7 +4372,7 @@ The event an element's `on*` handler receives: the DOM event `Ev` with
 `currentTarget` typed as the element `E` itself, so handlers read
 `e.currentTarget.value` without a cast.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L400)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L404)
 
 
 ### `VoidElementFactory` {#VoidElementFactory}

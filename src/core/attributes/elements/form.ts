@@ -6,7 +6,7 @@ import type {
     FormEnctype,
     Target,
     Wrap,
-    AnchorRel
+    FormRel
 } from "./enums.ts";
 
 // =============================================================================
@@ -443,7 +443,7 @@ export interface BaseFormAttrs extends GlobalAttributes {
     /** Character encodings allowed for submission. */
     acceptCharset?: Bindable<string>;
     /** Relationship to the target resource. */
-    rel?: Bindable<AnchorRel>;
+    rel?: Bindable<FormRel>;
 }
 
 export interface FormPostAttrs extends BaseFormAttrs {

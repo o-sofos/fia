@@ -35,6 +35,7 @@ export type {
     LinkOtherRel,
     LinkCanonicalAttrs,
     LinkHyperlinkAttrs,
+    LinkPrerenderAttrs,
     LinkOtherAttrs,
     LinkAttrs,
     RobotsToken,

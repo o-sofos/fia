@@ -307,11 +307,11 @@ export interface LinkModulepreloadAttrs extends BaseLinkAttrs {
 }
 
 /**
- * Attributes for icon links (`icon`, `shortcut icon`, `apple-touch-icon`).
+ * Attributes for icon links (`icon`, `apple-touch-icon`).
  */
 export interface LinkIconAttrs extends BaseLinkAttrs {
     /** Relationship to the linked icon. */
-    rel: Bindable<"icon" | "shortcut icon" | "apple-touch-icon" | "apple-touch-icon-precomposed">;
+    rel: Bindable<"icon" | "apple-touch-icon" | "apple-touch-icon-precomposed">;
     /** URL of the icon resource. */
     href: Bindable<string>;
     /** Icon dimensions, e.g. `"32x32"`, `"16x16 32x32"`, or `"any"`. */
@@ -425,9 +425,11 @@ export interface LinkAlternateAttrs extends BaseLinkAttrs {
 export type LinkOtherRel =
     | "author"
     | "canonical"
+    | "compression-dictionary"
     | "help"
     | "license"
     | "manifest"
+    | "me"
     | "next"
     | "pingback"
     | "prefetch"
@@ -467,7 +469,7 @@ export interface LinkCanonicalAttrs extends BaseLinkAttrs {
  */
 export interface LinkHyperlinkAttrs extends BaseLinkAttrs {
     /** Relationship to the linked page. */
-    rel: Bindable<Exclude<LinkOtherRel, "canonical" | LinkResourceRel>>;
+    rel: Bindable<Exclude<LinkOtherRel, "canonical" | "prerender" | LinkResourceRel>>;
     /** URL of the linked page. */
     href: Bindable<string>;
     crossOrigin?: never;
@@ -483,7 +485,7 @@ export interface LinkHyperlinkAttrs extends BaseLinkAttrs {
 }
 
 /** The `LinkOtherRel` values whose target the browser fetches or connects to. */
-type LinkResourceRel = "manifest" | "pingback" | "prefetch" | "prerender";
+type LinkResourceRel = "compression-dictionary" | "manifest" | "pingback" | "prefetch";
 
 /**
  * Attributes for `<link>` relationships to a resource, without specialized props.
@@ -492,6 +494,27 @@ export interface LinkOtherAttrs extends BaseLinkAttrs {
     /** Relationship to the linked resource. */
     rel: Bindable<LinkResourceRel>;
     /** URL of the linked resource. */
+    href: Bindable<string>;
+    integrity?: never;
+    blocking?: never;
+    sizes?: never;
+    imageSrcset?: never;
+    imageSizes?: never;
+    as?: never;
+    disabled?: never;
+    color?: never;
+}
+
+/**
+ * Attributes for `<link rel="prerender">`, which is deprecated and was never standardized.
+ */
+export interface LinkPrerenderAttrs extends BaseLinkAttrs {
+    /**
+     * Relationship to the page to prerender.
+     * @deprecated Never standardized. Use speculation rules: `script({ type: "speculationrules" }, { prerender: [{ urls: ["/next"] }] })`.
+     */
+    rel: Bindable<"prerender">;
+    /** URL of the page to prerender. */
     href: Bindable<string>;
     integrity?: never;
     blocking?: never;
@@ -541,11 +564,11 @@ export interface LinkPreloadUnionAttrs extends BaseLinkAttrs {
 }
 
 /**
- * Attributes for `<link rel="icon" | "shortcut icon" | "apple-touch-icon" | "mask-icon">`.
+ * Attributes for `<link rel="icon" | "apple-touch-icon" | "mask-icon">`.
  */
 export interface LinkAnyIconAttrs extends BaseLinkAttrs {
     /** Relationship to the linked icon. */
-    rel: Bindable<"icon" | "shortcut icon" | "apple-touch-icon" | "apple-touch-icon-precomposed" | "mask-icon">;
+    rel: Bindable<"icon" | "apple-touch-icon" | "apple-touch-icon-precomposed" | "mask-icon">;
     /** URL of the icon resource. */
     href: Bindable<string>;
     /** Icon dimensions, e.g. `"32x32"`, `"16x16 32x32"`, or `"any"`. */

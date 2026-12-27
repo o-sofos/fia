@@ -19,6 +19,7 @@ import type {
   LinkCanonicalAttrs,
   LinkExpectAttrs,
   LinkHyperlinkAttrs,
+  LinkPrerenderAttrs,
   LinkIconAttrs,
   LinkMaskIconAttrs,
   LinkModulepreloadAttrs,
@@ -166,6 +167,7 @@ type StrictLinkAttrs = StrictUnion<
   | LinkAlternateAttrs
   | LinkCanonicalAttrs
   | LinkHyperlinkAttrs
+  | LinkPrerenderAttrs
   | LinkOtherAttrs
 >;
 
