@@ -97,6 +97,9 @@ export type {
     ObjectAttrs
 } from "./elements/media-embedded.ts";
 
+// The `media` attribute
+export type { MediaQuery } from "../css/media-query.ts";
+
 // Document metadata (<head>) elements
 export type {
     BaseHrefAttrs,

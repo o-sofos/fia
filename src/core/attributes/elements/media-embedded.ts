@@ -1,5 +1,6 @@
 
 import type { Bindable } from "../../reactivity/reactivity.ts";
+import type { MediaQuery } from "../../css/media-query.ts";
 import type { GlobalAttributes, StrictUnion } from "./common.ts";
 import type {
     Target,
@@ -175,7 +176,7 @@ export interface SourceImageAttrs extends BaseSourceAttrs {
     /** Media conditions for image sources. */
     sizes?: Bindable<string>;
     /** Media query for the resource. */
-    media?: Bindable<string>;
+    media?: Bindable<MediaQuery>;
 }
 
 /**

@@ -31,6 +31,7 @@ import type { AnchorRelToken, FormRelToken } from "../attributes/elements/enums"
 import type { TokenList } from "../attributes/elements/head";
 import type { ReactiveCSSProperties } from "../css/css-types";
 import type { IsValidStyleValue } from "../css/grammar";
+import type { CheckMediaQuery } from "../css/media-query";
 import type { AriaRoleRequirements } from "../a11y/aria";
 
 export { type MaybeSignal, type Bindable, isSignal };
@@ -87,7 +88,7 @@ export type ContextualValidateProps<P, Target, K = never> = {
   : Key extends `data-${string}`
   ? P[Key]
   : never;
-} & AriaRoleRequirements<K, P> & RelRequirements<K, P>;
+} & AriaRoleRequirements<K, P> & RelRequirements<K, P> & MediaRequirements<K, P>;
 
 /**
  * Object styles: every key must be a known CSS property or `--custom` one,
@@ -126,6 +127,19 @@ type RelRequirements<K, P> = [K] extends [never]
   : unknown;
 /** `""` is an empty list, as in `rel: external ? "noopener" : ""`. */
 type RelList<S, Token extends string> = S extends "" ? "" : TokenList<S, Token, " ">;
+
+/**
+ * Checks a literal `media` on `<link>`, `<meta>`, `<source>` and `<style>`: a
+ * browser never applies a query it can't read, and doesn't say so. Text known
+ * only at run time passes. Beside the mapped type for the same reason as `rel`.
+ */
+type MediaRequirements<K, P> = [K] extends [never]
+  ? unknown
+  : [K] extends ["link" | "meta" | "source" | "style"]
+  ? P extends { media: infer M }
+    ? { media: Bindable<CheckMediaQuery<Exclude<M extends Signal<infer U> ? U : M, null | undefined>>> }
+    : unknown
+  : unknown;
 
 /**
  * Types that can be rendered as text content in an element.
