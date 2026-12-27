@@ -2,8 +2,8 @@ import { getCurrentExecutionContext, hydration, HTML_NS } from "../context/conte
 import {
   applyProps,
   type ContextualValidateProps,
+  type DeclaredProps,
   type E,
-  type ElementProps,
   type LooseElementProps,
 } from "./elements";
 import type { SmartElement } from "./SmartElement";
@@ -34,7 +34,7 @@ export interface VoidElementFactory<K extends keyof HTMLElementTagNameMap> {
    * @example input({ type: "email", placeholder: "you@example.com" })
    */
   <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 }
 
@@ -47,7 +47,7 @@ export interface VoidElementFactory<K extends keyof HTMLElementTagNameMap> {
 export function createVoidElement<K extends keyof HTMLElementTagNameMap>(
   tag: K,
 ): VoidElementFactory<K> {
-  return ((props?: ElementProps<K>): E<K> => {
+  return ((props?: object): E<K> => {
     // Hydrating: adopt the server's node instead of creating one
     const claimed = hydration !== undefined ? (hydration.claim(tag, HTML_NS) as HTMLElementTagNameMap[K] | null) : null;
     const element = claimed ?? document.createElement(tag);

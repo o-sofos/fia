@@ -10,7 +10,15 @@
 
 // Common attributes and enums
 export type {
+    MetadataAttributes,
+    NoncedAttributes,
+    RootAttributes,
+    TypingAttributes,
+    KeyboardAttributes,
+    TextAttributes,
     GlobalAttributes,
+    ContainerAttributes,
+    ContentAttributes,
     DataAttributes,
     AriaAttributes
 } from "./elements/common.ts";
@@ -49,21 +57,26 @@ export type {
 export type {
     BaseInputAttrs,
     InputTextAttrs,
+    InputPasswordAttrs,
     InputEmailAttrs,
     InputNumberAttrs,
     InputRangeAttrs,
     InputDateAttrs,
     InputCheckboxAttrs,
+    InputRadioAttrs,
     InputFileAttrs,
     InputColorAttrs,
     InputHiddenAttrs,
+    InputSubmitAttrs,
     InputButtonAttrs,
     InputImageAttrs,
+    InputVariant,
     InputAttrs,
     TextAreaAttrs,
     SelectAttrs,
     OptionAttrs,
     OptgroupAttrs,
+    ButtonCommand,
     BaseButtonAttrs,
     ButtonSubmitAttrs,
     ButtonRestAttrs,
@@ -193,6 +206,9 @@ export type {
     ColgroupAttrs,
     BlockquoteAttrs,
     QAttrs,
+    BdoAttrs,
+    TitleAttrs,
+    HtmlAttrs,
     ModAttrs,
     OlAttrs,
     LiAttrs,
@@ -200,7 +216,11 @@ export type {
 } from "./elements/misc.ts";
 
 // Import for use in ElementPropsMap
-import type { GlobalAttributes, DataAttributes, AriaAttributes } from "./elements/common.ts";
+import type { ContainerAttributes, ContentAttributes, DataAttributes, GlobalAttributes, MetadataAttributes, OnlyValid, TextAttributes } from "./elements/common.ts";
+import type { ElementAria } from "../a11y/aria-types.ts";
+import type { FlatAria, OfferedAria, RowsOf } from "./aria-props.ts";
+import type { ReactiveCSSProperties } from "../css/css-types.ts";
+import type { Bindable, Signal } from "../reactivity/reactivity.ts";
 import type {
     AnchorAttrs,
     ImgAttrs,
@@ -242,6 +262,9 @@ import type {
     ColgroupAttrs,
     BlockquoteAttrs,
     QAttrs,
+    BdoAttrs,
+    TitleAttrs,
+    HtmlAttrs,
     ModAttrs,
     OlAttrs,
     LiAttrs,
@@ -262,115 +285,115 @@ import type {
  */
 export interface ElementPropsMap {
     a: AnchorAttrs;
-    abbr: GlobalAttributes;
-    address: GlobalAttributes;
+    abbr: ContentAttributes;
+    address: ContentAttributes;
     area: AreaAttrs;
-    article: GlobalAttributes;
-    aside: GlobalAttributes;
+    article: ContentAttributes;
+    aside: ContentAttributes;
     audio: AudioAttrs;
-    b: GlobalAttributes;
+    b: ContentAttributes;
     base: BaseElemAttrs;
-    bdi: GlobalAttributes;
-    bdo: GlobalAttributes;
+    bdi: ContentAttributes;
+    bdo: BdoAttrs;
     blockquote: BlockquoteAttrs;
-    body: GlobalAttributes;
+    body: ContentAttributes;
     br: GlobalAttributes;
     button: ButtonAttrs;
     canvas: CanvasAttrs;
-    caption: GlobalAttributes;
-    cite: GlobalAttributes;
-    code: GlobalAttributes;
+    caption: ContentAttributes;
+    cite: ContentAttributes;
+    code: ContentAttributes;
     col: ColAttrs;
     colgroup: ColgroupAttrs;
     data: DataElemAttrs;
-    datalist: GlobalAttributes;
-    dd: GlobalAttributes;
+    datalist: ContentAttributes;
+    dd: ContentAttributes;
     del: ModAttrs;
     details: DetailsAttrs;
-    dfn: GlobalAttributes;
+    dfn: ContentAttributes;
     dialog: DialogAttrs;
-    div: GlobalAttributes;
-    dl: GlobalAttributes;
-    dt: GlobalAttributes;
-    em: GlobalAttributes;
+    div: ContentAttributes;
+    dl: ContainerAttributes;
+    dt: ContentAttributes;
+    em: ContentAttributes;
     embed: EmbedAttrs;
     fieldset: FieldsetAttrs;
-    figcaption: GlobalAttributes;
-    figure: GlobalAttributes;
-    footer: GlobalAttributes;
+    figcaption: ContentAttributes;
+    figure: ContentAttributes;
+    footer: ContentAttributes;
     form: FormAttrs;
-    h1: GlobalAttributes;
-    h2: GlobalAttributes;
-    h3: GlobalAttributes;
-    h4: GlobalAttributes;
-    h5: GlobalAttributes;
-    h6: GlobalAttributes;
-    head: GlobalAttributes;
-    header: GlobalAttributes;
-    hgroup: GlobalAttributes;
+    h1: ContentAttributes;
+    h2: ContentAttributes;
+    h3: ContentAttributes;
+    h4: ContentAttributes;
+    h5: ContentAttributes;
+    h6: ContentAttributes;
+    head: MetadataAttributes;
+    header: ContentAttributes;
+    hgroup: ContainerAttributes;
     hr: GlobalAttributes;
-    html: GlobalAttributes;
-    i: GlobalAttributes;
+    html: HtmlAttrs;
+    i: ContentAttributes;
     iframe: IframeAttrs;
     img: ImgAttrs;
     input: InputAttrs;
     ins: ModAttrs;
-    kbd: GlobalAttributes;
+    kbd: ContentAttributes;
     label: LabelAttrs;
-    legend: GlobalAttributes;
+    legend: ContentAttributes;
     li: LiAttrs;
     link: LinkAttrs;
-    main: GlobalAttributes;
+    main: ContentAttributes;
     map: MapAttrs;
-    mark: GlobalAttributes;
-    menu: GlobalAttributes;
+    mark: ContentAttributes;
+    menu: ContainerAttributes;
     meta: MetaAttrs;
     meter: MeterAttrs;
-    nav: GlobalAttributes;
-    noscript: GlobalAttributes;
+    nav: ContentAttributes;
+    noscript: MetadataAttributes & TextAttributes;
     object: ObjectAttrs;
     ol: OlAttrs;
     optgroup: OptgroupAttrs;
     option: OptionAttrs;
     output: OutputAttrs;
-    p: GlobalAttributes;
+    p: ContentAttributes;
     picture: GlobalAttributes;
-    pre: GlobalAttributes;
+    pre: ContentAttributes;
     progress: ProgressAttrs;
     q: QAttrs;
-    rp: GlobalAttributes;
-    rt: GlobalAttributes;
-    ruby: GlobalAttributes;
-    s: GlobalAttributes;
-    samp: GlobalAttributes;
+    rp: ContentAttributes;
+    rt: ContentAttributes;
+    ruby: ContentAttributes;
+    s: ContentAttributes;
+    samp: ContentAttributes;
     script: ScriptAttrs;
-    search: GlobalAttributes;
-    section: GlobalAttributes;
+    search: ContentAttributes;
+    section: ContentAttributes;
     select: SelectAttrs;
     slot: SlotAttrs;
-    small: GlobalAttributes;
+    small: ContentAttributes;
     source: SourceAttrs;
-    span: GlobalAttributes;
-    strong: GlobalAttributes;
+    span: ContentAttributes;
+    strong: ContentAttributes;
     style: StyleAttrs;
-    sub: GlobalAttributes;
-    summary: GlobalAttributes;
-    sup: GlobalAttributes;
-    table: GlobalAttributes;
-    tbody: GlobalAttributes;
+    sub: ContentAttributes;
+    summary: ContentAttributes;
+    sup: ContentAttributes;
+    table: ContainerAttributes;
+    tbody: ContainerAttributes;
     td: TableCellAttrs;
     template: TemplateAttrs;
     textarea: TextAreaAttrs;
-    tfoot: GlobalAttributes;
+    tfoot: ContainerAttributes;
     th: ThAttrs;
-    thead: GlobalAttributes;
+    thead: ContainerAttributes;
     time: TimeAttrs;
-    title: GlobalAttributes;
-    tr: GlobalAttributes;
+    title: TitleAttrs;
+    tr: ContainerAttributes;
     track: TrackAttrs;
-    u: GlobalAttributes;
-    ul: GlobalAttributes;
-    var: GlobalAttributes;
+    u: ContentAttributes;
+    ul: ContainerAttributes;
+    var: ContentAttributes;
     video: VideoAttrs;
     wbr: GlobalAttributes;
 }
@@ -544,7 +567,6 @@ export type PreciseEventHandlers<E extends Element> = {
 
     // Loading events
     onload?: (event: TypedEvent<E, Event>) => void;
-    onloadend?: (event: TypedEvent<E, ProgressEvent>) => void;
 
     // Scroll events
     onscroll?: (event: TypedEvent<E, Event>) => void;
@@ -580,17 +602,223 @@ export type PreciseEventHandlers<E extends Element> = {
     ) => void;
 };
 
-/**
- * Alias for backward compatibility
- * @deprecated Use PreciseEventHandlers for better type inference
- */
-type EventHandlers<E extends Element> = PreciseEventHandlers<E>;
+// =============================================================================
+// WHICH EVENTS REACH WHICH ELEMENT
+// =============================================================================
+
+/** Only `<audio>` and `<video>` fire these, and they don't bubble. */
+type MediaEvents =
+    | "onabort" | "oncanplay" | "oncanplaythrough" | "ondurationchange" | "onemptied" | "onended"
+    | "onloadeddata" | "onloadedmetadata" | "onloadstart" | "onpause" | "onplay" | "onplaying" | "onprogress"
+    | "onratechange" | "onseeked" | "onseeking" | "onstalled" | "onsuspend" | "ontimeupdate" | "onvolumechange" | "onwaiting";
+/** From a form control or editable text, bubbling to the elements around it. */
+type FieldEvents =
+    | "onbeforeinput" | "oncancel" | "onchange" | "oninput" | "onselect" | "onselectionchange"
+    | "oncompositionstart" | "oncompositionupdate" | "oncompositionend";
+/** From a form, bubbling to the elements around it. */
+type FormEvents = "onsubmit" | "onreset" | "onformdata";
+/** Events only some elements fire. */
+type OwnEvents = MediaEvents | FieldEvents | FormEvents | "onload" | "onerror" | "oninvalid" | "onclose" | "oncuechange" | "oncontextlost" | "oncontextrestored" | "onresize" | "onslotchange";
+/** What every element the page shows can hear: pointer, keyboard, focus, drag, clipboard, animation, scroll, popover. */
+type ShownEvents = Exclude<keyof PreciseEventHandlers<Element>, OwnEvents>;
+
+/** Tags the page never shows. The ones that load something say when it's done. */
+interface HiddenTagEvents {
+    base: never; head: never; meta: never; noscript: never; template: never; title: never;
+    link: "onload" | "onerror";
+    script: "onload" | "onerror";
+    style: "onload" | "onerror";
+    source: "onerror";
+    track: "onload" | "onerror" | "oncuechange";
+}
+
+/** What an element fires itself, besides {@link ShownEvents}. */
+interface OwnTagEvents {
+    audio: MediaEvents | "onerror";
+    video: MediaEvents | "onerror" | "onresize";
+    img: "onload" | "onerror";
+    iframe: "onload";
+    embed: "onload";
+    object: "onload" | "onerror";
+    canvas: "oncontextlost" | "oncontextrestored";
+    input: FieldEvents | "oninvalid" | "onload" | "onerror";
+    textarea: Exclude<FieldEvents, "oncancel"> | "oninvalid";
+    select: "oninput" | "onchange" | "oninvalid";
+    button: "oninvalid";
+    dialog: "onclose";
+}
+
+/** Elements with nothing in them that could hold a form control: none of its events reach them. */
+type WithoutFields =
+    | keyof HiddenTagEvents
+    | "area" | "audio" | "br" | "button" | "canvas" | "col" | "colgroup" | "datalist" | "embed" | "hr" | "iframe" | "img"
+    | "input" | "meter" | "optgroup" | "option" | "picture" | "progress" | "rp" | "select" | "textarea" | "video" | "wbr";
+/** Elements that may contain only text and inline elements, so never a form. */
+type WithoutForms =
+    | WithoutFields
+    | "abbr" | "b" | "bdi" | "bdo" | "cite" | "code" | "data" | "dfn" | "em" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "hgroup"
+    | "i" | "kbd" | "label" | "legend" | "mark" | "output" | "p" | "pre" | "q" | "rt" | "ruby" | "s" | "samp" | "small" | "span"
+    | "strong" | "sub" | "summary" | "sup" | "time" | "u" | "var";
+
+type EventsOf<K> = K extends keyof HiddenTagEvents
+    ? HiddenTagEvents[K]
+    :
+        | ShownEvents
+        | (K extends keyof OwnTagEvents ? OwnTagEvents[K] : never)
+        | (K extends WithoutFields ? never : FieldEvents)
+        | (K extends WithoutForms ? never : FormEvents | "onslotchange");
+
+/** Events that start on the SVG element, reach it from inside a `<foreignObject>`, or tell that it loaded. */
+export type SVGEvents = ShownEvents | FieldEvents | FormEvents | "onload" | "onerror";
+
+/** The handlers of the events that can reach an element. */
+export type EventHandlers<K extends keyof HTMLElementTagNameMap> = Pick<PreciseEventHandlers<HTMLElementTagNameMap[K]>, EventsOf<K>>;
+
+// =============================================================================
+// ELEMENT PROPS
+// =============================================================================
+
+export type OwnAttributes<K> = K extends keyof ElementPropsMap ? ElementPropsMap[K] : ContentAttributes;
 
 /**
- * Union of all attributes and event handlers for a given element.
+ * The props an element function takes: the element's own attributes, `data-*`,
+ * the roles it may have, the ARIA props it takes with one of them, and the
+ * handlers of the events that can reach it.
+ *
+ * Use it to type a component that passes props on:
+ *
+ * @example
+ * ```ts
+ * type CardProps = ElementProps<"section"> & { heading: string };
+ * const Card = ({ heading, ...props }: CardProps) => section(props, () => h2(heading));
+ * ```
  */
 export type ElementProps<K extends keyof HTMLElementTagNameMap> =
-    & (K extends keyof ElementPropsMap ? ElementPropsMap[K] : GlobalAttributes)
-    & EventHandlers<HTMLElementTagNameMap[K]>
+    & OwnAttributes<K>
+    & EventHandlers<K>
     & DataAttributes
-    & AriaAttributes;
+    & FlatAria<RowsOf<K>>;
+
+/** `style` as written: a wider type here would lose the literals that are checked. */
+type LiteralStyle<T> = T extends { style?: unknown }
+    ? Omit<T, "style"> & { style?: string | ReactiveCSSProperties | Signal<string | null | undefined> }
+    : T;
+
+/** The props that decide which variant of an element it is. */
+export interface Discriminants {
+    area: "shape";
+    button: "type";
+    form: "method";
+    input: "type";
+    link: "rel" | "as";
+    meta: "name" | "httpEquiv" | "charset" | "property" | "itemProp";
+    script: "type" | "src";
+    source: "src" | "srcset";
+    template: "shadowRootMode";
+    track: "kind";
+}
+
+type Plain<V> = V extends Signal<infer U> ? U : V;
+type IsNever<V> = [Exclude<V, undefined>] extends [never] ? true : false;
+
+declare const OFFERED: unique symbol;
+/**
+ * Marks what an editor offers (the constraint of P), which no props written by
+ * anyone have: while P is still its constraint there is nothing to check.
+ */
+interface Mark { [OFFERED]?: true }
+
+/**
+ * Whether P is still what an editor offers. Not `keyof P`: over a union with
+ * index signatures that is every combination of its members' keys.
+ * @internal
+ */
+export type IsOffered<P> = [P] extends [{ [OFFERED]?: infer M }] ? (unknown extends M ? false : true) : false;
+
+/** The props every variant takes, without the ones that pick it. */
+type Common<Variants, D extends PropertyKey> = Pick<OnlyValid<Variants>, Exclude<keyof OnlyValid<Variants>, D>>;
+
+/** A variant's own props: all optional, since what is missing is `VariantCheck`'s to say. */
+type OwnProps<T, NotOwn> = { [X in keyof T as X extends NotOwn ? never : IsNever<T[X]> extends true ? never : X]?: T[X] };
+
+/**
+ * The same, as index signatures that match one name each. Inside `media: "…"`
+ * an editor finds the values through them; in a list of names it doesn't show
+ * them, which it would for any other property of the constraint. (A name that
+ * starts and ends with another, as "minmin" does with "min", would match both.)
+ *
+ * Every variant gets a signature for the own props of all (Names): with a
+ * different set in each, `keyof` over the variants is every combination.
+ */
+type OwnValues<T, Names> = { [X in Names as X extends string ? Exactly<X> : never]: X extends keyof T ? (IsNever<T[X]> extends true ? unknown : T[X]) : unknown };
+/** The own props of any variant that have values to suggest: not those that take any text, number or boolean. */
+type OwnNames<Variants, NotOwn> = Variants extends unknown
+    ? { [X in Exclude<keyof Variants, NotOwn>]-?: true extends IsLiteral<Plain<Variants[X]>> ? X : never }[Exclude<keyof Variants, NotOwn>]
+    : never;
+type IsLiteral<V> = V extends string ? (string extends V ? false : true) : false;
+type Exactly<Name extends string> = `${Name}${string}` & `${string}${Name}`;
+
+/** What tells a variant apart, as literal types: an editor follows those, and not a union with a Signal in it. */
+type Told<T, D> =
+    & { [X in keyof T as X extends D ? IsNever<T[X]> extends true ? never : X : never]: string extends Plain<T[X]> ? Exclude<T[X], undefined> : Exclude<Plain<T[X]>, null | undefined> }
+    & { [X in keyof T as X extends D ? IsNever<T[X]> extends true ? X : never : never]?: undefined };
+
+/**
+ * A discriminant that is a signal, or props passed on, where it may be one: the
+ * variant is only known from its type, which `VariantCheck` reads.
+ */
+type AnyVariant<Variants, D extends PropertyKey> = { [X in D]?: Signal<unknown> | ValueOf<Variants, X> };
+type ValueOf<T, K> = T extends unknown ? (K extends keyof T ? Exclude<Plain<T[K]>, null | undefined> : never) : never;
+
+/**
+ * What an editor offers for an element whose props depend on some of them (D):
+ * one member per variant, told apart by D, and one for when D isn't written (an
+ * input is a text input). This is where the names come from before anything is
+ * written, and the values always: inside `role: "…"` an editor looks at nothing
+ * else, so what `UnlockedAria` and `VariantCheck` add comes too late for it.
+ */
+export type ByVariant<Variants, D extends PropertyKey> =
+    & Mark
+    & Common<Variants, D>
+    & (EachVariant<Variants, D, D | keyof OnlyValid<Variants>> | AnyVariant<Variants, D>);
+type EachVariant<T, D extends PropertyKey, NotOwn, Names = OwnNames<T, NotOwn>> = T extends unknown ? (Told<T, D> & OwnValues<T, Names>) | Default<T, D, NotOwn> : never;
+type Default<T, D extends PropertyKey, NotOwn> = {} extends Pick<T, D & keyof T> ? { [X in D]?: undefined } & OwnProps<T, NotOwn> : never;
+
+/** An input has one more thing that depends on `type`: its roles. */
+type InputOffered<T = OwnAttributes<"input">, NotOwn = "type" | keyof OnlyValid<OwnAttributes<"input">>, Names = OwnNames<T, NotOwn>> =
+    & Common<OwnAttributes<"input">, "type">
+    & (
+        | (T extends unknown ? OfferedInput<T, Exclude<Plain<T["type" & keyof T]>, null | undefined>, Names> : never)
+        | (T extends unknown ? Default<T, "type", NotOwn> & OfferedAria<"input[text]" | "input[list]"> : never)
+        | { type: Signal<unknown>; role?: RoleIn<Extract<keyof ElementAria, `input[${string}`>> }
+    );
+type OfferedInput<T, Type, Names> = Type extends string ? { type: Type; role?: RoleIn<`input[${Type}]` & keyof ElementAria> } & OwnValues<T, Names> : never;
+type RoleIn<R extends keyof ElementAria> = Bindable<ElementAria[R]["roles"]>;
+
+type OwnOffered<K> =
+    K extends "input" ? InputOffered
+    : K extends "a" ? AnchorAttrs & (({ href: Bindable<string> } & OfferedAria<"a[href]">) | ({ href?: undefined } & OfferedAria<"a">))
+    : K extends keyof Discriminants ? ByVariant<OwnAttributes<K>, Discriminants[K]>
+    : OwnAttributes<K>;
+
+/**
+ * What an editor offers for an element before anything is written, and what a
+ * literal is inferred from. What is written unlocks the rest: `maxLength` on a
+ * text input, `aria-selected` next to `role: "tab"`.
+ * @internal
+ */
+export type OfferedProps<K extends keyof HTMLElementTagNameMap> =
+    & Mark
+    & LiteralStyle<OwnOffered<K>>
+    & (K extends "a" | "input" ? unknown : OfferedAria<K & keyof ElementAria>)
+    & EventHandlers<K>
+    & DataAttributes;
+
+/** The props of `a(href, text, props)`: a link's, without the `href` it already has. @internal */
+export type LinkProps = Mark & LiteralStyle<Omit<AnchorAttrs, "href">> & OfferedAria<"a[href]"> & EventHandlers<"a"> & DataAttributes;
+
+/** The props of `img(src, alt, props)`. @internal */
+export type ImageProps = Mark & LiteralStyle<Omit<ImgAttrs, "src" | "alt">> & OfferedAria<"img"> & EventHandlers<"img"> & DataAttributes;
+
+/** Props of an element in `<head>` whose variants its own factory declares: as offered, or with every variant's keys. @internal */
+export type HeadProps<K extends keyof HTMLElementTagNameMap, Attrs> = Attrs & EventHandlers<K> & DataAttributes;

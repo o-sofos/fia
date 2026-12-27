@@ -88,7 +88,7 @@ export const ROLE_OWNS: Readonly<Record<string, string>> = {
 };
 
 /** Roles that may not have a name. */
-export const UNNAMED_ROLES: string = "caption code deletion emphasis generic insertion paragraph presentation strong subscript superscript";
+export const UNNAMED_ROLES: string = "caption code deletion emphasis generic insertion none paragraph presentation strong subscript superscript";
 
 /** Roles whose content is only read as their name, so roles inside them are lost. */
 export const LEAF_ROLES: string = "button checkbox img menuitemcheckbox menuitemradio meter option progressbar radio scrollbar separator slider switch tab";
@@ -102,7 +102,7 @@ export const ELEMENT_ROLES: Readonly<Record<string, string>> = {
   area: "button generic link",
   "area[href]": "link",
   article: "application article document feed main none presentation region",
-  aside: "complementary feed none presentation region search",
+  aside: "complementary feed none note presentation region search",
   audio: "application",
   b: "*",
   base: "",
@@ -206,7 +206,7 @@ export const ELEMENT_ROLES: Readonly<Record<string, string>> = {
   samp: "*",
   script: "",
   search: "form group none presentation region search",
-  section: "alert alertdialog application banner complementary contentinfo dialog document feed generic group log main marquee navigation none presentation region search status tabpanel",
+  section: "alert alertdialog application banner complementary contentinfo dialog document feed generic group log main marquee navigation none note presentation region search status tabpanel",
   select: "combobox menu",
   "select[list]": "listbox",
   small: "*",

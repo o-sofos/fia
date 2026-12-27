@@ -3,7 +3,9 @@ import {
   isProps,
   applyProps,
   type ContextualValidateProps,
+  type DeclaredProps,
   type ElementProps,
+  type ImageProps,
   type LooseElementProps,
 } from "./elements";
 import type { SmartElement } from "./SmartElement";
@@ -15,29 +17,32 @@ import type { SmartElement } from "./SmartElement";
  * Overloads: img(src, alt), img(src, alt, props), img(props with alt)
  */
 export interface ImgElementFactory {
-  /** Create img with src and alt shorthand */
-  (src: string, alt: string): HTMLImageElement;
+  // Props first: an editor takes its suggestions from the first overload while
+  // the call is incomplete.
 
   /** Create img with props only; `alt` is required (generic, for SmartElement inference) */
   <const P extends ImgProps>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"img">, "img">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"img">, "img">,
   ): SmartElement<"img", P>;
 
+  /** Create img with src and alt shorthand */
+  (src: string, alt: string): HTMLImageElement;
+
   /** Create img with src, alt, and additional props */
-  <const P extends Omit<LooseElementProps<"img">, "src" | "alt">>(
+  <const P extends ImageProps>(
     src: string,
     alt: string,
     props: P &
       ContextualValidateProps<
         P,
-        Omit<LooseElementProps<"img">, "src" | "alt">,
+        Omit<DeclaredProps<"img">, "src" | "alt">,
         "img"
       >,
   ): SmartElement<"img", P & { src: string; alt: string }>;
 }
 
 /** img props with `alt` required: an image without one is a WCAG 1.1.1 failure. */
-type ImgProps = LooseElementProps<"img"> & { alt: NonNullable<LooseElementProps<"img">["alt"]> };
+type ImgProps = LooseElementProps<"img"> & { alt: NonNullable<ElementProps<"img">["alt"]> };
 
 /**
  * Creates the img element factory with src/alt shorthand.
@@ -47,9 +52,9 @@ type ImgProps = LooseElementProps<"img"> & { alt: NonNullable<LooseElementProps<
  */
 export function createImgElement(): ImgElementFactory {
   return ((
-    arg1?: string | ElementProps<"img">,
-    arg2?: string | ElementProps<"img">,
-    arg3?: ElementProps<"img">,
+    arg1?: string | object,
+    arg2?: string | object,
+    arg3?: object,
   ): HTMLImageElement => {
     // Hydrating: adopt the server's node instead of creating one
     const claimed = hydration !== undefined ? (hydration.claim("img", HTML_NS) as HTMLImageElement | null) : null;
@@ -57,7 +62,7 @@ export function createImgElement(): ImgElementFactory {
 
     let src: string | undefined;
     let alt: string | undefined;
-    let props: ElementProps<"img"> | undefined;
+    let props: object | undefined;
 
     if (arg1 === undefined) {
       // img() - empty
@@ -73,11 +78,11 @@ export function createImgElement(): ImgElementFactory {
         if (arg3 !== undefined) {
           props = arg3;
         }
-      } else if (isProps<"img">(arg2)) {
+      } else if (isProps(arg2)) {
         // img(src, props) - src only with additional props
         props = arg2;
       }
-    } else if (isProps<"img">(arg1)) {
+    } else if (isProps(arg1)) {
       // img(props)
       props = arg1;
     }

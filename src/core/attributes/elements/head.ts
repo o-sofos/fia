@@ -5,7 +5,7 @@
 
 import type { Bindable, MaybeSignal } from "../../reactivity/reactivity.ts";
 import type { MediaQuery } from "../../css/media-query.ts";
-import type { GlobalAttributes, StrictUnion } from "./common.ts";
+import type { MetadataAttributes, NoncedAttributes, StrictUnion, TextAttributes } from "./common.ts";
 import type {
     CrossOrigin,
     FetchPriority,
@@ -52,7 +52,7 @@ export type TokenList<S, Token extends string, Sep extends string = ",", Done ex
 /**
  * Attributes for `<base>` when `href` is provided (`target` optional).
  */
-export interface BaseHrefAttrs extends GlobalAttributes {
+export interface BaseHrefAttrs extends MetadataAttributes {
     /** Base URL for relative URLs in the document. */
     href: Bindable<string>;
     /** Default browsing context for navigations from the document. */
@@ -62,7 +62,7 @@ export interface BaseHrefAttrs extends GlobalAttributes {
 /**
  * Attributes for `<base>` when `target` is provided (`href` optional).
  */
-export interface BaseTargetAttrs extends GlobalAttributes {
+export interface BaseTargetAttrs extends MetadataAttributes {
     /** Base URL for relative URLs in the document. */
     href?: Bindable<string>;
     /** Default browsing context for navigations from the document. */
@@ -72,7 +72,7 @@ export interface BaseTargetAttrs extends GlobalAttributes {
 /**
  * Attributes for `<base>` (requires `href`, `target`, or both via `BaseElementFactory`).
  */
-export interface BaseElemAttrs extends GlobalAttributes {
+export interface BaseElemAttrs extends MetadataAttributes {
     /** Base URL for relative URLs in the document. */
     href?: Bindable<string>;
     /** Default browsing context for navigations from the document. */
@@ -103,7 +103,7 @@ export type AlternateLinkType =
 /**
  * Base attributes shared across `<link>` variants.
  */
-export interface BaseLinkAttrs extends GlobalAttributes {
+export interface BaseLinkAttrs extends NoncedAttributes {
     /** URL of the linked resource. */
     href?: Bindable<string>;
     /** Media type (MIME) of the linked resource. */
@@ -348,7 +348,7 @@ export interface LinkMaskIconAttrs extends BaseLinkAttrs {
 /**
  * Attributes for `<link rel="preconnect">` and `<link rel="dns-prefetch">`.
  */
-export interface LinkOriginHintAttrs extends GlobalAttributes {
+export interface LinkOriginHintAttrs extends NoncedAttributes {
     /** Relationship to the origin. */
     rel: Bindable<"preconnect" | "dns-prefetch">;
     /** Target origin URL. */
@@ -375,7 +375,7 @@ export interface LinkOriginHintAttrs extends GlobalAttributes {
 /**
  * Attributes for `<link rel="expect">` (blocking render until target fragment exists).
  */
-export interface LinkExpectAttrs extends GlobalAttributes {
+export interface LinkExpectAttrs extends NoncedAttributes {
     /** Relationship to the fragment. */
     rel: Bindable<"expect">;
     /** Fragment of the element to wait for (e.g. `"#lead"`). */
@@ -820,7 +820,7 @@ export interface MetaPropertyContentMap {
 /**
  * Base attributes for content-bearing `<meta>` variants.
  */
-export interface BaseMetaAttrs extends GlobalAttributes {
+export interface BaseMetaAttrs extends MetadataAttributes {
     /** Metadata content. */
     content: Bindable<string>;
 }
@@ -855,7 +855,7 @@ export interface MetaHttpEquivAttrs extends BaseMetaAttrs {
 /**
  * Attributes for `<meta charset="utf-8">`.
  */
-export interface MetaCharsetAttrs extends GlobalAttributes {
+export interface MetaCharsetAttrs extends MetadataAttributes {
     /** Character encoding (HTML5 requires `"utf-8"`). */
     charset: Bindable<"utf-8">;
     name?: never;
@@ -1056,7 +1056,7 @@ export interface JsonLd {
 /**
  * Attributes shared by external (fetched) `<script>` elements.
  */
-interface BaseExternalScriptAttrs extends GlobalAttributes {
+interface BaseExternalScriptAttrs extends NoncedAttributes {
     /** URL of the external script. */
     src: Bindable<string>;
     /** Execute as soon as fetched, without waiting for HTML parsing. */
@@ -1099,7 +1099,7 @@ export interface ScriptModuleAttrs extends BaseExternalScriptAttrs {
 /**
  * Attributes for inline classic `<script>` with `textContent`.
  */
-export interface ScriptInlineClassicAttrs extends GlobalAttributes {
+export interface ScriptInlineClassicAttrs extends NoncedAttributes, TextAttributes {
     /** Optional classic script MIME type. */
     type?: Bindable<"text/javascript" | "application/javascript">;
     /** Do not execute in browsers supporting ES modules. */
@@ -1117,7 +1117,7 @@ export interface ScriptInlineClassicAttrs extends GlobalAttributes {
 /**
  * Attributes for inline ES module `<script type="module">`.
  */
-export interface ScriptInlineModuleAttrs extends GlobalAttributes {
+export interface ScriptInlineModuleAttrs extends NoncedAttributes, TextAttributes {
     /** ES module script type. */
     type: Bindable<"module">;
     src?: never;
@@ -1134,7 +1134,7 @@ export interface ScriptInlineModuleAttrs extends GlobalAttributes {
 /**
  * Attributes for `<script type="importmap">`.
  */
-export interface ScriptImportMapAttrs extends GlobalAttributes {
+export interface ScriptImportMapAttrs extends NoncedAttributes, TextAttributes {
     /** Import map script type. */
     type: Bindable<"importmap">;
     src?: never;
@@ -1151,7 +1151,7 @@ export interface ScriptImportMapAttrs extends GlobalAttributes {
 /**
  * Attributes for `<script type="speculationrules">`.
  */
-export interface ScriptSpeculationRulesAttrs extends GlobalAttributes {
+export interface ScriptSpeculationRulesAttrs extends NoncedAttributes, TextAttributes {
     /** Speculation rules script type. */
     type: Bindable<"speculationrules">;
     src?: never;
@@ -1168,7 +1168,7 @@ export interface ScriptSpeculationRulesAttrs extends GlobalAttributes {
 /**
  * Attributes for `<script type="application/ld+json">`.
  */
-export interface ScriptJsonLdAttrs extends GlobalAttributes {
+export interface ScriptJsonLdAttrs extends NoncedAttributes, TextAttributes {
     /** JSON-LD structured data type. */
     type: Bindable<"application/ld+json">;
     src?: never;
@@ -1185,7 +1185,7 @@ export interface ScriptJsonLdAttrs extends GlobalAttributes {
 /**
  * Attributes for `<script type="application/json">` data blocks.
  */
-export interface ScriptJsonDataAttrs extends GlobalAttributes {
+export interface ScriptJsonDataAttrs extends NoncedAttributes, TextAttributes {
     /** JSON data block type. */
     type: Bindable<"application/json">;
     src?: never;
@@ -1203,7 +1203,7 @@ export interface ScriptJsonDataAttrs extends GlobalAttributes {
  * Attributes for `<script>` elements (compact discriminated union over `type`;
  * external vs inline and payload rules are enforced by `ScriptElementFactory`).
  */
-export interface ScriptDataUnionAttrs extends GlobalAttributes {
+export interface ScriptDataUnionAttrs extends NoncedAttributes, TextAttributes {
     /** Structured data / import map script type. */
     type: Bindable<"importmap" | "speculationrules" | "application/ld+json" | "application/json">;
     src?: never;
@@ -1233,7 +1233,7 @@ export type ScriptAttrs = StrictUnion<
 /**
  * Attributes for `<style>` elements.
  */
-export interface StyleAttrs extends GlobalAttributes {
+export interface StyleAttrs extends NoncedAttributes, TextAttributes {
     /** Media query determining when the stylesheet applies. */
     media?: Bindable<MediaQuery>;
     /** Whether the style blocks rendering. */
@@ -1249,7 +1249,7 @@ export interface StyleAttrs extends GlobalAttributes {
 /**
  * Attributes for `<template>` without declarative Shadow DOM.
  */
-export interface TemplatePlainAttrs extends GlobalAttributes {
+export interface TemplatePlainAttrs extends MetadataAttributes {
     shadowRootMode?: never;
     shadowRootDelegatesFocus?: never;
     shadowRootClonable?: never;
@@ -1260,7 +1260,7 @@ export interface TemplatePlainAttrs extends GlobalAttributes {
 /**
  * Attributes for `<template>` with declarative Shadow DOM (`shadowRootMode` set).
  */
-export interface TemplateShadowAttrs extends GlobalAttributes {
+export interface TemplateShadowAttrs extends MetadataAttributes {
     /** Shadow root encapsulation mode. */
     shadowRootMode: Bindable<"open" | "closed">;
     /** Whether the shadow root delegates focus. */
@@ -1277,7 +1277,7 @@ export interface TemplateShadowAttrs extends GlobalAttributes {
  * Attributes for `<template>` elements (shadow root props require
  * `shadowRootMode`, enforced by `TemplateElementFactory`).
  */
-export interface TemplateAttrs extends GlobalAttributes {
+export interface TemplateAttrs extends MetadataAttributes {
     /** Shadow root encapsulation mode. */
     shadowRootMode?: Bindable<"open" | "closed">;
     /** Whether the shadow root delegates focus. */

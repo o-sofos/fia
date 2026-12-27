@@ -715,7 +715,7 @@ describe("Style: number lengths and custom properties", () => {
 describe("ARIA attributes", () => {
 
     it("maps camelCase ARIA props to aria-* attributes", () => {
-        const el = button({ ariaLabel: "Close", ariaLabelledBy: "t", ariaActiveDescendant: "o1" });
+        const el = div({ role: "listbox", ariaLabel: "Close", ariaLabelledBy: "t", ariaActiveDescendant: "o1" });
         expect(el.getAttribute("aria-label")).toBe("Close");
         expect(el.getAttribute("aria-labelledby")).toBe("t");
         expect(el.getAttribute("aria-activedescendant")).toBe("o1");

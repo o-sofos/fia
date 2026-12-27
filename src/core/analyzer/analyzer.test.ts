@@ -662,6 +662,7 @@ export function NeverRuns() {
   div({ onsubmit: () => save() }, () => { input({ ariaLabel: "x" }); }); // W115
   div({ onsubmit: (e) => { e.preventDefault(); } }, () => { form(() => { button("Go"); }); });
   section({ onchange: () => save() }, () => { p("no field"); }); // W115
+  // @ts-expect-error - the types say so too
   section({ onplay: () => save() }, () => { video({ src: "a.mp4" }); }); // W115 W225
   video({ src: "a.mp4", onplay: () => save() }); // W225
   div({ onscroll: () => save(), onmouseenter: () => save() }, () => { p("any element"); });
@@ -932,23 +933,30 @@ const open = $(Mut(false));
 const active = $(Mut("a"));
 export function Roles() {
   // W236: a role the element can't have
+  // @ts-expect-error - the types say so too
   main({ role: "group" }, () => { p("x"); }); // W236
   ul(() => { li({ role: "listitem" }, () => { p("x"); }); });
   ol(() => { li({ role: "button", tabIndex: 0 }, () => { p("x"); }); }); // W236
   button("Dark", { role: "switch", ariaChecked: true }, go);
   // W237: a name where none is read
+  // @ts-expect-error - the types say so too
   span("4 stars", { ariaLabel: "4 out of 5" }); // W237
+  // @ts-expect-error - the types say so too
   div({ ariaLabel: "Tools" }, () => { p("x"); }); // W237
   div({ role: "group", ariaLabel: "Tools" }, () => { p("x"); });
   section({ ariaLabel: "Tools" }, () => { p("x"); });
+  // @ts-expect-error - the types say so too
   div({ ariaLabel: "" }, () => { p("x"); });
   Frame({ role: "group" });
   Frame({}); // W237
   // W238: an attribute the role doesn't support
+  // @ts-expect-error - the types say so too
   button("One", { ariaSelected: true }, go); // W238
+  // @ts-expect-error - the types say so too
   div({ ariaExpanded: true }, () => { p("x"); }); // W238
   button("More", { ariaExpanded: open }, go);
   p("x", { ariaLive: "polite", ariaBusy: open });
+  // @ts-expect-error - the types say so too
   label(() => { span("Dark"); input({ type: "checkbox", ariaChecked: true }); }); // W238
   // W239 and W240: roles that belong together
   div(() => { button("One", { role: "tab" }, go); }); // W239
@@ -2073,12 +2081,13 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("P302: a signal or store property read on every iteration of a loop in an effect or computed", () => {
     expect(found("P302")).toEqual(expected("P302"));
   });
+  // The ones that don't are marked, and reported here too: an app may pass untyped props
   test("the fixtures type-check: each of these mistakes compiles", async () => {
     const snapshot = await api!.updateSnapshot({ openProject: "tsconfig.json" });
     const program = snapshot.getProjects()[0]!.program;
     const messages: string[] = [];
-    for (const name of Object.keys(FIXTURES)) {
-      for (const d of await program.getSemanticDiagnostics(join(dir, name))) messages.push(`${name}: ${d.text}`);
+    for (const [name, source] of Object.entries(FIXTURES)) {
+      for (const d of await program.getSemanticDiagnostics(join(dir, name))) messages.push(`${name}: ${source.slice(source.lastIndexOf("\n", d.pos) + 1, source.indexOf("\n", d.pos)).trim()} → ${d.text}`);
     }
     expect(messages).toEqual([]);
   }, 30_000);
@@ -2291,7 +2300,7 @@ describe("the changes fia-analyzer offers", () => {
         const left = await check({ api: fresh, SyntaxKind, project: "tsconfig.json" });
         const { program } = (await fresh.updateSnapshot({ openProject: "tsconfig.json" })).getProjects()[0]!;
         const errors: string[] = [];
-        for (const name of Object.keys(FIXTURES)) for (const d of await program.getSemanticDiagnostics(join(target, name))) errors.push(`${name}: ${d.text}`);
+        for (const name of Object.keys(FIXTURES)) for (const d of await program.getSemanticDiagnostics(join(target, name))) if (!d.text.startsWith("Unused '@ts-expect-error'")) errors.push(`${name}: ${d.text}`);
         return { left, errors };
       } finally {
         await fresh.close();

@@ -8,11 +8,12 @@ import {
   isTextContent,
   type ChildrenCallback,
   type ContextualValidateProps,
+  type DeclaredProps,
   type E,
-  type ElementProps,
   type LooseElementProps,
   type TextContent,
 } from "./elements";
+import type { TextAttributes } from "../attributes/elements/common";
 import type { SmartElement } from "./SmartElement";
 
 /**
@@ -25,13 +26,21 @@ import type { SmartElement } from "./SmartElement";
  *           ins, sub, sup, li, td, th, output
  */
 export interface TextElementFactory<K extends keyof HTMLElementTagNameMap> {
+  // The order matters. An editor takes its suggestions from the first overload
+  // with enough parameters while the call is incomplete, and an error message
+  // from the last: both are the ones with props.
+
   /** Create an empty element */
   (): E<K>;
 
+  /** Create element with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
 
   /** Create element with children callback only */
   (children: ChildrenCallback<E<K>>): E<K>;
-
 
   /** Create element with text content */
   (text: TextContent): E<K>;
@@ -39,34 +48,28 @@ export interface TextElementFactory<K extends keyof HTMLElementTagNameMap> {
   /** Create element with text content and children */
   (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
 
-  /** Create element with props only (generic, for SmartElement inference) */
-  <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-  ): SmartElement<K, P>;
-
-  /** Create element with props and children (generic) */
-  <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-    children: ChildrenCallback<SmartElement<K, P>>,
-  ): SmartElement<K, P>;
-
   /** Create element with text content and props */
   <const P extends LooseElementProps<K>>(
     text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 
   /** Create element with text content, props, and children */
   <const P extends LooseElementProps<K>>(
     text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
     children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
+  /** Create element with props only (generic, for SmartElement inference) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 }
 
 /** Props requiring `textContent` for headings (WCAG 2.4.6). */
 type HeadingProps<K extends keyof HTMLElementTagNameMap> = LooseElementProps<K> & {
-  textContent: NonNullable<LooseElementProps<K>["textContent"]>;
+  textContent: NonNullable<TextAttributes["textContent"]>;
 };
 
 /**
@@ -75,6 +78,16 @@ type HeadingProps<K extends keyof HTMLElementTagNameMap> = LooseElementProps<K> 
  * pass text, a children callback, or props with `textContent`.
  */
 export interface HeadingElementFactory<K extends "h1" | "h2" | "h3" | "h4" | "h5" | "h6"> {
+  // The order matters. An editor takes its suggestions from the first overload
+  // with enough parameters while the call is incomplete, and an error message
+  // from the last: both are the ones with props.
+
+  /** Create heading with props and children (generic) */
+  <const P extends LooseElementProps<K>>(
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
   /** Create heading with children callback only */
   (children: ChildrenCallback<E<K>>): E<K>;
 
@@ -84,28 +97,22 @@ export interface HeadingElementFactory<K extends "h1" | "h2" | "h3" | "h4" | "h5
   /** Create heading with text content and children */
   (text: TextContent, children: ChildrenCallback<E<K>>): E<K>;
 
-  /** Create heading with props (`textContent` required when there are no children) */
-  <const P extends HeadingProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-  ): SmartElement<K, P>;
-
-  /** Create heading with props and children (generic) */
-  <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-    children: ChildrenCallback<SmartElement<K, P>>,
-  ): SmartElement<K, P>;
-
   /** Create heading with text content and props */
   <const P extends LooseElementProps<K>>(
     text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 
   /** Create heading with text content, props, and children */
   <const P extends LooseElementProps<K>>(
     text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
     children: ChildrenCallback<SmartElement<K, P>>,
+  ): SmartElement<K, P>;
+
+  /** Create heading with props (`textContent` required when there are no children) */
+  <const P extends HeadingProps<K>>(
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 }
 
@@ -117,18 +124,18 @@ export interface TextareaElementFactory {
   /** Create an empty `<textarea>`. */
   (): HTMLTextAreaElement;
 
-  /** Create `<textarea>` with initial text content. */
-  (text: TextContent): HTMLTextAreaElement;
-
   /** Create `<textarea>` with props only. */
   <const P extends LooseElementProps<"textarea">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"textarea">, "textarea">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"textarea">, "textarea">,
   ): SmartElement<"textarea", P>;
+
+  /** Create `<textarea>` with initial text content. */
+  (text: TextContent): HTMLTextAreaElement;
 
   /** Create `<textarea>` with initial text content and props. */
   <const P extends LooseElementProps<"textarea">>(
     text: TextContent,
-    props: P & ContextualValidateProps<P, LooseElementProps<"textarea">, "textarea">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"textarea">, "textarea">,
   ): SmartElement<"textarea", P>;
 }
 
@@ -141,8 +148,8 @@ export function createTextElement<K extends keyof HTMLElementTagNameMap>(
   tag: K,
 ): TextElementFactory<K> {
   return ((
-    arg1?: TextContent | ElementProps<K> | ChildrenCallback<E<K>>,
-    arg2?: ElementProps<K> | ChildrenCallback<E<K>>,
+    arg1?: TextContent | object | ChildrenCallback<E<K>>,
+    arg2?: object | ChildrenCallback<E<K>>,
     arg3?: ChildrenCallback<E<K>>,
   ): E<K> => {
     // Hydrating: adopt the server's node instead of creating one
@@ -150,7 +157,7 @@ export function createTextElement<K extends keyof HTMLElementTagNameMap>(
     const element = claimed ?? document.createElement(tag);
 
     let text: TextContent | undefined;
-    let props: ElementProps<K> | undefined;
+    let props: object | undefined;
     let children: ChildrenCallback<E<K>> | undefined;
 
     // Parse arguments based on type
@@ -165,7 +172,7 @@ export function createTextElement<K extends keyof HTMLElementTagNameMap>(
       } else if (isChildrenCallback<E<K>>(arg2)) {
         // 4. element(text, children)
         children = arg2;
-      } else if (isProps<K>(arg2)) {
+      } else if (isProps(arg2)) {
         // 3 or 5. element(text, props) or element(text, props, children)
         props = arg2;
         if (arg3 !== undefined) {
@@ -175,7 +182,7 @@ export function createTextElement<K extends keyof HTMLElementTagNameMap>(
     } else if (isChildrenCallback<E<K>>(arg1)) {
       // 7. element(children)
       children = arg1;
-    } else if (isProps<K>(arg1)) {
+    } else if (isProps(arg1)) {
       // 6 or 8. element(props) or element(props, children)
       props = arg1;
       if (arg2 !== undefined && isChildrenCallback<E<K>>(arg2)) {

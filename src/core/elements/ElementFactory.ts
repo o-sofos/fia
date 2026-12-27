@@ -6,8 +6,8 @@ import {
   isChildrenCallback,
   type ChildrenCallback,
   type ContextualValidateProps,
+  type DeclaredProps,
   type E,
-  type ElementProps,
   type LooseElementProps,
 } from "./elements";
 import type { SmartElement } from "./SmartElement";
@@ -72,6 +72,10 @@ import type { SmartElement } from "./SmartElement";
  * });
  */
 export interface ElementFactory<K extends keyof HTMLElementTagNameMap> {
+  // The order matters. An editor takes its suggestions from the first overload
+  // with enough parameters while the call is incomplete, and an error message
+  // from the last: both are the ones with props.
+
   /**
    * Create an empty element.
    * @example div()
@@ -79,13 +83,14 @@ export interface ElementFactory<K extends keyof HTMLElementTagNameMap> {
   (): E<K>;
 
   /**
-   * Create element with props only.
+   * Create element with props and children (most common pattern).
    * @param props - Element attributes, styles, and event handlers
-   * @example div({ style: { color: "red" } })
-   * @example input({ type: "email", placeholder: "Enter email" })
+   * @param children - Function that creates child elements
+   * @example div({ class: "card" }, () => { h3("Title"); p("Body"); })
    */
   <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
+    children: ChildrenCallback<SmartElement<K, P>>,
   ): SmartElement<K, P>;
 
   /**
@@ -96,14 +101,13 @@ export interface ElementFactory<K extends keyof HTMLElementTagNameMap> {
   (children: ChildrenCallback<E<K>>): E<K>;
 
   /**
-   * Create element with props and children (most common pattern).
+   * Create element with props only.
    * @param props - Element attributes, styles, and event handlers
-   * @param children - Function that creates child elements
-   * @example div({ class: "card" }, () => { h3("Title"); p("Body"); })
+   * @example div({ style: { color: "red" } })
+   * @example input({ type: "email", placeholder: "Enter email" })
    */
   <const P extends LooseElementProps<K>>(
-    props: P & ContextualValidateProps<P, LooseElementProps<K>, K>,
-    children: ChildrenCallback<SmartElement<K, P>>,
+    props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
   ): SmartElement<K, P>;
 }
 
@@ -114,12 +118,12 @@ export interface ElementFactory<K extends keyof HTMLElementTagNameMap> {
 export interface IframeElementFactory {
   /** Create a frame; `title` says what it holds. */
   <const P extends LooseElementProps<"iframe">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"iframe">, "iframe">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"iframe">, "iframe">,
   ): SmartElement<"iframe", P>;
 }
 
 /** Props for `<colgroup>` without `span` (children are forbidden when `span` is set). */
-type ColgroupWithoutSpan = Omit<LooseElementProps<"colgroup">, "span"> & { span?: never };
+type ColgroupWithoutSpan = Omit<DeclaredProps<"colgroup">, "span"> & { span?: never };
 
 /**
  * Factory for `<colgroup>`: matches {@link ElementFactory} except children
@@ -131,7 +135,7 @@ export interface ColgroupElementFactory {
 
   /** Create `<colgroup>` with props only (including `span`). */
   <const P extends LooseElementProps<"colgroup">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"colgroup">, "colgroup">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"colgroup">, "colgroup">,
   ): SmartElement<"colgroup", P>;
 
   /** Create `<colgroup>` with `<col>` children. */
@@ -163,11 +167,11 @@ export interface ColgroupElementFactory {
 export function createElement<K extends keyof HTMLElementTagNameMap>(
   tag: K,
 ): (
-  propsOrChildren?: ElementProps<K> | ChildrenCallback<E<K>>,
+  propsOrChildren?: object | ChildrenCallback<E<K>>,
   children?: ChildrenCallback<E<K>>,
 ) => E<K> {
   return (
-    arg1?: ElementProps<K> | ChildrenCallback<E<K>>,
+    arg1?: object | ChildrenCallback<E<K>>,
     arg2?: ChildrenCallback<E<K>>,
   ): E<K> => {
     // Hydrating: adopt the server's node instead of creating one
@@ -175,7 +179,7 @@ export function createElement<K extends keyof HTMLElementTagNameMap>(
     const element = claimed ?? document.createElement(tag);
 
     // Parse arguments - strict 4 patterns
-    let props: ElementProps<K> | undefined;
+    let props: object | undefined;
     let children: ChildrenCallback<E<K>> | undefined;
 
     if (arg1 === undefined) {
@@ -183,7 +187,7 @@ export function createElement<K extends keyof HTMLElementTagNameMap>(
     } else if (isChildrenCallback<E<K>>(arg1)) {
       // 3. element(children)
       children = arg1;
-    } else if (isProps<K>(arg1)) {
+    } else if (isProps(arg1)) {
       // 2. element(props) or 4. element(props, children)
       props = arg1;
       if (arg2 !== undefined) {

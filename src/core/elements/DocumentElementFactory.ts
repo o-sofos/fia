@@ -9,7 +9,7 @@ import { renderChildren } from "./mount-callbacks";
 import { getCurrentExecutionContext, hasExecutionContext } from "../context/context";
 import { root } from "../reactivity/reactivity";
 import { hydrateInto } from "../hydration/hydration";
-import { isProps, applyProps, isChildrenCallback, type ChildrenCallback, type ContextualValidateProps, type E, type ElementProps, type LooseElementProps } from "./elements";
+import { isProps, applyProps, isChildrenCallback, type ChildrenCallback, type ContextualValidateProps, type DeclaredProps, type E, type LooseElementProps } from "./elements";
 import type { SmartElement } from "./SmartElement";
 
 /** The tags whose element functions render into the page itself at the top level. */
@@ -51,7 +51,7 @@ export interface DocumentElementFactory<K extends DocumentTag> extends ElementFa
 export interface HtmlElementFactory {
   /** Create or render into `<html>`; `lang` is its language, e.g. `"en"`. */
   <const P extends LooseElementProps<"html">>(
-    props: P & ContextualValidateProps<P, LooseElementProps<"html">, "html">,
+    props: P & ContextualValidateProps<P, DeclaredProps<"html">, "html">,
     children?: ChildrenCallback<SmartElement<"html", P>>,
   ): SmartElement<"html", P>;
 }
@@ -111,12 +111,12 @@ function headKey(el: Element): string | undefined {
 
 /** Split the call shapes every element function takes: `()`, `(props)`, `(children)`, `(props, children)`. */
 function parse<K extends DocumentTag>(
-  arg1: ElementProps<K> | ChildrenCallback<E<K>> | undefined,
+  arg1: object | ChildrenCallback<E<K>> | undefined,
   arg2: ChildrenCallback<E<K>> | undefined,
-): { props: ElementProps<K> | undefined; children: ChildrenCallback<E<K>> | undefined } {
+): { props: object | undefined; children: ChildrenCallback<E<K>> | undefined } {
   if (arg1 === undefined) return { props: undefined, children: undefined };
   if (isChildrenCallback<E<K>>(arg1)) return { props: undefined, children: arg1 };
-  if (isProps<K>(arg1)) return { props: arg1, children: arg2 };
+  if (isProps(arg1)) return { props: arg1, children: arg2 };
   return { props: undefined, children: undefined };
 }
 
@@ -126,7 +126,7 @@ function parse<K extends DocumentTag>(
  * `dir`, `class`, ...) and run the children with `<html>` as the parent, so
  * `head()` and `body()` inside it render into the page's own.
  */
-function renderHtml(props: ElementProps<"html"> | undefined, children: ChildrenCallback<E<"html">> | undefined): E<"html"> {
+function renderHtml(props: object | undefined, children: ChildrenCallback<E<"html">> | undefined): E<"html"> {
   htmlDispose?.();
   const el = document.documentElement as E<"html">;
   htmlDispose = root((dispose) => {
@@ -143,7 +143,7 @@ function renderHtml(props: ElementProps<"html"> | undefined, children: ChildrenC
  * is hydrated: its nodes are adopted, not built again. Otherwise the body's
  * content (the last run of the module under hot reload) is replaced.
  */
-function renderBody(props: ElementProps<"body"> | undefined, children: ChildrenCallback<E<"body">> | undefined): E<"body"> {
+function renderBody(props: object | undefined, children: ChildrenCallback<E<"body">> | undefined): E<"body"> {
   bodyDispose?.();
   const el = document.body as E<"body">;
   const render = (): (() => void) =>
@@ -167,7 +167,7 @@ function renderBody(props: ElementProps<"body"> | undefined, children: ChildrenC
  * rendered and what a build prerendered, render under a root of its own, then let each new keyed tag
  * replace the one already in the page (from an HTML file or a prerender).
  */
-function renderHead(props: ElementProps<"head"> | undefined, children: ChildrenCallback<E<"head">> | undefined): E<"head"> {
+function renderHead(props: object | undefined, children: ChildrenCallback<E<"head">> | undefined): E<"head"> {
   headDispose?.();
   for (const node of headNodes) node.parentNode?.removeChild(node);
   const el = document.head as E<"head">;
@@ -211,10 +211,10 @@ function atTopLevel(tag: DocumentTag): boolean {
  */
 function documentElement<K extends DocumentTag>(
   tag: K,
-  render: (props: ElementProps<K> | undefined, children: ChildrenCallback<E<K>> | undefined) => E<K>,
-): (arg1?: ElementProps<K> | ChildrenCallback<E<K>>, arg2?: ChildrenCallback<E<K>>) => E<K> {
+  render: (props: object | undefined, children: ChildrenCallback<E<K>> | undefined) => E<K>,
+): (arg1?: object | ChildrenCallback<E<K>>, arg2?: ChildrenCallback<E<K>>) => E<K> {
   const create = createElement(tag);
-  return (arg1?: ElementProps<K> | ChildrenCallback<E<K>>, arg2?: ChildrenCallback<E<K>>): E<K> => {
+  return (arg1?: object | ChildrenCallback<E<K>>, arg2?: ChildrenCallback<E<K>>): E<K> => {
     // Inside a parent (or a server render's container): a new element
     if (!atTopLevel(tag)) return create(arg1, arg2);
     const { props, children } = parse(arg1, arg2);

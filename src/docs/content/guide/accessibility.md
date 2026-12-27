@@ -4,7 +4,7 @@ Fia checks accessibility at every stage: the types reject inaccessible markup as
 
 | Stage | What checks it | What it catches |
 |---|---|---|
-| Writing code | The types | Images without `alt`, frames without a title, pages without a language, invalid ARIA values, roles missing a required name or state |
+| Writing code | The types | Images without `alt`, frames without a title, pages without a language, roles and ARIA props an element can't have, invalid ARIA values, roles missing a required name or state |
 | Writing code | [`fia-analyzer`](type-safety.md#names) | Buttons, links, fields, headings and dialogs that aren't sure to have a name, through your components |
 | Developing | `enableDiagnostics()` from `fia/dev` | Every rule below, live in the console, after each DOM change |
 | Testing | `expectAccessible()` from `fia/testing` | Every rule below, as a failing test |
@@ -44,7 +44,18 @@ button("Next", { tabIndex: 2 });
 video({ src: "/intro.mp4", autoplay: true });
 ```
 
-ARIA props take only the values the spec allows, and roles get the attributes they require. A `listbox`, `dialog` or `slider` without a name doesn't compile, nor does a `checkbox` role without `aria-checked`. See [Type safety](type-safety.md#aria).
+Each element takes only the roles it may have and the ARIA props its role supports, with the values the spec allows. A role gets the attributes it requires: a `listbox`, `dialog` or `slider` without a name doesn't compile, nor does a `checkbox` role without `aria-checked`.
+
+```ts
+// @ts-expect-error - a plain div can't have a name: give it a role
+div({ ariaLabel: "Tools" });
+// @ts-expect-error - only the button that opens a panel is expanded
+div({ role: "region", ariaLabel: "Filters", ariaExpanded: true });
+// @ts-expect-error - a button can't be a heading
+button("Details", { role: "heading", ariaLevel: 2 });
+```
+
+ See [Type safety](type-safety.md#aria).
 
 ## At compile time
 

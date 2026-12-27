@@ -1,7 +1,7 @@
 
 import type { Bindable } from "../../reactivity/reactivity.ts";
 import type { MediaQuery } from "../../css/media-query.ts";
-import type { GlobalAttributes, StrictUnion } from "./common.ts";
+import type { ContentAttributes, GlobalAttributes, MetadataAttributes, StrictUnion, TextAttributes } from "./common.ts";
 import type {
     Target,
     AnchorRel,
@@ -22,7 +22,7 @@ import type {
 /**
  * Attributes for anchor elements.
  */
-export interface AnchorAttrs extends GlobalAttributes {
+export interface AnchorAttrs extends ContentAttributes {
     /** URL of the linked resource. */
     href?: Bindable<string>;
     /** Browsing context for the linked resource. */
@@ -86,7 +86,7 @@ export interface ImgAttrs extends GlobalAttributes {
 /**
  * Attributes for video elements.
  */
-export interface VideoAttrs extends GlobalAttributes {
+export interface VideoAttrs extends GlobalAttributes, TextAttributes {
     /** Source URL of the video. */
     src?: Bindable<string>;
     /** Display width of the video. */
@@ -124,7 +124,7 @@ export interface VideoAttrs extends GlobalAttributes {
 /**
  * Attributes for audio elements.
  */
-export interface AudioAttrs extends GlobalAttributes {
+export interface AudioAttrs extends GlobalAttributes, TextAttributes {
     /** Source URL of the audio. */
     src?: Bindable<string>;
     /** Hint for how much of the audio to preload. */
@@ -152,13 +152,9 @@ export interface AudioAttrs extends GlobalAttributes {
 /**
  * Base attributes for source elements.
  */
-export interface BaseSourceAttrs extends GlobalAttributes {
+export interface BaseSourceAttrs extends MetadataAttributes {
     /** MIME type of the resource. */
     type?: Bindable<string>;
-    /** Width of the image resource. */
-    width?: Bindable<number>;
-    /** Height of the image resource. */
-    height?: Bindable<number>;
 }
 
 export interface SourceMediaAttrs extends BaseSourceAttrs {
@@ -167,6 +163,8 @@ export interface SourceMediaAttrs extends BaseSourceAttrs {
     srcset?: never;
     sizes?: never;
     media?: never;
+    width?: never;
+    height?: never;
 }
 
 export interface SourceImageAttrs extends BaseSourceAttrs {
@@ -177,6 +175,10 @@ export interface SourceImageAttrs extends BaseSourceAttrs {
     sizes?: Bindable<string>;
     /** Media query for the resource. */
     media?: Bindable<MediaQuery>;
+    /** Width of the image resource. */
+    width?: Bindable<number>;
+    /** Height of the image resource. */
+    height?: Bindable<number>;
 }
 
 /**
@@ -187,7 +189,7 @@ export type SourceAttrs = StrictUnion<SourceMediaAttrs | SourceImageAttrs>;
 /**
  * Base attributes for track elements.
  */
-export interface BaseTrackAttrs extends GlobalAttributes {
+export interface BaseTrackAttrs extends MetadataAttributes {
     /** Address of the track. */
     src?: Bindable<string>;
     /** User-readable title of the track. */
@@ -218,7 +220,7 @@ export type TrackAttrs = StrictUnion<TrackSubtitlesAttrs | TrackOtherAttrs>;
 /**
  * Attributes for canvas elements.
  */
-export interface CanvasAttrs extends GlobalAttributes {
+export interface CanvasAttrs extends GlobalAttributes, TextAttributes {
     /** Coordinate space width. */
     width?: Bindable<number>;
     /** Coordinate space height. */
@@ -276,7 +278,7 @@ export interface EmbedAttrs extends GlobalAttributes {
 /**
  * Attributes for object elements.
  */
-export interface ObjectAttrs extends GlobalAttributes {
+export interface ObjectAttrs extends GlobalAttributes, TextAttributes {
     /** Address of the resource. */
     data?: Bindable<string>;
     /** MIME type of the resource. */
@@ -289,6 +291,4 @@ export interface ObjectAttrs extends GlobalAttributes {
     height?: Bindable<number | string>;
     /** ID of the form the element belongs to. */
     form?: Bindable<string>;
-    /** Name of image map to use. */
-    useMap?: Bindable<string>;
 }
