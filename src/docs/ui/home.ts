@@ -31,7 +31,7 @@ function countSource(): string {
 function Hero() {
   section({ class: "band hero" }, () => {
     h1(() => {
-      span("Fast as vanilla. ");
+      span("Near vanilla speed. ");
       span("Safe for agents.");
     });
     p({
