@@ -6,8 +6,8 @@
  *
  * Everything in docs/ is generated here; never edit it by hand. Facts the
  * site shows come from the repository at build time (`__SITE__`): the version
- * (jsr.json), size budgets (size-limits.json) and the demo sources
- * (src/docs/demos). The API reference (JSDoc in src/core) goes to
+ * (jsr.json), size budgets (size-limits.json), the framework benchmark
+ * (bench/frameworks/results.json) and the demo sources (src/docs/demos). The API reference (JSDoc in src/core) goes to
  * docs/api.md, which the site fetches only when #/api or search needs it.
  */
 
@@ -22,6 +22,7 @@ import { visibleCode } from "../src/docs/lib/markdown";
 import { buildPages } from "../src/docs/lib/site-model";
 import { Page } from "../src/docs/page";
 import type { SiteData } from "../src/docs/site-data";
+import { summarize, type Results } from "../bench/frameworks/results";
 import { ROOT, extractApi } from "./docs/api";
 
 export const SITE_URL = "https://o-sofos.github.io/fia/";
@@ -50,6 +51,7 @@ export function siteData(): SiteData {
     repo: REPO,
     sizes: (JSON.parse(read("size-limits.json")) as { name: string; gzip: number }[]).map(({ name, gzip }) => ({ name, gzip })),
     caught: { all: caught(/./), accessibility: caught(/^W2/) },
+    benchmark: summarize(JSON.parse(read("bench/frameworks/results.json")) as Results),
     demos: Object.fromEntries(
       readdirSync(demosDir)
         .filter((f) => f.endsWith(".ts") && f !== "index.ts")

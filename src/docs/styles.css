@@ -1300,6 +1300,117 @@ kbd {
   color: var(--text-2);
 }
 
+/* The framework benchmark */
+
+.speed-bars {
+  display: grid;
+  gap: 14px;
+  margin: clamp(32px, 4vw, 48px) 0 28px;
+  padding: 0;
+  list-style: none;
+}
+
+.speed-bars li {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+
+.speed-name {
+  color: var(--text-2);
+}
+
+.speed-name strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.speed-track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* Room for the longest bar's value */
+  padding-right: 4rem;
+}
+
+.speed-bar {
+  flex: none;
+  height: 20px;
+  border-radius: 0 4px 4px 0;
+  background: var(--border-strong);
+}
+
+.speed-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.speed-bars .fia .speed-bar {
+  background: var(--accent);
+}
+
+.speed-bars .fia .speed-value {
+  font-weight: 700;
+}
+
+.speed-all summary {
+  width: fit-content;
+  padding: 4px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.speed-all table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.speed-all caption {
+  padding: 12px 14px;
+  text-align: left;
+  color: var(--text-2);
+}
+
+.speed-all th,
+.speed-all td {
+  padding: 9px 14px;
+  border-top: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.speed-all th:first-child {
+  text-align: left;
+}
+
+.speed-all tbody th {
+  font-weight: 400;
+}
+
+.speed-all thead th {
+  vertical-align: bottom;
+  /* The version goes under the name, so all columns fit */
+  white-space: normal;
+}
+
+.speed-all .fia {
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+.speed-note {
+  max-width: 48em;
+  margin: 20px 0 0;
+  color: var(--text-2);
+}
+
+.speed-note a {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
 /* What doesn't get through */
 
 .mistakes {
@@ -1545,6 +1656,10 @@ kbd {
 }
 
 @media (max-width: 560px) {
+  .speed-bars li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
   /* Long lines wrap, indented, instead of hiding past the edge */
   .code-lines code {
     width: auto;

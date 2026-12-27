@@ -36,6 +36,7 @@ If your editor shows implicit `any` in `create-fia/template/`, its `node_modules
 | Docs gate (samples type-check, links, API coverage, docs/ fresh, site passes the accessibility audit) | `bun run check:docs` |
 | Docs site accessibility only (every page, both themes, WCAG 2.2 AA) | `bun run check:a11y` |
 | Link the starter template to this checkout, for editors (also runs on `bun install`) | `bun run link:template` |
+| Fia against other frameworks in Chrome, about an hour (writes bench/frameworks/results.json, which the landing page shows; see bench/frameworks/README.md) | `bun run bench:frameworks` |
 | js-framework-benchmark (real browser) | `bun run benchmark` (requires the gitignored `benchmark_repo/` clone; see benchmark_repo/INSTALL_DEPS.md) |
 
 Note: tsconfig.json loads no Bun types (`"types": []`), so library and browser code can't use Bun APIs by accident. It excludes `**/*.test.ts`, `src/testing/setup.ts` and `src/examples`, but includes the published harness (`src/testing`, so it stays runner-agnostic); `tsconfig.tests.json` type-checks the excluded files with Bun types (this is what makes `@ts-expect-error` in `*.types.test.ts` a gate — `bun test` strips types), and `tsconfig.tools.json` covers `bench/`, `scripts/` gates and `.claude/hooks/`. `test:types` runs all three, plus `vscode-fia/tsconfig.json` (the extension, VS Code types only) and `vscode-fia/tsconfig.test.json`.
