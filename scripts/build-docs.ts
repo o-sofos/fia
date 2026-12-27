@@ -21,7 +21,7 @@ import { apiMarkdown } from "../src/docs/lib/api-md";
 import { visibleCode } from "../src/docs/lib/markdown";
 import { buildPages } from "../src/docs/lib/site-model";
 import { Page } from "../src/docs/page";
-import type { CaughtCount, SiteData } from "../src/docs/site-data";
+import type { SiteData } from "../src/docs/site-data";
 import { ROOT, extractApi } from "./docs/api";
 
 export const SITE_URL = "https://o-sofos.github.io/fia/";
@@ -38,9 +38,9 @@ export const OUTPUTS = ["index.html", "main.js", "styles.css", "assets", "llms.t
  * page's "What catches each code" table. soundness.codes.test.ts holds that
  * table to the truth, so the landing page's numbers are true as well.
  */
-function caught(codes: RegExp): CaughtCount {
+function caught(codes: RegExp): number {
   const rows = [...read("src/docs/content/errors.md").matchAll(/^\| \[([EWP]\d{3})\]\(#\w+\) \| ([^|]+?) \|/gm)].filter(([, code = ""]) => codes.test(code));
-  return { early: rows.filter(([, , by]) => by === "Compiler" || by === "`fia-analyzer`").length, total: rows.length };
+  return rows.filter(([, , by]) => by === "Compiler" || by === "`fia-analyzer`").length;
 }
 
 export function siteData(): SiteData {

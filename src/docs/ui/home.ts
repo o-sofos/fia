@@ -3,7 +3,7 @@ import count from "../demos/count";
 import { CodeLines, CopyButton } from "./code";
 import { Icon } from "./icons";
 import { SiteFooter } from "./layout";
-import { BARRIERS, NEVER_UPDATES, WRONG_PARENT } from "./mistakes";
+import { BARRIERS, INFERRED, NEVER_UPDATES, SURPRISES, WRONG_PARENT, type Mistake } from "./mistakes";
 import { ProblemCode } from "./problem";
 import { SITE, VERSION } from "./site";
 
@@ -59,31 +59,23 @@ function Strengths() {
   const kb = ((SITE.sizes.find((size) => size.name === "full")?.gzip ?? 0) / 1024).toFixed(1);
   section({ class: "band strengths", ariaLabel: "Why Fia" }, () => {
     Strength("Fast", `${kb}\u00a0KB`, "That's all of Fia, gzipped. When something changes, only that spot on the page is updated.");
-    Strength("Reliable", `${all.early} of ${all.total}`, "kinds of mistake Fia knows are caught before the code runs.");
-    Strength("Accessible", `${accessibility.early} of ${accessibility.total}`, "accessibility rules are checked before the code runs.");
+    Strength("Reliable", `${all}`, "kinds of mistakes are caught before the code runs.");
+    Strength("Accessible", `${accessibility}`, "accessibility rules are checked before the code runs.");
   });
 }
 
-function Accessibility() {
-  section({ class: "band tight" }, () => {
-    h2("Accessibility is checked before the code runs");
-    p({
-      class: "band-lead",
-      textContent: "Fia stops code that would leave someone out, and says how to fix it. The rules follow WCAG 2.2 level AA, the level accessibility laws point to.",
-    });
-    p({ class: "hint", textContent: "Point at a red line, or tap it, to see the problem and the fix." });
-    ul({ class: "barriers" }, () => {
-      for (const barrier of BARRIERS) {
-        li(() => {
-          div(() => {
-            h3(barrier.title);
-            p(barrier.body);
-          });
-          ProblemCode(barrier);
+/** Mistakes one under the other: what goes wrong, and the code */
+function MistakeList(mistakes: readonly Mistake[]) {
+  ul({ class: "mistakes" }, () => {
+    for (const mistake of mistakes) {
+      li(() => {
+        div(() => {
+          h3(mistake.title);
+          p(mistake.body);
         });
-      }
-    });
-    More("#/guide/accessibility", "How Fia checks accessibility");
+        ProblemCode(mistake);
+      });
+    }
   });
 }
 
@@ -99,6 +91,7 @@ function Analyzer() {
             textContent:
               "Some mistakes look fine to TypeScript. fia-analyzer finds them: numbers that never update, failures nobody handles, slow code, and pages some people can't use. It comes with Fia and adds nothing to your bundle.",
           });
+          p({ class: "hint", textContent: "Point at a red line, or tap it, to see the problem and the fix." });
           More("#/guide/type-safety#fia-check", "What fia-analyzer finds");
         });
         ProblemCode(NEVER_UPDATES);
@@ -111,7 +104,32 @@ function Analyzer() {
         });
         ProblemCode(WRONG_PARENT);
       });
+      MistakeList(SURPRISES);
     });
+  });
+}
+
+function Accessibility() {
+  section({ class: "band" }, () => {
+    h2("Accessibility is checked before the code runs");
+    p({
+      class: "band-lead",
+      textContent: "Fia stops code that would leave someone out, and says how to fix it. The rules follow WCAG 2.2 level AA, the level accessibility laws point to.",
+    });
+    MistakeList(BARRIERS);
+    More("#/guide/accessibility", "How Fia checks accessibility");
+  });
+}
+
+function Types() {
+  section({ class: "band types" }, () => {
+    h2("Fia works out the types for you");
+    p({
+      class: "band-lead",
+      textContent: "None of the code below names a type. Fia infers what each element, event and value can be from what you wrote, and TypeScript stops what doesn't fit.",
+    });
+    MistakeList(INFERRED);
+    More("#/guide/type-safety", "What Fia's types check");
   });
 }
 
@@ -157,8 +175,9 @@ export function Home() {
       });
     });
     Strengths();
-    Accessibility();
     Analyzer();
+    Accessibility();
+    Types();
     Helps();
     Start();
     SiteFooter();
