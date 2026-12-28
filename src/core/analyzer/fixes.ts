@@ -77,6 +77,8 @@ export type Hint =
   | { readonly kind: "around"; readonly name: string }
   /** Move the element's statement into `el`, its sibling: to the start of its content, or the end. */
   | { readonly kind: "into"; readonly el: RenderElement; readonly end: boolean }
+  /** Take a property out of the element's `style`. */
+  | { readonly kind: "unstyle"; readonly property: string }
   /** Give the text another color. */
   | { readonly kind: "color"; readonly value: string }
   /** Replace a listener's `addEventListener` call with the element's own prop. */
@@ -133,16 +135,17 @@ function remedies(f: Finding): readonly Remedy[] {
     case "W201":
       if (tag === "svg:svg") return [{ title: "It is decoration: add ariaHidden: true", applicability: "needs-input", add: [["ariaHidden", "true"]] }, words("ariaLabel", FILLER.drawing, [["role", '"img"']])];
       return tag === "html:img" ? [words("alt", FILLER.image), { title: 'It is decoration: add alt: ""', applicability: "needs-input", add: [["alt", '""']] }]
-        : tag === "html:area" || tag === "html:input" ? [words("alt", FILLER.action)] : [words("ariaLabel", FILLER.drawing)];
-    case "W203": return named(tag === "html:input" ? [words("value", FILLER.action)] : [words("ariaLabel", FILLER.action)]);
+        : tag === "html:area" || tag === "html:input" ? [words("alt", FILLER.action)] : tag === "html:object" || tag === "html:embed" ? [words("title", FILLER.frame)] : [words("ariaLabel", FILLER.drawing)];
+    case "W203": return tag === "html:summary" ? [] : named(tag === "html:input" ? [words("value", FILLER.action)] : [words("ariaLabel", FILLER.action)]);
     case "W204": return named([words("ariaLabel", FILLER.link)]);
     case "W205": return named([words("ariaLabel", FILLER.field)]);
     case "W206": return [words("title", FILLER.frame)];
-    case "W213": return [{ title: 'It only lays things out: add role: "presentation"', applicability: "needs-input", add: [["role", '"presentation"']] }];
+    case "W213": return tag !== "html:table" ? [] : [{ title: 'It only lays things out: add role: "presentation"', applicability: "needs-input", add: [["role", '"presentation"']] }];
     case "W217": return f.attr !== undefined ? [drop(f.attr, "needs-input")] : [];
     case "W218": return f.attr !== undefined ? [drop(f.attr, "needs-input")] : [{ title: "Take it out of the tab order: add tabIndex: -1", applicability: "needs-input", add: [["tabIndex", "-1"]] }];
     case "W225": return [{ title: "It has no sound that matters: add muted: true", applicability: "needs-input", add: [["muted", "true"]] }];
     case "W232": return named([words("ariaLabel", FILLER.widget)]);
+    case "W252": return [words("ariaLabel", FILLER.widget, [["tabIndex", "0"], ...(f.at.attrs.has("role") ? [] : [["role", '"group"'] as const])])];
     case "W236": return [drop("role", "needs-input")];
     case "W239":
     case "W240": return [...f.at.attrs.keys()].some((a) => a.startsWith("aria-")) ? [] : [drop("role", "needs-input")];
@@ -178,6 +181,8 @@ export function fixesFor(f: Finding, K: TsSyntaxKind): readonly CheckFix[] {
     ];
     case "W207":
     case "W208": return fix('Use a language tag, such as "en"', "needs-input", w.set(at, "lang", '"en"', "en"));
+    case "W251": return fix('Use alt: "", so it is said once', "safe", w.set(at, "alt", '""'));
+    case "W203": return at.tag === "html:summary" && f.unproven !== true ? fix("Give it text", "needs-input", w.text(at, FILLER.action)) : own;
     case "W211": return fix("Give it text", "needs-input", w.text(at, FILLER.heading));
     case "W222": return fix("Show focus with an outline", "needs-input", w.outline(at));
     case "W227": return fix("Let people zoom", "safe", w.set(at, "content", '"width=device-width, initial-scale=1"'));
@@ -226,6 +231,7 @@ function hinted(f: Finding, h: Hint, w: Writer): readonly CheckFix[] {
     case "selector": return f.spot === undefined ? [] : fix(`Look for "${h.text}"`, "needs-input", w.argument(f.spot.node as CallNode, JSON.stringify(h.text), h.text));
     case "child": return fix(`Add ${h.name}()`, "needs-input", w.child(h.el, h.name, h.args, h.placeholder));
     case "around": return fix(`Put its content in ${h.name}()`, "needs-input", w.around(at, h.name));
+    case "unstyle": return fix(`Remove ${h.property}`, "needs-input", w.unstyle(at, h.property));
     case "color": return fix(`Use ${h.value}, which stands out enough`, "needs-input", w.color(at, h.value));
     case "own": return fix(`Use on${h.type} instead of addEventListener`, "needs-input", w.own(at, h.add, h.type));
   }
@@ -598,6 +604,18 @@ export class Writer {
     const property = style?.k === "obj" ? style.props.get("color")?.node as Named | undefined : undefined;
     if (property?.kind !== this.K.PropertyAssignment || property.getStart(this.file) < el.call.getStart(this.file) || property.end > el.call.end) return undefined;
     return [this.replace(property.initializer!, JSON.stringify(value))];
+  }
+
+  /** Take a property out of an element's `style`, and the `style` with it when nothing else is in it. */
+  unstyle(el: RenderElement, name: string): Edits {
+    const { K } = this;
+    const style = el.attrs.get("style");
+    const property = style?.value.k === "obj" ? style.value.props.get(name)?.node : undefined;
+    const object = property?.parent as (TsNode & { readonly properties: readonly TsNode[] }) | undefined;
+    if (property?.kind !== K.PropertyAssignment || object?.kind !== K.ObjectLiteralExpression || property.getStart(this.file) < el.call.getStart(this.file) || property.end > el.call.end) return undefined;
+    if (object.properties.length === 1) return this.prop(el, { title: "", applicability: "needs-input", remove: "style" });
+    const i = object.properties.indexOf(property);
+    return [i > 0 ? this.edit(object.properties[i - 1]!.end, property.end, "") : this.edit(property.getStart(this.file), object.properties[1]!.getStart(this.file), "")];
   }
 
   /** Write a remedy into an element's call; undefined when the source doesn't spell the props out there. */

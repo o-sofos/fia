@@ -120,6 +120,8 @@ const GATES: Readonly<Record<string, Gate>> = {
   W248: { by: "check", note: "For custom widgets. Native controls have their keys." },
   W249: { by: "check", note: "For the exact words Fia's quick fixes write." },
   W250: { by: "check", note: "When the source has a `body()` with a `main()` in it, for content that is certainly outside. The audit reports the rest." },
+  W251: { by: "check", note: "In a link, a button or a figure." },
+  W252: { by: "check", note: "For a height and an `overflow` in the element's own `style`. The audit measures the page, whatever its CSS." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
   P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
 };

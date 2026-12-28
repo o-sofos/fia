@@ -215,18 +215,21 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W120](../errors.md#w120) | a button in a form that runs its click handler and submits too |
 | [W121](../errors.md#w121) | a `document` or `window` listener a component never removes |
 | [W122](../errors.md#w122) | an `@fia-allow` comment with no reason, or with nothing to allow |
-| [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button or drawing with no text alternative, or with a file name as one |
+| [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button, drawing, `object` or `embed` with no text alternative, or with a file name as one |
+| [W251](../errors.md#w251) | alt text that repeats the link, button or caption it is in |
 | [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as `"Say what it does"` |
-| [W203](../errors.md#w203), [W204](../errors.md#w204) | a button or link that has, or may have, no accessible name |
+| [W203](../errors.md#w203), [W204](../errors.md#w204) | a button, `summary` or link that has, or may have, no accessible name |
 | [W205](../errors.md#w205) | a form field that has, or may have, no label |
 | [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
 | [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language |
 | [W250](../errors.md#w250) | content of a page outside `main`, `header`, `nav`, `aside` and `footer` |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
-| [W213](../errors.md#w213), [W225](../errors.md#w225), [W227](../errors.md#w227), [W228](../errors.md#w228) | a table without headers, a video without captions, a page that can't be zoomed or refreshes itself |
+| [W213](../errors.md#w213), [W225](../errors.md#w225), [W227](../errors.md#w227), [W228](../errors.md#w228) | a table without headers or with an empty one, a video without captions, a page that can't be zoomed or refreshes itself |
 | [W214](../errors.md#w214), [W217](../errors.md#w217), [W241](../errors.md#w241) | an id used twice, a reference to an id nothing has, a label for nothing |
+| [W236](../errors.md#w236), [W242](../errors.md#w242) | a role the element can't have or ARIA has withdrawn, a link to nowhere or to an id nothing has |
 | [W218](../errors.md#w218) | a control that can take focus while hidden from screen readers |
+| [W252](../errors.md#w252) | a box that scrolls and has nothing in it a keyboard can get to |
 | [W222](../errors.md#w222), [W224](../errors.md#w224) | a style in the source that removes the focus outline, or makes text unreadable |
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |

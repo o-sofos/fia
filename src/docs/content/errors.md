@@ -96,6 +96,8 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W248](#w248) | `fia-analyzer` | For custom widgets. Native controls have their keys. |
 | [W249](#w249) | `fia-analyzer` | For the exact words Fia's quick fixes write. |
 | [W250](#w250) | `fia-analyzer` | When the source has a `body()` with a `main()` in it, for content that is certainly outside. The audit reports the rest. |
+| [W251](#w251) | `fia-analyzer` | In a link, a button or a figure. |
+| [W252](#w252) | `fia-analyzer` | For a height and an `overflow` in the element's own `style`. The audit measures the page, whatever its CSS. |
 | [P301](#p301) | `fia-analyzer` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -768,12 +770,15 @@ The `W2xx` codes are accessibility problems, held against WCAG 2.2 AA. [`fia-ana
 
 A drawing (`svg`) needs a decision too, because nothing in it says whether it matters: hide decoration with `ariaHidden: true`, and give a drawing that shows something `role: "img"` and a name. Inside a button or a link that has its own name, a drawing needs neither.
 
+An `object` or `embed` needs a `title` that says what it holds. An `object` can have content instead, which people get when the browser can't show the file.
+
 ```ts
 svg({ viewBox: "0 0 8 8", ariaHidden: true }, () => svgCircle({ cx: 4, cy: 4, r: 4 })); // decorative
 svg({ viewBox: "0 0 8 8", role: "img", ariaLabel: "Online" }, () => svgCircle({ cx: 4, cy: 4, r: 4 }));
 img({ src: "/team.jpg", alt: "The team at the 2025 offsite" });
 img({ src: "/divider.svg", alt: "" }); // decorative
 span({ role: "img", ariaLabel: "4 out of 5 stars" }, () => span("★★★★☆"));
+object({ data: "/prices.pdf", type: "application/pdf", title: "Price list 2026" });
 ```
 
 ### W202
@@ -786,7 +791,7 @@ img({ src: "/q3.png", alt: "Revenue doubled from Q2 to Q3" });
 
 ### W203
 
-**A button has no accessible name** (WCAG 4.1.2), so screen readers announce only "button". Give it text, or an `ariaLabel` if it shows only an icon:
+**A button has no accessible name** (WCAG 4.1.2), so screen readers announce only "button". Give it text, or an `ariaLabel` if it shows only an icon. The same goes for a `summary`, the button that opens a `details`:
 
 ```ts
 button("Save", () => {});
@@ -885,10 +890,15 @@ ul(() => {
 
 ### W213
 
-**A data table has no header cells** (WCAG 1.3.1), so screen readers can't say which column a cell is in. Use `th`, with `scope` where it helps. A table used only for layout should have `role: "presentation"`. Also reported for a `scope` other than `col`, `row`, `colgroup` or `rowgroup`.
+**A data table has no header cells** (WCAG 1.3.1), so screen readers can't say which column a cell is in. Use `th`, with `scope` where it helps. A table used only for layout should have `role: "presentation"`. Also reported:
+
+- a `scope` other than `col`, `row`, `colgroup` or `rowgroup`
+- a `th` with nothing in it. Say what the column is for (`th("Actions")`), or use `td()` for a corner that heads nothing
+- a title written as a cell across the first row. Use `caption()`, which gives the table its name
 
 ```ts
 table(() => {
+  caption("The team");
   thead(() => tr(() => { th("Name", { scope: "col" }); th("Role", { scope: "col" }); }));
   tbody(() => tr(() => { td("Ada"); td("Engineer"); }));
 });
@@ -938,6 +948,8 @@ label(() => {
 ### W217
 
 **An ARIA reference or `label for` points at an id that doesn't exist** (WCAG 1.3.1): `aria-labelledby`, `aria-describedby`, `aria-controls` and the rest. Point it at an element on the page, or render the target before the element that refers to it. A closed popup may be missing: `aria-controls` isn't checked while the element says `aria-expanded="false"` or `aria-selected="false"`.
+
+The `headers` of a table cell are checked too: each must be the id of another cell in the same table. Most tables don't need them, only `scope`.
 
 ```ts
 label("Email", { htmlFor: "contact-email" });
@@ -1017,7 +1029,7 @@ div({
 
 ### W222
 
-**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. An inline `outline: none` passes when a stylesheet's `:focus` or `:focus-visible` rule for that element shows focus another way (a shadow, border or background); a border that is always there doesn't count. Keep the outline, or style a clear indicator for `:focus-visible`:
+**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. An inline `outline: none` passes when a stylesheet's `:focus` or `:focus-visible` rule for that element shows focus another way (a shadow, border or background); a border that is always there doesn't count. For `outline: "none"` in a `style` prop, `fia-analyzer` reads the `style()` rules in your source but not your CSS files. It says nothing about text fields, where the caret shows focus. Keep the outline, or style a clear indicator for `:focus-visible`:
 
 ```css
 button:focus-visible {
@@ -1040,7 +1052,9 @@ div(() => {
 
 ### W224
 
-**Text doesn't contrast enough with its background** (WCAG 1.4.3). AA needs 4.5:1 for normal text and 3:1 for large text (24px, or 18.66px bold); with `level: "AAA"` the audit holds you to 7:1 and 4.5:1 (WCAG 1.4.6). The message gives the measured ratio and both colours. Darken the text, or lighten what is behind it:
+**Text doesn't contrast enough with its background** (WCAG 1.4.3). AA needs 4.5:1 for normal text and 3:1 for large text (24px, or 18.66px bold); with `level: "AAA"` the audit holds you to 7:1 and 4.5:1 (WCAG 1.4.6). The message gives the measured ratio and both colours. Darken the text, or lighten what is behind it.
+
+`fia-analyzer` reports the colours it can read in the source: a `color` with a `backgroundColor` or `background` on the same element or on one around it, and each colour a `$(() => ...)` can give. It holds text to 4.5:1 when its `fontSize` in pixels shows it is small, and to 3:1 when it can't tell.
 
 ```ts
 p("Updated today", { style: { color: "#595959", backgroundColor: "#ffffff" } }); // 7:1
@@ -1168,7 +1182,9 @@ main(() => {
 
 ### W236
 
-**An element has a role it can't have.** The role replaces what the element is, and some replacements make no sense: a `main` with `role: "button"` hides the page's content behind a control. [ARIA in HTML](https://www.w3.org/TR/html-aria/) lists the roles each element may have. Remove the role, or put it on a `div`, or use the element made for it:
+**An element has a role it can't have.** The role replaces what the element is, and some replacements make no sense: a `main` with `role: "button"` hides the page's content behind a control. [ARIA in HTML](https://www.w3.org/TR/html-aria/) lists the roles each element may have. Remove the role, or put it on a `div`, or use the element made for it.
+
+Also reported: `role: "directory"`, which ARIA has withdrawn (use `list`), and `role: "none"` or `"presentation"` on something that takes focus, where browsers ignore it.
 
 ```ts
 declare function save(): void; // @hide
@@ -1232,12 +1248,16 @@ input({ id: "work-email", type: "email" });
 
 ### W242
 
-**A link that goes nowhere.** `href: "#"` jumps to the top of the page and a `javascript:` address isn't a place, but screen readers still announce a link, and people try to open it in a new tab. Use `button()` for an action, and `"#top"` when the top of the page is really meant:
+**A link that goes nowhere.** `href: "#"` jumps to the top of the page and a `javascript:` address isn't a place, but screen readers still announce a link, and people try to open it in a new tab. Use `button()` for an action, and `"#top"` when the top of the page is really meant.
+
+A link to a place in the page, such as `"#content"`, needs an element with that id. `fia-analyzer` checks this when the page's `body()` is in the source, except in an app that reads the hash itself (`location.hash`, `hashchange`, `popstate` or `navigation`), where `#about` may be a route. The audit checks the link people get to first with Tab, which is where a "Skip to content" link goes:
 
 ```ts
 declare function openHelp(): void; // @hide
 button("Help", openHelp);
 a("#top", "Back to top");
+a("#content", "Skip to content");
+main({ id: "content" }, () => h1("Orders"));
 ```
 
 ### W243
@@ -1356,3 +1376,36 @@ body(() => {
 ```
 
 Some content is fine outside: a "Skip to content" link before `main()`, dialogs, menus and tooltips, and messages that are announced by themselves (`role: "status"`, `ariaLive`, `output()`). `fia-analyzer` reports only content that is certainly outside, on a page whose `body()` is in the source, so a component on its own is never reported for where it might end up. A page with no `main()` at all gets [W231](#w231) instead.
+
+### W251
+
+**Alt text repeats the text next to it** (best practice, WCAG 1.1.1). In a link or button that shows an image and its name, or a figure whose caption is the same as its `alt`, screen readers say the words twice. Next to its name, the image is decoration: give it an empty `alt`. In a figure, say what the image shows, which the caption doesn't:
+
+```ts
+a({ href: "/home" }, () => {
+  img({ src: "/house.svg", alt: "Home" }); // ❌ W251: "Home" twice
+  span("Home");
+});
+```
+
+```ts
+a({ href: "/home" }, () => {
+  img({ src: "/house.svg", alt: "" });
+  span("Home");
+});
+figure(() => {
+  img({ src: "/team.jpg", alt: "Six people on a roof, with Athens behind them" });
+  figcaption("Our team");
+});
+```
+
+### W252
+
+**A box that scrolls has nothing in it that takes focus** (WCAG 2.1.1). A mouse can scroll it, but not every browser lets a keyboard get to it, so some people can't read the rest. Let it take focus, and give it a role and a name so screen readers can say what it is:
+
+```ts
+div({ style: { overflow: "auto", height: "200px" } }, () => p("Terms and conditions...")); // ❌ W252: no way in with a keyboard
+div({ tabIndex: 0, role: "group", ariaLabel: "Terms", style: { overflow: "auto", height: "200px" } }, () => p("Terms and conditions...")); // ✅
+```
+
+A box with a link, a button or a field in it passes: focus moves into it, and it scrolls. `fia-analyzer` reports a box whose own `style` has both a height and an `overflow` of `auto` or `scroll`. The audit measures the page and reports only boxes with something to scroll, so what it finds can depend on the size of the window.

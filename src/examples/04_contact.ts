@@ -33,7 +33,7 @@ export function Contact() {
     if (sent.value) {
       div({
         style: {
-          color: "#2ecc71",
+          color: "#1a7f42",
           fontSize: "1.2rem",
           padding: "2rem",
           background: "#fff",

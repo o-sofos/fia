@@ -1,6 +1,7 @@
 import { $, Mut, button, code, div, pre, span } from "fia";
 import { tokenize } from "../lib/highlight";
 import { visibleCode } from "../lib/markdown";
+import { scrollBox } from "./scroll-box";
 
 const LANG_LABEL: Record<string, string> = {
   ts: "TypeScript",
@@ -54,13 +55,15 @@ export function CodeBlock(source: string, lang: string, label?: string) {
       const c = document.createElement("code");
       highlight(c, shown, lang);
       el.append(c);
+      scrollBox(el, `${label ?? LANG_LABEL[lang] ?? "Code"} sample`);
     });
   });
 }
 
 /** Code without a head or a copy button; long lines wrap on a phone */
 export function CodeLines(source: string) {
-  return pre({ class: "code-lines" }, () => {
+  return pre({ class: "code-lines" }, (el) => {
+    scrollBox(el, "Code sample");
     code(() => {
       for (const line of source.trimEnd().split("\n")) span({ class: "line" }, (row) => highlight(row, `${line}\n`, "ts"));
     });

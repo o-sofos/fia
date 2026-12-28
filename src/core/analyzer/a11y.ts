@@ -47,7 +47,9 @@ function needs(el: RenderElement): Needs | undefined {
     if (is("input") && type !== undefined && ACTION_INPUTS.has(type)) return type === "button" ? { code: "W203", what: "an accessible name", fix: 'Give it a value: value: "Save".' } : undefined;
     return { code: "W205", what: "a label", fix: `Wrap it in label(), point one at it (label({ htmlFor: "email" }, "Email") and id: "email"), or add ariaLabel.${el.attrs.has("placeholder") ? " A placeholder isn't a label: it disappears as soon as people type." : ""}` };
   }
-  if (role("button") && !is("summary")) return { code: "W203", what: "an accessible name", fix: 'Give it text (button("Save", save)), or ariaLabel when it shows only an icon.' };
+  if (is("object") || is("embed")) return { code: "W201", what: "a text alternative", fix: 'Say what it holds: title: "Price list 2026 (PDF)".' };
+  if (is("summary") && role("button")) return { code: "W203", what: "an accessible name", fix: 'Say what it opens: summary("Delivery times").' };
+  if (role("button")) return { code: "W203", what: "an accessible name", fix: 'Give it text (button("Save", save)), or ariaLabel when it shows only an icon.' };
   if (role("link")) return { code: "W204", what: "an accessible name", fix: 'Give it text (a("/pricing", "Pricing")), or ariaLabel when it shows only an icon.' };
   if (role("heading")) return { code: "W211", what: "text", fix: "Give it text, or use a plain element if it isn't a heading." };
   if (role("img") && !is("img")) return { code: "W201", what: "an accessible name", fix: `Add ariaLabel${el.tag === "svg:svg" ? " or a svgTitle()" : ""} saying what it shows, or ariaHidden: true if it is decoration.` };
@@ -69,8 +71,10 @@ export function accessibility(places: readonly Place[], interpreter: Interpreter
     if (place.ancestors.some((a) => a.tag === "html:template") || hidden(el) === true || place.ancestors.some((a) => hidden(a) === true)) continue;
     altText(el);
     const need = needs(el);
-    if (need !== undefined) named(el, need, names.name(el, need.code !== "W205"));
+    // What is in an object() shows when the browser can't show the file: a link to it, for example
+    if (need !== undefined && !(el.tag === "html:object" && names.visible(el).some !== false)) named(el, need, names.name(el, need.code !== "W205"));
     labelInName(el);
+    repeatedAlt(place);
     graphics(place);
   }
   structure(places, names, interpreter, unnamed, found);
@@ -124,6 +128,24 @@ export function accessibility(places: readonly Place[], interpreter: Interpreter
     found.push({
       code: "W201", at: el, with: undefined, unproven: there === undefined, fromCaller: p !== undefined && interpreter.origin(p.file, p.node, el.frame).fromCaller,
       message: (say) => `${there === false ? `${say(el)} has no alt text` : `Can't prove that ${say(el)} has alt text: it may be undefined`}. Say what the image shows or does: alt: "Company logo". For decoration, use alt: "". (WCAG 1.1.1)`,
+    });
+  }
+
+  /** W251: alt text that says again what the text next to it says. */
+  function repeatedAlt(place: Place): void {
+    const { el } = place;
+    if (el.tag !== "html:img" || el.attrs.has("role")) return;
+    const alt = names.name(el).forms;
+    const around = place.ancestors.find((a) => a.tag === "html:figure" || rolesOf(a).some((r) => LABELLED_ROLES.has(r)));
+    if (alt?.length !== 1 || around === undefined) return;
+    const captions = around.tag === "html:figure" ? places.find((p) => p.el === around)!.inside.filter((p) => p.el.tag === "html:figcaption") : [];
+    const text = around.tag !== "html:figure" ? names.visible(around) : captions.length === 1 ? names.visible(captions[0]!.el) : undefined;
+    const plain = (s: string): string => s.replace(/\s+/g, " ").trim().toLowerCase();
+    if (text?.forms?.length !== 1 || plain(alt[0]!) === "" || plain(alt[0]!) !== plain(text.forms[0]!)) return;
+    const shown = alt[0]!.includes("\u0001") ? "the same text" : JSON.stringify(alt[0]!.trim());
+    found.push({
+      code: "W251", at: el, with: around,
+      message: (say) => `The alt text of ${say(el)} is ${shown}, which ${say(around)} says next to it already, so screen readers say it twice. ${around.tag === "html:figure" ? "Describe what the image shows, or use" : "Use"} alt: "". (WCAG 1.1.1)`,
     });
   }
 

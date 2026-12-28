@@ -142,9 +142,9 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 
 | Code | Rule | WCAG | What it requires |
 |---|---|---|---|
-| [W201](../errors.md#w201) | `img-alt` | 1.1.1 A | Images, image buttons, image-map areas and `role="img"` have a text alternative; drawings have one or are hidden |
+| [W201](../errors.md#w201) | `img-alt` | 1.1.1 A | Images, image buttons, image-map areas, objects, embeds and `role="img"` have a text alternative; drawings have one or are hidden |
 | [W202](../errors.md#w202) | `alt-text-quality` | 1.1.1 A | Alt text isn't a file name or a placeholder word |
-| [W203](../errors.md#w203) | `button-name` | 4.1.2 A | Buttons have an accessible name |
+| [W203](../errors.md#w203) | `button-name` | 4.1.2 A | Buttons and `summary` have an accessible name |
 | [W204](../errors.md#w204) | `link-name` | 2.4.4 A | Links have an accessible name |
 | [W205](../errors.md#w205) | `form-label` | 3.3.2 A | Form fields have a label; a placeholder isn't one |
 | [W206](../errors.md#w206) | `frame-title` | 4.1.2 A | Frames have a title |
@@ -154,11 +154,11 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W210](../errors.md#w210) | `heading-order` | 1.3.1, best practice | Heading levels go down one at a time |
 | [W211](../errors.md#w211) | `empty-heading` | 2.4.6 AA | Headings have text |
 | [W212](../errors.md#w212) | `list-structure` | 1.3.1 A | Lists contain list items, and list items sit in lists |
-| [W213](../errors.md#w213) | `table-headers` | 1.3.1 A | Data tables have header cells with valid scope |
+| [W213](../errors.md#w213) | `table-headers` | 1.3.1 A | Data tables have header cells with text and a valid scope, and a `caption` for a title |
 | [W214](../errors.md#w214) | `duplicate-id` | 4.1.2 A | Ids are unique |
 | [W215](../errors.md#w215) | `aria-valid` | 4.1.2 A | Roles and ARIA attributes exist and have valid values |
 | [W216](../errors.md#w216) | `aria-required` | 4.1.2 A | Roles have the states they require |
-| [W217](../errors.md#w217) | `aria-idref` | 1.3.1 A | ARIA and `label for` references point at existing ids |
+| [W217](../errors.md#w217) | `aria-idref` | 1.3.1 A | ARIA, `label for` and `headers` references point at existing ids |
 | [W218](../errors.md#w218) | `aria-hidden-focus` | 4.1.2 A | Content hidden from screen readers can't take focus |
 | [W219](../errors.md#w219) | `keyboard-click` | 2.1.1 A | Anything with a click handler is a control, or contains one |
 | [W220](../errors.md#w220) | `tabindex-positive` | 2.4.3 A | No positive `tabindex` |
@@ -177,15 +177,17 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W233](../errors.md#w233) | `label-in-name` | 2.5.3 A | A control's accessible name contains its visible label |
 | [W234](../errors.md#w234) | `page-has-heading-one` | 1.3.1, best practice | The page has a level-1 heading |
 | [W235](../errors.md#w235) | `multiple-h1` | 1.3.1, best practice | The page has at most one level-1 heading |
-| [W236](../errors.md#w236) | `aria-allowed-role` | 4.1.2, best practice | Elements have a role they may have |
+| [W236](../errors.md#w236) | `aria-allowed-role` | 4.1.2, best practice | Elements have a role they may have, and one ARIA still has |
 | [W237](../errors.md#w237) | `aria-name-allowed` | 4.1.2 A | Only elements that can have a name are given one |
 | [W238](../errors.md#w238) | `aria-allowed-attr` | 4.1.2 A | ARIA attributes fit the element's role |
 | [W239](../errors.md#w239) | `aria-required-parent` | 1.3.1 A | Roles such as `tab` and `option` are inside the role they belong to |
 | [W240](../errors.md#w240) | `aria-required-children` | 1.3.1 A | Roles such as `tablist` and `menu` contain what they are made of |
 | [W241](../errors.md#w241) | `label-control` | 1.3.1 A | Labels label a control |
-| [W242](../errors.md#w242) | `link-href` | 4.1.2, best practice | Links go somewhere |
+| [W242](../errors.md#w242) | `link-href` | 4.1.2, best practice | Links go somewhere, a skip link too |
 | [W243](../errors.md#w243) | `landmark-unique` | 1.3.1, best practice | Landmarks of a kind have different names |
 | [W250](../errors.md#w250) | `landmark-content` | 1.3.1, best practice | Content is in a landmark |
+| [W251](../errors.md#w251) | `alt-repeats-text` | 1.1.1, best practice | Alt text doesn't repeat the text next to it |
+| [W252](../errors.md#w252) | `scroll-focus` | 2.1.1 A | A keyboard can scroll what scrolls |
 
 These depend on what a handler does, which the rendered page doesn't show. `fia-analyzer` reads it from the source:
 

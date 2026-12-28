@@ -33,7 +33,7 @@ export interface DiagnosticsOptions {
    */
   untrackedReads?: boolean;
   /**
-   * Audit the page for accessibility problems (W201–W233) after each render
+   * Audit the page for accessibility problems (W2xx) after each render
    * and DOM change, against WCAG 2.2 AA. Default `true`. Pass audit options
    * to change the level or skip rules: `{ a11y: { level: "AAA" } }`, or
    * `false` to turn it off.
@@ -88,7 +88,7 @@ const MESSAGES: Record<string, string> = {
  * - **W112**: a `<button>` has no behavior on itself or its wrapping context
  *   (no handler, no associated form for `submit`/`reset`, not `disabled`, no
  *   `popovertarget`/`commandfor`).
- * - **W201–W233**: accessibility problems in the rendered page, checked against
+ * - **W2xx**: accessibility problems in the rendered page, checked against
  *   WCAG 2.2 AA after every DOM change (see `audit` in `fia/a11y`). Each is
  *   reported once per element, with the element as the diagnostic's `subject`.
  *

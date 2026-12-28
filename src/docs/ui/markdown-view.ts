@@ -3,6 +3,7 @@ import { parseInline, plainText, type Block, type CalloutKind, type Inline } fro
 import { resolveLink } from "../lib/links";
 import { CodeBlock } from "./code";
 import { Demo } from "./demo";
+import { scrollBox } from "./scroll-box";
 
 const CALLOUT_TITLE: Record<CalloutKind, string> = {
   note: "Note",
@@ -102,10 +103,18 @@ export function MarkdownView(blocks: Block[], slug: string, tight = false): void
         }
         break;
       case "table":
-        div({ class: "table-wrap" }, () => {
+        div({ class: "table-wrap" }, (el) => {
+          scrollBox(el, "Table");
           table(() => {
             thead(() =>
-              tr(() => b.head.forEach((cell, i) => th({ style: { textAlign: b.align[i] || "left" } }, (el) => appendInline(el, cell, slug)))),
+              tr(() =>
+                b.head.forEach((cell, i) => {
+                  const style = { textAlign: b.align[i] || "left" } as const;
+                  // An empty corner heads nothing, so it isn't a header cell
+                  if (cell === "") td({ style });
+                  else th({ style, scope: "col" }, (el) => appendInline(el, cell, slug));
+                }),
+              ),
             );
             tbody(() => {
               for (const row of b.rows) {

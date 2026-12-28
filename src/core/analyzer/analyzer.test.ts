@@ -793,7 +793,7 @@ export function Shortcuts() {
   });
 }
 export function startRouter() {
-  window.addEventListener("hashchange", log); // for as long as the page is open
+  window.addEventListener("storage", log); // for as long as the page is open
 }
 `,
   "names.ts": `
@@ -922,6 +922,7 @@ import {
   img, script, search,
   $, Mut, Each, Match, Portal, Show, a, article, aside, button, dialog, div, footer, h1, h2, header, input, label, li, main, map, mount, nav, ol, option, p, section, select,
   span, style, svg, svgPath, table, tbody, td, th, thead, title, body, head, html, meta, tr, track, ul, video, output,
+  caption, details, embed, figcaption, figure, object, summary,
 } from "fia";
 import { Frame, Panel, Tab, Tabs } from "./structure-parts";
 declare const tabs: readonly { id: string; name: string }[];
@@ -1135,9 +1136,108 @@ export function Media() {
   p("Bonjour", { lang: "fr" });
   p("Grey", { style: { color: "#999999", backgroundColor: "#ffffff" } }); // W224
   p("Grey", { style: { color: "#555555", backgroundColor: "#ffffff" } });
+  p("Grey", { style: { color: "#888888", backgroundColor: "#ffffff", fontSize: "14px" } }); // W224
+  p("Grey", { style: { color: "#888888", backgroundColor: "#ffffff", fontSize: 18, fontWeight: 400 } }); // W224
+  p("Large", { style: { color: "#888888", backgroundColor: "#ffffff", fontSize: 24 } });
+  p("Large, bold", { style: { color: "#888888", backgroundColor: "#ffffff", fontSize: 20, fontWeight: 700 } });
+  p("Size from CSS", { style: { color: "#888888", backgroundColor: "#ffffff" } });
+  p("Shorthand", { style: { color: "#bbbbbb", background: "#ffffff" } }); // W224
+  p("At times", { style: { backgroundColor: "#ffffff", color: $(() => (open.value ? "#cccccc" : "#111111")) } }); // W224
+  p("Both change", { style: { backgroundColor: $(() => (open.value ? "#ffffff" : "#111111")), color: $(() => (open.value ? "#111111" : "#ffffff")) } });
+  div({ style: { backgroundColor: "#ffffff" } }, () => {
+    p("On its parent", { style: { color: "#bbbbbb" } }); // W224
+    section(() => { p("Further up", { style: { color: "#bbbbbb" } }); }); // W224
+    p("Its class may say", { class: "note", style: { color: "#bbbbbb" } });
+    div({ class: "dark" }, () => { p("The class may say", { style: { color: "#bbbbbb" } }); });
+    div({ style: { backgroundImage: "url(/a.png)" } }, () => { p("On a picture", { style: { color: "#bbbbbb" } }); });
+    div({ style: { position: "absolute" } }, () => { p("Somewhere else", { style: { color: "#bbbbbb" } }); });
+    p("Fine", { style: { color: "#333333" } });
+  });
+  div({ style: { color: "#bbbbbb" } }, () => { p("Takes the color", { style: { backgroundColor: "#ffffff" } }); }); // W224
   style("button:focus { outline: none; }"); // W222
   style("button:focus { outline: none; box-shadow: 0 0 0 2px blue; }");
   style(".card { outline: none; }");
+}
+export function FocusInStyle() {
+  button("Save", { style: { outline: "none" } }, go); // W222
+  button("Save", { style: { color: "#111111", outlineWidth: 0 } }, go); // W222
+  a("/", "Home", { style: { outline: "none", color: "#111111" } }); // W222
+  button("Save", { style: { outline: "none", boxShadow: "0 0 0 2px blue" } }, go);
+  button("Save", { style: { outline: "2px solid blue" } }, go);
+  button("Save", { tabIndex: -1, style: { outline: "none" } }, go);
+  input({ type: "text", ariaLabel: "City", style: { outline: "none" } });
+  p("Not a control", { style: { outline: "none" } });
+}
+export function FocusInCss() {
+  style(".cta:focus-visible { box-shadow: 0 0 0 2px blue; }");
+  button("Save", { class: "cta", style: { outline: "none" } }, go);
+  button("Save", { class: "other", style: { outline: "none" } }, go); // W222
+}
+export function Scrolls() {
+  div({ style: { overflow: "auto", height: "200px" } }, () => { Each(words, (w) => { p(w); }); }); // W252
+  div({ style: { overflowY: "scroll", maxHeight: 200 } }, () => { p("Terms"); }); // W252
+  div({ tabIndex: 0, role: "group", ariaLabel: "Terms", style: { overflow: "auto", height: "200px" } }, () => { p("Terms"); });
+  div({ style: { overflow: "auto", height: "200px" } }, () => { a("/", "Home"); });
+  div({ style: { overflow: "auto" } }, () => { p("As tall as its content"); });
+  div({ style: { overflow: "hidden", height: "200px" } }, () => { p("x"); });
+  div({ style: { overflow: "auto", height: "200px" } }, (el) => { lib(el); });
+}
+export function Repeats() {
+  a({ href: "/" }, () => { img({ src: "/home.svg", alt: "Home" }); span("Home"); }); // W251
+  button({ onclick: go }, () => { img({ src: "/x.svg", alt: "delete" }); span("Delete"); }); // W251
+  a({ href: "/" }, () => { img({ src: "/me.jpg", alt: user.id }); span(user.id); }); // W251
+  figure(() => { img({ src: "/t.jpg", alt: "Our team" }); figcaption("Our team"); }); // W251
+  figure(() => { img({ src: "/t.jpg", alt: "Six people at a long table" }); figcaption("Our team"); });
+  a({ href: "/" }, () => { img({ src: "/home.svg", alt: "" }); span("Home"); });
+  a({ href: "/" }, () => { img({ src: "/logo.svg", alt: "Acme" }); span("Home"); });
+  a({ href: "/" }, () => { img({ src: "/logo.svg", alt: "Acme" }); });
+  div(() => { img({ src: "/logo.svg", alt: "Acme" }); p("Acme"); });
+}
+export function Holds() {
+  object({ data: "/prices.pdf", type: "application/pdf" }); // W201
+  object({ data: "/prices.pdf", type: "application/pdf", title: "Price list" });
+  object({ data: "/prices.pdf", type: "application/pdf" }, () => { a("/prices.pdf", "Price list (PDF)"); });
+  embed({ src: "/prices.pdf", type: "application/pdf" }); // W201
+  embed({ src: "/prices.pdf", type: "application/pdf", title: "Price list" });
+  details(() => { summary(() => { svg({ ariaHidden: true }); }); p("x"); }); // W203
+  details(() => { summary("Delivery times"); p("x"); });
+}
+export function Cells() {
+  table(() => {
+    thead(() => { tr(() => { th("", { scope: "col" }); th("Price", { scope: "col" }); th({ scope: "col" }, () => { button("Sort", go); }); }); }); // W213
+    tbody(() => { tr(() => { th("A", { scope: "row" }); td("5"); td("6"); }); });
+  });
+  table(() => {
+    tbody(() => {
+      tr(() => { td("Prices 2026", { colSpan: 2 }); }); // W213
+      tr(() => { th("Name"); th("Price"); });
+      tr(() => { td("A"); td("5"); });
+    });
+  });
+  table(() => {
+    caption("Prices 2026");
+    tbody(() => {
+      tr(() => { td(""); th("Price", { id: "price" }); });
+      tr(() => { th("A", { id: "row-a" }); td("5", { headers: "price row-a" }); });
+      tr(() => { th("B"); td("6", { headers: "cost" }); }); // W217
+    });
+  });
+}
+export function OldRoles() {
+  ul({ role: "directory" }, () => { li("x"); }); // W236
+  ul({ role: "none", tabIndex: 0 }, () => { li("x"); }); // W236
+  ul({ role: "none" }, () => { li("x"); });
+}
+export function LostLinks(hash: string) {
+  html({ lang: "en" }, () => {
+    head(() => { title("Links"); });
+    body(() => {
+      a("#content", "Skip to content"); // W242
+      a("#start", "Skip to the start");
+      nav(() => { a("#prices", "Prices"); a("#row-7", "Row 7"); a("#/guide", "Guide"); a("#top", "Top"); a(\`#\${hash}\`, "Here"); a("#later", "Later", { onclick: go }); });
+      main({ id: "start" }, () => { h1("Links"); h2("Prices", { id: "prices" }); Each(words, (w) => { p(w, { id: \`row-\${w}\` }); }); });
+    });
+  });
 }
 export function BadPage() {
   html({ lang: "english!" }, () => { // W207
@@ -2140,10 +2240,12 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W247: something only dragging does", () => expect(found("W247")).toEqual(expected("W247")));
   test("W248: a widget without its keys", () => expect(found("W248")).toEqual(expected("W248")));
   test("W250: content outside every landmark of a page", () => expect(found("W250")).toEqual(expected("W250")));
+  test("W251: alt text that repeats the text next to it", () => expect(found("W251")).toEqual(expected("W251")));
+  test("W252: a box only a pointer can scroll", () => expect(found("W252")).toEqual(expected("W252")));
   test("W249: the words of a quick fix, left in place", () => expect(found("W249")).toEqual(expected("W249")));
   test("nothing else is reported: correct code passes", () => {
     const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
-      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250"];
+      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250", "W251", "W252"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);
@@ -2252,7 +2354,7 @@ describe("fia-analyzer on TypeScript 7.1, and checkFile() for editors", () => {
 });
 
 /** The codes with a fix: for at least one shape of the mistake, the source shows what to write. */
-const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248", "W250"];
+const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248", "W250", "W251", "W252"];
 const SECOND_FIXES: readonly CheckProblem["code"][] = ["W114", "W115", "W201", "W202", "W205", "W219", "W225", "W230", "W250"];
 
 describe("the changes fia-analyzer offers", () => {

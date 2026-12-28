@@ -8,19 +8,26 @@
  */
 
 import {
-  ARIA_ATTRS, GROUPS, LABELABLE, LANDMARKS, LANG, NOT_READ, ROLES, SHOWS_ITSELF, STANDS_ALONE, WIDGET_ROLES,
-  allowedRoles, blocksZoom, cantBeNamed, contextOf, goesNowhere, isCaptions, isSkipLink, isTransparent, ownsOf, refreshDelay, refuses, supports, validAutofill, type ReadAttr,
+  ARIA_ATTRS, DEPRECATED_ROLES, GROUPS, LABELABLE, LANDMARKS, LANG, NOT_READ, ROLES, SHOWS_ITSELF, STANDS_ALONE, WIDGET_ROLES,
+  allowedRoles, blocksZoom, cantBeNamed, contextOf, drawsNoOutline, goesNowhere, isCaptions, isSkipLink, isTransparent, ownsOf, refreshDelay, refuses, supports, targetInPage, validAutofill, type ReadAttr,
 } from "../a11y/aria-data";
 import { blend, hex, parseColor, ratio, type RGBA } from "../a11y/color";
 import { focusable, present, type Place } from "./event-rules";
 import { fixed, hidden, rolesOf, type Names } from "./names";
 import { alternatives, type Frame, type Interpreter, type RenderElement, type RenderNode, type RenderOpaque, type Value } from "./render-tree";
-import { current } from "./selectors";
+import { current, matches, parseSelector } from "./selectors";
 import { FILLER, type Hint } from "./fixes";
 import type { Finding } from "./tree-rules";
 
 /** Attributes that hold the ids of other elements. */
 const REFERENCES = ["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "aria-flowto", "aria-details", "aria-errormessage", "aria-activedescendant"];
+
+/** Elements that take the color of the text around them, and show the background of what is behind them. */
+const SEE_THROUGH = new Set(["article", "aside", "b", "blockquote", "body", "dd", "div", "dl", "dt", "em", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "i", "label", "li", "main", "nav", "ol", "p", "section", "small", "span", "strong", "ul"]);
+/** Inputs that show a caret when they have focus, with or without an outline. */
+const NO_CARET = new Set(["button", "checkbox", "color", "file", "image", "radio", "range", "reset", "submit"]);
+/** What a rule for `:focus` can show instead of an outline. */
+const SHOWS_FOCUS = /(?:^|[;\s])(?:box-shadow|border|border-color|border-style|background|background-color|text-decoration)\s*:/;
 
 const isTag = (el: RenderElement, ...tags: readonly string[]): boolean => tags.some((t) => el.tag === `html:${t}`);
 const isHtml = (el: RenderElement): boolean => el.tag.startsWith("html:");
@@ -79,6 +86,10 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
   const placeOf = new Map(places.map((p) => [p.el, p]));
   /** Whether the source shows everything these places render. */
   const complete = places.every((p) => p.known);
+  /** Whether the app reads the part of the address after `#` itself, so `#about` may be a route. */
+  let routes: boolean | undefined;
+  /** What the `:focus` rules of the `style()` elements here apply to, for those that show focus some way. */
+  let focusRules: readonly string[] | undefined;
   const live = places.filter((p) => !p.ancestors.some((a) => a.tag === "html:template"));
   const seen = live.filter((p) => hidden(p.el) !== true && !p.ancestors.some((a) => hidden(a) === true));
   const fromCaller = (el: RenderElement, attribute: string): boolean => {
@@ -121,6 +132,9 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
     media(place);
     language(place.el);
     colors(place.el);
+    contrast(place);
+    outline(place);
+    scrolls(place);
   }
   landmarks();
   ids();
@@ -132,6 +146,15 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
   function role(place: Place): void {
     const { el } = place;
     if (!el.attrs.has("role")) return;
+    const old = explicitRoles(el)?.find((r) => r !== undefined && DEPRECATED_ROLES[r] !== undefined);
+    if (old !== undefined) {
+      add("W236", el, (say) => `${say(el)} has role: "${old}", which ARIA has withdrawn, so screen readers may ignore it. Use ${DEPRECATED_ROLES[old] === rolesOf({ ...el, attrs: new Map([...el.attrs].filter(([a]) => a !== "role")) })[0] ? "no role: it is one already" : `role: "${DEPRECATED_ROLES[old]}"`}. (WCAG 4.1.2)`, { fromCaller: fromCaller(el, "role") });
+      return;
+    }
+    if (explicitRoles(el)?.every((r) => r === "none" || r === "presentation") === true && focusable(el) === true) {
+      add("W236", el, (say) => `${say(el)} has role: "${explicitRoles(el)![0]}", which says it means nothing, but it takes focus, so browsers ignore the role. Remove the role, or what makes it take focus. (WCAG 4.1.2)`, { fromCaller: fromCaller(el, "role") });
+      return;
+    }
     const allowed = allowedRoles(tagOf(el), reader(el), around(place));
     if (allowed === undefined) return;
     const bad = explicitRoles(el)?.find((r) => r !== undefined && ROLES.has(r) && !allowed.has(r));
@@ -244,8 +267,42 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
     const href = el.attrs.get("href");
     if (!isTag(el, "a") || href === undefined || !rolesAt(place).includes("link")) return;
     const why = alternatives(current(href.value)).map((a) => (a.k === "lit" && typeof a.v === "string" ? goesNowhere(a.v) : undefined)).find((w) => w !== undefined);
-    if (why === undefined) return;
+    if (why === undefined) { inPage(place, href); return; }
     add("W242", el, (say) => `${say(el)} has ${why}. Screen readers announce a link, and people expect to go somewhere: give it a real address ("#top" for the top of the page), or use button() for an action. (WCAG 4.1.2)`, { hints: [{ kind: "set", attr: "href", value: '"#top"', placeholder: "#top", title: "Give it an address" }], fromCaller: fromCaller(el, "href") });
+  }
+
+  /** W242: a link to a part of the page that isn't there. */
+  function inPage(place: Place, href: { readonly value: Value }): void {
+    const { el } = place;
+    // Only a whole page shows every id; and a click handler may do something else
+    if (!place.onPage || !complete || [el, ...place.ancestors].some((e) => e.onclick !== undefined || e.attrs.has("onclick") || e.native.length > 0)) return;
+    const ids = alternatives(current(href.value)).map((a) => (a.k === "lit" && typeof a.v === "string" ? targetInPage(a.v) : undefined));
+    const missing = ids.find((id) => id !== undefined && !live.some((p) => mayHaveId(p.el, id)));
+    if (missing === undefined || (routes ??= [...interpreter.files.values()].some((f) => /\bhashchange\b|\bpopstate\b|\blocation\.hash\b|\bnavigation\b\s*\./.test(f.source)))) return;
+    add("W242", el, (say) => `${say(el)} goes to "#${missing}", but nothing on the page has that id, so following it does nothing. Give the part it goes to id: "${missing}"${isSkipLink(`#${missing}`) && place.inside.length === 0 && /\bskip\b/i.test(names.name(el).forms?.[0] ?? "") ? `: main({ id: "${missing}" }, ...)` : ""}. (WCAG 2.4.1)`);
+  }
+  /** Whether an element may have this id: a part the source doesn't fix may be anything. */
+  function mayHaveId(el: RenderElement, id: string): boolean {
+    if (el.open || el.escaped || el.attrs.has("innerhtml")) return true;
+    if ([el.attrs.get("id"), isTag(el, "a") ? el.attrs.get("name") : undefined].some((p) => mayBe(p?.value, id))) return true;
+    const key = names.keyOf(el, "id");
+    if (key === undefined || !key.includes("\u0001")) return false;
+    return new RegExp(`^${key.split(/\u0001[^\u0002]*\u0002/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`, "s").test(id);
+  }
+
+  /** W213: header cells say something, and a title isn't a row of data. */
+  function cells(place: Place, own: readonly Place[]): void {
+    for (const p of own) {
+      if (!isTag(p.el, "th") || !rolesAt(p).every((r) => r === "columnheader" || r === "rowheader") || p.inside.some((i) => focusable(i.el) !== false) || names.name(p.el).some !== false) continue;
+      add("W213", p.el, (say) => `${say(p.el)} is a header cell with nothing in it, so screen readers announce a column or row with no name. Say what it is for (th("Actions")), or use td() for a corner that heads nothing. (WCAG 1.3.1)`, { hints: [{ kind: "rename", el: p.el, to: "td", drop: "scope" }] });
+    }
+    const rows = own.filter((p) => isTag(p.el, "tr"));
+    const cellsOf = (row: Place): readonly Place[] => own.filter((p) => isTag(p.el, "td", "th") && p.ancestors.find((a) => isTag(a, "tr")) === row.el);
+    const [first] = rows;
+    if (first === undefined || first.guards.length > place.guards.length || !first.known || own.some((p) => isTag(p.el, "caption"))) return;
+    const [title, more] = cellsOf(first);
+    if (title === undefined || more !== undefined || !isTag(title.el, "td") || !(Number(fixed(title.el, "colspan")) > 1) || names.visible(title.el).some !== true || !rows.slice(1).some((r) => cellsOf(r).length > 1)) return;
+    add("W213", title.el, (say) => `${say(title.el)} is the title of the table, written as a cell across its first row, so screen readers read it as data and the table has no name. Use caption("...") first in table(). (WCAG 1.3.1)`, { with: place.el });
   }
 
   /** W213: data tables have header cells. */
@@ -253,6 +310,7 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
     const { el } = place;
     if (!isTag(el, "table") || rolesAt(place).some(isTransparent)) return;
     const own = place.inside.filter((p) => p.ancestors.find((a) => isTag(a, "table")) === el);
+    cells(place, own);
     if (!own.some((p) => isTag(p.el, "td"))) return;
     if (own.some((p) => isTag(p.el, "th") || rolesOf(p.el).some((r) => r === "columnheader" || r === "rowheader"))) return;
     const gap = unseen(el.children);
@@ -291,29 +349,108 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
     }
   }
 
-  /** W222 and W224: styles the source itself proves wrong. Most are in CSS files, which the audit checks. */
+  /** W222: rules in `style()` that hide focus. Most are in CSS files, which the audit checks. */
   function colors(el: RenderElement): void {
     const css = isTag(el, "style") ? current(el.text?.value ?? { k: "?" }) : undefined;
     if (css?.k === "lit" && typeof css.v === "string") {
       for (const [, selector, body] of css.v.matchAll(/([^{}]*:focus(?!-within)[^{}]*)\{([^{}]*)\}/g)) {
         if (/:not\(:focus-visible\)/.test(selector!) || !/(?:^|[;\s])outline(?:-style|-width)?\s*:\s*(?:none|0(?:px)?)\s*(?:;|!|$)/.test(body!)) continue;
-        if (/(?:^|[;\s])(?:box-shadow|border|border-color|border-style|background|background-color|text-decoration)\s*:/.test(body!)) continue;
+        if (SHOWS_FOCUS.test(body!)) continue;
         add("W222", el, () => `The rule "${selector!.trim().replace(/\s+/g, " ")}" removes the focus outline and puts nothing in its place, so people who use a keyboard can't see where they are. Keep the outline, or give :focus-visible another one. (WCAG 2.4.7)`);
         break;
       }
-      return;
     }
+  }
+
+  /** The `style` an element is given, by property: undefined when the source doesn't show it, or it isn't an object. */
+  function styleOf(el: RenderElement): ReadonlyMap<string, { readonly value: Value }> | undefined {
     const style = el.attrs.get("style")?.value;
-    if (style?.k !== "obj" || !(el.text !== undefined || el.attrs.has("textcontent")) || present(el, "disabled") !== false || style.props.has("opacity")) return;
-    const of = (name: string): string | undefined => { const v = style.props.get(name)?.value; return v?.k === "lit" && (typeof v.v === "string" || typeof v.v === "number") ? String(v.v) : undefined; };
-    if (style.props.has("background") || style.props.has("backgroundImage")) return;
-    const top = parseColor(of("color") ?? "");
-    const under = parseColor(of("backgroundColor") ?? "");
-    if (top === undefined || under === undefined || under[3] < 1) return;
-    const r = ratio(blend(top, under), under);
-    // Its size may come from CSS, and large text needs 3:1
-    if (r >= 3) return;
-    add("W224", el, (say) => `${say(el)} shows ${hex(blend(top, under))} on ${hex(under)}, a contrast of ${r.toFixed(2)}:1. Text needs at least 4.5:1, or 3:1 when it is large. Darken the text or lighten the background, or the reverse. (WCAG 1.4.3)`, { hints: [{ kind: "color", value: readable(blend(top, under), under) }] });
+    if (style === undefined) return el.open || el.escaped ? undefined : new Map();
+    return style.k === "obj" && !style.open && !el.escaped ? style.props : undefined;
+  }
+
+  /** What a CSS property of an element may be, as text; an unknown part reads as "". */
+  function written(style: ReadonlyMap<string, { readonly value: Value }>, name: string): readonly string[] {
+    const p = style.get(name);
+    return p === undefined ? [] : alternatives(current(p.value)).map((a) => (a.k === "lit" && (typeof a.v === "string" || typeof a.v === "number") ? String(a.v) : ""));
+  }
+
+  /**
+   * The colors an element's text or background may be: its own, or those of
+   * the nearest element around it with one, when nothing in between says it
+   * changes them. `from`: the element that has them.
+   */
+  function colorsOf(place: Place, names: readonly string[]): { readonly from: RenderElement; readonly each: readonly (RGBA | undefined)[] } | undefined {
+    for (const el of [place.el, ...place.ancestors]) {
+      const style = styleOf(el);
+      if (style === undefined || ["opacity", "filter", "mixBlendMode", "backgroundImage"].some((n) => style.has(n))) return undefined;
+      const name = names.find((n) => style.has(n));
+      if (name !== undefined) return { from: el, each: written(style, name).map(parseColor) };
+      // Its own colors may come from the browser, or from CSS for its class
+      if (!isHtml(el) || !SEE_THROUGH.has(tagOf(el)) || el.attrs.has("class") || el.attrs.has("id")) return undefined;
+      if (names.includes("backgroundColor") && written(style, "position").some((p) => p !== "static" && p !== "relative")) return undefined;
+    }
+    return undefined;
+  }
+
+  /** W224: text the source itself shows is hard to read. Most colors are in CSS files, which the audit checks. */
+  function contrast(place: Place): void {
+    const { el } = place;
+    if (!isHtml(el) || !(says(el.text?.value) || says(el.attrs.get("textcontent")?.value)) || present(el, "disabled") !== false) return;
+    const own = styleOf(el);
+    const text = colorsOf(place, ["color"]);
+    const behind = colorsOf(place, ["backgroundColor", "background"]);
+    // Two colors that both change may never meet
+    if (own === undefined || text === undefined || behind === undefined || (text.each.length > 1 && behind.each.length > 1)) return;
+    const size = written(own, "fontSize").map((s) => Number(/^([\d.]+)(?:px)?$/.exec(s)?.[1] ?? Number.NaN));
+    const weight = written(own, "fontWeight").map((w) => (w === "normal" ? 400 : Number(w)));
+    // Large text needs 3:1, and its size may come from CSS
+    const small = size.length > 0 && size.every((s) => s < 18.66 || (s < 24 && weight.length > 0 && weight.every((w) => w < 700)));
+    const min = small ? 4.5 : 3;
+    let worst: { readonly r: number; readonly top: RGBA; readonly under: RGBA } | undefined;
+    for (const top of text.each) for (const under of behind.each) {
+      if (top === undefined || under === undefined || under[3] < 1) continue;
+      const shown = blend(top, under);
+      const r = ratio(shown, under);
+      if (r < min && (worst === undefined || r < worst.r)) worst = { r, top: shown, under };
+    }
+    if (worst === undefined) return;
+    const { r, top, under } = worst;
+    const other = behind.from !== el ? behind.from : text.from !== el ? text.from : undefined;
+    const times = text.each.length > 1 || behind.each.length > 1 ? " at times" : "";
+    add("W224", el, (say) => `${say(el)} shows ${hex(top)} on ${hex(under)}${times}${other === undefined ? "" : `, the ${other === behind.from ? "background" : "color"} of ${say(other)}`}, a contrast of ${r.toFixed(2)}:1. Text needs at least 4.5:1, or 3:1 when it is large. Darken the text or lighten the background, or the reverse. (WCAG 1.4.3)`, {
+      with: other, unproven: other !== undefined, hints: text.from === el && text.each.length === 1 ? [{ kind: "color", value: readable(top, under) }] : [],
+    });
+  }
+
+  /** W222: a control whose own `style` hides the focus outline. */
+  function outline(place: Place): void {
+    const { el } = place;
+    if (!isHtml(el) || focusable(el) !== true || fixed(el, "tabindex")?.startsWith("-") === true) return;
+    if (isTag(el, "textarea") || (isTag(el, "input") && !NO_CARET.has(fixed(el, "type")?.toLowerCase() ?? "text"))) return; // the caret shows it
+    const style = styleOf(el);
+    if (style === undefined) return;
+    const name = ["outline", "outlineStyle", "outlineWidth"].find((n) => { const each = written(style, n); return each.length > 0 && each.every(drawsNoOutline); });
+    if (name === undefined || style.has("boxShadow") || ["onfocus", "onfocusin"].some((h) => el.attrs.has(h)) || el.native.length > 0) return;
+    focusRules ??= live.flatMap((p) => {
+      const css = isTag(p.el, "style") ? current(p.el.text?.value ?? { k: "?" }) : undefined;
+      if (css?.k !== "lit" || typeof css.v !== "string") return [];
+      return [...css.v.matchAll(/([^{}]*:focus(?!-within)[^{}]*)\{([^{}]*)\}/g)].filter(([, , body]) => SHOWS_FOCUS.test(body!)).map(([, selector]) => selector!.replace(/:focus(?:-visible)?/g, "").trim() || "*");
+    });
+    if (focusRules.some((s) => { const selector = parseSelector(s); return selector === undefined || matches(el, place.ancestors, selector, place.onPage) !== false; })) return;
+    const value = JSON.stringify(written(style, name)[0]);
+    add("W222", el, (say) => `${say(el)} has ${name}: ${value} in its style, which also beats the outline a :focus-visible rule in your CSS gives it, so people who use a keyboard may not see where they are. Remove it, or hide the outline in CSS and give :focus-visible another one. (WCAG 2.4.7)`, { unproven: true, hints: [{ kind: "unstyle", property: name }] });
+  }
+
+  /** W252: a box that scrolls, with nothing in it a keyboard can get to. */
+  function scrolls(place: Place): void {
+    const { el } = place;
+    if (!isHtml(el) || isTag(el, "body", "html", "textarea", "select", "iframe") || focusable(el) !== false || !place.known) return;
+    const style = styleOf(el);
+    if (style === undefined || !["overflow", "overflowY"].some((n) => { const each = written(style, n); return each.length > 0 && each.every((v) => /\b(?:auto|scroll)$/.test(v)); })) return;
+    if (!["height", "maxHeight", "blockSize", "maxBlockSize"].some((n) => written(style, n).some((v) => v !== "" && v !== "auto" && v !== "none"))) return;
+    if (place.inside.some((p) => focusable(p.el) !== false) || !(place.inside.length > 0 || says(el.text?.value) || says(el.attrs.get("textcontent")?.value))) return;
+    add("W252", el, (say) => `Can't prove that a keyboard can scroll ${say(el)}: nothing in it takes focus, and not every browser lets people get to a box that scrolls. Let it take focus and give it a name: tabIndex: 0, role: "group", ariaLabel: "Order history". (WCAG 2.1.1)`, { unproven: true });
   }
 
   /** The landmark an element always is; undefined when it isn't one for certain. */
@@ -454,8 +591,9 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
   function references(place: Place): void {
     const { el } = place;
     const shape = (key: string): string => key.replace(/\u0001[^\u0002]*\u0002/g, "*");
-    for (const name of isTag(el, "label") ? ["for", ...REFERENCES] : REFERENCES) {
+    for (const name of isTag(el, "label") ? ["for", ...REFERENCES] : isTag(el, "td", "th") ? ["headers", ...REFERENCES] : REFERENCES) {
       const p = el.attrs.get(name);
+      if (name === "headers") { headers(place); continue; }
       if (p === undefined || present(el, name) === false || (name === "aria-labelledby" && named.has(el))) continue;
       const values = alternatives(current(p.value));
       const literal = values.every((v) => v.k === "lit");
@@ -468,6 +606,19 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
       const prop = name === "for" ? "htmlFor" : name;
       add("W217", el, (say) => `${say(el)} has ${prop}, but nothing rendered here has ${shown}. Point it at an element on the page, or render that element. (WCAG 1.3.1)`, { unproven: !complete || !place.onPage, fromCaller: !place.onPage, attr: name });
     }
+  }
+
+  /** W217: the `headers` of a cell are other cells of its table. */
+  function headers(place: Place): void {
+    const { el } = place;
+    const value = el.attrs.get("headers")?.value;
+    const around = place.ancestors.find((a) => isTag(a, "table"));
+    const table = around !== undefined ? placeOf.get(around) : undefined;
+    if (value === undefined || table?.known !== true || present(el, "headers") === false) return;
+    const cells = table.inside.filter((p) => p.el !== el && isTag(p.el, "td", "th"));
+    const missing = alternatives(current(value)).flatMap((v) => (v.k === "lit" && typeof v.v === "string" ? v.v.split(/\s+/).filter(Boolean) : [])).find((id) => !cells.some((p) => mayHaveId(p.el, id)));
+    if (missing === undefined) return;
+    add("W217", el, (say) => `${say(el)} has headers: "${missing}", but no other cell of its table has that id, so screen readers can't say what heads it. Give the header cell id: "${missing}", or remove headers: th({ scope: "col" }, ...) is enough in most tables. (WCAG 1.3.1)`, { fromCaller: fromCaller(el, "headers"), attr: "headers" });
   }
 
   /** W218: what is hidden from screen readers can't take focus. */

@@ -328,6 +328,23 @@ export function refreshDelay(content: string): number | undefined {
   return seconds > 0 && seconds < 72000 ? seconds : undefined;
 }
 
+/** Roles ARIA has withdrawn, and what to use instead. */
+export const DEPRECATED_ROLES: Readonly<Record<string, string>> = { directory: "list" };
+
+/** The id a link in the page points at: `#content`; undefined for `#top`, a route (`#/guide`, `#!guide`) and any other address. */
+export function targetInPage(href: string): string | undefined {
+  const id = /^#([^/!].*)$/.exec(href.trim())?.[1];
+  if (id === undefined || id.toLowerCase() === "top" || id.startsWith(":~:")) return undefined;
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return id;
+  }
+}
+
+/** Whether a CSS `outline`, or its style or width, draws nothing. */
+export const drawsNoOutline = (outline: string): boolean => /(?:^|\s)(?:none|0(?:px)?)(?:\s|$)/.test(outline.trim());
+
 /** Whether a `track` gives captions; without a `kind` it is subtitles. */
 export const isCaptions = (kind: string | undefined): boolean => ["captions", "subtitles"].includes((kind ?? "subtitles").toLowerCase());
 

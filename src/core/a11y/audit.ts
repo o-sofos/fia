@@ -17,6 +17,7 @@ import { fiaMessage } from "../errors";
 import { hasHandler } from "../events/events";
 import {
   ARIA_ATTRS,
+  DEPRECATED_ROLES,
   FOCUS_ROLES,
   GROUPS,
   INT,
@@ -38,6 +39,7 @@ import {
   blocksZoom,
   cantBeNamed,
   contextOf,
+  drawsNoOutline,
   goesNowhere,
   implicitRoleOf,
   isCaptions,
@@ -48,6 +50,7 @@ import {
   refreshDelay,
   refuses,
   supports,
+  targetInPage,
   validAutofill,
   words,
 } from "./aria-data";
@@ -238,9 +241,6 @@ function showsSomething(el: Element): boolean {
   if (SHOWS_ITSELF.has(name) || (explicitRole(el) === "img" && accessibleName(el) !== "")) return true;
   return [...el.childNodes].some((n) => n.nodeType === 3 && clean(n.textContent ?? "") !== "");
 }
-
-/** An `outline` that draws nothing. */
-const REMOVED_OUTLINE = /(?:^|\s)(?:none|0(?:px)?)(?:\s|$)/;
 
 /** Whether a `:focus` rule changes something other than the outline that people can see. */
 function indicatesFocus(style: CSSStyleDeclaration): boolean {
@@ -556,6 +556,8 @@ const RULES: readonly RuleDef[] = [
           ctx.report(el, 'is an image button with no alt text. Add alt naming the action: input({ type: "image", src, alt: "Search" }).');
         } else if (name === "area" && has(el, "href") && !accessibleName(el)) {
           ctx.report(el, "is an image-map area with no alt text. Add alt naming where it links.");
+        } else if ((name === "embed" || (name === "object" && !el.textContent?.trim() && el.querySelector("img[alt]:not([alt=''])") === null)) && (explicitRole(el) ?? "img") === "img" && !accessibleName(el)) {
+          ctx.report(el, 'has no text alternative. Say what it holds: title: "Price list 2026 (PDF)".');
         } else if (explicitRole(el) === "img" && !accessibleName(el)) {
           ctx.report(el, 'has role="img" but no name. Add aria-label (or a <title> child for SVG), or aria-hidden: "true" if it is decorative.');
         } else if (name === "svg" && undecidedDrawing(el)) {
@@ -581,9 +583,10 @@ const RULES: readonly RuleDef[] = [
     code: "W203", id: "button-name", wcag: "4.1.2", level: "A",
     title: "Buttons have an accessible name",
     check(ctx) {
-      each(ctx, (el) => roleOf(el) === "button" && tag(el) !== "summary" && !(tag(el) === "input" && attr(el, "type") === "image"), (el) => {
+      each(ctx, (el) => roleOf(el) === "button" && !(tag(el) === "input" && attr(el, "type") === "image"), (el) => {
         if (!accessibleName(el)) {
-          ctx.report(el, 'has no accessible name, so screen readers announce only "button". Give it text (button("Save", onSave)), or an aria-label for an icon-only button: button({ "aria-label": "Close" }, () => icon()).');
+          if (tag(el) === "summary") ctx.report(el, 'has no accessible name, so screen readers can\'t say what it opens. Give it text: summary("Delivery times").');
+          else ctx.report(el, 'has no accessible name, so screen readers announce only "button". Give it text (button("Save", onSave)), or an aria-label for an icon-only button: button({ "aria-label": "Close" }, () => icon()).');
         }
       });
     },
@@ -726,6 +729,18 @@ const RULES: readonly RuleDef[] = [
           ctx.report(el, `has scope="${q(scope)}". Use "col", "row", "colgroup" or "rowgroup".`);
         }
       });
+      each(ctx, (el) => tag(el) === "th" && ["columnheader", "rowheader"].includes(roleHere(el)), (el) => {
+        if (!accessibleName(el) && ![...el.querySelectorAll("*")].some(focusable)) {
+          ctx.report(el, 'is a header cell with nothing in it, so screen readers announce a column or row with no name. Say what it is for (th("Actions")), or use td() for a corner that heads nothing.');
+        }
+      });
+      each(ctx, (el) => tag(el) === "table" && roleOf(el) === "table", (el) => {
+        const { rows, caption } = el as HTMLTableElement;
+        const [first] = rows;
+        const [cell, more] = first?.cells ?? [];
+        if (caption || cell === undefined || more !== undefined || tag(cell) !== "td" || !(Number(attr(cell, "colspan")) > 1) || !clean(cell.textContent ?? "")) return;
+        if ([...rows].slice(1).some((r) => r.cells.length > 1)) ctx.report(cell, 'is the title of the table, written as a cell across its first row, so screen readers read it as data and the table has no name. Use caption("...") first in table().');
+      });
     },
   },
   {
@@ -806,6 +821,12 @@ const RULES: readonly RuleDef[] = [
             ctx.report(el, `has ${name}="${q(value)}", but no element has id="${q(missing)}". Point it at an element on the page, or render the target first.`);
           }
         }
+        const heads = tag(el) === "td" || tag(el) === "th" ? attr(el, "headers")?.trim() : undefined;
+        const table = heads ? el.closest("table") : null;
+        if (!heads || table === null) continue;
+        const cells = new Set([...table.querySelectorAll("td, th")].filter((c) => c !== el && c.closest("table") === table).map((c) => attr(c, "id")));
+        const lost = heads.split(/\s+/).find((id) => !cells.has(id));
+        if (lost !== undefined) ctx.report(el, `has headers="${q(heads)}", but no other cell of its table has id="${q(lost)}", so screen readers can't say what heads it. Give the header cell that id, or remove headers: th({ scope: "col" }) is enough in most tables.`);
       }
     },
   },
@@ -875,14 +896,14 @@ const RULES: readonly RuleDef[] = [
       each(ctx, (el) => tabbable(el) && "style" in el, (el) => {
         const s = (el as HTMLElement).style;
         const outline = `${s.outline} ${s.outlineStyle} ${s.outlineWidth}`.trim();
-        if (REMOVED_OUTLINE.test(outline) && !s.boxShadow && !focusStyled(ctx, el)) {
+        if (drawsNoOutline(outline) && !s.boxShadow && !focusStyled(ctx, el)) {
           ctx.report(el, "removes its focus outline (outline: none) with no replacement, so keyboard users can't see where they are. Keep the outline, or show another indicator with :focus-visible in CSS.");
         }
       });
       if (!ctx.whole) return;
       for (const { sheet, rule } of focusRules(ctx.doc)) {
         const { selectorText: sel, style: st } = rule;
-        const removes = REMOVED_OUTLINE.test(`${st.outline} ${st.outlineStyle} ${st.outlineWidth}`.trim());
+        const removes = drawsNoOutline(`${st.outline} ${st.outlineStyle} ${st.outlineWidth}`);
         if (!removes || indicatesFocus(st)) continue;
         const owner =
           sheet.ownerNode ??
@@ -941,7 +962,7 @@ const RULES: readonly RuleDef[] = [
     code: "W225", id: "media-captions", wcag: "1.2.2", level: "A",
     title: "Videos have captions",
     check(ctx) {
-      each(ctx, (el) => tag(el) === "video" && !has(el, "muted"), (el) => {
+      each(ctx, (el) => tag(el) === "video" && !has(el, "muted") && !(el as HTMLVideoElement).muted, (el) => {
         const tracks = el.querySelectorAll("track");
         if (![...tracks].some((t) => isCaptions(attr(t, "kind") ?? undefined))) {
           ctx.report(el, 'is a video with no captions. Add a captions track inside it: track({ kind: "captions", src: "talk.vtt", srclang: "en", label: "English" }); mark a silent or decorative video muted.');
@@ -1075,6 +1096,15 @@ const RULES: readonly RuleDef[] = [
     check(ctx) {
       each(ctx, (el) => ROLES.has(explicitRole(el) ?? "") && el.namespaceURI === "http://www.w3.org/1999/xhtml", (el) => {
         const role = explicitRole(el)!;
+        const now = DEPRECATED_ROLES[role];
+        if (now !== undefined) {
+          ctx.report(el, `has role="${role}", which ARIA has withdrawn, so screen readers may ignore it. Use ${implicitRole(el) === now ? "no role: it is one already" : `role: "${now}"`}.`);
+          return;
+        }
+        if (isTransparent(role) && role !== "generic" && focusable(el)) {
+          ctx.report(el, `has role="${role}", which says it means nothing, but it takes focus, so browsers ignore the role. Remove the role, or what makes it take focus.`);
+          return;
+        }
         const allowed = allowedRoles(tag(el), reader(el), roleAround(el));
         if (allowed === undefined || allowed.has(role) || implicitRole(el) === role) return;
         ctx.report(el, `has role="${role}", which a <${tag(el)}> can't have${allowed.size > 0 ? ` (it can be ${[...allowed].join(", ")})` : ""}. The role hides what the element is and does. Remove it, or put it on a div or the element made for it.`);
@@ -1154,6 +1184,12 @@ const RULES: readonly RuleDef[] = [
         const why = goesNowhere(attr(el, "href")!);
         if (why !== undefined) ctx.report(el, `is a link with ${why}. Screen readers announce a link, and people expect to go somewhere: give it a real address (#top for the top of the page), or use button() for an action.`);
       });
+      // A skip link: the first thing people get to with Tab. Other `#names` may be routes
+      const [first] = ctx.whole ? ctx.elements.filter((el) => tabbable(el) && ctx.exposed(el)) : [];
+      if (first === undefined || tag(first) !== "a" || hasClickHandler(first)) return;
+      const id = targetInPage(attr(first, "href") ?? "");
+      if (id === undefined || byId(first, id) !== null || ctx.elements.some((el) => tag(el) === "a" && attr(el, "name") === id)) return;
+      ctx.report(first, `goes to "#${q(id)}", but nothing on the page has that id, so following it does nothing. Give the main content id: "${q(id)}".`);
     },
   },
   {
@@ -1191,6 +1227,35 @@ const RULES: readonly RuleDef[] = [
         return "both";
       };
       visit(ctx.doc.body);
+    },
+  },
+  {
+    code: "W251", id: "alt-repeats-text", wcag: "1.1.1", level: "best-practice",
+    title: "Alt text doesn't repeat the text next to it",
+    check(ctx) {
+      each(ctx, (el) => tag(el) === "img" && explicitRole(el) === undefined && !!attr(el, "alt")?.trim(), (el) => {
+        let around = el.parentElement;
+        while (around !== null && tag(around) !== "figure" && !LABELLED_ROLES.has(roleOf(around))) around = around.parentElement;
+        if (around === null) return;
+        const captions = tag(around) === "figure" ? around.querySelectorAll("figcaption") : undefined;
+        const text = captions === undefined ? visibleLabel(around, ctx) : captions.length === 1 ? visibleLabel(captions[0]!, ctx) : "";
+        const alt = clean(attr(el, "alt")!);
+        if (clean(text).toLowerCase() !== alt.toLowerCase()) return;
+        ctx.report(el, `has alt="${q(alt)}", which the ${captions === undefined ? roleOf(around) : "caption"} around it says already, so screen readers say it twice. ${captions === undefined ? "Use" : "Describe what the image shows, or use"} alt: "".`.replace("the caption around it", "its caption"));
+      });
+    },
+  },
+  {
+    code: "W252", id: "scroll-focus", wcag: "2.1.1", level: "A",
+    title: "A keyboard can scroll what scrolls",
+    check(ctx) {
+      each(ctx, (el) => !focusable(el) && !["body", "html", "select", "textarea"].includes(tag(el)), (el) => {
+        const s = ctx.style(el);
+        const scrolls = (overflow: string | undefined, size: number, room: number): boolean => (overflow === "auto" || overflow === "scroll") && room > 0 && size > room + 14;
+        if (!scrolls(s?.overflowY, el.scrollHeight, el.clientHeight) && !scrolls(s?.overflowX, el.scrollWidth, el.clientWidth)) return;
+        if ([...el.querySelectorAll("*")].some((c) => tabbable(c) && ctx.exposed(c))) return;
+        ctx.report(el, 'scrolls, but nothing in it takes focus, and not every browser lets people get to it with a keyboard. Let it take focus and give it a name: tabIndex: 0, role: "group", ariaLabel: "Order history".');
+      });
     },
   },
 ];

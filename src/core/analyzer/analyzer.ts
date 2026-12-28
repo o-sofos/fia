@@ -244,7 +244,7 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "W251" | "W252" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -347,8 +347,10 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *   (`ariaLabel: user.nickname ?? ""`). What a component
  *   leaves to its caller is reported at the call that doesn't settle it.
  * - **W233**: an accessible name that leaves out the visible text.
+ * - **W251**: alt text that repeats the text next to the image.
  * - **W213**, **W214**, **W217**, **W218**, **W225** and **W236** to **W243**:
  *   roles, ARIA attributes, ids, tables, media, links and landmarks.
+ * - **W252**: a box that scrolls, with nothing in it a keyboard can get to.
  * - **W207** to **W209**, **W227**, **W228**, **W231** and **W234**: the page's
  *   language, title, zoom, `main` and `h1`.
  * - **W250**: content of a page that is certainly outside every landmark.
@@ -356,7 +358,7 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *   keyboard can't, from running each handler for every element its event can
  *   start on: event delegation passes.
  * - **W222** and **W224**: a focus outline or a contrast that a style in the
- *   source certainly breaks.
+ *   source breaks. CSS files aren't read.
  * - **W249**: words a quick fix wrote for you to replace, still there.
  * - **W122**: a `// @fia-allow W203: reason` comment, which allows one
  *   accessibility rule on the next line, without a reason or a problem.

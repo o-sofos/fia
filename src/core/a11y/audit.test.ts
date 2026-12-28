@@ -671,3 +671,96 @@ describe("audit: roles, landmarks and links", () => {
     expect(codes(() => { header(() => p("x")); header(() => p("y")); })).toEqual(["W243"]);
   });
 });
+
+describe("audit: gaps axe-core covers", () => {
+  /** The codes reported for `markup` as the content of a page. */
+  const page = (markup: string): string[] => pageCodes((doc) => { doc.querySelector("main")!.insertAdjacentHTML("beforeend", markup); });
+
+  test("W225: a video muted by its property, which browsers don't write to the attribute", () => {
+    const only = (muted: boolean): string[] => {
+      const view = render(() => video({ src: "/bg.mp4", controls: true }));
+      const el = view.get<HTMLVideoElement>("video");
+      // happy-dom reflects `muted` to its attribute; browsers don't
+      Object.defineProperty(el, "muted", { value: muted });
+      expect(el.hasAttribute("muted")).toBe(false);
+      try {
+        return audit(view.container).map((v) => v.code);
+      } finally {
+        view.dispose();
+      }
+    };
+    expect(only(true)).toEqual([]);
+    expect(only(false)).toEqual(["W225"]);
+  });
+
+  test("W201: objects and embeds say what they hold", () => {
+    expect(page('<object data="/a.pdf"></object>')).toEqual(["W201"]);
+    expect(page('<embed src="/a.pdf">')).toEqual(["W201"]);
+    expect(page('<object data="/a.pdf" title="Price list"></object><embed src="/a.pdf" title="Price list">')).toEqual([]);
+    expect(page('<object data="/a.pdf"><a href="/a.pdf">Price list (PDF)</a></object>')).toEqual([]);
+  });
+
+  test("W203: a summary says what it opens", () => {
+    expect(page('<details><summary><svg aria-hidden="true"></svg></summary><p>Two days</p></details>')).toEqual(["W203"]);
+    expect(page("<details><summary>Delivery</summary><p>Two days</p></details>")).toEqual([]);
+  });
+
+  test("W213: header cells have text, and a title is a caption", () => {
+    const table = (head: string, before = ""): string => `<table>${before}<tbody><tr>${head}<th>Price</th></tr><tr><td>A</td><td>5</td></tr></tbody></table>`;
+    expect(page(table("<th></th>"))).toEqual(["W213"]);
+    expect(page(table("<td></td>"))).toEqual([]);
+    expect(page(table('<th aria-label="Name"></th>'))).toEqual([]);
+    expect(page(table("<th>Name</th>", '<tr><td colspan="2">Prices</td></tr>'))).toEqual(["W213"]);
+    expect(page(table("<th>Name</th>", "<caption>Prices</caption>"))).toEqual([]);
+  });
+
+  test("W217: headers names cells of the same table", () => {
+    const table = (headers: string): string => `<table><tbody><tr><th id="price">Price</th></tr><tr><td headers="${headers}">5</td></tr></tbody></table>`;
+    expect(page(table("cost"))).toEqual(["W217"]);
+    expect(page(`<p id="cost">Cost</p>${table("price cost")}`)).toEqual(["W217"]);
+    expect(page(table("price"))).toEqual([]);
+  });
+
+  test("W236: withdrawn roles, and none on something that takes focus", () => {
+    expect(page('<ul role="directory"><li>a</li></ul>')).toEqual(["W236"]);
+    expect(page('<ul role="none" tabindex="0"><li>a</li></ul>')).toEqual(["W236"]);
+    expect(page('<ul role="none"><li>a</li></ul>')).toEqual([]);
+  });
+
+  test("W242: a skip link goes somewhere", () => {
+    const skip = (href: string, id: string): string[] =>
+      pageCodes((doc) => {
+        doc.body.insertAdjacentHTML("afterbegin", `<a href="${href}">Skip to content</a>`);
+        doc.querySelector("main")!.id = id;
+      });
+    expect(skip("#content", "main")).toEqual(["W242"]);
+    expect(skip("#content", "content")).toEqual([]);
+    // Not a skip link: an address the app may handle itself
+    expect(page('<a href="/a">A</a><a href="#about">About</a>')).toEqual([]);
+  });
+
+  test("W251: alt text that repeats the text next to it", () => {
+    expect(page('<a href="/a"><img src="/h.png" alt="Home"> home</a>')).toEqual(["W251"]);
+    expect(page('<a href="/a"><img src="/h.png" alt=""> Home</a><a href="/b"><img src="/b.png" alt="Shop"></a>')).toEqual([]);
+    expect(page('<figure><img src="/t.jpg" alt="Our team"><figcaption>Our team</figcaption></figure>')).toEqual(["W251"]);
+    expect(page('<figure><img src="/t.jpg" alt="Six people on a roof"><figcaption>Our team</figcaption></figure>')).toEqual([]);
+  });
+
+  test("W252: a box that scrolls lets a keyboard in", () => {
+    const box = (attrs: string, content: string, height = 400): string[] => {
+      const view = render(() => div());
+      try {
+        view.container.innerHTML = `<div id="box" style="overflow-y: auto; height: 100px" ${attrs}>${content}</div>`;
+        // happy-dom has no layout
+        Object.defineProperties(view.get("#box"), { scrollHeight: { value: height }, clientHeight: { value: 100 } });
+        return audit(view.container).map((v) => v.code);
+      } finally {
+        view.dispose();
+      }
+    };
+    expect(box("", "<p>Long</p>")).toEqual(["W252"]);
+    expect(box('tabindex="0" role="group" aria-label="Orders"', "<p>Long</p>")).toEqual([]);
+    expect(box("", '<a href="/a">Order 1</a>')).toEqual([]);
+    expect(box("", "<p>Short</p>", 100)).toEqual([]);
+  });
+});
