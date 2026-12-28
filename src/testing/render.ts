@@ -42,10 +42,24 @@ export interface RenderResult {
  *
  * @example
  * ```ts
- * const view = render(() => Counter());
+ * import { render, fire } from "@fia/core/testing";
+ * import { $, Mut, button } from "fia";
+ *
+ * const count = $(Mut(0));
+ * const view = render(() => button($(() => `Clicked ${count.value}`), () => count.value++));
  * fire.click(view.get("button"));
- * expect(view.text()).toContain("1");
+ * const text = view.text(); // "Clicked 1"
  * view.dispose();
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { render } from "@fia/core/testing";
+ * import { p } from "fia";
+ *
+ * const host = document.createElement("section");
+ * const view = render(() => p("Mounted"), { container: host }); // into your own element
+ * view.dispose(); // removes the UI from host, but not host itself
  * ```
  */
 export function render(ui: () => unknown, options: { container?: HTMLElement } = {}): RenderResult {
@@ -87,8 +101,22 @@ export function render(ui: () => unknown, options: { container?: HTMLElement } =
  *
  * @example
  * ```ts
+ * import { render, nextFrame } from "@fia/core/testing";
+ * import { div } from "fia";
+ *
  * const view = render(() => div((el, onMount) => onMount(() => el.focus())));
  * await nextFrame(); // onMount callbacks have run
+ * view.dispose();
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { render, nextFrame } from "@fia/core/testing";
+ * import { p } from "fia";
+ *
+ * const view = render(() => p("Hello"));
+ * await nextFrame(); // the first frame has been painted
+ * view.dispose();
  * ```
  */
 export function nextFrame(): Promise<void> {

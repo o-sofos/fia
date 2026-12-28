@@ -67,12 +67,9 @@ export function resourcesInFlight(): number {
  *
  * @example
  * ```ts
- * const userId = $(Mut(1));
- * const user = resource(userId, (id, signal) =>
- *   tryAsync(
- *     () => fetch(`/api/users/${id}`, { signal }).then((r) => r.json() as Promise<User>),
- *     () => "network" as const,
- *   ),
+ * type User = { name: string; avatarUrl: string };
+ * const user = resource((signal) =>
+ *   tryAsync(() => fetch("/api/me", { signal }).then((r) => r.json() as Promise<User>)),
  * );
  *
  * Match(user, "status", {
@@ -80,8 +77,40 @@ export function resourcesInFlight(): number {
  *   ready: (u) => p($(() => u.value.data.name)),
  *   error: (u) => p($(() => `Failed: ${u.value.error}`)),
  * });
+ * ```
  *
+ * @example
+ * ```ts
+ * // A source: the fetcher runs again whenever `userId` changes
+ * type User = { name: string };
+ * const userId = $(Mut(1));
+ * const user = resource(userId, (id, signal) =>
+ *   tryAsync(
+ *     () => fetch(`/api/users/${id}`, { signal }).then((r) => r.json() as Promise<User>),
+ *     () => "network" as const,
+ *   ),
+ * );
  * userId.value = 2; // aborts request 1, loads user 2
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A plain fetcher: any value or promise, no Result needed
+ * type Time = { now: number };
+ * const time = resource((signal) =>
+ *   fetch("/api/time", { signal }).then((r) => r.json() as Promise<Time>),
+ * );
+ * time.refetch(); // runs the fetcher again
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A source with a plain fetcher
+ * const city = $(Mut("Paris"));
+ * const weather = resource(city, (name, signal) =>
+ *   fetch(`/api/weather?city=${name}`, { signal }).then((r) => r.json() as Promise<{ tempC: number }>),
+ * );
+ * city.value = "Rome"; // aborts the request in flight, loads Rome
  * ```
  */
 export function resource<T, E>(

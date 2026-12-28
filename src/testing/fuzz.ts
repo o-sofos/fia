@@ -41,9 +41,21 @@ export interface Rng {
  *
  * @example
  * ```ts
+ * import { rng } from "@fia/core/testing";
+ *
  * const r = rng(42);
  * const size = r.int(10);
  * const order = r.shuffle([1, 2, 3]);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { rng } from "@fia/core/testing";
+ *
+ * const r = rng(7);
+ * const event = r.weighted([[3, "click"], [1, "keydown"]]); // "click" about three times in four
+ * const enabled = r.bool(0.9);
+ * const pick = r.pick(["Ada", "Grace", "Linus"]);
  * ```
  */
 export function rng(seed: number): Rng {
@@ -103,11 +115,28 @@ export function rng(seed: number): Rng {
  *
  * @example
  * ```ts
- * checkProperty("property: a list renders every item", {
- *   generate: (r) => Array.from({ length: r.int(30) }, (_, i) => i),
- *   check: (items) => expect(items.length).toBeLessThan(31),
+ * import { checkProperty, expectAccessible, render, shrinkArray } from "@fia/core/testing";
+ * import { button, div } from "fia";
+ *
+ * checkProperty("property: a view of any number of buttons is accessible", {
+ *   generate: (r) => Array.from({ length: r.int(30) }, (_, i) => `Item ${i + 1}`),
+ *   check: (labels) => {
+ *     const view = render(() => div(() => {
+ *       for (const label of labels) button(label, () => {});
+ *     }));
+ *     expectAccessible(view); // throws with every violation, if any
+ *     view.dispose();
+ *   },
  *   shrink: shrinkArray, // tries shorter lists first
  * });
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { shrinkArray, shrinkInt } from "@fia/core/testing";
+ *
+ * [...shrinkArray([3, 1, 2])]; // [1, 2], [3, 2], [3, 1]: each list with one element removed
+ * [...shrinkArray([40, 7], (n) => shrinkInt(n))]; // also shrinks each element
  * ```
  */
 export function* shrinkArray<T>(items: readonly T[], shrinkItem?: (item: T) => Iterable<T>): Generator<T[]> {
@@ -134,7 +163,16 @@ export function* shrinkArray<T>(items: readonly T[], shrinkItem?: (item: T) => I
  *
  * @example
  * ```ts
- * [...shrinkInt(40)]; // smaller candidates, e.g. 0, 20, 30, 39
+ * import { shrinkInt } from "@fia/core/testing";
+ *
+ * [...shrinkInt(40)]; // 0, 20, 30, 35, 38, 39
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { shrinkInt } from "@fia/core/testing";
+ *
+ * [...shrinkInt(9, 5)]; // toward 5 instead of 0: 5, 7, 8
  * ```
  */
 export function* shrinkInt(n: number, toward = 0): Generator<number> {
@@ -204,13 +242,40 @@ function describeError(e: unknown): string {
  *
  * @example
  * ```ts
- * checkProperty("property: sum is order-independent", {
- *   generate: (r) => Array.from({ length: r.int(20) }, () => r.int(19) - 9),
- *   check: (xs) => {
- *     const total = xs.reduce((a, b) => a + b, 0);
- *     expect([...xs].reverse().reduce((a, b) => a + b, 0)).toBe(total);
+ * import { checkProperty, fire, render, trackLeaks } from "@fia/core/testing";
+ * import { $, Mut, button } from "fia";
+ *
+ * checkProperty("property: a view disposes everything it created", {
+ *   runs: 50,
+ *   generate: (r) => r.int(10), // how many clicks to fire
+ *   check: (clicks) => {
+ *     const leaks = trackLeaks();
+ *     const count = $(Mut(0));
+ *     const view = render(() => button($(() => `Clicked ${count.value}`), () => count.value++));
+ *     const el = view.get("button");
+ *     for (let i = 0; i < clicks; i++) fire.click(el);
+ *     view.dispose();
+ *     leaks.expectNone(); // throws, with creation stacks, if an effect or computed is still subscribed
  *   },
- *   shrink: shrinkArray,
+ *   show: (clicks) => `${clicks} clicks`,
+ * });
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { checkProperty, expectAccessible, render } from "@fia/core/testing";
+ * import { button } from "fia";
+ *
+ * checkProperty("property: every button label is accessible", {
+ *   runs: 50, // cases to try
+ *   seed: 1, // base seed; FIA_FUZZ_SEED overrides it to replay a failure
+ *   generate: (r) => r.pick(["Save", "Send", "Delete", "Close"]),
+ *   check: (label) => {
+ *     const view = render(() => button(label, () => {}));
+ *     expectAccessible(view);
+ *     view.dispose();
+ *   },
+ *   show: (label) => JSON.stringify(label),
  * });
  * ```
  */
