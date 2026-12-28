@@ -17,7 +17,19 @@ import { disposeDocument } from "../core/elements/DocumentElementFactory";
  *
  * @example
  * ```ts
- * afterEach(() => resetDom()); // when your runner has no Fia preload
+ * import { resetDom } from "@fia/core/testing";
+ *
+ * // In your runner's beforeEach hook, when it has no Fia preload:
+ * resetDom();
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { render, resetDom } from "@fia/core/testing";
+ *
+ * const view = render(() => button("Save", () => {}));
+ * view.dispose();
+ * resetDom(); // empties <body> and <head> and clears the attributes on <html>
  * ```
  */
 export function resetDom(): void {
@@ -37,8 +49,20 @@ export function resetDom(): void {
  *
  * @example
  * ```ts
- * afterEach(() => {
- *   assertRuntimeIdle(); // fails the test that left a batch open or an effect queued
+ * import { assertRuntimeIdle } from "@fia/core/testing";
+ *
+ * // In your runner's afterEach hook: fails the test that left a batch open or an effect queued
+ * assertRuntimeIdle();
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { assertRuntimeIdle } from "@fia/core/testing";
+ *
+ * const count = $(Mut(0));
+ * batch(() => {
+ *   count.value = 1;
+ *   assertRuntimeIdle(); // throws: the batch is still open (batch depth is 1)
  * });
  * ```
  */

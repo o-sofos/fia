@@ -526,15 +526,27 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  * @returns The problems found, in file and position order
  *
  * @example
- * ```ts nocheck
+ * ```ts
  * import { API } from "typescript/unstable/async";
  * import { SyntaxKind } from "typescript/unstable/ast";
- * import { check, formatProblem } from "@fia/core/analyzer";
+ * import { check, formatProblem } from "fia/analyzer";
  *
- * const api = new API({ cwd: process.cwd() });
+ * const api = new API({ cwd: "." });
  * const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
  * await api.close();
  * for (const problem of problems) console.error(formatProblem(problem));
+ * ```
+ * @example
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { check } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * // Only the accessibility problems the source proves; leave out Result-style throws (W110, W111)
+ * const proven = await check({ api, SyntaxKind, project: "tsconfig.json", accessibility: "proven", strictErrors: false });
+ * await api.close();
+ * console.log(`${proven.length} problems the source proves`);
  * ```
  */
 export async function check(options: CheckOptions): Promise<CheckProblem[]> {
@@ -554,10 +566,30 @@ export async function check(options: CheckOptions): Promise<CheckProblem[]> {
  * @returns The problems, the files checked and the calls it couldn't follow
  *
  * @example
- * ```ts nocheck
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { checkProject, formatProblem, formatSummary } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
  * const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json" });
- * for (const problem of report.problems) console.error(formatProblem(problem, process.cwd()));
- * console.log(formatSummary(report, process.cwd()));
+ * await api.close();
+ * for (const problem of report.problems) console.error(formatProblem(problem));
+ * console.log(formatSummary(report));
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { checkProject } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * // The HTML file the app is mounted into: lookups are compared with its elements too
+ * const page = `<!doctype html><html lang="en"><body><div id="app"></div></body></html>`;
+ * const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json", pages: [page] });
+ * await api.close();
+ * for (const { selector, why } of report.lookups) console.log(`not checked: ${selector} (${why})`);
  * ```
  */
 export async function checkProject(options: CheckOptions): Promise<CheckReport> {
@@ -650,16 +682,35 @@ export interface CheckFileOptions {
  * @returns The file's problems, in position order
  *
  * @example
- * ```ts nocheck
- * import { API } from "typescript/async";
- * import { SyntaxKind } from "typescript/ast";
- * import { checkFile } from "@fia/core/analyzer";
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { checkFile, formatProblem } from "fia/analyzer";
  *
- * const api = await API.fromLSPConnection({ pipe }); // the editor's language server
- * const snapshot = await api.getCurrentLanguageServerSnapshot();
- * const project = await snapshot.getDefaultProjectForFile(fileName);
- * if (project) for (const problem of await checkFile({ project, SyntaxKind, file: fileName })) show(problem);
+ * const api = new API({ cwd: "." });
+ * const snapshot = await api.updateSnapshot({ openProject: "tsconfig.json" });
+ * const project = snapshot.getProjects()[0]!;
+ * for (const problem of await checkFile({ project, SyntaxKind, file: "/project/src/app.ts" })) console.error(formatProblem(problem));
  * await snapshot.dispose();
+ * await api.close();
+ * ```
+ * @example
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { CheckCache, checkFile } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * const snapshot = await api.updateSnapshot({ openProject: "tsconfig.json" });
+ * const project = snapshot.getProjects()[0]!;
+ * const cache = new CheckCache();
+ * // the editor runs this on every change; the second check reuses what the first kept
+ * const file = "/project/src/app.ts";
+ * await checkFile({ project, SyntaxKind, file, cache });
+ * const problems = await checkFile({ project, SyntaxKind, file, cache, accessibility: "proven" });
+ * console.log(problems.map((p) => p.code).join(", "));
+ * await snapshot.dispose();
+ * await api.close();
  * ```
  */
 export async function checkFile(options: CheckFileOptions): Promise<CheckProblem[]> {
@@ -699,12 +750,35 @@ export interface CheckHover {
  * @returns What to show, or undefined where there is nothing to say
  *
  * @example
- * ```ts nocheck
- * const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column: 6 });
- * // hover.lines, on the onclick of a list:
- * // `click` · Fia's one listener on `document` calls it
- * // Hears it from `<ul>`, and from `<li>` and `<button>` inside.
- * // Keyboard: Enter or Space on `<button>`.
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { explain } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * const snapshot = await api.updateSnapshot({ openProject: "tsconfig.json" });
+ * const project = snapshot.getProjects()[0]!;
+ * const hover = await explain({ project, SyntaxKind, file: "/project/src/app.ts", line: 12, column: 6 });
+ * console.log(hover?.lines.join("\n") ?? "nothing to say here");
+ * // e.g. "Hears it from <ul>, and from <li> and <button> inside."
+ * await snapshot.dispose();
+ * await api.close();
+ * ```
+ * @example
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { CheckCache, explain } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * const snapshot = await api.updateSnapshot({ openProject: "tsconfig.json" });
+ * const project = snapshot.getProjects()[0]!;
+ * const cache = new CheckCache();
+ * // line and column are 1-based; the result is undefined where there is nothing to say
+ * const hover = await explain({ project, SyntaxKind, file: "/project/src/app.ts", cache, line: 8, column: 3 });
+ * for (const line of hover?.lines ?? []) console.log(line);
+ * await snapshot.dispose();
+ * await api.close();
  * ```
  */
 export async function explain(options: CheckFileOptions & { readonly line: number; readonly column: number }): Promise<CheckHover | undefined> {
@@ -732,9 +806,32 @@ export async function explain(options: CheckFileOptions & { readonly line: numbe
  * @returns One line of text, then one for each related place and each fix
  *
  * @example
- * ```ts nocheck
- * for (const problem of await check(options)) console.error(formatProblem(problem, process.cwd()));
- * // app.ts:7:5 - error W104: [Fia W104] count.value is read once while rendering, ...
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { check, formatProblem } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
+ * await api.close();
+ * for (const problem of problems) console.error(formatProblem(problem, "/project"));
+ * ```
+ * @example
+ * ```ts
+ * import { formatProblem, type CheckProblem } from "fia/analyzer";
+ *
+ * const problem: CheckProblem = {
+ *   code: "W104",
+ *   file: "/project/src/app.ts",
+ *   line: 7,
+ *   column: 5,
+ *   endLine: 7,
+ *   endColumn: 11,
+ *   message: "[Fia W104] count.value is read once while rendering",
+ *   fixes: [{ title: "Pass the signal itself: count", applicability: "safe", edits: [] }],
+ * };
+ * console.error(formatProblem(problem, "/project"));
+ * // /project/src/app.ts:7:5 - error W104: [Fia W104] count.value is read once while rendering
  * //   fix: Pass the signal itself: count
  * ```
  */
@@ -758,10 +855,25 @@ export function formatProblem(problem: CheckProblem, cwd?: string): string {
  * @returns One line of text, then up to two for each kind of call it couldn't follow
  *
  * @example
- * ```ts nocheck
- * console.log(formatSummary(await checkProject(options), process.cwd()));
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { checkProject, formatSummary } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * console.log(formatSummary(await checkProject({ api, SyntaxKind, project: "tsconfig.json" })));
  * // fia-analyzer: no problems in 14 files
  * //   not seen: the content of 2 calls the project's source doesn't show: Icon, Chart (first at src/App.ts:12:5)
+ * await api.close();
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { formatSummary } from "fia/analyzer";
+ *
+ * // Paths in the summary are printed relative to the second argument
+ * const report = { problems: [], files: ["/project/src/App.ts"], unfollowed: [], lookups: [] };
+ * console.log(formatSummary(report, "/project")); // fia-analyzer: no problems in 1 file
  * ```
  */
 export function formatSummary(report: CheckReport, cwd?: string): string {
@@ -804,11 +916,23 @@ export function formatSummary(report: CheckReport, cwd?: string): string {
  * @returns The new text
  *
  * @example
- * ```ts nocheck
- * const problems = await checkFile({ project, SyntaxKind, file });
- * // the changes that need nobody's judgement
- * const safe = problems.flatMap((p) => p.fixes?.find((f) => f.applicability === "safe")?.edits ?? []);
- * await writeFile(file, applyEdits(source, safe));
+ * ```ts
+ * import { applyEdits, type CheckEdit } from "fia/analyzer";
+ *
+ * const source = "const greeting = 'hi';\n";
+ * // replace 'hi' (columns 18 to 22, the end just past it) with "hello"
+ * const edits: CheckEdit[] = [{ line: 1, column: 18, endLine: 1, endColumn: 22, text: '"hello"' }];
+ * console.log(applyEdits(source, edits)); // const greeting = "hello";
+ * ```
+ * @example
+ * ```ts
+ * import { applyEdits, type CheckProblem } from "fia/analyzer";
+ *
+ * // Apply the safe fix of every problem in one file, given the file's text
+ * function fixSafely(source: string, problems: readonly CheckProblem[]): string {
+ *   const edits = problems.flatMap((p) => p.fixes?.find((f) => f.applicability === "safe")?.edits ?? []);
+ *   return applyEdits(source, edits);
+ * }
  * ```
  */
 export function applyEdits(source: string, edits: readonly CheckEdit[]): string {

@@ -15,10 +15,29 @@ import { audit, type AuditOptions } from "../core/a11y/audit";
  *
  * @example
  * ```ts
- * const view = render(() => App());
- * expectAccessible(view);                       // WCAG 2.2 AA
- * expectAccessible(view, { level: "AAA" });     // stricter contrast
+ * import { render, expectAccessible } from "@fia/core/testing";
+ * import { button, main } from "fia";
+ *
+ * const view = render(() => main(() => button("Save", () => {})));
+ * expectAccessible(view); // WCAG 2.2 AA
  * view.dispose();
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { render, expectAccessible } from "@fia/core/testing";
+ * import { button } from "fia";
+ *
+ * const view = render(() => button("Save", () => {}));
+ * expectAccessible(view, { level: "AAA" }); // stricter contrast
+ * view.dispose();
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { expectAccessible } from "@fia/core/testing";
+ *
+ * expectAccessible(document); // also checks the page: <html lang>, <title>, landmarks
  * ```
  *
  * @param target - What to check: a `render()` result, an element or a document

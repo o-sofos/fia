@@ -215,10 +215,23 @@ let currentOwner: Owner | undefined = undefined;
  *
  * @example
  * ```ts
+ * const delay = $(Mut(1000));
  * $e(() => {
- *   const id = setInterval(tick, delay.value);
- *   onCleanup(() => clearInterval(id));
+ *   const id = setInterval(() => console.log("tick"), delay.value);
+ *   onCleanup(() => clearInterval(id)); // runs before the effect re-runs
  * });
+ * ```
+ *
+ * @example
+ * ```ts
+ * // Inside a root: runs when the root is disposed
+ * const stop = root((dispose) => {
+ *   const onResize = () => console.log(window.innerWidth);
+ *   window.addEventListener("resize", onResize);
+ *   onCleanup(() => window.removeEventListener("resize", onResize));
+ *   return dispose;
+ * });
+ * stop(); // removes the listener
  * ```
  */
 export function onCleanup(fn: () => void): void {
@@ -241,11 +254,22 @@ export function getOwner(): Owner | undefined {
  *
  * @example
  * ```ts
+ * const count = $(Mut(0));
  * const stop = root((dispose) => {
  *   $e(() => console.log(count.value));
  *   return dispose;
  * });
  * stop(); // the effect stops
+ * ```
+ *
+ * @example
+ * ```ts
+ * // The root's return value is what `root` returns
+ * const count = $(Mut(0));
+ * const area = root(() => $(() => count.value * count.value));
+ * console.log(area.value); // 0
+ * count.value = 3;
+ * console.log(area.value); // 9
  * ```
  */
 export function root<T>(fn: (dispose: () => void) => T): T {
@@ -311,13 +335,19 @@ export interface ContextKey<T, HasDefault extends boolean = boolean> {
  *
  * @example
  * ```ts
- * type Theme = "light" | "dark";
- * const ThemeContext = createContext<Theme>("Theme", "light");
- * const UserContext = createContext<User>("User");
+ * // Without a default: reads give `T | undefined`
+ * const UserContext = createContext<{ name: string }>("User");
+ * provide(UserContext, { name: "Ada" }, () => {
+ *   const user = useContext(UserContext); // { name: string } | undefined
+ * });
+ * ```
  *
- * provide(UserContext, currentUser, () => {
- *   const user = useContext(UserContext);   // User | undefined
- *   const theme = useContext(ThemeContext); // "light": the default
+ * @example
+ * ```ts
+ * // With a default: reads always give `T`
+ * const ThemeContext = createContext<"light" | "dark">("Theme", "light");
+ * provide(ThemeContext, "dark", () => {
+ *   const theme = useContext(ThemeContext); // "dark"
  * });
  * ```
  */
@@ -340,10 +370,20 @@ export function createContext<T>(name: string, ...rest: [] | [T]): ContextKey<T,
  * @example
  * ```ts
  * const ThemeContext = createContext<"light" | "dark">("Theme", "light");
- *
+ * function Toolbar() {
+ *   const theme = useContext(ThemeContext); // "dark" when provided
+ *   p(`Theme: ${theme}`);
+ * }
  * provide(ThemeContext, "dark", () => {
- *   Toolbar(); // useContext(ThemeContext) is "dark" in here
+ *   Toolbar();
  * });
+ * ```
+ *
+ * @example
+ * ```ts
+ * // `provide` returns what `fn` returns
+ * const UserContext = createContext<string>("User", "guest");
+ * const greeting = provide(UserContext, "Ada", () => `Hello, ${useContext(UserContext)}`);
  * ```
  */
 export function provide<T, R>(context: ContextKey<T>, value: NoInfer<T>, fn: () => R): R {
@@ -391,10 +431,31 @@ export function reportError(owner: Owner | undefined, error: unknown): boolean {
  *
  * @example
  * ```ts
+ * // A key with a default: the result is always T
+ * const ThemeContext = createContext<"light" | "dark">("Theme", "light");
+ * function Page() {
+ *   const theme = useContext(ThemeContext); // "light" when nothing provides it
+ *   p(`Theme: ${theme}`);
+ * }
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A key without a default: the result may be undefined
+ * const UserContext = createContext<{ name: string; avatarUrl: string }>("User");
  * function Avatar() {
- *   const user = useContext(UserContext); // User | undefined when created without a default
+ *   const user = useContext(UserContext); // undefined outside a provide
  *   if (!user) return p("Sign in");
  *   return img({ src: user.avatarUrl, alt: user.name });
+ * }
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A key whose default is only known at run time (a boolean): T | undefined
+ * import type { ContextKey } from "fia";
+ * function readTheme(key: ContextKey<"light" | "dark", boolean>) {
+ *   return useContext(key); // "light" | "dark" | undefined
  * }
  * ```
  */
@@ -415,10 +476,20 @@ export function useContext<T>(context: ContextKey<T>): T | undefined {
  *
  * @example
  * ```ts
+ * const query = $(Mut("fia"));
+ * const settings = $(Mut("en"));
  * $e(() => {
  *   // Re-runs when `query` changes, not when `settings` does
- *   search(query.value, untrack(() => settings.value));
+ *   console.log(query.value, untrack(() => settings.value));
  * });
+ * ```
+ *
+ * @example
+ * ```ts
+ * // In a computed: it updates when `price` changes, not when `taxRate` does
+ * const price = $(Mut(10));
+ * const taxRate = $(Mut(0.2));
+ * const total = $(() => price.value * untrack(() => taxRate.value));
  * ```
  */
 export function untrack<T>(fn: () => T): T {
@@ -634,11 +705,25 @@ function cleanupSubscriber(sub: Subscriber): void {
  *
  * @example
  * ```ts
+ * const count = $(Mut(0));
+ * const name = $(Mut("Ada"));
+ * $e(() => console.log(`${count.value} ${name.value}`));
  * batch(() => {
  *   count.value = 1;
  *   name.value = "John";
  * });
- * // Effects run only once here
+ * // The effect logged once, after both writes: "1 John"
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A nested batch waits for the outermost one to finish
+ * const width = $(Mut(100));
+ * const height = $(Mut(50));
+ * batch(() => {
+ *   batch(() => (width.value = 200)); // nothing runs yet
+ *   height.value = 120;
+ * }); // effects run here, once
  * ```
  */
 export function batch(fn: () => void): void {
@@ -662,10 +747,19 @@ export function batch(fn: () => void): void {
  *
  * @example
  * ```ts
+ * const count = $(Mut(0));
  * const stop = $e(() => {
  *   document.title = `Count: ${count.value}`;
  * });
  * stop(); // never runs again
+ * ```
+ *
+ * @example
+ * ```ts
+ * // Runs at once, then again on every change
+ * const online = $(Mut(true));
+ * $e(() => console.log(online.value ? "back online" : "offline")); // logs "back online"
+ * online.value = false; // logs "offline"
  * ```
  */
 export function $e(fn: EffectFn): () => void {
@@ -1109,13 +1203,23 @@ function createComputed<T>(compute: () => T): Signal<T> {
  * ```ts
  * const selected = $(Mut(0));
  * const isSelected = selector(selected);
+ * const rows = $(Shallow([{ id: 1, label: "one" }, { id: 7, label: "seven" }]));
  *
- * Each(() => rows, (row) => {
+ * Each(() => rows.value, (row) => {
  *   tr({ class: $(() => (isSelected(row.id) ? "danger" : "")) }, () => {
  *     td(row.label);
  *   });
  * });
  * selected.value = 7; // updates the row that was selected and row 7, no others
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A selector over a function: `isActive` tracks each key it is asked about
+ * const route = $(Mut("home"));
+ * const isActive = selector(() => route.value);
+ * p($(() => (isActive("home") ? "Home (current)" : "Home")));
+ * route.value = "about"; // only the "home" and "about" links update
  * ```
  */
 export function selector<T>(source: () => T): (key: T) => boolean {
@@ -1188,7 +1292,15 @@ export type Mutable<T> = { value: T;[MUTABLE]: true };
  * count.value++; // ✅
  *
  * const fixed = $(0);
- * fixed.value++; // ❌ compile error; throws at runtime
+ * // fixed.value++; // ❌ compile error: $(0) has no writable value, and it throws at runtime
+ * ```
+ *
+ * @example
+ * ```ts
+ * // Mut on an object: a store whose top-level keys are all writable
+ * const user = $(Mut({ name: "Ada", age: 36 }));
+ * user.age++;
+ * user.name = "Grace";
  * ```
  */
 export function Mut<T>(value: T): Mutable<T> {
@@ -1208,6 +1320,14 @@ export type ShallowValue<T> = { value: T; [SHALLOW]: true };
  * ```ts
  * const rows = $(Shallow<Array<{ id: number }>>([]));
  * rows.value = [...rows.value, { id: 1 }]; // ✅ replaces reference, no deep Proxy
+ * ```
+ *
+ * @example
+ * ```ts
+ * // Effects still track the signal: assign a new array to update them
+ * const selectedRows = $(Shallow<number[]>([]));
+ * $e(() => console.log(`${selectedRows.value.length} selected`));
+ * selectedRows.value = [1, 4]; // logs "2 selected"
  * ```
  */
 export function Shallow<T>(value: T): ShallowValue<T> {
@@ -1740,14 +1860,92 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
  *
  * @example
  * ```ts
+ * // A computed: recomputed when count changes, cached until then
  * const count = $(Mut(0));
- * count.value++;
- *
  * const double = $(() => count.value * 2);
+ * p($(() => `Double: ${double.value}`));
+ * ```
  *
+ * @example
+ * ```ts
+ * // A shallow writable signal: replace the array, don't mutate it
+ * const rows = $(Shallow<{ id: number }[]>([]));
+ * rows.value = [...rows.value, { id: 1 }];
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A writable signal holding a Result
+ * import type { Result } from "fia";
+ * const parsed = $(Mut<Result<number, string>>(ok(1)));
+ * parsed.value = err("not a number");
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A read-only signal holding a Result
+ * const lookup = $(ok("Ada"));
+ * // lookup.value = err("gone"); // ❌ compile error: without Mut(), a Result signal is read-only
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A writable primitive
+ * const name = $(Mut("Ada"));
+ * name.value = "Grace";
+ * ```
+ *
+ * @example
+ * ```ts
+ * // Computed text keeps its pattern: this is a Signal<`row-${number}`>
+ * const row = $(Mut(1));
+ * const id = $(() => `row-${row.value}`);
+ * p("Selected", { id });
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A writable array: a store whose array methods update it
+ * const todos = $(Mut(["write docs"]));
+ * todos.push("ship it");
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A writable object: every top-level key can be written
+ * const user = $(Mut({ name: "Ada", age: 36 }));
+ * user.age++;
+ * user.name = "Grace";
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A read-only object: reads are reactive, writes don't compile
+ * const user = $({ name: "Ada", age: 36 });
+ * p($(() => user.name));
+ * // user.age = 37; // ❌ compile error: no key of this store is writable
+ * ```
+ *
+ * @example
+ * ```ts
+ * // An object with some keys writable: only "age" can change
  * const state = $({ name: "Ada", age: 36 }, "age");
- * state.age++;         // ✅ listed as writable
- * state.name = "Grace"; // ❌ compile error; throws at runtime
+ * state.age++;
+ * // state.name = "Grace"; // ❌ compile error: "name" wasn't listed, so it's read-only
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A read-only primitive: a Signal<string>
+ * const title = $("Inbox");
+ * p(title);
+ * ```
+ *
+ * @example
+ * ```ts
+ * // A read-only array: a store that can't be written
+ * const colors = $(["red", "green", "blue"]);
+ * p($(() => colors.join(", ")));
  * ```
  */
 // Overload 1: Computed text: `row-${i}` keeps its pattern, for the ids and classes made of it
@@ -1839,6 +2037,13 @@ interface InternalSignal {
  * ```ts
  * isSignal($(Mut(0))); // true
  * isSignal(() => 0);    // false: a plain function
+ * ```
+ *
+ * @example
+ * ```ts
+ * // Accept either a value or a signal, and read it either way
+ * const title: MaybeSignal<string> = "Inbox";
+ * const text = isSignal(title) ? title.value : title; // "Inbox"
  * ```
  */
 export function isSignal(value: unknown): value is Signal<unknown> {

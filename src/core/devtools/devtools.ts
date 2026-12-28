@@ -120,14 +120,25 @@ function creationStack(): string {
  * @example
  * ```ts
  * import { startInspector } from "@fia/core/devtools";
+ * import { mount, button } from "fia";
  *
  * const inspector = startInspector({ global: "__fia" });
- * mount(App, "#app");
+ * mount(() => button("Save", () => {}), document.body);
  *
  * // later, e.g. from the browser console or an agent's page.evaluate():
  * const { nodes, owners } = inspector.snapshot();
  * const unowned = nodes.filter((n) => n.subscribed && n.owner === null);
  * console.log(JSON.stringify(owners, null, 2));
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { startInspector } from "@fia/core/devtools";
+ *
+ * const inspector = startInspector({ stacks: false }); // no creation stacks: lighter
+ * const { nodes } = inspector.snapshot();
+ * console.log(`${nodes.length} reactive nodes, ${nodes.filter((n) => n.subscribed).length} still listening`);
+ * inspector.stop(); // releases every node it held
  * ```
  *
  * @param options - Stack capture, and a global name to expose it under
