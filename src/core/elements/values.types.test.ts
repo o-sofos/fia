@@ -3,8 +3,9 @@
  * what the DOM returns: `test:types` checks the types, `bun test` the DOM.
  */
 import { describe, expect, test } from "bun:test";
-import { $, Mut } from "../reactivity/reactivity";
+import { $, Mut, type Signal } from "../reactivity/reactivity";
 import { Each } from "../control/control";
+import { circle, g, svg, text as svgText } from "../svg/svg";
 import { a, button, canvas, details, div, img, input, li, main, option, p, select, textarea, ul } from "./elements";
 
 type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
@@ -207,3 +208,59 @@ describe("what people and the browser change isn't narrowed", () => {
   });
 });
 
+
+describe("ids and computed text", () => {
+  test("a computed keeps the pattern of its text", () => {
+    const n = $(Mut(1));
+    const name = $(() => `row-${n.value}`);
+    assertType<Equal<typeof name, Signal<`row-${number}`>>>(true);
+    const el = div({ id: name });
+    assertType<Equal<typeof el.id, `row-${number}`>>(true);
+    const inline = div({ id: $(() => `row-${n.value}`), class: $(() => `item item-${n.value}`) });
+    assertType<Equal<typeof inline.id, `row-${number}`>>(true);
+    assertType<Equal<Names<typeof inline>, "item" | `item-${number}`>>(true);
+    n.value = 2;
+    expect(inline.id).toBe("row-2");
+    expect(inline.classList.contains("item-2")).toBe(true);
+    // @ts-expect-error - no id looks like that
+    expect(inline.id === "col-2").toBe(false);
+  });
+
+  test("a computed of anything else is typed as before", () => {
+    const n = $(Mut(1));
+    const twice = $(() => n.value * 2);
+    assertType<Equal<typeof twice, Signal<number>>>(true);
+    const maybe = $(() => (n.value > 1 ? `row-${n.value}` : null));
+    assertType<Equal<typeof maybe, Signal<`row-${number}` | null>>>(true);
+    const user = $(() => ({ name: "Ada" }));
+    assertType<Equal<typeof user.value, { name: string }>>(true);
+    const list = $(() => ["a", "b"]);
+    assertType<Equal<typeof list.value, string[]>>(true);
+    const nothing = $(() => undefined);
+    expect([twice.value, maybe.value, user.value.name, list.value.length, nothing.value]).toEqual([2, null, "Ada", 2, undefined]);
+  });
+
+  test("SVG elements have the id and classes they were created with", () => {
+    svg({ viewBox: "0 0 9 9", class: "chart" }, () => {
+      const dot = circle({ id: `dot-${row}`, class: "dot big", r: 4, onclick: (e) => { const r: SVGCircleElement = e.currentTarget; void r; } });
+      assertType<Equal<typeof dot.id, `dot-${number}`>>(true);
+      assertType<Equal<Names<typeof dot>, "dot" | "big">>(true);
+      expect(dot.id).toBe("dot-3");
+      expect(dot.classList.contains("big")).toBe(true);
+      // @ts-expect-error - no such class
+      expect(dot.classList.contains("small")).toBe(false);
+      const same: SVGCircleElement = dot;
+      const label = svgText({ class: "label" }, "A");
+      assertType<Equal<Names<typeof label>, "label">>(true);
+      const group: SVGGElement = g({ id: "all" }, () => {});
+      const plain: SVGCircleElement = circle();
+      expect([same.tagName, group.id, plain.id]).toEqual(["circle", "all", ""]);
+      // @ts-expect-error - a circle has no href
+      if (false) circle({ r: 4, href: "/" });
+      // @ts-expect-error - nor a misspelled fill
+      if (false) circle({ r: 4, fil: "red" });
+      // @ts-expect-error - an id is text
+      if (false) circle({ id: 5 });
+    });
+  });
+});

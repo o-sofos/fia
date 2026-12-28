@@ -93,3 +93,10 @@ export type WithClasses<El, P> = [ClassValue<P>] extends [never]
       readonly className: TextOf<ClassValue<P>>;
       readonly classList: ClassList<NamesOf<ClassValue<P>>, SwitchableOf<ClassValue<P>>>;
     };
+
+/** The same for an SVG element, whose `className` is an animated string that keeps its DOM type. */
+export type SVGWithClasses<El, P> = [ClassValue<P>] extends [never]
+  ? El
+  : string extends NamesOf<ClassValue<P>>
+    ? El
+    : Omit<El, "classList"> & { readonly classList: ClassList<NamesOf<ClassValue<P>>, SwitchableOf<ClassValue<P>>> };

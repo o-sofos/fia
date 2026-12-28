@@ -9,8 +9,10 @@
 
 import { getCurrentExecutionContext, pushExecutionContext, popExecutionContext, hydration, type ExecutionContext } from "../context/context";
 import { effect, type Signal, isSignal, type MaybeSignal } from "../reactivity/reactivity";
+import type { Reject } from "../attributes/aria-props";
 import type { AccessibilityProps } from "../attributes/elements/common";
 import type { PreciseEventHandlers, SVGEvents, TypedEvent } from "../attributes/html-attributes";
+import type { SVGWithClasses } from "../elements/class-names";
 
 
 // =============================================================================
@@ -936,21 +938,29 @@ export type SVGProps<K extends keyof SVGElementPropsMap> = SVGElementPropsMap[K]
     (SVGElementPropsMap[K] extends SVGEventTarget ? SVGEventHandlers<SVGElementOf<K>> : unknown) &
     (SVGElementPropsMap[K] extends SVGAnimationTarget ? SVGAnimationEventHandlers<SVGElementOf<K>> : unknown);
 
+/** What the props P of an SVG element may not hold: names the element doesn't have. */
+type CheckSVGProps<K extends keyof SVGElementPropsMap, P> = Reject<P, Exclude<keyof P, keyof SVGProps<K>>>;
+
+/** An SVG element's DOM type, with the `id` and the classes it was created with. */
+export type SmartSVGElement<K extends keyof SVGElementPropsMap, P> = SVGWithClasses<SVGElementOf<K>, P> &
+    (P extends { id: infer I } ? { id: I extends Signal<infer U> ? (U extends string ? U : "") : I } : unknown);
+
 /**
  * An SVG container element factory (`svg`, `g`, `defs`, …): call it with
  * props, a children callback, both, or nothing. Creates the element in the
  * SVG namespace and appends it to the current parent.
  */
 export interface SVGElementFactory<K extends keyof SVGElementPropsMap> {
-    (props: SVGProps<K>, children: () => void): SVGElementOf<K>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, children: () => void): SmartSVGElement<K, P>;
     (children: () => void): SVGElementOf<K>;
-    (props: SVGProps<K>): SVGElementOf<K>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>): SmartSVGElement<K, P>;
     (): SVGElementOf<K>;
 }
 
 /** An SVG element factory that takes props only (`circle`, `rect`, `path`, …). */
 export interface SVGVoidElementFactory<K extends keyof SVGElementPropsMap> {
-    (props?: SVGProps<K>): SVGElementOf<K>;
+    (): SVGElementOf<K>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>): SmartSVGElement<K, P>;
 }
 
 /**
@@ -958,9 +968,9 @@ export interface SVGVoidElementFactory<K extends keyof SVGElementPropsMap> {
  * `title`, …): pass the text (or a signal of it) with or without props.
  */
 export interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
-    (props: SVGProps<K>, text: string | number | Signal<unknown>): SVGElementOf<K>;
-    (props: SVGProps<K>, children: () => void): SVGElementOf<K>;
-    (props: SVGProps<K>): SVGElementOf<K>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, text: string | number | Signal<unknown>): SmartSVGElement<K, P>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, children: () => void): SmartSVGElement<K, P>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>): SmartSVGElement<K, P>;
     (text: string | number | Signal<unknown>): SVGElementOf<K>;
     (): SVGElementOf<K>;
 }
