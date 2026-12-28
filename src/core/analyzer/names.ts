@@ -10,7 +10,7 @@
 
 import { NAME_FROM_CONTENT, implicitRoleOf } from "../a11y/aria-data";
 import type { TsNode } from "./analyzer";
-import { present, type Guard, type Place } from "./event-rules";
+import { present, thereWith, type Guard, type Place } from "./event-rules";
 import { alternatives, type Frame, type Interpreter, type PropValue, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 import { current } from "./selectors";
 
@@ -235,7 +235,7 @@ export class Names {
   /** Whether `other` is on the page whenever `el` is: undefined means only at times. */
   private together(other: Place, el: RenderElement): true | undefined {
     const own: readonly Guard[] = this.placeOf.get(el)?.guards ?? [];
-    return other.guards.every((g) => own.some((o) => o.node === g.node && o.branch === g.branch)) ? true : undefined;
+    return thereWith(other.guards, own) ? true : undefined;
   }
 
   private beside(other: Place, el: RenderElement, text: Text, what: string): Text {

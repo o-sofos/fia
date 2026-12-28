@@ -107,6 +107,10 @@ function countCalls(nodes: readonly RenderNode[], times = new Map<string, number
   return times;
 }
 
+const KEY = /^key/;
+/** The rules a key handler on `document` or `window` can settle. */
+const BY_KEY: ReadonlySet<string> = new Set(["W219", "W221", "W244", "W247", "W248", "W256", "W259", "W262", "W265"]);
+
 /** Whether there may be something among these that the source doesn't show. */
 const hasOpen = (nodes: readonly RenderNode[]): boolean => nodes.some((n) => (n.kind === "opaque" ? n.why !== "recursion" : n.kind === "alt" ? n.branches.some(hasOpen) : hasOpen(n.kind === "element" ? n.children : n.body)));
 
@@ -252,12 +256,16 @@ export class TreeRules {
    * something the source doesn't show, like a router's page, which may be this.
    */
   private othersFor(root: Root): readonly PageListener[] {
-    this.hosts ??= [...this.interpreter.files.values()].flatMap((file) => [...this.rootsOf(file).values()]).flatMap((r) => {
-      const keys = r.page.filter((l) => /^key/.test(l.type));
-      return keys.length > 0 ? [{ root: r, keys, open: hasOpen(r.nodes) }] : [];
-    });
-    if (this.hosts.length === 0) return [];
+    const files = [...this.interpreter.files.values()];
     const loaded = (this.loaded ??= new LoadedTogether(this.interpreter.files, this.options.pages?.map((p) => p.entries)));
+    if (this.hosts === undefined) {
+      // Only what can run one of these calls: the rest of the project needn't be run for it
+      const adding = files.filter((f) => f.globalListeners.some((g) => g.does === "add" && (g.type === undefined || KEY.test(g.type))));
+      this.hosts = files.filter((f) => adding.some((a) => loaded.names(f, a))).flatMap((file) => [...this.rootsOf(file).values()]).flatMap((r) => {
+        const keys = r.page.filter((l) => KEY.test(l.type));
+        return keys.length > 0 ? [{ root: r, keys, open: hasOpen(r.nodes) }] : [];
+      });
+    }
     return this.hosts.flatMap(({ root: host, keys, open }) => {
       if (host === root || (host.fn !== undefined && root.runs.has(host.fn)) || (root.fn !== undefined && host.runs.has(root.fn))) return [];
       if (open && loaded.loads(host.file, root.file)) return keys;
@@ -267,6 +275,7 @@ export class TreeRules {
 
   /** Whether a finding is still one with the key handlers other code may add to the page. */
   private stands(root: Root, key: string): boolean {
+    if (!BY_KEY.has(key.slice(0, key.indexOf("|")))) return true;
     if (!this.withOthers.has(root)) {
       const others = this.othersFor(root);
       this.withOthers.set(root, others.length > 0 ? new Set(this.run(root.file, root.fn, root.mode, others).keys.keys()) : undefined);
@@ -737,11 +746,11 @@ const atLevel = (el: RenderElement, level: number): Hint => (/^html:h[1-6]$/.tes
 function headings(nodes: readonly RenderNode[], found: Finding[]): void {
   type Item =
     | { readonly kind: "heading"; readonly level: number; readonly el: RenderElement }
-    | { readonly kind: "alt"; readonly branches: readonly (readonly Item[])[] }
+    | { readonly kind: "alt"; readonly branches: readonly (readonly Item[])[]; readonly caught: boolean }
     | { readonly kind: "opt" | "scope"; readonly body: readonly Item[] };
   const flow = (list: readonly RenderNode[]): Item[] => list.flatMap((n): Item[] => {
     switch (n.kind) {
-      case "alt": return [{ kind: "alt", branches: n.branches.map(flow) }];
+      case "alt": return [{ kind: "alt", branches: n.branches.map(flow), caught: n.caught === true }];
       case "opt":
       case "repeat": return [{ kind: "opt", body: flow(n.body) }];
       case "detached": return n.onPage === true ? flow(n.body) : [{ kind: "scope", body: flow(n.body) }];
@@ -754,12 +763,14 @@ function headings(nodes: readonly RenderNode[], found: Finding[]): void {
       }
     }
   });
+  /** The branches that are there when nothing fails. */
+  const expected = <T,>(it: { readonly caught: boolean }, branches: readonly T[]): readonly T[] => (it.caught ? branches.slice(0, 1) : branches);
   /** An `h1` that `items` always render. */
   const always = (items: readonly Item[]): RenderElement | undefined => {
     for (const it of items) {
       if (it.kind === "heading" && it.level === 1) return it.el;
       if (it.kind === "alt" && it.branches.length > 0) {
-        const each = it.branches.map(always);
+        const each = expected(it, it.branches).map(always);
         if (each.every((el) => el !== undefined)) return each[0];
       }
     }
@@ -782,7 +793,7 @@ function headings(nodes: readonly RenderNode[], found: Finding[]): void {
         state.previous = { level, el };
         if (level === 1) state.h1 ??= el;
       } else if (it.kind === "alt") {
-        const ends = it.branches.map((b) => run(b, { ...state }, next));
+        const ends = expected(it, it.branches.map((b) => run(b, { ...state }, next)));
         if (ends.every((s) => s.h1 !== undefined)) state.h1 ??= ends[0]?.h1;
         const levels = ends.map((s) => s.previous);
         if (levels.length > 0 && levels.every((p) => p !== undefined)) state.previous = levels.reduce((a, b) => (b.level < a.level ? b : a));

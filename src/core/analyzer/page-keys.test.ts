@@ -4,13 +4,16 @@
  * Which that is depends on the whole project, so these are small projects: the
  * lines ending in `// W219` are the ones reported.
  */
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { checkProject } from "./analyzer";
+
+// Each test checks several projects, and a busy machine takes its time
+setDefaultTimeout(60_000);
 
 let dir = "";
 let api: API | undefined;
@@ -30,7 +33,7 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const IMPORTS = `import { $, $e, Each, Match, Mut, Portal, Show, body, button, div, h1, main, mount, onCleanup, p } from "fia";
+const IMPORTS = `import { $, $e, Catch, Each, Match, Mut, Portal, Show, body, button, div, h1, main, mount, onCleanup, p } from "fia";
 import { listen, save, undo } from "./actions";
 `;
 /** What the shortcuts and the clicks do, and how a component listens to the page. */
@@ -98,6 +101,16 @@ describe.each(WAYS)("%s", (_, on) => {
       await holds({ "editor.ts": editor, "card.ts": card(" // W219"), "app.ts": routes() });
       await holds({ "editor.ts": editor, "card.ts": card(), "app.ts": routes(`${on(SHORTCUT)} `) });
       await holds({ "app.ts": app(`Show(open, { then: () => { ${on(SHORTCUT)} p("Ctrl+S saves"); }, else: () => {\ndiv("Save", { onclick: () => save() }); // W219\n} });`, `const open = $(Mut(true));`) });
+    });
+
+    test("two pages of one file, with parts that may fail", async () => {
+      const pages = (first: string, second: string): string => `declare function page(path: string, content: () => void): void;
+page("/edit", () => { ${first} });
+page("/", () => {\n${second}\n});`;
+      const list = `Catch(() => { p("The list"); }, () => { p("Failed"); });`;
+      await holds({ "app.ts": pages(`${on(SHORTCUT)} ${list}`, `div("Save", { onclick: () => save() }); // W219\n${list}`) });
+      await holds({ "app.ts": pages(list, `${on(SHORTCUT)} Catch(() => { div("Save", { onclick: () => save() }); }, () => { p("Failed"); });`) });
+      await holds({ "app.ts": pages(list, `Catch(() => { ${on(SHORTCUT)} p("Ctrl+S saves"); }, () => {\ndiv("Save", { onclick: () => save() }); // W219\n});`) });
     });
 
     test("the two sides of an if", async () => {

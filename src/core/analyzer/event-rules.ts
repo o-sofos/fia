@@ -68,6 +68,15 @@ export interface Listener {
   readonly spot: Spot;
 }
 
+/** What it takes for something to be rendered, when nothing fails: the content of a `Catch` is there. */
+export const usual = (guards: readonly Guard[]): readonly Guard[] => guards.filter((g) => !(g.node.kind === "alt" && g.node.caught === true && g.branch === 0));
+
+/** Whether what `guards` leads to is there whenever what `own` leads to is, when nothing fails that hasn't for `own`. */
+export function thereWith(guards: readonly Guard[], own: readonly Guard[]): boolean {
+  const failed = (g: Guard): boolean => own.some((o) => o.node === g.node && o.branch !== g.branch);
+  return !guards.some(failed) && usual(guards).every((g) => own.some((o) => o.node === g.node && o.branch === g.branch));
+}
+
 /** Find every element's place. */
 export function layOut(nodes: readonly RenderNode[]): Place[] {
   const places: Place[] = [];

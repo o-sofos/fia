@@ -449,8 +449,8 @@ export interface Trace {
   lost: boolean;
 }
 
-/** Exactly one of several branches: `if`/`else`, `Match`, `Show` with `else`. */
-export interface RenderBranches { readonly kind: "alt"; readonly branches: readonly (readonly RenderNode[])[]; readonly on?: readonly Use[]; readonly when?: When }
+/** Exactly one of several branches: `if`/`else`, `Match`, `Show` with `else`, `Catch`. */
+export interface RenderBranches { readonly kind: "alt"; readonly branches: readonly (readonly RenderNode[])[]; /** Whether it is a `Catch`: the second branch is there only when the first has failed. */ readonly caught?: boolean; readonly on?: readonly Use[]; readonly when?: When }
 /** Content that may not be there: an `if` without `else`, `Show` with one branch. */
 export interface RenderOptional { readonly kind: "opt"; readonly body: readonly RenderNode[]; /** What was read once to decide it. */ readonly on?: readonly Use[]; readonly when?: When }
 /** Content rendered any number of times: `Each`, `.map()`, a loop. */
@@ -3458,6 +3458,15 @@ export class Interpreter {
       // Each(store.list, ...) follows the list in the store
       const on = [...given("list"), ...(args[0]?.k === "fn" && items !== undefined ? this.usesIn(items, call.arguments[0]!, file, "list") : [])].filter((u) => u.read.of !== "store" || !alternatives(args[0]!).some((a) => a.store !== undefined));
       this.push(out, { kind: "repeat", body, single: list?.k === "arr" && list.single === true, on });
+      return UNDEFINED;
+    }
+    if (helper === "Catch") {
+      const content: RenderNode[] = [];
+      const fallback: RenderNode[] = [];
+      this.inBranch(content, () => this.as(this.content, () => this.callback(args[0], [], call, file, content)));
+      this.inBranch(fallback, () => this.as(this.content, () => this.callback(args[1], [UNKNOWN, UNKNOWN], call, file, fallback)));
+      this.exclusive([content, fallback]);
+      if (content.length + fallback.length > 0) out.push({ kind: "alt", branches: [content, fallback], caught: true });
       return UNDEFINED;
     }
     const last = args[2] ?? args[1];

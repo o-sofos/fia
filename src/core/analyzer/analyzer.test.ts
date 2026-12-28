@@ -25,6 +25,83 @@ export const stop = root((dispose) => { $e(() => console.log(count.value)); retu
 const mounted = mount(() => p(count), "#app");
 if (!mounted.ok) console.error(mounted.error.message);
 `,
+  "catch.ts": `
+import { $, Catch, Each, Mut, Show, a, article, button, div, footer, form, h1, h2, h3, input, label, li, main, p, section, span, ul, type WritableSignal } from "fia";
+declare const users: readonly { readonly id: string; readonly name: string }[];
+declare function save(): void;
+declare function open(id: string): void;
+declare function report(error: unknown): void;
+declare function fail(error: unknown): never;
+Catch(() => p("loose"), () => p("failed")); // W103
+// Correct code, as people write it
+export function Page() {
+  main(() => {
+    h1("Users");
+    Catch(() => {
+      h2("Everyone");
+      ul(() => { Each(() => users, (u) => { li(u.name); }); });
+      h3("Details");
+    }, (error, reset) => {
+      report(error);
+      p(\`The list failed: \${String(error)}\`, { role: "alert" });
+      button("Try again", reset);
+    });
+    h3("After what the list shows");
+  });
+}
+export function SameInBoth() {
+  Catch(() => { h1("Users"); section({ id: "list" }, () => { p("Ada"); }); }, () => { h1("Users"); section({ id: "list" }, () => { p("Failed"); }); });
+}
+export function NamedFromInside() {
+  section({ ariaLabelledBy: "team" }, () => { Catch(() => { h2("Team", { id: "team" }); }, () => { p("Failed"); }); });
+  label("Email", { htmlFor: "mail" });
+  Catch(() => { input({ id: "mail", type: "email" }); }, () => { p("Failed"); });
+}
+export function ControlInside(user: { id: string; name: string }) {
+  article({ onclick: () => open(user.id) }, () => { p("Active today"); Catch(() => { h3(() => { button(user.name); }); }, () => { h3(() => { button(user.name); }); }); });
+  article(() => { p("Active today"); Catch(() => { button(user.name, () => open(user.id)); }, () => { p("Failed"); }); });
+  div({ onclick: () => open(user.id) }, () => { p("Active today"); });
+}
+export function Nested() {
+  Catch(() => { Catch(() => { p("Inner"); }, (e) => { fail(e); }); }, (_, reset) => { p("Outer failed"); button("Again", { onclick: () => reset() }); });
+}
+export function Named(content: () => void) {
+  const failed = (_: unknown, reset: () => void) => { p("Failed"); button("Again", reset); };
+  Catch(content, failed);
+  Catch(() => { fail("always"); }, failed);
+}
+export function Submits() {
+  const sent = $(Mut(false));
+  form({ onsubmit: (e) => { e.preventDefault(); sent.value = true; } }, () => { Catch(() => { button("Send"); }, () => { p("Failed"); }); });
+  Show(sent, () => { p("Sent", { role: "alert" }); });
+}
+// Mistakes in the content, in the fallback, and between one of them and what is around it
+export function Wrong(count: WritableSignal<number>) {
+  h1("Users");
+  Catch(() => {
+    div("Save", { onclick: () => save() }); // W219
+    h3("Skips a level"); // W210
+    button(() => { span(""); }); // W203
+    p(count.value); // W104
+  }, (_, reset) => {
+    div("Try again", { onclick: reset }); // W219
+    input({ type: "text" }); // W205
+  });
+  p(() => { Catch(() => { div("In a paragraph"); }, () => { span("Fine"); }); }); // W114
+  a({ href: "/x", ariaLabel: "Fine" }, () => { Catch(() => { span("Fine"); }, () => { button("Fine", () => report("link")); }); }); // W223
+}
+export function Twice() {
+  h1("Users");
+  footer({ id: "same" }, () => { p("x"); });
+  Catch(() => { h1("Again"); }, () => { p("Failed", { id: "same" }); }); // W235 W214
+}
+export function OnlyUntilItFails() {
+  article({ onclick: () => open("1") }, () => { Catch(() => { h3(() => { button("Ada"); }); }, () => { p("Failed"); }); }); // W219
+}
+export function OnlyWhenItFails() {
+  div({ onclick: () => save() }, () => { Catch(() => { span("Save"); }, () => { button("Save"); }); }); // W219
+}
+`,
   "deferred.ts": `
 import { $, $e, Mut, Show, Each, Portal, body, button, div, fragment, h1, h2, li, main, mount, p, root, span, ul } from "fia";
 import { Late, Notice } from "./deferred-parts";

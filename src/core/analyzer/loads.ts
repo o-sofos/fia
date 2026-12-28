@@ -34,6 +34,9 @@ export class LoadedTogether {
     this.pages = pages;
   }
 
+  /** Whether `from` is `file`, or leads to it by the names in the source. */
+  names(from: TreeFile, file: TreeFile): boolean { return this.leadingTo(file).has(from); }
+
   /** Whether loading `from` may load `file`. */
   loads(from: TreeFile, file: TreeFile): boolean { return this.leadingTo(file).has(from) || this.computed().has(from); }
 

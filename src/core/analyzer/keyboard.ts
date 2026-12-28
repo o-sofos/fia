@@ -12,7 +12,7 @@
 
 import { FOCUS_ROLES } from "../a11y/aria-data";
 import { bubbles } from "./event-data";
-import { deliver, focusable, listenersOf, present, startsOn, stopsOf, type Listener, type Place } from "./event-rules";
+import { deliver, focusable, listenersOf, present, startsOn, stopsOf, thereWith, type Listener, type Place } from "./event-rules";
 import { formatTag } from "./nesting";
 import { hidden, rolesOf, type Names } from "./names";
 import { alternatives, lit, type Act, type Closure, type HandlerStep, type Interpreter, type PageListener, type RenderElement, type Scenario, type Spotted, type Trace, type TreeFile, type Value } from "./render-tree";
@@ -321,7 +321,7 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
   }
 
   /** Whether an element is on the page whenever another is. */
-  const whenever = (p: Place, other: Place): boolean => p.guards.every((g) => other.guards.some((o) => o.node === g.node && o.branch === g.branch));
+  const whenever = (p: Place, other: Place): boolean => thereWith(p.guards, other.guards);
 
   /** The element a handler acts on, when it looks for one: what `closest()` found, or the item the event started in. */
   function subject(l: Listener, start: Place, trace: Trace): RenderElement | undefined {
