@@ -316,7 +316,7 @@ export function buildMarkup(nodes: readonly MarkupNode[], source: MarkupSource, 
     const el: RenderElement = {
       kind: "element", tag: n.tag, call: spot, file: source.file, frame: source.frame, attrs, open, made: "markup",
       text: said !== "" ? valueOf(said, whole!.start, whole!.end, source) : undefined,
-      onclick: undefined, children: whole !== undefined ? [] : buildMarkup(n.children, source, n.tag), native: [], escaped: false,
+      onclick: undefined, children: whole !== undefined ? [] : buildMarkup(n.children, source, n.tag), native: [], escaped: false, uses: [],
     };
     // An element the page defines itself may show anything
     if (n.tag.startsWith("html:") && n.tag.includes("-")) (el.children as RenderNode[]).push({ kind: "opaque", call: spot, file: source.file, frame: source.frame, why: "external" });
@@ -329,7 +329,7 @@ export function buildMarkup(nodes: readonly MarkupNode[], source: MarkupSource, 
 export function textNode(text: PropValue, source: Pick<MarkupSource, "file" | "parent" | "frame" | "position">, start: number, end: number): RenderElement {
   return {
     kind: "element", tag: "html:span", call: new MarkupSpot("text", source.position(start), source.position(end), source.parent), file: source.file, frame: source.frame,
-    attrs: new Map(), open: false, text, onclick: undefined, children: [], native: [], escaped: false, made: "text",
+    attrs: new Map(), open: false, text, onclick: undefined, children: [], native: [], escaped: false, made: "text", uses: [],
   };
 }
 
@@ -350,5 +350,5 @@ export function markupFile(fileName: string, text: string): TreeFile {
     },
   };
   const none = new Map<never, never>();
-  return { file, source: text, fia: none, tagOf: none, factoryOf: none, helperOf: none, libOf: none, targets: none, imports: none, types: none, globalListeners: [], setsTitle: false, css: [], made: [], decls: none };
+  return { file, source: text, fia: none, tagOf: none, factoryOf: none, helperOf: none, libOf: none, targets: none, imports: none, types: none, globalListeners: [], external: new Set(), passed: new Set(), setsTitle: false, css: [], made: [], decls: none, loads: { files: [], unresolved: [], computed: false } };
 }

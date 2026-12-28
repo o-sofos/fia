@@ -2,6 +2,7 @@ import { root } from "./reactivity/reactivity";
 import { fiaError, fiaMessage, type FiaError } from "./errors";
 import { popExecutionContext, pushExecutionContext } from "./context/context";
 import { hydrateInto } from "./hydration/hydration";
+import type { CheckSelector, SelectorText } from "./css/selector";
 import { query } from "./query";
 import { err, ok, type Result } from "./result/result";
 
@@ -91,8 +92,8 @@ function start(el: HTMLElement, component: () => HTMLElement): () => void {
  * @returns An unmount function (for an HTMLElement target) or a Result of it (for a selector string)
  */
 export function mount(component: () => HTMLElement, target?: HTMLElement): () => void;
-export function mount(component: () => HTMLElement, target: string): Result<() => void, FiaError<"E101" | "E102">>;
-export function mount(component: () => HTMLElement, target?: HTMLElement | string): (() => void) | Result<() => void, FiaError<"E101" | "E102">>;
+export function mount<const S extends SelectorText>(component: () => HTMLElement, target: CheckSelector<S>): Result<() => void, FiaError<"E101" | "E102">>;
+export function mount<const S extends SelectorText>(component: () => HTMLElement, target?: HTMLElement | CheckSelector<S>): (() => void) | Result<() => void, FiaError<"E101" | "E102">>;
 export function mount(
     component: () => HTMLElement,
     target: HTMLElement | string = document.body
@@ -144,8 +145,8 @@ export function mount(
  * @returns An unmount function (for an HTMLElement target) or a Result of it (for a selector string)
  */
 export function hydrate(component: () => HTMLElement, target?: HTMLElement): () => void;
-export function hydrate(component: () => HTMLElement, target: string): Result<() => void, FiaError<"E101" | "E102">>;
-export function hydrate(component: () => HTMLElement, target?: HTMLElement | string): (() => void) | Result<() => void, FiaError<"E101" | "E102">>;
+export function hydrate<const S extends SelectorText>(component: () => HTMLElement, target: CheckSelector<S>): Result<() => void, FiaError<"E101" | "E102">>;
+export function hydrate<const S extends SelectorText>(component: () => HTMLElement, target?: HTMLElement | CheckSelector<S>): (() => void) | Result<() => void, FiaError<"E101" | "E102">>;
 export function hydrate(
     component: () => HTMLElement,
     target: HTMLElement | string = document.body

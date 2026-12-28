@@ -73,7 +73,7 @@ hr();
 
 Props set DOM properties or attributes, by name. Fia knows which names are properties (`value`, `checked`, `textContent`, …) and which are attributes.
 
-- `class` takes a string, or an object of class names to booleans.
+- `class` takes a string, an array of names (`["card", wide && "wide"]`: what is `false`, `null` or `undefined` is left out), or an object of class names to booleans. The element [knows its classes](type-safety.md#dom).
 - `style` takes an object of CSS properties, typed per property.
 - `aria*` props (`ariaLabel`, `ariaExpanded`, …) become `aria-*` attributes, with typed values.
 - `on*` props are event handlers (see below).

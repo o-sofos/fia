@@ -11,7 +11,7 @@ import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { API as API71 } from "typescript-7-1/async";
 import { SyntaxKind as SyntaxKind71 } from "typescript-7-1/ast";
-import { applyEdits, check, checkFile, formatProblem, type CheckEdit, type CheckOptions, type CheckProblem, type TsSnapshot } from "./analyzer";
+import { applyEdits, check, checkFile, checkProject, formatProblem, formatSummary, type CheckEdit, type CheckOptions, type CheckProblem, type TsSnapshot } from "./analyzer";
 import { isFiller } from "./fixes";
 
 const FIXTURES: Record<string, string> = {
@@ -190,13 +190,154 @@ export function App() {
     svg(() => svgText(name.value)); // W104
     p(count);
     p($(() => \`Count: \${count.value}\`));
-    p(total.value); // a computed: Show and Match pass them to branches, like the runtime W104
+    p(total.value); // W104
     button("+", () => count.value++);
     Show(() => count.value > 0, () => p("positive"));
     p(untrack(() => String(count.value)));
     div({ onclick: () => { name.value = "Grace"; } }); // W219
   });
 }
+`,
+  "stale.ts": `
+import { $, $e, Mut, Shallow, batch, button, div, Each, fragment, li, Match, p, Show, span, ul, untrack, type Signal, type WritableSignal } from "fia";
+interface Row { id: number; name: string }
+const count = $(Mut(0));
+const open = $(Mut(false));
+const total = $(() => count.value * 2);
+const store = $({ name: "Ada", title: "Dr", rows: [] as Row[], user: { name: "Ada" }, settings: Mut({ dense: false }), size: Mut(1) }, "name", "rows", "user");
+const all = $(Mut({ a: 1, b: "x" }));
+const list = $(Mut(["a", "b"]));
+const loaded = $(Shallow<Row[]>([]));
+const atStart = count.value;
+const label = () => \`n \${count.value}\`;
+const plural = (n: number) => { if (n === 1) return "one"; return "many"; };
+const status = () => { if (open.value) return "open"; return "closed"; };
+const view = $(() => ({ text: \`n \${count.value}\`, fixed: "x" }));
+
+export function Values() {
+  p(store.name); // W104
+  p(store.user.name); // W104
+  p(all.b); // W104
+  p(String(store.size)); // W104
+  p(String(store.settings.dense)); // W104
+  p(String(total.value)); // W104
+  p(total().toFixed(2)); // W104
+  p(view.value.text); // W104
+  p({ title: store.name, textContent: "x" }); // W104
+  p("x", { class: ["a", open.value ? "b" : "c"] }); // W104
+  p(list[0] ?? ""); // W104
+  p(String(list.length)); // W104
+  p(list.join(", ")); // W104
+}
+export function Through() {
+  const now = count.value; // W104
+  p("n " + now);
+  const { name } = store; // W104
+  p(name);
+  const { user: { name: inner } } = store; // W104
+  p(inner);
+  const [first] = store.rows; // W104
+  p(first?.name ?? "");
+  p(label()); // W104
+  p(status()); // W104
+  p(plural(count.value)); // W104
+  let text = "none";
+  if (open.value) text = "open"; // W104
+  p(text);
+  let sum = 0;
+  for (const row of store.rows) sum += row.id; // W104
+  p(String(sum));
+  p(String(atStart)); // W104
+  Line(store.title);
+  Line(store.name); // W104
+  p($(() => \`from \${now}\`));
+}
+function Line(text: string) { p(text); }
+export function Structure() {
+  if (open.value) p("open"); // W104
+  if (!open.value) { p("closed"); } else { span("open"); } // W104
+  open.value && span("x"); // W104
+  open.value ? span("x") : p("y"); // W104
+  switch (count.value) { case 0: p("none"); break; default: p("some"); } // W104
+  ul(() => { store.rows.forEach((row) => li(row.name)); }); // W104
+  ul(() => { store.rows.filter((row) => row.id > 1).map((row) => li(row.name)); }); // W104
+  ul(() => { for (const row of store.rows) li(row.name); }); // W104
+  ul(() => { for (let i = 0; i < count.value; i++) li("x"); }); // W104
+  Each(store.rows.filter((row) => row.id > 1), (row) => p(row.name)); // W104
+  Each(loaded.value, (row) => p(row.name)); // W104
+}
+export function Early() {
+  if (open.value) return; // W104
+  p("closed");
+}
+export function LeavesLoop() {
+  for (const name of ["a", "b"]) { p(name); if (open.value) return; } // W104
+  for (const name of ["a", "b"]) { p(name); if (open.value) break; } // W104
+  ul(() => { for (const name of ["a", "b"]) { li(name); if (open.value) break; return; } li("after"); }); // W104
+}
+// Every path leaves the same way, so what is read decides nothing
+export function LeavesAnyway() {
+  ul(() => { for (const name of ["a", "b"]) { li(name); if (open.value) return; return; } li("none"); });
+  ul(() => { for (const name of ["a", "b"]) { li(name); if (open.value) break; break; } li("after"); });
+  ul(() => { for (const name of ["a", "b"]) { li(name); if (open.value) continue; } li("after"); });
+}
+export function InBranches() {
+  Show(open, () => { p(store.name); }); // W104
+  $e(() => { Show(open, () => { p(store.name); }); }); // W104
+  Each(() => store.rows, (row) => { p(row.name); p(store.name); }); // W104
+}
+// Correct code
+export function Follows({ given, id }: { given: Signal<number>; id: number }) {
+  const untouched = store.title;
+  p(untouched);
+  p(count);
+  p(total);
+  p($(() => store.name));
+  p($(() => { if (open.value) return "open"; return "closed"; }));
+  p(view.value.fixed ? $(() => view.value.text) : "x");
+  p(untrack(() => store.name));
+  p(untrack(label));
+  p(String(count.peek()));
+  p(store.$raw.name);
+  p(store.title);
+  p(String(given.value));
+  p(typeof count.value);
+  p(String(id));
+  Each(store.rows, (row) => p(row.name));
+  Each(() => store.rows, (row) => p(row.name));
+  Each(list, (item) => p(item));
+  Show(() => store.rows.length > 0, () => p("some"));
+  Show(count, (n) => { p(String(n.value)); p($(() => \`n \${n.value}\`)); });
+  const mode = $(Mut<"a" | "b">("a"));
+  Match(mode, { a: () => p("a"), b: () => p("b") });
+  const rows = store.rows;
+  p($(() => String(rows.length)));
+  let last = store.name;
+  last = "fixed";
+  p(last);
+  const [, second] = [count.value, "second"];
+  p(String(second));
+  if (open.value) console.log("open");
+  const flag = open.value;
+  void flag;
+  const setLater: WritableSignal<number> = $(Mut(count.value));
+  p(setLater);
+  batch(() => { count.value = 1; });
+  fragment(() => { p("x"); });
+}
+export function Redraws() {
+  div((el) => {
+    $e(() => {
+      el.textContent = "";
+      const n = count.value;
+      if (n > 1) Bar(n);
+      InEffect();
+    });
+  });
+  button("Copy", () => { const now = count.value; if (now > 1) navigator.clipboard.writeText(\`\${now} \${store.name}\`); });
+}
+function Bar(n: number) { p(String(n)); }
+function InEffect() { p(String(count.value)); }
 `,
   "writes.ts": `
 import { $, $e, Mut } from "fia";
@@ -212,6 +353,27 @@ export function wire(): void {
   $e(() => { step.value = count.value; });
   $e(() => { count.value = count.peek() + 1; });
   $e(() => { const later = () => count.value; count.value = 1; void later; });
+}
+// The effect hasn't read what it writes, so the write doesn't run it again
+export function once(ready: () => boolean): void {
+  $e(() => { count.value = step.value; console.log(count.value); });
+  $e(() => { if (ready()) count.value = 1; else console.log(count.value); });
+  $e(() => { if (ready()) { console.log(count.value); return; } count.value = 1; });
+  $e(() => { switch (step.value) { case 1: console.log(count.value); break; default: count.value = 1; } });
+  $e(() => { console.log(count.value); { const count = $(Mut(1)); count.value = 2; } });
+  $e(() => { for (const n of [1, 2]) { const own = $(Mut(n)); own.value = n + 1; console.log(own.value); } });
+  $e(async () => { await Promise.resolve(); console.log(count.value); count.value = 1; });
+  // Making a signal throws nothing, so the catch never runs
+  $e(() => { console.log(count.value); try { const own = $(Mut(1)); void own; return; } catch { count.value = 1; } }); // W111
+}
+export function again(ready: () => boolean, rows: readonly number[]): void {
+  $e(() => { if (count.value > 10) count.value = 10; }); // W106
+  $e(() => { if (ready()) console.log(count.value); count.value = 1; }); // W106
+  $e(() => { for (const n of rows) { count.value = n; console.log(count.value); } }); // W106
+  $e(() => { switch (step.value) { case 1: console.log(count.value); default: count.value = 1; } }); // W106
+  $e(() => { try { console.log(count.value); } finally { count.value = 1; } }); // W106
+  $e(() => { console.log(count.value); try { const own = $(Mut(rows.indexOf(1))); void own; } catch { count.value = 1; } }); // W111 W106
+  $e(async () => { console.log(count.value); await Promise.resolve(); count.value = 1; }); // W106
 }
 `,
   "deletes.ts": `
@@ -312,6 +474,26 @@ export function fine(): void {
   $(() => mine.map(() => factor.value));
   $(() => rows.list.map((row) => row.id === rows.$raw.selected));
   $(() => rows.list.filter((row) => ids.slice().length > row.id));
+}
+// What the loop runs may write the signal, or run an effect that does: a read before the loop is another value
+const label = (n: number): string => \`\${n}\`;
+const refresh = () => { factor.value = 3; };
+function indirect(): void { refresh(); }
+declare function elsewhere(): void;
+export function calls(given: () => void, box: { tick(): void }, canvas: { width: number }): void {
+  const other = $(Mut(0));
+  const out: number[] = [];
+  $e(() => { for (const n of [1, 2]) { refresh(); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { indirect(); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { given(); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { box.tick(); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { elsewhere(); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { [n].forEach(refresh); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { other.value = n; out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { rows.selected = n; out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { console.log(label(n)); out.push(n * factor.value); } }); // P302
+  $e(() => { for (const n of [1, 2]) { out[n] = Math.max(n, factor.value); } }); // P302
+  $e(() => { for (const n of [1, 2]) { canvas.width = n * factor.value; } }); // P302
 }
 `,
   "top-level-page.ts": `
@@ -643,7 +825,7 @@ export function Unknown(props: { ariaLabel: string }, slot: () => void, tag: "a"
 `,
   // Events: whether a handler is attached, can be reached, and covers something
   "events.ts": `
-import { $, Mut, Each, Portal, Show, onCleanup, button, details, dialog, div, form, img, input, label, li, mount, p, section, span, summary, svg, svgCircle, ul, video } from "fia";
+import { $, Mut, Each, Portal, Show, onCleanup, button, closest, details, dialog, div, form, img, input, label, li, mount, p, section, span, summary, svg, svgCircle, ul, video } from "fia";
 
 declare const items: readonly { id: string; name: string }[];
 declare function save(): void;
@@ -732,16 +914,16 @@ export function Selects() {
   ul({ onclick: (e) => { if (e.target instanceof Element && e.target.matches("[data-id]")) save(); } }, () => {
     Each(() => items, (item) => { li(() => { button(item.name, { "data-id": item.id }); }); });
   });
-  ul({ onclick: (e) => { if (e.target instanceof Element && e.target.closest(".outside")) save(); } }, () => { li(() => { button("ok, may be around this component"); }); });
+  ul({ onclick: (e) => { if (e.target instanceof Element && e.target.closest(".outside")) save(); } }, () => { li(() => { button("ok, may be around this component"); }); }); // W125
 }
 function onList(e: Event) {
   const { target } = e;
   if (!(target instanceof Element)) return;
-  const hit = target.closest("button.delete"); // W118
+  const hit = target.closest("button.delete"); // W118 W125
   if (hit) save();
 }
 function onRows(e: Event) {
-  const row = e.target instanceof Element ? e.target.closest("li") : null;
+  const row = e.target instanceof Element ? e.target.closest("li") : null; // W125
   if (row) save();
 }
 mount(() => ul({ onclick: onList }, () => { li(() => { button("Delete", { class: { remove: open } }); }); }), document.body);
@@ -750,7 +932,7 @@ mount(() => ul({ onclick: onRows }, () => { li(() => { button("Open"); }); }), d
 // Shared by two lists: each has only one of the two
 function onEither(e: Event) {
   const { target } = e;
-  if (target instanceof Element && (target.closest(".a") || target.closest(".b"))) save();
+  if (target instanceof Element && (closest(".a", target).ok || closest(".b", target).ok)) save();
 }
 mount(() => ul({ onclick: onEither }, () => { li(() => { button("A", { class: "a" }); }); }), document.body);
 mount(() => ul({ onclick: onEither }, () => { li(() => { button("B", { class: "b" }); }); }), document.body);
@@ -1405,8 +1587,8 @@ export function Media() {
   video({ src: "/a.mp4", controls: true }); // W225
   video({ src: "/a.mp4", muted: true });
   video({ src: "/a.mp4", controls: true }, () => { track({ kind: "captions", src: "/a.vtt", srclang: "en", label: "English" }); });
-  p("Bonjour", { lang: "fr_FR" }); // W208
-  input({ type: "text", ariaLabel: "City", autocomplete: "shipping town" }); // W230
+  p("Bonjour", { lang: "fr_FR" as string }); // W208
+  input({ type: "text", ariaLabel: "City", autocomplete: "shipping town" as string }); // W230
   input({ type: "text", ariaLabel: "City", autocomplete: "shipping address-level2" });
   p("Bonjour", { lang: "fr" });
   p("Grey", { style: { color: "#999999", backgroundColor: "#ffffff" } }); // W224
@@ -1515,7 +1697,7 @@ export function LostLinks(hash: string) {
   });
 }
 export function BadPage() {
-  html({ lang: "english!" }, () => { // W207
+  html({ lang: "english!" as string }, () => { // W207
     head(() => { // W209
       meta({ name: "viewport", content: "width=device-width, user-scalable=no" }); // W227
       meta({ httpEquiv: "refresh", content: "5; url=/next" }); // W228
@@ -1592,7 +1774,7 @@ export function Tab(name: string) { button(name, { role: "tab" }, () => {}); }
 export function Panel(id: string) { div({ id }, () => { p("x"); }); }
 `,
   "keyboard.ts": `
-import { $, Each, Mut, Portal, Show, a, article, button, canvas, dialog, div, h2, img, input, label, li, onCleanup, p, span, ul, type Signal, type WritableSignal } from "fia";
+import { $, Each, Mut, Portal, Show, a, article, button, canvas, closest, dialog, div, h2, img, input, label, li, onCleanup, p, span, ul, type Signal, type WritableSignal } from "fia";
 
 declare const items: readonly { id: string; name: string; done: boolean }[];
 declare function act(what: string): void;
@@ -1609,18 +1791,18 @@ const width = $(Mut(100));
 
 export function Delegated() {
   // A button in every item: Enter on it clicks it, and the click gets to the list
-  ul({ onclick: (e) => { const hit = e.target instanceof Element ? e.target.closest("button") : null; if (hit?.dataset["id"]) remove(hit.dataset["id"]); } }, () => {
+  ul({ onclick: (e) => { const hit = closest("button", e.target); if (hit.ok && hit.value.dataset["id"]) remove(hit.value.dataset["id"]); } }, () => {
     Each(() => items, (item) => { li(() => { span(item.name); button("Delete", { "data-id": item.id }); }); });
   });
   // By the item around it
-  ul({ onclick: (e) => { const row = (e.target as HTMLElement).closest("li"); if (row?.dataset["id"]) openCard(row.dataset["id"]); } }, () => {
+  ul({ onclick: (e) => { const row = closest("li", e.target); if (row.ok && row.value.dataset["id"]) openCard(row.value.dataset["id"]); } }, () => {
     Each(() => items, (item) => { li({ "data-id": item.id }, () => { span(item.name); button("Open"); }); });
   });
   // Some items have none
-  ul({ onclick: (e) => { const row = (e.target as HTMLElement).closest("li"); if (row?.dataset["id"]) reveal(row.dataset["id"]); } }, () => { // W219
+  ul({ onclick: (e) => { const row = closest("li", e.target); if (row.ok && row.value.dataset["id"]) reveal(row.value.dataset["id"]); } }, () => { // W219
     Each(() => items, (item) => { li({ "data-id": item.id }, () => { span(item.name); if (item.done) button("Open"); }); });
   });
-  ul({ onclick: (e) => { const row = (e.target as HTMLElement).closest("li"); if (row) mark(\`row \${row.id}\`); } }, () => { // W219
+  ul({ onclick: (e) => { const row = closest("li", e.target); if (row.ok) mark(\`row \${row.value.id}\`); } }, () => { // W219
     li({ id: "a" }, () => { button("Open"); });
     li({ id: "b" }, () => { span("No button here"); });
   });
@@ -1631,11 +1813,11 @@ export function Delegated() {
 }
 
 export function Named() {
-  const pick = (e: Event) => { const hit = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]"); if (hit) current.value = hit.dataset["tab"] ?? ""; };
+  const pick = (e: Event) => { const hit = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]"); if (hit) current.value = hit.dataset["tab"] ?? ""; }; // W125
   div({ onclick: pick }, () => { button("One", { "data-tab": "1" }); button("Two", { "data-tab": "2" }); });
 }
 export function NamedSpan() {
-  const pick = (e: Event) => { const hit = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]"); if (hit) current.value = hit.dataset["tab"] ?? ""; };
+  const pick = (e: Event) => { const hit = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]"); if (hit) current.value = hit.dataset["tab"] ?? ""; }; // W125
   div({ onclick: pick }, () => { button("One", { "data-tab": "1" }); span("Two", { "data-tab": "2" }); }); // W219
 }
 
@@ -1861,7 +2043,7 @@ export function startShortcuts() {
   document.addEventListener("keydown", (e) => { if (!shortcuts.value) return; if (e.key === "/") act("256"); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") act("257"); });
   document.addEventListener("keydown", (e) => { // W246
-    if ((e.target as HTMLElement).closest("input, textarea")) return;
+    if (closest("input, textarea", e.target as HTMLElement).ok) return;
     switch (e.key.toLowerCase()) { case "j": act("260"); break; case "Escape": break; }
   });
 }
@@ -1952,6 +2134,35 @@ export function usesExceptions(raw: string): Result<unknown, string> {
   } catch (e) {
     return err(String(e));
   }
+}
+type Shape = { kind: "dot" } | { kind: "line"; length: number };
+export function assertNever(value: never): never { throw new Error(\`unhandled \${String(value)}\`); }
+export function assertNone(_value: never): never { throw new Error("unhandled"); }
+export function size(shape: Shape): number {
+  switch (shape.kind) {
+    case "dot": return 0;
+    case "line": return shape.length;
+    default: throw new Error(\`unhandled \${JSON.stringify(shape)}\`);
+  }
+}
+export function named(shape: Shape): string {
+  if (shape.kind === "dot") return "dot";
+  if (shape.kind === "line") return "line";
+  const missing: never = shape;
+  void missing;
+  throw new Error("a new shape has no name");
+}
+export function half(shape: Shape): number {
+  switch (shape.kind) {
+    case "line": return shape.length / 2;
+    default: throw new Error(\`unhandled \${shape.kind}\`); // W110
+  }
+}
+export function locked(work: () => void, unlock: () => void): void {
+  try { work(); } finally { unlock(); }
+}
+export function both(work: () => void, unlock: () => void): void {
+  try { work(); } catch { unlock(); } finally { unlock(); } // W111
 }
 `,
   "filler.ts": `
@@ -2491,8 +2702,26 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
     ]);
     expect(problems.find((p) => p.message.includes("p() is created in a .then() callback"))).toBeDefined();
   });
-  test("W104: a writable signal read in the arguments of an element or control-flow call", () => {
+  test("W104: what is read once while rendering and shown, or decides what is", () => {
     expect(found("W104")).toEqual(expected("W104"));
+  });
+  test("W104 says what is read and what it does to the page, and fixes what one change can", () => {
+    const of = (source: string): CheckProblem => {
+      const line = FIXTURES["stale.ts"]!.split("\n").findIndex((l) => l.includes(source)) + 1;
+      return problems.find((p) => p.file.endsWith("/stale.ts") && p.line === line)!;
+    };
+    const says = (source: string): string => of(source).message.replace(/^\[Fia W104\] | See https:.*$/g, "");
+    expect(says("const { user: { name: inner } } = store;")).toStartWith("store.user is read once while rendering, so p() shows its first value and never updates. Derive the value:");
+    expect(says("const [first] = store.rows;")).toStartWith("store.rows[0] is read once while rendering");
+    expect(says('if (open.value) p("open");')).toBe("open.value is read once while rendering, so whether p() is there is decided once and never updates. Decide it with Show(() => ..., ...) or Match(), which read open.value again when it changes.");
+    expect(says("store.rows.forEach(")).toBe("store.rows is read once while rendering, so the list that renders li() never updates. Render it with Each(() => ..., ...), which reads store.rows again when it changes.");
+    expect(says("Line(store.name);")).toContain("so Line() → p() shows its first value");
+    // Both reads of a helper, at the one call to change
+    expect(of("p(status());").related!.map((r) => r.message)).toContain("open.value is read here");
+    expect(of("p(label());").fixes!.map((f) => f.edits.at(-1)!.text)).toEqual(["$(() => label())"]);
+    expect(of("p(store.name);").fixes!.map((f) => f.edits.at(-1)!.text)).toEqual(["$(() => store.name)"]);
+    // Wrapping what shows it wouldn't make a value read earlier follow
+    expect(of("const now = count.value;").fixes ?? []).toEqual([]);
   });
   test("W106: an effect that writes a signal it reads", () => {
     expect(found("W106")).toEqual(expected("W106"));
@@ -2564,6 +2793,7 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W119: two click handlers on one button", () => expect(found("W119")).toEqual(expected("W119")));
   test("W120: a button that also submits its form", () => expect(found("W120")).toEqual(expected("W120")));
   test("W121: a document or window listener that outlives its component", () => expect(found("W121")).toEqual(expected("W121")));
+  test("W125: the DOM's own lookups", () => expect(found("W125")).toEqual(expected("W125")));
   test("W122: an @fia-allow without a reason, or with nothing to allow", () => expect(found("W122")).toEqual(expected("W122")));
   test("W201: an image or drawing with no text alternative", () => expect(found("W201")).toEqual(expected("W201")));
   test("W202: alt text that is a file name or a placeholder", () => expect(found("W202")).toEqual(expected("W202")));
@@ -2657,7 +2887,7 @@ html({ lang: "en" }, () => { head(() => { title("Shop"); style(${JSON.stringify(
   test("W275: something small to press", () => expect(found("W275")).toEqual(expected("W275")));
   test("W249: the words of a quick fix, left in place", () => expect(found("W249")).toEqual(expected("W249")));
   test("nothing else is reported: correct code passes", () => {
-    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
+    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W125", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
       "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250", "W251", "W252", "W215", "W253", "W254", "W255", "W256", "W257", "W258", "W259", "W260", "W261", "W262", "W263", "W264", "W265", "W266", "W267", "W268", "W269", "W270", "W271", "W272", "W273", "W274", "W275", "W216", "W220", "W226", "W229"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
@@ -2677,6 +2907,38 @@ export const App = () => div(() => {
 `);
     const found = await check({ api: api!, SyntaxKind, project: "bun.tsconfig.json" });
     expect(found.map((p) => `${p.line} ${p.code}`)).toEqual(["3 W103", "4 W103", "5 W103", "6 W103", "7 W103"]);
+  }, 30_000);
+  test("checkProject() says which files it checked and what it couldn't follow", async () => {
+    const report = await checkProject({ api: api!, SyntaxKind, project: "clean.tsconfig.json" });
+    expect(report).toEqual({ problems: [], files: [join(dir, "clean/app.ts")], unfollowed: [], lookups: [] });
+    expect(formatSummary(report, dir)).toBe("fia-analyzer: no problems in 1 file");
+
+    const chain = (n: number): string => Array.from({ length: n }, (_, i) => `function C${i}(text: string): void { div(() => { ${i === n - 1 ? "button(text, () => {})" : `C${i + 1}(text)`}; }); }`).join("\n");
+    mkdirSync(join(dir, "seen"));
+    writeFileSync(join(dir, "seen.tsconfig.json"), JSON.stringify({ extends: "./tsconfig.json", include: ["seen/*.ts"] }));
+    writeFileSync(join(dir, "seen/kit.d.ts"), "export declare function Icon(name: string): void;\nexport declare function total(): number;\n");
+    writeFileSync(join(dir, "seen/package.ts"), `import { div, p } from "fia";\nimport { Icon, total } from "./kit";\nexport function App(content: () => void) {\n  div(() => { Icon("close"); p(String(total())); content(); });\n  void import("./deep");\n}\n`);
+    writeFileSync(join(dir, "seen/deep.ts"), `import { button, div } from "fia";\n${chain(60)}\nexport function Deep() { C0(""); }\n`);
+    writeFileSync(join(dir, "seen/deeper.ts"), `import { button, div } from "fia";\n${chain(90)}\nexport function Deeper() { C0(""); }\n`);
+    const seen = await checkProject({ api: api!, SyntaxKind, project: "seen.tsconfig.json" });
+    // Sixty components deep is followed; past the limit, the report says where it stopped
+    expect(seen.problems.filter((p) => p.file.endsWith("/deep.ts")).map((p) => p.code)).toEqual(["W203"]);
+    expect(seen.unfollowed.filter((u) => u.why === "unknown")).toEqual([{ file: join(dir, "seen/package.ts"), line: 4, column: 15, name: "Icon", why: "unknown" }]);
+    expect(new Set(seen.unfollowed.filter((u) => u.why === "limit").map((u) => u.file))).toEqual(new Set([join(dir, "seen/deeper.ts")]));
+    expect(formatSummary(seen, dir)).toContain("not seen: the content of 1 call the project's source doesn't show: Icon (first at seen/package.ts:4:15)");
+    expect(formatSummary(seen, dir)).toContain("inside components that nest too deep or render too much: ");
+  }, 30_000);
+  test("a project with nothing to check is an error, not a pass", async () => {
+    mkdirSync(join(dir, "solution"));
+    writeFileSync(join(dir, "solution/tsconfig.json"), JSON.stringify({ files: [], references: [{ path: "../clean.tsconfig.json" }] }));
+    await expect(check({ api: api!, SyntaxKind, project: "solution/tsconfig.json" })).rejects.toThrow("solution/tsconfig.json has no files to check, so nothing was checked");
+    await expect(check({ api: api!, SyntaxKind, project: "clean.tsconfig.json", include: () => false })).rejects.toThrow("no files to check that `include` lets through");
+    const api71 = new API71({ cwd: dir });
+    try {
+      expect(await check({ api: api71, SyntaxKind: SyntaxKind71, project: "solution/tsconfig.json" }).then(() => "passed", String)).toContain("has no files to check");
+    } finally {
+      await api71.close();
+    }
   }, 30_000);
   test("with several projects open in one API, check() reads the one it's given", async () => {
     expect(await check({ api: api!, SyntaxKind, project: "clean.tsconfig.json" })).toEqual([]);

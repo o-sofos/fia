@@ -28,14 +28,14 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W101](#w101) | `fia-analyzer` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
 | [W102](#w102) | `fia-analyzer` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
 | [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
-| [W104](#w104) | `fia-analyzer` | In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev. |
+| [W104](#w104) | `fia-analyzer` | Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
-| [W106](#w106) | `fia-analyzer` | In the effect's own body. A read or write in a function it calls is reported by fia/dev. |
+| [W106](#w106) | `fia-analyzer` | For a signal written after it is read, in the effect's own body. A store key, or a read or write in a function it calls, is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
 | [W108](#w108) | Run time | The server's HTML and the client's state meet only in the browser. |
 | [W109](#w109) | `fia-analyzer` | Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`). |
-| [W110](#w110) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`. |
-| [W111](#w111) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. |
+| [W110](#w110) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`, unless the types prove the `throw` unreachable. |
+| [W111](#w111) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. `try`/`finally` is fine. |
 | [W112](#w112) | `fia-analyzer` | On a page `body()` or `mount()` shows, when nothing around the button could handle the click. Other buttons are reported by fia/dev. |
 | [W113](#w113) | `fia-analyzer` | `<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting. |
 | [W114](#w114) | `fia-analyzer` | Invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions). |
@@ -47,14 +47,17 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W120](#w120) | `fia-analyzer` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
 | [W121](#w121) | `fia-analyzer` | In a function that renders elements, when it never removes the listener. |
 | [W122](#w122) | `fia-analyzer` | A comment that allows a rule must give a reason, and must have something to allow. |
+| [W123](#w123) | `fia-analyzer` | When the source fixes every class the element gets. `classList.contains()` with a class it never has is a compiler error. |
+| [W124](#w124) | `fia-analyzer` | When the source shows everything the project renders. A tag that doesn't exist (`"buton"`) and a broken selector are compiler errors. |
+| [W125](#w125) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`. |
 | [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. |
 | [W202](#w202) | `fia-analyzer` | For alt text written in the source. The audit reports the rest. |
 | [W203](#w203) | `fia-analyzer` | `button()` with no arguments is a compiler error. |
 | [W204](#w204) | `fia-analyzer` | `a()` and `a(href)` are compiler errors. |
 | [W205](#w205) | `fia-analyzer` | Follows ids and labels through components and lists. |
 | [W206](#w206) | `fia-analyzer` | `iframe` without `title` is a compiler error. |
-| [W207](#w207) | Compiler | `html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and an `index.html` without one. |
-| [W208](#w208) | `fia-analyzer` | For a `lang` written in the source. |
+| [W207](#w207) | Compiler | `html()` requires `lang`, and a language written there is checked. `fia-analyzer` reports an `index.html` without one. |
+| [W208](#w208) | Compiler | For a `lang` written in the source. `fia-analyzer` reports one in an `index.html`, and the audit the rest. |
 | [W209](#w209) | `fia-analyzer` | When the source has a `head()`, or an `index.html`. |
 | [W210](#w210) | `fia-analyzer` | In the headings one component renders, with the components it calls. The audit reports the whole page. |
 | [W211](#w211) | `fia-analyzer` | `h1()` to `h6()` with no arguments are compiler errors. |
@@ -76,7 +79,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W227](#w227) | `fia-analyzer` | The audit reports a page with its own HTML file. |
 | [W228](#w228) | `fia-analyzer` |  |
 | [W229](#w229) | `fia-analyzer` | Fia has no `marquee()` or `blink()`: it is about markup and elements made by hand. |
-| [W230](#w230) | `fia-analyzer` | For a value written in the source. |
+| [W230](#w230) | Compiler | For a value written in the source. The audit reports the rest. |
 | [W231](#w231) | `fia-analyzer` | When the source has a `body()`, or an `index.html` it mounts the app into. |
 | [W232](#w232) | `fia-analyzer` | The types require a name on roles such as `dialog` and `listbox`. |
 | [W233](#w233) | `fia-analyzer` | When the source shows the name and the visible text. |
@@ -137,7 +140,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W288](#w288) | `fia-analyzer`, to review | For a timer under five seconds that nothing stops. |
 | [W289](#w289) | `fia-analyzer`, to review | A list of common titles. |
 | [P301](#p301) | `fia-analyzer` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
-| [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
+| [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported, and neither is any read when something the loop runs could write a signal. |
 
 **Compiler** means `tsc` rejects the code. **`fia-analyzer`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. Those marked **to review** are [questions](#review): it shows them, and never fails on them. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)). **Audit** means the [accessibility audit](guide/accessibility.md) finds it in the rendered page, while you develop and in tests.
 
@@ -380,7 +383,7 @@ For data you load, [`resource`](guide/reactivity.md#async-data) keeps that signa
 
 ### W104
 
-**A writable signal was read once while rendering**, so the DOM shows its first value and never updates. Pass the signal itself, read it in a function Fia re-runs, or wrap a deliberate one-time read in `untrack()`:
+**A signal, a computed or a store property was read once while rendering**, so the DOM shows its first value and never updates. Pass the signal itself, read it in a function Fia re-runs, or wrap a deliberate one-time read in `untrack()`:
 
 ```ts
 const count = $(Mut(0));
@@ -392,7 +395,23 @@ Show(() => count.value > 0, () => p("positive")); // ✅ read inside a function
 const initial = untrack(() => count.value); // ✅ a one-time read on purpose
 ```
 
-Read-only signals (`$(value)` without `Mut`) never change, so reading them while rendering is fine and isn't reported. Neither are the signals `Show` and `Match` pass to their branches.
+`fia-analyzer` follows the value from the read to the page, so it finds the read wherever it is: before the element, in a helper function, in another component, or in what decides whether an element is there:
+
+```ts
+const store = $({ name: "Ada", todos: ["Write", "Test"] }, "name", "todos");
+const open = $(Mut(false));
+
+const { name } = store;                        // ❌ W104: name is what it was here
+p(`Hello ${name}`);
+if (open.value) p("Details");                  // ❌ W104: decided once; use Show(open, ...)
+store.todos.forEach((todo) => p(todo));        // ❌ W104: rendered once; use Each
+
+p($(() => `Hello ${store.name}`));             // ✅
+Show(open, () => p("Details"));                // ✅
+Each(() => store.todos, (todo) => p(todo));    // ✅
+```
+
+What never changes can be read anywhere, and isn't reported: a read-only signal (`$(value)` without `Mut`), a store key that isn't writable, and `$raw`. Neither are the signals `Show` and `Match` pass to their branches, nor what an event handler reads. At run time, `fia/dev` warns about writable signals only, not computeds or stores.
 
 ### W105
 
@@ -416,6 +435,8 @@ const qty = $(Mut(2));
 // ❌ $e(() => { total.value = price.value * qty.value; total.value += tax.value; })
 const total = $(() => price.value * qty.value); // ✅ derived, no effect
 ```
+
+Only a write that comes after the read counts. An effect that writes a signal and then reads it, or reads it in one branch and writes it in another, doesn't run itself again.
 
 If the effect really must update what it reads (a counter of its own runs, say), read it with `peek()` or `untrack()` so it isn't a dependency.
 
@@ -461,6 +482,19 @@ function parsePort(raw: string): Result<number, "invalid-port"> {
 }
 ```
 
+A `throw` that can't run isn't reported. That is the check that every case is handled: what is left has the type `never`, and when someone adds a case and forgets it here, it no longer does, so the line is an error again:
+
+```ts
+type Status = "open" | "closed";
+function label(status: Status): string {
+  switch (status) {
+    case "open": return "Open";
+    case "closed": return "Closed";
+    default: throw new Error(`unhandled: ${String(status)}`); // ✅ status is never
+  }
+}
+```
+
 ### W111
 
 **`try`/`catch` is disallowed in error-first mode (`strictErrors`, on by default).** Wrap throwing JavaScript, DOM or third-party calls at the boundary with `tryCatch` or `tryAsync` (pass `strictErrors: false` to opt out):
@@ -470,6 +504,8 @@ declare const raw: string; // @hide
 const parsed = tryCatch(() => JSON.parse(raw) as unknown, () => "invalid-json" as const);
 if (!parsed.ok) console.error(parsed.error);
 ```
+
+`try`/`finally` without a `catch` isn't reported: it cleans up and hides nothing.
 
 The usual cause is a value that differs between the server and the browser while rendering: `localStorage`, the window size, the time, a random id. Render the same thing on both sides, and change it in `onMount`, which runs after hydration:
 
@@ -644,7 +680,7 @@ Portal(document.body, () => {
 
 ### W118
 
-**A handler looks for a selector that nothing it covers matches.** One handler on a list can serve every item, by asking which one the event came from. If no rendered element matches, `closest()` gives `null` and the handler does nothing, with no error:
+**A handler looks for a selector that nothing it covers matches.** One handler on a list can serve every item, by asking which one the event came from. If none of its elements match, `closest()` never finds one and the handler does nothing, with no error:
 
 ```ts
 declare function remove(id: string): void; // @hide
@@ -654,13 +690,13 @@ body(() => {
     h1("Files");
     ul({
       onclick: (event) => {
-        if (!(event.target instanceof Element)) return;
-        const hit = event.target.closest(".delete"); // ❌ W118: the class is "remove"
-        if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
+        const hit = closest("button.clear", event.target); // ❌ W118: the class is "remove"
+        if (hit.ok) remove(hit.value.dataset["id"] ?? "");
       },
     }, () => {
       for (const id of items) li(() => button("Delete", { class: "remove", ariaLabel: `Delete ${id}`, "data-id": id }));
     });
+    button("Clear all", { class: "clear", onclick: () => items.forEach(remove) });
   });
 });
 ```
@@ -672,9 +708,8 @@ declare function remove(id: string): void; // @hide
 const files = ["a", "b"]; // @hide
 ul({
   onclick: (event) => {
-    if (!(event.target instanceof Element)) return;
-    const hit = event.target.closest(".remove");
-    if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
+    const hit = closest("button.remove", event.target);
+    if (hit.ok) remove(hit.value.dataset["id"] ?? "");
   },
 }, () => {
   for (const id of files) li(() => button("Delete", { class: "remove", ariaLabel: `Delete ${id}`, "data-id": id }));
@@ -750,6 +785,90 @@ button({ onclick: save }, (el) => iconFont(el));
 
 Only accessibility rules (`W2xx`) can be allowed. The `W1xx` codes report code that can't work, so there is nothing to allow.
 
+### W123
+
+**`className` was searched for text, not for a class.** `className` is one string, so `includes("main")` is also true for `"domain"`. And when none of the element's classes contain the text, the answer is always `false`:
+
+```ts
+div({ class: "main domain" }, (el) => {
+  if (el.className.includes("main")) return; // ❌ W123: also finds "domain"
+  if (el.className.includes("aside")) return; // ❌ W123: always false
+});
+```
+
+`classList.contains()` asks for a whole class, and its type knows the ones the element was created with, so a name it can't have doesn't compile:
+
+```ts
+div({ class: "main domain" }, (el) => {
+  if (el.classList.contains("main")) el.title = "The main part";
+});
+```
+
+Looking for the start of a dynamic class is fine: `` class: `item-${i}` `` and `className.includes("item-")`.
+
+Reported only when the source fixes every class the element gets and no code adds others.
+
+### W124
+
+**A lookup asks for something nothing in the project creates.** The compiler checks that a selector is one and that its tag exists. `fia-analyzer` then compares it with every element your code can render, with its id, classes, attributes and parents:
+
+```ts
+body(() => {
+  main(() => {
+    h1("Settings");
+    button("Save", { id: "save", class: "primary" });
+  });
+});
+const save = query("button#save.primary"); // ✅ HTMLButtonElement
+const send = query("#send"); // ❌ W124: nothing has the id "send"
+const settings = query("dialog"); // ❌ W124: nothing creates a <dialog>
+```
+
+Render what you look for, or fix the selector. When a name is close to one that exists, the message suggests it:
+
+```ts
+body(() => {
+  main(() => {
+    h1("Settings");
+    button("Send", { id: "send", onclick: () => {
+      const settings = query("dialog#settings");
+      if (settings.ok) settings.value.showModal();
+    } });
+    dialog({ id: "settings", ariaLabel: "Settings" }, () => p("Nothing to set yet."));
+  });
+});
+```
+
+Reported is only what can never be found. An element behind `Show`, `Match` or `Each`, in a component, or created by a handler counts as created: whether it is on the page *now* is what the `Result` is for. Ids and classes known only at run time keep their pattern, so with `` id: `item-${i}` `` the check accepts `#item-3` and reports `#item-x`. It looks at the whole project, not at one page of it: an id that exists only on another page isn't reported.
+
+Some elements come from where the source doesn't show: the HTML file you `mount()` into, content set as `innerHTML`, a library. A lookup that only those could answer isn't reported but listed after the check, as `not checked`. A library's function counts only in files the page loads: what your build scripts and test setup call can't put anything on it. For an app mounted into an HTML file, pass the file's text as `pages`, and it is checked too:
+
+```ts nocheck
+await checkProject({ api, SyntaxKind, pages: [await readFile("index.html", "utf8")] });
+```
+
+### W125
+
+**The DOM's own lookups give `null` when they find nothing,** and a missing element is easy to forget: `!` or a cast hides it from the compiler. Fia's give a [`Result`](guide/type-safety.md#result), whose value you can't reach without handling the other case, and their selector decides the element's type:
+
+```ts
+const field = document.querySelector("input"); // ❌ W125
+```
+
+```ts
+const field = query("input#name"); // Result<HTMLInputElement, QueryError>
+if (field.ok) field.value.select();
+```
+
+| Instead of | Write |
+|---|---|
+| `document.querySelector("main")`, `getElementById("main")` | `query("main")`, `query("#main")` |
+| `list.querySelector("li")` | `query("li", list)` |
+| `querySelectorAll()`, `getElementsBy…()` | `queryAll(selector, root)` |
+| `event.target.closest("li")` | `closest("li", event.target)` |
+
+`matches()` is fine: it gives a boolean. Often you need no lookup at all: an element function returns its element, and passes it to its callback. `strictErrors: false` turns this rule off, with W110 and W111.
+
 ## Performance
 
 The `P3xx` codes mark code that works but is provably slow. Only [`fia-analyzer`](guide/type-safety.md#fia-check-performance) reports them, at compile time, so they fail `bun run check` in apps made with `bun create fia`. A rule is here only when a real engine measurably slows down and the source alone proves the code triggers it. The numbers below are from Node 22 (V8, as in Chrome and Edge) and Bun (JavaScriptCore, as in Safari).
@@ -801,7 +920,7 @@ Over 10,000 rows, reading once was 1.4× to 6.7× faster in V8 and JavaScriptCor
 
 The computed or effect still depends on the value, as before. The one difference: it now depends on it even when the loop runs zero times, which matters only for an effect with side effects.
 
-Loops are `for`, `for…of`, `for…in`, `while` and `do`, plus the callbacks of an array's, `Set`'s or `Map`'s `forEach`, `map`, `filter`, `reduce`, `some`, `every`, `find` and the like. Only reads that run on every iteration are reported: not those in an `if` branch, after a `continue`, `break` or `return`, on the right of `&&`, `||` or `??`, or in a function the loop creates. Async effects, and loops that write the value, are skipped.
+Loops are `for`, `for…of`, `for…in`, `while` and `do`, plus the callbacks of an array's, `Set`'s or `Map`'s `forEach`, `map`, `filter`, `reduce`, `some`, `every`, `find` and the like. A loop that writes any signal, or calls a function that could, isn't reported: the write may change the value, directly or through another effect, and reading it once would then give another result. Only reads that run on every iteration are reported: not those in an `if` branch, after a `continue`, `break` or `return`, on the right of `&&`, `||` or `??`, or in a function the loop creates. Async effects, and loops that write the value, are skipped.
 
 When each row of a rendered list asks "am I selected?", [`selector()`](guide/reactivity.md#selection-one-value-many-keys) goes further: each row depends on its own key, so a selection change updates two rows instead of re-checking all of them.
 
@@ -1037,7 +1156,12 @@ button({ class: "card", onclick: () => {} }, () => {
 `fia-analyzer` runs each handler for every element its event can start on, and looks at what it changes. Then it asks whether a key press, focus or a submitted form changes the same thing. So **event delegation is fine**: Enter on a button clicks it, and that click bubbles to the list.
 
 ```ts
-ul({ onclick: (e) => console.log((e.target as Element).closest("button")?.value) }, () => {
+ul({
+  onclick: (e) => {
+    const pressed = closest("button", e.target);
+    if (pressed.ok) console.log(pressed.value.value);
+  },
+}, () => {
   li(() => button("Delete", { value: "1" }));
   li(() => button("Delete", { value: "2" }));
 });

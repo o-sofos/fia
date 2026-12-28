@@ -17,7 +17,7 @@
 import { readFile } from "node:fs/promises";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { check, formatProblem, type CheckProblem } from "../src/core/analyzer/analyzer";
+import { checkProject, formatProblem, formatSummary, type CheckProblem } from "../src/core/analyzer/analyzer";
 
 const root = process.cwd();
 const library = /\/src\/(core|testing)\//;
@@ -32,7 +32,11 @@ const PROJECTS: readonly [project: string, include: (file: string) => boolean][]
 const api = new API({ cwd: root });
 const problems: CheckProblem[] = [];
 try {
-  for (const [project, include] of PROJECTS) problems.push(...(await check({ api, SyntaxKind, project, include, review: true, readFile: (file) => readFile(file, "utf8") })));
+  for (const [project, include] of PROJECTS) {
+    const report = await checkProject({ api, SyntaxKind, project, include, review: true, readFile: (file) => readFile(file, "utf8") });
+    problems.push(...report.problems);
+    console.log(`${project}: ${formatSummary(report, root)}`);
+  }
 } finally {
   await api.close();
 }

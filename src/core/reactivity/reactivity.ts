@@ -1750,7 +1750,9 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
  * state.name = "Grace"; // ❌ compile error; throws at runtime
  * ```
  */
-// Overload 1: Computed (function)
+// Overload 1: Computed text: `row-${i}` keeps its pattern, for the ids and classes made of it
+export function $<T extends string | null | undefined>(compute: () => T): Signal<T>;
+// Overload 1b: Computed (function)
 export function $<T>(compute: () => T): Signal<T>;
 // Overload 2: Shallow writable signal (no deep Proxy wrapping)
 export function $<T>(initial: ShallowValue<T>): WritableSignal<T>;

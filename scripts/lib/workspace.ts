@@ -25,7 +25,8 @@ export function linkModules(dir: string): void {
   mkdirSync(join(modules, "@fia"), { recursive: true });
   symlinkSync(ROOT, join(modules, "@fia/core"), "dir");
   for (const entry of readdirSync(join(ROOT, "node_modules"))) {
-    if (entry.startsWith(".")) continue;
+    // An installed @fia/core, if there is one, isn't the one to test
+    if (entry.startsWith(".") || entry === "@fia") continue;
     symlinkSync(join(ROOT, "node_modules", entry), join(modules, entry), "dir");
   }
 }

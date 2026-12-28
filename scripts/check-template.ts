@@ -2,7 +2,8 @@
  * Gate for the starter template (create-fia/): scaffold an app into a temp
  * directory, point its @fia/core at this checkout, and run the app's own
  * gates (type-check, tests, production build, which prerenders the page
- * from src/main.ts: there's no index.html). Also checks that the template
+ * from src/main.ts: there's no index.html). Then it plants mistakes in the app,
+ * which its fia-analyzer has to report. Also checks that the template
  * stays in step with the repo:
  *
  * - create-fia's version is jsr.json's, so a new app depends on the current release;
@@ -11,7 +12,7 @@
  * Run: bun run check:template
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT, linkedApp, sh } from "./lib/workspace";
@@ -68,6 +69,25 @@ try {
     const built = existsSync(join(app, "dist/index.html")) ? readFileSync(join(app, "dist/index.html"), "utf8") : "";
     for (const expected of ['<html lang="en">', '<title data-fia-head="">my-app</title>', "<h1>Todos</h1>"]) {
       if (!built.includes(expected)) problems.push(`the production build's dist/index.html has no ${expected}: did the prerender run?`);
+    }
+  }
+
+  // The app's own check finds mistakes in it: passing a clean app says nothing when it also passes a broken one
+  if (problems.length === 0) {
+    writeFileSync(join(app, "src/planted.ts"), `import { $, Mut, dialog, div, p, query } from "@fia/core";
+
+export function Planted(): void {
+  const open = $(Mut(false));
+  div(() => { if (open.value) p("Details"); });
+  dialog({ id: "settings", ariaLabel: "Settings" }, () => p("Nothing yet."));
+  const found = query("dialog#setings");
+  if (found.ok) found.value.showModal();
+}
+`);
+    appendFileSync(join(app, "src/main.ts"), `\nimport { Planted } from "./planted";\nPlanted();\n`);
+    const { ok, out } = sh(["bun", "scripts/fia-analyzer.ts"], app);
+    for (const expected of ["src/planted.ts:5:19 - error W104", "src/planted.ts:7:23 - error W124"]) {
+      if (ok || !out.includes(expected)) problems.push(`the scaffolded app's fia-analyzer doesn't report "${expected}", a mistake planted in it:\n${out}`.trim());
     }
   }
 

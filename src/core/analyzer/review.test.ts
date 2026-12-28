@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { applyEdits, check, formatProblem, type CheckProblem } from "./analyzer";
+import { applyEdits, check, formatProblem, type CheckProblem, formatSummary } from "./analyzer";
 import { isFiller } from "./fixes";
 import { REVIEW } from "./review";
 
@@ -319,4 +319,11 @@ describe("which language the page is in", () => {
     expect(vague).toEqual(["words.ts W279", "index.html W289"]);
     expect(allowed).toEqual(["words.ts W279"]);
   }, 30_000);
+});
+
+test("formatSummary() counts questions apart from problems", () => {
+  const at = { file: "/app/a.ts", line: 1, column: 1, endLine: 1, endColumn: 2, message: "" };
+  const seen = { files: ["/app/a.ts"], unfollowed: [], lookups: [] };
+  expect(formatSummary({ ...seen, problems: [{ ...at, code: "W276", review: true }] })).toBe("fia-analyzer: no problems in 1 file, 1 to review");
+  expect(formatSummary({ ...seen, problems: [{ ...at, code: "W203" }, { ...at, code: "W276", review: true }] })).toBe("fia-analyzer: 1 problem in 1 file, 1 to review");
 });

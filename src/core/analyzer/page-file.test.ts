@@ -17,10 +17,10 @@ import { documentOf } from "./page-file";
 const dirs: string[] = [];
 afterAll(() => { for (const dir of dirs) rmSync(dir, { recursive: true, force: true }); });
 
-const APP = `import { h1, main, mount, p } from "fia";
+const APP = `import { h1, main, mount, p, query } from "fia";
 const App = () => main(() => { h1("Shop"); p("Hi"); });
-const root = document.getElementById("app");
-if (root !== null) mount(App, root);
+const root = query("#app");
+if (root.ok) mount(App, root.value);
 `;
 const HTML = `<!doctype html>
 <html lang="en">
@@ -35,7 +35,7 @@ const HTML = `<!doctype html>
 `;
 const noLandmark = APP.replaceAll("main(", "div(").replace("main,", "div,");
 
-interface Asked { readonly accessibility?: "proven"; readonly noReader?: boolean }
+interface Asked { readonly accessibility?: "proven"; readonly noReader?: boolean; readonly pages?: readonly string[] }
 /** The problems of a project, as "file:line code", with those it also points to in brackets. */
 async function problemsOf(files: Readonly<Record<string, string>>, asked: Asked = {}): Promise<string[]> {
   const dir = mkdtempSync(join(tmpdir(), "fia-page-"));
@@ -50,7 +50,7 @@ async function problemsOf(files: Readonly<Record<string, string>>, asked: Asked 
   }
   const api = new API({ cwd: dir });
   const reader = asked.noReader === true ? {} : { readFile: (file: string) => readFile(file, "utf8") };
-  const strict = asked.accessibility !== undefined ? { accessibility: asked.accessibility } : {};
+  const strict = { ...(asked.accessibility !== undefined && { accessibility: asked.accessibility }), ...(asked.pages !== undefined && { pages: asked.pages }) };
   const at = (p: { readonly file: string; readonly line: number }): string => `${p.file.slice(dir.length + 1)}:${p.line}`;
   try {
     const found = await check({ api, SyntaxKind, project: join(dir, "tsconfig.json"), ...reader, ...strict });
@@ -88,7 +88,7 @@ describe("an app and the index.html it is mounted into", () => {
   test("mistakes made of both files", async () => {
     expect(await problemsOf({
       "index.html": HTML.replace('<div id="app">', '<main><p id="hint">Hello</p></main>\n<div id="app">'),
-      "src/main.ts": APP.replace('p("Hi")', 'p("Hi", { id: "hint" })').replace("if (root !== null) mount(App, root)", "mount(App, root!)"),
+      "src/main.ts": APP.replace('p("Hi")', 'p("Hi", { id: "hint" })').replace("if (root.ok) mount(App, root.value)", 'export const app = mount(App, "#app")').replace(/const root.*/, ""),
     })).toEqual(["src/main.ts:4 W243 (src/main.ts:2, index.html:7)", "src/main.ts:4 W214 (src/main.ts:2, index.html:7)"]);
     // An id in the page settles a reference in the app
     expect(await problemsOf({
@@ -105,8 +105,21 @@ describe("an app and the index.html it is mounted into", () => {
     })).toEqual(["src/main.ts:2 W224", "src/main.ts:3 W224"]);
   });
 
+  test("an app that finds its element with the DOM's own lookup", async () => {
+    const own = APP.replace('query("#app")', 'document.getElementById("app")').replace(", query", "").replace("root.ok", "root !== null").replace("root.value", "root");
+    expect(await problemsOf({ "index.html": HTML, "src/main.ts": own })).toEqual(["src/main.ts:3 W125"]);
+    expect(await problemsOf({ "index.html": HTML, "src/main.ts": own.replace("main(", "div(").replace("main,", "div,") })).toEqual(["src/main.ts:3 W125", "index.html:6 W231 (src/main.ts:4)"]);
+  });
+
+  test("a query() for something neither file has is reported once `pages` says there is no other page", async () => {
+    const files = { "index.html": HTML, "src/main.ts": `${APP}export const cart = query("#cart");\nexport const app = query("body > #app > main p");\n` };
+    expect(await problemsOf(files)).toEqual([]);
+    expect(await problemsOf(files, { pages: [HTML] })).toEqual(["src/main.ts:5 W124"]);
+    expect(await problemsOf({ ...files, "index.html": HTML.replace("<body>", '<body>\n<aside id="cart"></aside>') }, { pages: [HTML.replace("<body>", '<body>\n<aside id="cart"></aside>')] })).toEqual([]);
+  });
+
   test("a page whose app can't be placed is checked for what it can't settle", async () => {
-    const unknown = APP.replace('document.getElementById("app")', "find()").replace("const App", "declare function find(): HTMLElement | null;\nconst App");
+    const unknown = APP.replace("root.value", "find()").replace("const App", "declare function find(): HTMLElement;\nconst App");
     expect(await problemsOf({ "index.html": HTML.replace(' lang="en"', ""), "src/main.ts": unknown })).toEqual(["index.html:2 W207"]);
     // No element has this id
     expect(await problemsOf({ "index.html": HTML, "src/main.ts": APP.replace('"app"', '"root"') })).toEqual([]);

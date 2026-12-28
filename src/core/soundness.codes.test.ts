@@ -8,7 +8,8 @@
  *   checks that the same line really throws (or warns with) that code.
  * - "check": `fia-analyzer` reports it at compile time, from the TypeScript
  *   compiler's types. Its witness is the test of that code in
- *   analyzer/analyzer.test.ts, which runs the real compiler on fixtures.
+ *   analyzer/analyzer.test.ts or query-rules.test.ts, which run the real
+ *   compiler on fixtures.
  * - "review": `fia-analyzer` asks about it, and no tool can call it wrong. Its
  *   witness is the test of that code in analyzer/review.test.ts.
  * - "audit": the accessibility audit finds it in the rendered page. Its
@@ -28,7 +29,7 @@ import { build, dev, type BuildRuntime } from "./build/build";
 import { Each, Match, Portal, Show } from "./control/control";
 import { enableDiagnostics } from "./dev/dev";
 import { audit } from "./a11y/audit";
-import { button, div, html, li, p, span, track, video } from "./elements/elements";
+import { button, div, html, input, li, p, span, track, video } from "./elements/elements";
 import { hydrate, mount } from "./mount";
 import { $, Mut } from "./reactivity/reactivity";
 import { renderToString } from "./server/server";
@@ -54,14 +55,14 @@ const GATES: Readonly<Record<string, Gate>> = {
   W101: { by: "check", note: "At the top level of a module. An effect created outside an owner some other way is reported by fia/dev." },
   W102: { by: "check", note: "In the computed's own body. A write in a function it calls is reported by fia/dev." },
   W103: { by: "check", note: "At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev." },
-  W104: { by: "check", note: "In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev." },
+  W104: { by: "check", note: "Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev." },
   W105: { by: "compiler", note: "Code that bypasses the types still gets the old behaviour, with this warning." },
-  W106: { by: "check", note: "In the effect's own body. A read or write in a function it calls is reported by fia/dev." },
+  W106: { by: "check", note: "For a signal written after it is read, in the effect's own body. A store key, or a read or write in a function it calls, is reported by fia/dev." },
   W107: { by: "runtime", note: "Whether a function reads signals shows only when it runs." },
   W108: { by: "runtime", note: "The server's HTML and the client's state meet only in the browser." },
   W109: { by: "check", note: "Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`)." },
-  W110: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`." },
-  W111: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`." },
+  W110: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`, unless the types prove the `throw` unreachable." },
+  W111: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. `try`/`finally` is fine." },
   W112: { by: "check", note: "On a page `body()` or `mount()` shows, when nothing around the button could handle the click. Other buttons are reported by fia/dev." },
   W113: { by: "check", note: "`<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting." },
   W114: { by: "check", note: "Invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions)." },
@@ -73,14 +74,17 @@ const GATES: Readonly<Record<string, Gate>> = {
   W120: { by: "check", note: "When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit." },
   W121: { by: "check", note: "In a function that renders elements, when it never removes the listener." },
   W122: { by: "check", note: "A comment that allows a rule must give a reason, and must have something to allow." },
+  W123: { by: "check", note: "When the source fixes every class the element gets. `classList.contains()` with a class it never has is a compiler error." },
+  W124: { by: "check", note: "When the source shows everything the project renders. A tag that doesn't exist (`\"buton\"`) and a broken selector are compiler errors." },
+  W125: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`." },
   W201: { by: "check", note: "`img` without `alt` is a compiler error." },
   W202: { by: "check", note: "For alt text written in the source. The audit reports the rest." },
   W203: { by: "check", note: "`button()` with no arguments is a compiler error." },
   W204: { by: "check", note: "`a()` and `a(href)` are compiler errors." },
   W205: { by: "check", note: "Follows ids and labels through components and lists." },
   W206: { by: "check", note: "`iframe` without `title` is a compiler error." },
-  W207: { by: "compiler", note: "`html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and an `index.html` without one." },
-  W208: { by: "check", note: "For a `lang` written in the source." },
+  W207: { by: "compiler", note: "`html()` requires `lang`, and a language written there is checked. `fia-analyzer` reports an `index.html` without one." },
+  W208: { by: "compiler", note: "For a `lang` written in the source. `fia-analyzer` reports one in an `index.html`, and the audit the rest." },
   W209: { by: "check", note: "When the source has a `head()`, or an `index.html`." },
   W210: { by: "check", note: "In the headings one component renders, with the components it calls. The audit reports the whole page." },
   W211: { by: "check", note: "`h1()` to `h6()` with no arguments are compiler errors." },
@@ -102,7 +106,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   W227: { by: "check", note: "The audit reports a page with its own HTML file." },
   W228: { by: "check", note: "" },
   W229: { by: "check", note: "Fia has no `marquee()` or `blink()`: it is about markup and elements made by hand." },
-  W230: { by: "check", note: "For a value written in the source." },
+  W230: { by: "compiler", note: "For a value written in the source. The audit reports the rest." },
   W231: { by: "check", note: "When the source has a `body()`, or an `index.html` it mounts the app into." },
   W232: { by: "check", note: "The types require a name on roles such as `dialog` and `listbox`." },
   W233: { by: "check", note: "When the source shows the name and the visible text." },
@@ -163,14 +167,14 @@ const GATES: Readonly<Record<string, Gate>> = {
   W288: { by: "review", note: "For a timer under five seconds that nothing stops." },
   W289: { by: "review", note: "A list of common titles." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
-  P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
+  P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported, and neither is any read when something the loop runs could write a signal." },
 };
 
 const BY_LABEL = { compiler: "Compiler", check: "`fia-analyzer`", review: "`fia-analyzer`, to review", audit: "Audit", runtime: "Run time" } as const;
 
 const errorsPage = readFileSync(resolve(import.meta.dir, "../docs/content/errors.md"), "utf8");
 const ownSource = readFileSync(import.meta.path, "utf8");
-const checkSource = readFileSync(resolve(import.meta.dir, "analyzer/analyzer.test.ts"), "utf8");
+const checkSource = ["analyzer", "query-rules"].map((name) => readFileSync(resolve(import.meta.dir, `analyzer/${name}.test.ts`), "utf8")).join("\n");
 const reviewSource = readFileSync(resolve(import.meta.dir, "analyzer/review.test.ts"), "utf8");
 const auditSource = readFileSync(resolve(import.meta.dir, "a11y/audit.test.ts"), "utf8");
 
@@ -193,7 +197,7 @@ describe("every error code is classified, and the errors page says the same", ()
   test("every compiler-caught code has a witness the types reject; every code has a witness", () => {
     for (const [code, gate] of Object.entries(GATES)) {
       if (gate.by === "check") {
-        expect(checkSource.includes(`test("${code}: `), `${code} has no fia-analyzer test in analyzer/analyzer.test.ts`).toBe(true);
+        expect(checkSource.includes(`test("${code}: `) || checkSource.includes(`describe("${code}: `), `${code} has no fia-analyzer test in analyzer/analyzer.test.ts or query-rules.test.ts`).toBe(true);
         continue;
       }
       if (gate.by === "review") {
@@ -458,6 +462,16 @@ test("W220: a positive tabIndex", () => {
 test("W226: autoplay with sound", () => {
   // @ts-expect-error autoplay needs muted
   expect(audited(() => video({ src: "/a.mp4", autoplay: true }, () => track({ kind: "captions", src: "/a.vtt" })))).toContain("[Fia W226]");
+});
+
+test("W208: a lang that isn't a language tag", () => {
+  // @ts-expect-error a language and a region are joined by a hyphen
+  expect(audited(() => p("Bonjour", { lang: "fr_FR" }))).toContain("[Fia W208]");
+});
+
+test("W230: an autocomplete browsers don't know", () => {
+  // @ts-expect-error the field is called "email"
+  expect(audited(() => input({ ariaLabel: "Email", autocomplete: "e-mail" }))).toContain("[Fia W230]");
 });
 
 test("W215: a role ARIA doesn't have", () => {

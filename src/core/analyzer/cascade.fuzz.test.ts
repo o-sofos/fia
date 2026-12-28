@@ -57,7 +57,7 @@ function rendered(tree: Node): { readonly root: RenderElement; readonly of: Map<
   const prop = (value: PropValue["value"]): PropValue => ({ value, node: call, file });
   const text = (v: string): PropValue => prop({ k: "lit", v });
   const element = (tag: RenderElement["tag"], attrs: ReadonlyMap<string, PropValue>, children: readonly RenderElement[]): RenderElement =>
-    ({ kind: "element", tag, call, file, frame: undefined, attrs, open: false, text: undefined, onclick: undefined, children, native: [], escaped: false });
+    ({ kind: "element", tag, call, file, frame: undefined, attrs, open: false, text: undefined, onclick: undefined, children, native: [], escaped: false, uses: [] });
   const build = (n: Node): RenderElement => {
     const attrs = new Map<string, PropValue>();
     if (n.id !== undefined) attrs.set("id", text(n.id));

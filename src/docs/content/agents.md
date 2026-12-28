@@ -74,6 +74,12 @@ installed version of Fia differs from the docs, its type declarations win.
 - `items[i]` and `record[key]` are `T | undefined`: handle the missing case
   with a check, `??`, or a default when destructuring. Use `!` only where a
   loop bound proves the index is in range.
+- Look elements up with `query("button#save")`, `queryAll("li", list)` and
+  `closest("li", e.target)`, never `querySelector` or `getElementById` (`W125`).
+  They give a `Result` typed by the selector's tag: check `.ok`. Look only for
+  what the app renders (`W124`), and test classes with `classList.contains()`,
+  not `className.includes()` (`W123`). For dynamic classes use an array:
+  ``class: ["item", `item-${i}`]``.
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
   `optgroup` also take a click handler after the text: `button("Save", save)`
   or `button("Save", props, save)`.
@@ -246,8 +252,12 @@ const container = document.createElement("div");
 document.body.append(container);
 const unmount = mount(Counter, container);
 
-container.querySelector("button")!.click();
-console.assert(container.querySelector("span")!.textContent === "1");
+const plus = query("button", container);
+const shown = query("span", container);
+if (plus.ok && shown.ok) {
+  plus.value.click();
+  console.assert(shown.value.textContent === "1");
+}
 
 unmount();
 container.remove();

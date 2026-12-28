@@ -23,6 +23,7 @@ import { SyntaxKind } from "typescript/unstable/ast";
 import {
   $, $e, Each, Match, Mut, Show, a, audio, body, br, button, canvas, caption, details, dialog, div, embed, fieldset, figcaption, figure, form, h1, h2, head, header, html, iframe, img, input,
   label, li, main, nav, object, option, p, section, select, span, style, summary, svg, svgPath, table, tbody, td, textarea, th, thead, title, tr, track, ul, video,
+  query as find, queryAll,
 } from "../mod";
 import { check, type CheckProblem } from "./analyzer";
 
@@ -257,7 +258,7 @@ export function MadeByHand() { const i = document.createElement("img"); i.src = 
 /** 4.1.2 An icon button in a string of rows · W203 */
 export function RowsInString() { const list = ul(); list.innerHTML = items.list.map((name) => `<li>${name} <button><svg></svg></button></li>`).join(""); }
 /** 3.3.2 A field a click adds, with no label · W205 */
-export function LateField() { const host = document.querySelector(".more"); button("More", () => { host?.insertAdjacentHTML("beforeend", '<input name="phone" type="tel" autocomplete="tel">'); }); }
+export function LateField() { const host = find(".more"); button("More", () => { if (host.ok) host.value.insertAdjacentHTML("beforeend", '<input name="phone" type="tel" autocomplete="tel">'); }); }
 /** 4.1.2 A checkbox in markup that doesn't say whether it is on · W216 */
 export function StatelessCheckbox() { div().innerHTML = '<div role="checkbox" tabindex="0">Send me news</div>'; }
 /** 2.4.3 A positive tabindex in markup · W220 */
@@ -285,7 +286,9 @@ export function Tabs() {
       const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
       if (by === 0) return;
       index.value = (index.value + by + 2) % 2;
-      e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[index.value]?.focus();
+      const all = queryAll("[role=tab]", e.currentTarget);
+      const next = all.ok ? all.value[index.value] : undefined;
+      if (next instanceof HTMLElement) next.focus();
     },
   }, () => { tabs.forEach((name, i) => { button(name, { role: "tab", id: `tab-${i}`, ariaControls: `panel-${i}`, ariaSelected: $(() => index.value === i), tabIndex: $(() => (index.value === i ? 0 : -1)), onclick: () => { index.value = i; } }); }); });
   tabs.forEach((name, i) => { div({ role: "tabpanel", id: `panel-${i}`, ariaLabelledBy: `tab-${i}`, hidden: $(() => index.value !== i) }, () => { p(name); }); });

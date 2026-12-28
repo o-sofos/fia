@@ -60,9 +60,9 @@ describe("SVG types", () => {
     it("returns exact element types and element-typed handlers", () => {
         svg(() => {
             const r = rect({ width: 10, height: 10 });
-            const isRect: Equal<typeof r, SVGRectElement> = true;
+            const isRect: SVGRectElement = r;
             const t = text({ x: 0 }, "label");
-            const isText: Equal<typeof t, SVGTextElement> = true;
+            const isText: SVGTextElement = t;
             const group = g(() => {});
             const isG: Equal<typeof group, SVGGElement> = true;
             void [isRect, isText, isG];

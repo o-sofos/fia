@@ -193,8 +193,8 @@ export class Cascade {
   }
 
   /** Answers pseudo-classes for the element at the start of `chain` in a state. */
-  private pseudo(chain: readonly RenderElement[], state: State): PseudoTest {
-    const test: PseudoTest = (pseudo, el, around) => {
+  private pseudo(chain: readonly RenderElement[], state: State): PseudoTest<RenderElement> {
+    const test: PseudoTest<RenderElement> = (pseudo, el, around) => {
       const name = /^:[\w-]+/.exec(pseudo)?.[0];
       switch (name) {
         case ":hover": case ":active": return name === ":hover" && state === "hover" && chain.includes(el);
@@ -336,7 +336,7 @@ export class Cascade {
     const [el, ...around] = [place.el, ...this.around(place)];
     const usual = this.pseudo([el!, ...around], "rest");
     const whole = around.some((a) => a.tag === "html:html");
-    const test: PseudoTest = (p, e, a) => {
+    const test: PseudoTest<RenderElement> = (p, e, a) => {
       const inner = argumentOf(p);
       const now = holds(p);
       if (now !== undefined) return now;

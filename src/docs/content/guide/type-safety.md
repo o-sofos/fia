@@ -109,6 +109,92 @@ a({ href: "/", role: "heading", textContent: "Home" }); // ❌ a link can't be a
 
 `img` requires `alt` the same way. The types catch what can be known from one call. [`fia-analyzer`](#names) follows names and labels through your components, and the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast.
 
+## Classes, attributes and lookups {#dom}
+
+An element remembers what you gave it, so what you read back is as precise as what you wrote. A class it can't have doesn't compile, and the editor suggests the ones it can:
+
+```ts
+declare const wide: boolean; // @hide
+main({ id: "page", class: ["main", wide && "wide"], ariaBusy: false }, (el) => {
+  el.classList.contains("wide"); // ✅ "main" | "wide"
+  el.getAttribute("id"); // "page"
+  // @ts-expect-error
+  el.classList.contains("side"); // ❌ not one of its classes
+  // @ts-expect-error
+  el.setAttribute("id", "other"); // ❌ the props say what its id is
+});
+```
+
+A name with a part known at run time keeps its pattern, so ids and classes that count along with a list are checked too:
+
+```ts
+for (let i = 0; i < 3; i++) {
+  li({ id: `item-${i}`, class: ["item", `item-${i}`] }, (el) => {
+    el.classList.contains("item-2"); // ✅ `item-${number}`
+    // @ts-expect-error
+    el.classList.contains("item-x"); // ❌ not a number
+  });
+}
+```
+
+How you write `class` says who may change it:
+
+| Written | `contains()` takes | `add()`, `remove()` and `toggle()` take |
+|---|---|---|
+| `"card big"` | `"card"`, `"big"` | nothing: a string is fixed |
+| `` ["card", `item-${i}`] ``, `{ card: true, open: false }` | each of its names | the same names |
+| a signal, or an object with one in it | every name it can give | nothing: the signal would overwrite it |
+| a `string` variable, or no `class` | anything | anything |
+
+Use the array for a dynamic name. As the key of an object, `` { [`item-${i}`]: true } ``, TypeScript only knows it is a string, and the element's classes are unchecked.
+
+What the browser or a person changes isn't narrowed: an input's `value`, a checkbox's `checked`, a `dialog`'s `open`. And `href` or `src` read from an element is a full address, not the text you wrote, so its type is `string`. Anything you can write to an element this way, `img.src = "/b.png"`, may change its attribute as well, so `getAttribute("src")` is `string | null`.
+
+Elements with different classes have different types. A list or a `let` that holds several kinds needs the plain one: `const tabs: HTMLElement[] = [...]`, whose `classList` takes any name.
+
+A form gives its controls as members, `el.email`, but the DOM's type for that is `any`, for every name. Fia leaves it out, so a misspelled member is an error. Look the control up instead: `query("input[name=email]", el)`.
+
+### Looking something up {#query}
+
+`query()`, `queryAll()` and `closest()` return a [`Result`](#result): you can't reach the element without handling that it isn't there. The selector decides its type:
+
+```ts
+const settings = query("dialog.settings"); // Result<HTMLDialogElement, QueryError>
+if (settings.ok) settings.value.showModal();
+
+const fields = queryAll("form input, form select"); // (HTMLInputElement | HTMLSelectElement)[]
+
+ul({
+  onclick: (e) => {
+    const row = closest("li", e.target); // Result<HTMLLIElement, QueryError>
+    if (row.ok) console.log(row.value.dataset["id"]);
+  },
+}, () => { li({ "data-id": "a" }, () => button("Open")); });
+
+// @ts-expect-error
+query("buton.save"); // ❌ there is no <buton>
+```
+
+A selector with no tag, such as `"#save"`, gives an `Element`. Name the tag, `"button#save"`, to get a `HTMLButtonElement`: there is no cast to write, and none to get wrong. [`fia-analyzer`](#fia-check) then checks that something in your project creates such an element, and reports a lookup that can never find one ([W124](../errors.md#w124)).
+
+### What is written in a prop {#grammars}
+
+Many attributes take text with rules of its own. When it is written in the source, or put together from parts with known shapes, it is checked:
+
+```ts
+input({ id: "born", type: "date", autocomplete: "bday", min: "1900-01-01", ariaLabel: "Born" });
+time("Launch", { dateTime: "2026-03-01" });
+
+// @ts-expect-error
+div({ id: "my panel" }); // ❌ an id has no spaces
+// @ts-expect-error
+a({ href: "/", target: "_blnk", textContent: "Docs" }); // ❌ _blank
+// @ts-expect-error
+time("Launch", { dateTime: "March 1" }); // ❌ not a date a browser can read
+```
+
+This covers ids and the props that refer to them, languages, dates, colours, MIME types, `autocomplete`, `sandbox`, `srcset`, `sizes`, `integrity` and an SVG `viewBox`. Text known only at run time passes. URLs, `pattern` and SVG path data aren't checked.
+
 ## Immutability in the types
 
 Read-only state is read-only in the types, not just at runtime: signals without `Mut` have a read-only `.value`, and stores mark every key you didn't opt in as `readonly`, including array methods like `push`.
@@ -163,7 +249,7 @@ const values = all.filter(isOk);
 const errors = all.filter(isErr);
 ```
 
-Fia's own fallible APIs return `Result<..., FiaError<...>>` when their target can fail at run time: `mount`/`hydrate` with a CSS selector (`E101`/`E102`), `Portal` with a selector (`E103`), `renderToString`/`renderToStringAsync` without `{ window }` (`E104`), and `fia/build`'s `dev`/`build` (`E105`/`E106`). Passing an `HTMLElement`, `Element`, or `{ window }` stays infallible. For querying external DOM nodes without `null` or `SyntaxError` throws, use `query(selector)` and `queryAll(selector)` (returning `Result<Element, QueryError>`). `Catch` remains as the render-tree boundary for unexpected defects and third-party widget crashes.
+Fia's own fallible APIs return `Result<..., FiaError<...>>` when their target can fail at run time: `mount`/`hydrate` with a CSS selector (`E101`/`E102`), `Portal` with a selector (`E103`), `renderToString`/`renderToStringAsync` without `{ window }` (`E104`), and `fia/build`'s `dev`/`build` (`E105`/`E106`). Passing an `HTMLElement`, `Element`, or `{ window }` stays infallible. [`query()`, `queryAll()` and `closest()`](#query) find elements without a `null` or a thrown `SyntaxError`. `Catch` remains as the render-tree boundary for unexpected defects and third-party widget crashes.
 
 ## Literal types are kept
 
@@ -185,7 +271,7 @@ Use `"strict": true`: Fia's guarantees about `null`, read-only state and narrowi
 Fia's own types are tested under the same flags. A store holding an array is typed as an array, so its reads are `T | undefined` too:
 
 ```ts
-const tags = $(Mut(["fia", "signals"]));
+const tags = $(["fia", "signals"]);
 const first = tags[0]; // string | undefined
 p(first ?? "no tags");
 ```
@@ -199,11 +285,11 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W101](../errors.md#w101) | `$e()` at the top level of a module, where nothing owns or disposes it |
 | [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal |
 | [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` with no parent: at the top level of a module, or an element created in the callback of a timer or a promise |
-| [W104](../errors.md#w104) | a writable signal read in the arguments of an element or control-flow call: `p(count.value)`, `div({ class: open.value ? ... })` |
-| [W106](../errors.md#w106) | an effect that writes a signal it also reads |
+| [W104](../errors.md#w104) | a signal, computed or store property read once while rendering, where the page shows it or depends on it: `p(count.value)`, `const { name } = store; p(name)`, `if (open.value) p(...)`, `store.items.forEach(...)` |
+| [W106](../errors.md#w106) | an effect that writes a signal it has read in the same run |
 | [W109](../errors.md#w109) | a `Result` or `Promise<Result>` discarded without handling (including `void`) |
-| [W110](../errors.md#w110) | a `throw` statement (return `err(...)` as a `Result` instead) |
-| [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead) |
+| [W110](../errors.md#w110) | a `throw` statement (return `err(...)` as a `Result` instead), unless the types prove it can't run |
+| [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead); `try`/`finally` is fine |
 | [W112](../errors.md#w112) | a button on a page that nothing listens to |
 | [W113](../errors.md#w113) | a `<head>`-only element (`title`, `base`, `meta`, `link`) called outside `head()`, directly or via a helper function, or illegal `head()`/`body()`/`html()` nesting |
 | [W114](../errors.md#w114) | invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions) |
@@ -215,6 +301,9 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W120](../errors.md#w120) | a button in a form that runs its click handler and submits too |
 | [W121](../errors.md#w121) | a `document` or `window` listener a component never removes |
 | [W122](../errors.md#w122) | an `@fia-allow` comment with no reason, or with nothing to allow |
+| [W123](../errors.md#w123) | `className.includes("main")`, which finds text and not a class |
+| [W124](../errors.md#w124) | `query()`, `queryAll()` or `closest()` for an element, id or class nothing in the project creates |
+| [W125](../errors.md#w125) | `querySelector()`, `getElementById()` and the DOM's other lookups, whose `null` is easy to miss |
 | [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button, drawing, `object` or `embed` with no text alternative, or with a file name as one |
 | [W251](../errors.md#w251) | alt text that repeats the link, button or caption it is in |
 | [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as `"Say what it does"` |
@@ -245,13 +334,13 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
-All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw` and `try`/`catch`.
+The error-first rules (`W109`, `W110`, `W111`, `W125`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw`, `try`/`catch` and the DOM's own lookups.
 
 ```text
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
 ```
 
-The `W1xx` and `P3xx` rules only report what they can prove from the source, so correct code never fails them. The accessibility rules are [stricter](#names). Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. All `fia-analyzer` rules run strictly at compile time with **zero runtime overhead** in production bundles; `enableDiagnostics()` from `fia/dev` still catches the cases the source alone can't show.
+The `W1xx` and `P3xx` rules only report what they can prove from the source, so correct code never fails them. The accessibility rules are [stricter](#names). A read in a handler, a computed, an effect, `Show`'s condition or `untrack` isn't reported, because those run later or again, or read once on purpose; a function is judged by where it is called. All `fia-analyzer` rules run strictly at compile time with **zero runtime overhead** in production bundles; `enableDiagnostics()` from `fia/dev` still catches the cases the source alone can't show.
 
 ### Valid DOM nesting & implicit scopes {#dom-nesting}
 
@@ -273,9 +362,8 @@ declare function remove(id: string): void; // @hide
 const items = $(Mut(["a", "b"]));
 ul({
   onclick: (event) => {
-    if (!(event.target instanceof Element)) return;
-    const hit = event.target.closest("button");
-    if (hit) remove(hit.dataset["id"] ?? "");
+    const hit = closest("button", event.target);
+    if (hit.ok) remove(hit.value.dataset["id"] ?? "");
   },
 }, () => {
   Each(() => items, (id) => li(() => button("Delete", { ariaLabel: `Delete ${id}`, "data-id": id })));
@@ -382,8 +470,8 @@ declare const files: readonly { id: string; name: string }[]; // @hide
 declare function open(id: string): void; // @hide
 ul({
   onclick: (e) => {
-    const row = e.target instanceof Element ? e.target.closest("li") : null;
-    if (row) open(row.id);
+    const row = closest("li", e.target);
+    if (row.ok) open(row.value.id);
   },
 }, () => {
   Each(files, (file) => {
@@ -407,7 +495,7 @@ Colours, sizes and focus outlines mostly live in CSS. The check reads your `styl
 | Code | It reports |
 |---|---|
 | [P301](../errors.md#p301) | `delete obj.key` on a property the type declares: V8 then stores the object as a dictionary, and every later property access on it is slower |
-| [P302](../errors.md#p302) | a signal or store property read on every iteration of a loop, or every call of a `.map()`-style callback, inside an effect or computed, though nothing in the loop writes it |
+| [P302](../errors.md#p302) | a signal or store property read on every iteration of a loop, or every call of a `.map()`-style callback, inside an effect or computed, though nothing the loop runs could write a signal |
 
 Each rule is there because the slowdown was measured, in V8 (Chrome, Edge, Node) and JavaScriptCore (Safari, Bun), not because a style guide says so; the errors page gives the numbers. Most engine slowdowns depend on values the source can't show (whether a number stays a small integer, how many object shapes reach one call), so `fia-analyzer` doesn't guess at those.
 
@@ -418,20 +506,36 @@ Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the
 import { readFile } from "node:fs/promises";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { check, formatProblem } from "@fia/core/analyzer";
+import { checkProject, formatProblem, formatSummary } from "@fia/core/analyzer";
 
 const api = new API({ cwd: process.cwd() });
-const problems = await check({
+const report = await checkProject({
   api, SyntaxKind, project: "tsconfig.json",
   readFile: (file) => readFile(file, "utf8"), // the CSS files your app imports, and its index.html
 });
 await api.close();
 
-for (const problem of problems) console.error(formatProblem(problem, process.cwd()));
-if (problems.length > 0) process.exit(1);
+for (const problem of report.problems) console.error(formatProblem(problem, process.cwd()));
+console.log(formatSummary(report, process.cwd()));
+if (report.problems.length > 0) process.exit(1);
 ```
 
 A script from before `readFile` keeps working, and doesn't check CSS files or `index.html` until you add that line.
+
+### What it didn't see {#fia-check-coverage}
+
+No problems means none in the code it could follow, so `formatSummary()` says how much that was:
+
+```text
+fia-analyzer: no problems in 14 files
+  not seen: the content of 2 calls the project's source doesn't show: Icon, Chart (first at src/App.ts:12:5)
+```
+
+Lookups that only an HTML file, content set as `innerHTML` or a package could answer are listed too, as `not checked` ([W124](../errors.md#w124)). `report.lookups` has every one as a `CheckLookup`, and the `pages` option takes the HTML files your app is mounted into, so those are checked as well. An element of the `index.html` that `readFile` finds counts as created. A lookup that isn't answered there stays listed until you pass `pages`, as only you know whether there are other pages.
+
+A call is listed when it may render something and its source isn't in the project, such as a component from a package, or when the components around it nest more than about sixty deep or render many thousands of elements. A mistake behind such a call isn't reported, so check that part in the running page with the [accessibility audit](accessibility.md). `report.unfollowed` has every one, with its place. `check()` returns the problems alone.
+
+A `tsconfig.json` with no files of its own, only `references`, is an error rather than a pass. Check each project it refers to: `project: "./app/tsconfig.json"`. A project that has files *and* references is checked for its own files only; the summary's file count shows it.
 
 Before 0.15 the import was `@fia/core/check`. That name still works, with the same exports, but new code should use `@fia/core/analyzer`.
 
