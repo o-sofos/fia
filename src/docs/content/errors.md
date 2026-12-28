@@ -24,7 +24,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E106](#e106) | Run time | Returned as a `Result` error because what the entry does outside the browser shows only when it runs. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
-| [W101](#w101) | `fia-analyzer` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
+| [W101](#w101) | `fia-analyzer` | At the top level of a module, in a timer, promise, event or computed callback, and after an `await`, also through the functions called there. One whose dispose function is kept, or that code the source doesn't show creates, is reported by fia/dev. |
 | [W102](#w102) | `fia-analyzer` | In its own body, and in the functions it calls that the project shows. A write to a store known only by its type is reported by fia/dev. |
 | [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
 | [W104](#w104) | `fia-analyzer` | Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev. |
@@ -270,6 +270,41 @@ const stopSync = root((dispose) => {
   return dispose;
 });
 ```
+
+A component owns the effects it creates **while it renders**. Code that runs later has no owner, even when it is written in the component: an event handler, a timer or promise callback, and whatever follows an `await`. Each time it runs it adds one more effect that nothing stops. Create the effect while rendering, and let the later code write a signal it reads:
+
+```ts
+function Tracker() {
+  const on = $(Mut(false));
+  const x = $(Mut(0));
+
+  button("Log", () => {
+    $e(() => console.log(x.value)); // ❌ W101: one more effect for each click
+  });
+
+  $e(() => { if (on.value) console.log(x.value); }); // ✅ the component owns it
+  button("Track", () => { on.value = !on.value; });
+}
+```
+
+A computed owns nothing either, nor does the function you give to `Show`, `Match` or `selector` for its value.
+
+`fia-analyzer` follows the functions you call, and reports the call that has no owner. The same function is fine in a component:
+
+```ts
+const theme = $(Mut("light"));
+const followTheme = () => {
+  $e(() => { document.documentElement.dataset["theme"] = theme.value; });
+};
+
+function App() {
+  followTheme(); // ✅ App owns the effect
+  setTimeout(followTheme, 1000); // ❌ W101: nothing owns it by then
+  return p("Hello");
+}
+```
+
+At the top level of a module, `root(() => followTheme())` keeps it for as long as the page is open. In a handler, keeping the dispose function (`stop = $e(...)`) is enough for `fia-analyzer`, since only what runs can say whether you call it; `fia/dev` still warns.
 
 The first stack frame may be inside Fia, when the effect belongs to a binding (an element created outside a component). Look further down for your code.
 

@@ -371,7 +371,10 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *
  * Reported (each is also a `fia/dev` runtime warning; see the errors page):
  *
- * - **W101**: `$e()` at the top level of a module, outside any owner.
+ * - **W101**: an effect created outside any owner, by `$e()` itself or by a function
+ *   that is called: at the top level of a module, in the callback of a timer, a
+ *   promise or an event, in a computed, or after an `await`. Outside the top
+ *   level, one whose dispose function something keeps isn't reported.
  * - **W102**: a computed `$(() => ...)` that writes a signal or a store, itself
  *   or in a function it calls, and the same in the functions `Show`, `Each`,
  *   `Match` and `selector` run for their value.
@@ -1102,9 +1105,6 @@ async function checkSource(
     if (kind === "mount") continue;
     const name = text(call.expression);
     if (kind === "effect") {
-      if (atModuleScope(call)) {
-        report("W101", call, `${name}() runs at the top level of the module, outside any owner, so nothing disposes it. Create it inside a component (under mount() or render()), or in root() and keep the dispose function.`, write.owned(call));
-      }
       for (const { node, message, fixes, related } of rerunsOf(order, interpreter, tree, call)) {
         if (rewritten.has(node)) continue;
         rewritten.add(node);

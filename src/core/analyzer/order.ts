@@ -682,26 +682,6 @@ export class Order {
     }
   }
 
-  /** Whether a list certainly has an item: `[1, 2]`. */
-  private hasItems(node: TsNode): boolean {
-    const list = this.bare(node);
-    return list.kind === this.K.ArrayLiteralExpression && (list as ArrayNode).elements.some((e) => e.kind !== this.K.SpreadElement);
-  }
-
-  /** Whether a loop certainly runs once: `for (let i = 0; i < 3; i++)`. */
-  private runsOnce(file: TreeFile, n: LoopNode): boolean {
-    const { K } = this;
-    if (n.kind === K.ForOfStatement) return n.expression !== undefined && this.hasItems(n.expression);
-    const [first, ...more] = n.kind === K.ForStatement && n.initializer?.kind === K.VariableDeclarationList ? (n.initializer as ListNode).declarations : [];
-    const { condition } = n;
-    if (first?.name === undefined || first.initializer?.kind !== K.NumericLiteral || more.length > 0 || condition?.kind !== K.BinaryExpression) return false;
-    const { left, operatorToken, right } = condition as BinaryNode;
-    if (left.kind !== K.Identifier || right.kind !== K.NumericLiteral || left.getText(file.file) !== first.name.getText(file.file)) return false;
-    const [from, to] = [Number(first.initializer.getText(file.file)), Number(right.getText(file.file))];
-    const op = operatorToken.getText(file.file);
-    return op === "<" ? from < to : op === "<=" ? from <= to : op === ">" ? from > to : op === ">=" && from >= to;
-  }
-
   private loop(file: TreeFile, n: LoopNode, s: State): State {
     const { K } = this;
     const target: Target = { kind: "loop", ends: undefined, next: undefined };
@@ -716,7 +696,7 @@ export class Order {
     const condition = n.kind === K.ForStatement ? n.condition : each ? undefined : n.expression;
     // while (true): only a break ends it
     const endless = condition !== undefined ? this.holds(file, condition) === true : n.kind === K.ForStatement;
-    const once = this.runsOnce(file, n);
+    const once = this.interpreter.runsOnce(file, n);
     // Twice: the second time around, what the first one read has been read
     for (let i = 0; i < 2; i++) {
       if (n.kind !== K.DoStatement) {
@@ -943,7 +923,7 @@ export class Order {
     if (param !== undefined && list !== undefined) items[at] = this.thing(this.keyOf(fn.file, param), this.itemOf(list, fn.file, param));
     for (let i = 0; i < 2; i++) {
       const after = this.enter(fn, items, { node: call, file }, state, undefined, 3);
-      state = i === 0 && this.hasItems(listed) ? after : join(state, after);
+      state = i === 0 && this.interpreter.hasItems(listed) ? after : join(state, after);
     }
     return state;
   }

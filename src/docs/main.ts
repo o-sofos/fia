@@ -10,11 +10,12 @@ import { route, startRouter } from "./ui/router";
 import { SearchDialog, startSearchShortcuts } from "./ui/search";
 import { startTheme } from "./ui/theme";
 
-startTheme();
 startRouter();
 
-const App = () =>
-  div({ class: "app" }, () => {
+const App = () => {
+  startTheme();
+  startPageEffects();
+  return div({ class: "app" }, () => {
     Topbar();
     Show(() => route.value.slug === "", {
       then: () => Home(),
@@ -25,8 +26,8 @@ const App = () =>
     });
     SearchDialog();
   });
+};
 
 const mounted = mount(App, "#app");
 if (!mounted.ok) console.error(mounted.error.message);
-startPageEffects();
 startSearchShortcuts();

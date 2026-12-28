@@ -49,7 +49,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   E106: { by: "runtime", note: "Returned as a `Result` error because what the entry does outside the browser shows only when it runs." },
   W001: { by: "runtime", note: "Keys come from the list's data." },
   W002: { by: "runtime", note: "Whether the system has a file watcher left shows only when the dev server starts." },
-  W101: { by: "check", note: "At the top level of a module. An effect created outside an owner some other way is reported by fia/dev." },
+  W101: { by: "check", note: "At the top level of a module, in a timer, promise, event or computed callback, and after an `await`, also through the functions called there. One whose dispose function is kept, or that code the source doesn't show creates, is reported by fia/dev." },
   W102: { by: "check", note: "In its own body, and in the functions it calls that the project shows. A write to a store known only by its type is reported by fia/dev." },
   W103: { by: "check", note: "At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev." },
   W104: { by: "check", note: "Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev." },

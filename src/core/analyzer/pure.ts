@@ -54,39 +54,45 @@ function placeOf(write: Impure, interpreter: Interpreter): Spot {
 
 const keyOf = ({ node, file }: Spot): string => `${file.file.fileName}:${declKey(file.file, node)}`;
 
-/** Where the writes that running `file` finds are reported, whichever file that is in. */
-export function placesOf(writes: readonly Impure[], interpreter: Interpreter): ReadonlyMap<string, { readonly place: Spot; readonly writes: readonly Impure[] }> {
-  const places = new Map<string, { readonly place: Spot; readonly writes: Impure[] }>();
-  for (const write of writes) {
-    const place = placeOf(write, interpreter);
+/** Something found by running what a file has, reported where `placeOf` says. */
+function byPlace<T extends Spot>(found: readonly T[], placeOf: (one: T) => Spot): ReadonlyMap<string, { readonly place: Spot; readonly of: readonly T[] }> {
+  const places = new Map<string, { readonly place: Spot; readonly of: T[] }>();
+  for (const one of found) {
+    const place = placeOf(one);
     const known = places.get(keyOf(place));
-    if (known === undefined) places.set(keyOf(place), { place, writes: [write] });
-    else if (!known.writes.some((w) => w.node === write.node)) known.writes.push(write);
+    if (known === undefined) places.set(keyOf(place), { place, of: [one] });
+    else if (!known.of.some((o) => o.node === one.node)) known.of.push(one);
   }
   return places;
 }
 
 /**
- * The problems of `file`. `writesOf` gives the writes found by running what a
- * file has: a problem in another file is that file's to report, unless only
- * this one shows it (it passes the store that is written).
+ * What to report in `file`, and where. `foundIn` gives what running a file
+ * finds: a problem in another file is that file's to report, unless only this
+ * one shows it (it passes the store that is written), by one of the calls
+ * around it.
  */
-export function impurities(file: TreeFile, writesOf: (file: TreeFile) => readonly Impure[], interpreter: Interpreter): PlacedFinding[] {
-  const found = new Map<string, { readonly node: TsNode; readonly writes: Impure[] }>();
-  for (const { place, writes } of placesOf(writesOf(file), interpreter).values()) {
+export function inFile<T extends Spot>(file: TreeFile, foundIn: (file: TreeFile) => readonly T[], placeOf: (one: T) => Spot, around: (one: T) => readonly Frame[]): readonly { readonly node: TsNode; readonly of: readonly T[] }[] {
+  const found = new Map<string, { readonly node: TsNode; readonly of: T[] }>();
+  for (const { place, of } of byPlace(foundIn(file), placeOf).values()) {
     let { node } = place;
     if (place.file !== file) {
-      if (placesOf(writesOf(place.file), interpreter).has(keyOf(place))) continue;
-      const here = framesOf(writes[0]!.in).find((f) => f.file === file);
+      if (byPlace(foundIn(place.file), placeOf).has(keyOf(place))) continue;
+      const here = around(of[0]!).find((f) => f.file === file);
       if (here === undefined) continue;
       node = here.call;
     }
     const key = declKey(file.file, node);
     const known = found.get(key);
-    if (known === undefined) found.set(key, { node, writes: [...writes] });
-    else known.writes.push(...writes.filter((w) => !known.writes.some((k) => k.node === w.node)));
+    if (known === undefined) found.set(key, { node, of: [...of] });
+    else known.of.push(...of.filter((o) => !known.of.some((k) => k.node === o.node)));
   }
-  return [...found.values()].map(({ node, writes }) => problemAt(node, writes, file, interpreter));
+  return [...found.values()];
+}
+
+/** The problems of `file`; see {@link inFile}. */
+export function impurities(file: TreeFile, writesOf: (file: TreeFile) => readonly Impure[], interpreter: Interpreter): PlacedFinding[] {
+  return inFile(file, writesOf, (w) => placeOf(w, interpreter), (w) => framesOf(w.in)).map(({ node, of }) => problemAt(node, of, file, interpreter));
 }
 
 /** `sort()` and `reverse()` change the list they are called on; these give a new one. */

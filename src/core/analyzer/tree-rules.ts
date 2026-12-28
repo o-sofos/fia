@@ -25,9 +25,10 @@ import { accessibility } from "./a11y";
 import { fixesAtCall, fixesFor, writerOf, type CheckFix, type Hint } from "./fixes";
 import { events, layOut, leaks, listenersOf } from "./event-rules";
 import { singleKeys } from "./keyboard";
+import { ownerless } from "./owner";
 import { impurities } from "./pure";
 import { stale } from "./stale";
-import { alternatives, declKey, truthy, type CallNode, type FnNode, type Frame, type Impure, type Interpreter, type Mode, type RenderDetached, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
+import { alternatives, declKey, truthy, type CallNode, type Closure, type FnNode, type Frame, type Impure, type Interpreter, type Mode, type Ownerless, type RenderDetached, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 
 /** A place in a file. */
 export interface Spot {
@@ -119,6 +120,8 @@ interface Root {
   readonly impure: readonly Impure[];
   /** The computeds it runs. */
   readonly computed: ReadonlySet<CallNode>;
+  /** The effects it creates without an owner. */
+  readonly ownerless: readonly Ownerless[];
 }
 
 /** What {@link TreeRules} reports. */
@@ -158,14 +161,40 @@ export class TreeRules {
     interpreter.executed.clear();
     interpreter.impure.length = 0;
     interpreter.computed.clear();
+    interpreter.ownerless.length = 0;
+    interpreter.heard.length = 0;
     const nodes = fn === undefined ? interpreter.renderModule(file) : interpreter.renderFunction(file, fn, mode);
     const runs = new Set(interpreter.executed);
     const impure = [...interpreter.impure];
     const computed = new Set(interpreter.computed);
     for (const f of before) interpreter.executed.add(f);
     const found = findings(nodes, fn === undefined, interpreter).filter((f) => this.options.strict || f.unproven !== true);
-    return { file, fn, nodes, found, keys: Map.groupBy(found, findingKey), times: countCalls(nodes), runs, impure, computed };
+    this.runHandlers(nodes);
+    const ownerless = [...interpreter.ownerless];
+    return { file, fn, nodes, found, keys: Map.groupBy(found, findingKey), times: countCalls(nodes), runs, impure, computed, ownerless };
   }
+
+  /** Run the event handlers of what was just rendered, for the effects they create. */
+  private runHandlers(nodes: readonly RenderNode[]): void {
+    const { interpreter } = this;
+    if (!this.hasEffects) return;
+    const ran: { readonly handler: Closure; readonly at: TsNode }[] = [];
+    const run = (handler: Closure, at: Spot, frame: Frame | undefined): void => {
+      if (ran.some((r) => r.at === at.node && r.handler.node === handler.node && r.handler.env === handler.env)) return;
+      ran.push({ handler, at: at.node });
+      interpreter.runHandler(handler, at, frame);
+    };
+    for (const l of listenersOf(layOut(nodes))) for (const h of l.handlers) run(h, l.spot, l.place.el.frame);
+    // A handler may add listeners: those are run too, not what they add in turn
+    for (let round = 0; round < 2; round++) for (const { handler, at, frame } of interpreter.heard.splice(0)) run(handler, at, frame);
+    interpreter.heard.length = 0;
+  }
+
+  /** Whether anything in the project creates an effect. */
+  private get hasEffects(): boolean {
+    return (this.effects ??= [...this.interpreter.files.values()].some((f) => [...f.fia.values()].includes("effect")));
+  }
+  private effects: boolean | undefined;
 
   /** The functions of a file that are checked by themselves, and its top-level statements. */
   private rootsOf(file: TreeFile): ReadonlyMap<FnNode | undefined, Root> {
@@ -199,19 +228,25 @@ export class TreeRules {
     return /^on[a-z]/.test(name) || (this.interpreter.isArgument(fn) && file.fia.get(p as CallNode) === "element");
   }
 
-  private readonly writes = new Map<TreeFile, readonly Impure[]>();
-  /** What computeds write when what a file has runs, and those in code nothing runs: an event handler, a class. */
-  private writesOf(file: TreeFile): readonly Impure[] {
-    const known = this.writes.get(file);
+  private readonly wrongs = new Map<TreeFile, { readonly writes: readonly Impure[]; readonly ownerless: readonly Ownerless[] }>();
+  /**
+   * What computeds write when what a file has runs, and those in code nothing
+   * runs (an event handler, a class); and the effects either creates without
+   * an owner.
+   */
+  private wrongsOf(file: TreeFile): { readonly writes: readonly Impure[]; readonly ownerless: readonly Ownerless[] } {
+    const known = this.wrongs.get(file);
     if (known !== undefined) return known;
     const { interpreter } = this;
     const roots = [...this.rootsOf(file).values()];
     const writes = roots.flatMap((r) => r.impure);
     interpreter.impure.length = 0;
+    interpreter.ownerless.length = 0;
     for (const [call, kind] of file.fia) if (kind === "signal" && !roots.some((r) => r.computed.has(call))) interpreter.runComputed(file, call);
     writes.push(...interpreter.impure);
-    this.writes.set(file, writes);
-    return writes;
+    const wrongs = { writes, ownerless: [...roots.flatMap((r) => r.ownerless), ...interpreter.ownerless] };
+    this.wrongs.set(file, wrongs);
+    return wrongs;
   }
 
   /** The other roots that run `fn`. */
@@ -334,7 +369,7 @@ export class TreeRules {
       return found;
     };
     for (const leak of leaks(file, outermost, (fn) => rendering(roots.get(fn as FnNode)?.nodes ?? []))) placed.push({ code: "W121", node: leak.node, message: leak.message, fixes: writerOf(file, interpreter.K).removed(leak.node, leak.component) });
-    placed.push(...impurities(file, (f) => this.writesOf(f), interpreter));
+    placed.push(...impurities(file, (f) => this.wrongsOf(f).writes, interpreter), ...ownerless(file, (f) => this.wrongsOf(f).ownerless, interpreter));
     for (const key of singleKeys(file, interpreter)) placed.push({ code: "W246", node: key.node, message: key.message, fixes: key.handler.file === file ? writerOf(file, interpreter.K).chord(key.handler.node, key.key) : [] });
     return placed;
   }

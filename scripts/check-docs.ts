@@ -311,7 +311,7 @@ await time("samples", async () => {
     const include = (file: string): boolean => file.startsWith(dir + "/");
     const found = new Set<string>();
     for (const problem of await check({ api: tsApi, SyntaxKind, project: join(dir, "tsconfig.json"), include })) {
-      if (problem.code === "W101" || (problem.code === "W103" && problem.message.includes("at the top level of the module"))) continue;
+      if ((problem.code === "W101" || problem.code === "W103") && problem.message.includes("at the top level of the module")) continue;
       const name = problem.file.split(/[\\/]/).pop()!;
       const sample = files.get(name);
       if (!sample) continue;

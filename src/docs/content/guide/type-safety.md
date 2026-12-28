@@ -282,7 +282,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 
 | Code | It reports |
 |---|---|
-| [W101](../errors.md#w101) | `$e()` at the top level of a module, where nothing owns or disposes it |
+| [W101](../errors.md#w101) | an effect that nothing owns or disposes: created at the top level of a module, in a timer, promise or event callback, in a computed or after an `await`, itself or by a function called there |
 | [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal or a store, itself or in a function it calls |
 | [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` with no parent: at the top level of a module, or an element created in the callback of a timer or a promise |
 | [W104](../errors.md#w104) | a signal, computed or store property read once while rendering, where the page shows it or depends on it: `p(count.value)`, `const { name } = store; p(name)`, `if (open.value) p(...)`, `store.items.forEach(...)` |

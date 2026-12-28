@@ -25,6 +25,136 @@ export const stop = root((dispose) => { $e(() => console.log(count.value)); retu
 const mounted = mount(() => p(count), "#app");
 if (!mounted.ok) console.error(mounted.error.message);
 `,
+  "owner-lib.ts": `
+import { $, $e, Mut } from "fia";
+export const theme = $(Mut("light"));
+export function follow(): void { $e(() => { document.documentElement.dataset["theme"] = theme.value; }); }
+export function watch(fn: () => void): () => void { return $e(fn); }
+export function soon(fn: () => void): void { setTimeout(() => { fn(); }, 10); }
+export async function load(): Promise<void> {
+  follow();
+  await Promise.resolve();
+  follow(); // W101
+}
+export const made = watch(() => {}); // W101
+`,
+  // What a module creates at its top level, itself or through a helper
+  "owner.ts": `
+import { $, $e, batch, body, h1, main, mount, Mut, p, root, untrack } from "fia";
+import { follow, soon, watch } from "./owner-lib";
+const count = $(Mut(0));
+const log = () => { console.log(count.value); };
+function start(): void { $e(log); }
+function each(fn: () => void): void { [1].forEach(() => fn()); }
+function createTheme(): { stop: () => void } { return { stop: $e(log) }; }
+start(); // W101
+follow(); // W101
+const stop = watch(log); // W101
+batch(() => { start(); }); // W101
+batch(() => { $e(log); }); // W101
+untrack(() => start()); // W101
+if (location.hash === "") start(); // W101
+export const theme = createTheme(); // W101
+each(() => { $e(log); }); // W101
+each(start); // W101
+$e(() => { start(); }); // W101
+soon(() => { follow(); }); // W101
+soon(start); // W101
+const ready = async (): Promise<void> => { await Promise.resolve(); start(); }; // W101
+void ready();
+// Owned, or nothing says it isn't
+root(() => { start(); $e(log); });
+export const owned = root(() => createTheme());
+root(() => each(start));
+body(() => { start(); main(() => { h1("Hi"); }); });
+const mounted = mount(() => { start(); follow(); return p("x"); }, "#app");
+if (!mounted.ok) console.error(mounted.error.message);
+export function calledSomewhere(): void { start(); $e(log); }
+export { stop };
+`,
+  // A component owns what it creates while it renders, and nothing else
+  "owner-later.ts": `
+import { $, $e, batch, button, div, Each, h2, Match, Mut, onCleanup, p, Portal, root, selector, Show, untrack } from "fia";
+import { follow, load, soon, watch } from "./owner-lib";
+const count = $(Mut(0));
+const log = () => { console.log(count.value); };
+const start = (): void => { $e(log); };
+export function Rendering() {
+  start();
+  follow();
+  batch(start);
+  untrack(() => { $e(log); });
+  soon(() => { console.log("no effect"); });
+  div({}, (_, onMount) => { start(); onMount(() => { $e(log); }); });
+  Show(count, () => { $e(log); });
+  Each(() => [count.value], () => { $e(log); p("x"); });
+  Match(count, { 0: () => { start(); }, _: () => { $e(log); } });
+  Portal(document.body, () => { start(); });
+  $e(() => { start(); });
+  const safe = $(() => { root(() => start()); return 1; });
+  setTimeout(() => { root(() => start()); }, 10);
+  button("Mine", () => { root(() => start()); });
+  void load();
+  return h2(safe);
+}
+export function Later() {
+  Show(() => { start(); return count.value > 1; }, () => { p("x"); }); // W101
+  const is = selector(() => { $e(log); return count.value; }); // W101
+  void is;
+  const double = $(() => { start(); return count.value * 2; }); // W101
+  setTimeout(() => { start(); }, 10); // W101
+  setTimeout(start, 10); // W101
+  void Promise.resolve(1).then(() => { $e(log); }); // W101
+  void Promise.resolve(1).then(() => {}).finally(start); // W101
+  button("Track", () => { $e(log); }); // W101
+  button("Start", start); // W101
+  button({ onclick: start }, () => { p("Start"); }); // W101
+  button("Later", () => { setTimeout(() => { start(); }, 5); }); // W101
+  Press({ press: () => { start(); } }); // W101
+  Press({ press: () => { count.value++; } });
+  matchMedia("print").addEventListener("change", () => { $e(log); }); // W101
+  const box = div("Box");
+  box.addEventListener("scroll", () => { start(); }); // W101
+  $e(() => { start(); setTimeout(() => { $e(log); }); }); // W101
+  $e(async () => { start(); await load(); start(); }); // W101
+  soon(() => { $e(log); }); // W101
+  soon(() => { soon(start); }); // W101
+  return h2(double);
+}
+function Press(props: { press: () => void }) { button("Press", () => props.press()); }
+export async function rounds(urls: readonly string[]): Promise<void> {
+  for (const url of urls) {
+    start(); // W101
+    await fetch(url);
+  }
+}
+export async function sometimes(url: string): Promise<void> {
+  if (url !== "") await fetch(url);
+  start(); // W101
+}
+export async function before(url: string): Promise<void> {
+  if (url !== "") { await fetch(url); return; }
+  start();
+  const answer = url === "" ? watch(log) : await fetch(url);
+  void answer;
+}
+// Something keeps the dispose function: only what runs can say whether it is called
+export function Kept() {
+  let stop: (() => void) | undefined;
+  onCleanup(() => stop?.());
+  button("a", () => { stop?.(); stop = $e(log); });
+  button("b", () => { stop = watch(log); });
+  setTimeout(() => { stop = $e(log); }, 1);
+  const later = Promise.resolve().then(() => $e(log));
+  void later;
+  button("c", () => { watch(log); }); // W101
+  button("d", () => $e(log)); // W101
+  button("e", () => { if (count.peek() > 1) $e(log); }); // W101
+  button("f", () => { [1].forEach(() => $e(log)); }); // W101
+  button("g", () => { count.peek() > 1 && $e(log); }); // W101
+  return h2("Kept");
+}
+`,
   "deferred.ts": `
 import { $, $e, Mut, Show, Each, Portal, body, button, div, fragment, h1, h2, li, main, mount, p, root, span, ul } from "fia";
 import { Late, Notice } from "./deferred-parts";
@@ -2440,8 +2570,30 @@ function found(code: string): string[] {
 }
 
 describe("fia-analyzer reports what the runtime would warn about, at compile time", () => {
-  test("W101: $e at the top level of a module", () => {
+  test("W101: an effect that nothing owns, created directly or through what is called", () => {
     expect(found("W101")).toEqual(expected("W101"));
+  });
+  test("W101 says why nothing owns the effect, and where it is created", () => {
+    const of = (file: string, source: string): CheckProblem => {
+      const line = FIXTURES[file]!.split("\n").findIndex((l) => l.includes(source)) + 1;
+      return problems.find((p) => p.code === "W101" && basename(p.file) === file && p.line === line)!;
+    };
+    const says = (file: string, source: string): string => of(file, source).message.replace(/^\[Fia W101\] | See https:.*$/g, "");
+    const related = (file: string, source: string): string[] => (of(file, source).related ?? []).map((r) => `${basename(r.file)} ${r.message}`);
+    expect(says("owner.ts", "batch(() => { $e(log)")).toBe("$e() runs at the top level of the module, outside any owner, so nothing disposes it for you. Create it inside a component (under mount() or render()), or in root() and keep the dispose function.");
+    expect(says("owner.ts", "const theme")).toStartWith("createTheme() creates an effect at the top level of the module, outside any owner, so nothing disposes the effect for you. Call it inside a component");
+    expect(of("owner.ts", "const theme").fixes!.map((f) => f.edits.map((e) => e.text))).toEqual([["root(() => ", ")"]]);
+    expect(related("owner.ts", "follow(); // W101")).toEqual(["owner-lib.ts the effect is created here"]);
+    expect(says("owner-later.ts", "const double")).toStartWith("start() creates an effect in a computed, which owns nothing,");
+    expect(says("owner-later.ts", "const is =")).toStartWith("$e() runs in the function given to selector(), which owns nothing,");
+    expect(says("owner-later.ts", "setTimeout(start, 10)")).toStartWith("start creates an effect in a setTimeout() callback, outside any owner,");
+    expect(says("owner-later.ts", "then(() => { $e(log); }); // W101")).toStartWith("$e() runs in a .then() callback,");
+    expect(says("owner-later.ts", "button(\"Track\"")).toBe("$e() runs in an event handler, outside any owner, so nothing disposes it for you. Create the effect while the component renders, reading a signal that the handler writes, or create it in root() and keep the dispose function.");
+    expect(says("owner-lib.ts", "follow(); // W101")).toStartWith("follow() creates an effect after an await, when there is no owner any more,");
+    expect(related("owner-lib.ts", "follow(); // W101")).toEqual(["owner-lib.ts the effect is created here", "owner-lib.ts what follows this has no owner"]);
+    expect(related("owner-later.ts", "Press({ press: () => { start()")).toEqual(["owner-later.ts the effect is created here", "owner-later.ts this is what runs it"]);
+    // root() here would only hide it: one more effect for each click
+    expect(of("owner-later.ts", "button(\"Track\"").fixes ?? []).toEqual([]);
   });
   test("W102: a computed that writes a signal or a store, itself or through what it calls", () => {
     expect(found("W102")).toEqual(expected("W102"));
