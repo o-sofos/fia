@@ -79,7 +79,8 @@ class Writer {
     this.queries.push({ key, simple: simple && !this.open.has(single.about), selector });
     const text = /^#item-[01]$/.test(selector) && r.bool() ? "`#item-${at.n}`" : JSON.stringify(selector);
     if (from === "e.target") return `if (closest(${text}, e.target).ok) hits.add("${key}");`;
-    if (from === "el") return `if (query(${text}, el).ok) hits.add("${key}");`;
+    // happy-dom also finds a sibling of el with "article + .wide"; browsers look only inside it
+    if (from === "el") return `{ const one = query(${text}, el); if (one.ok && el.contains(one.value)) hits.add("${key}"); }`;
     return r.bool(0.3) ? `{ const all = queryAll(${text}); if (all.ok && all.value.length > 0) hits.add("${key}"); }` : `if (query(${text}).ok) hits.add("${key}");`;
   }
 

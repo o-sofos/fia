@@ -10,7 +10,9 @@
  * - nothing is missed: when the reads that are reported had given the new
  *   value from the start, the page is what a fresh render gives
  * - nothing is made up: for each read that is reported there are values for
- *   the others with which the page depends on what it gave
+ *   the others with which the page depends on what it gave. Each time a read
+ *   runs, in a loop too, it has a value of its own: the check doesn't know
+ *   that two reads of one signal give the same
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -184,28 +186,39 @@ interface App {
   /** Go to a state; lists change in place. */
   readonly go: (s: State) => void;
   /** The state each read that nothing tracks gives the value of, when it isn't the present one. */
-  given: (id: number) => State | undefined;
+  given: (id: number, time: number) => State | undefined;
   /** What `untrack()` and `peek()` read: whatever it was, it stays. */
   once: (place: number) => State;
   /** The reads that ran with nothing to track them. */
   readonly ran: Set<number>;
+  /** How often each of them did, in this render. */
+  readonly times: Map<number, number>;
 }
 function run(program: string): App {
   const source = program.split("\n").map((line) => (line.split("#")[1] ?? line).replace(READ, (_, id: string, read: string) => (read.endsWith(".") ? `at(${id}, () => ${read.slice(0, -1)}).` : `at(${id}, () => ${read})`)))
-    .join("\n").replace(/untrack\(\(\) => (open|name)\.value\)|\b(open|count)\.peek\(\)/g, (_, a: string | undefined, b: string | undefined, place: number) => `app.once(${place}).${a ?? b}`).replace(/^export /gm, "");
+    .join("\n").replace(/untrack\(\(\) => (open|name)\.value\)|\b(open|count)\.peek\(\)/g, (_, a: string | undefined, b: string | undefined, place: number) => `app.once(${place}).${a ?? b}`)
+    // Two branches may render the same, <div></div>: which one ran has to show
+    .replace(/\b(p|div)\(/g, (_, tag: string, place: number) => `made(${place}, ${tag})(`).replace(/^export /gm, "");
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(`${HEADER.join("\n")}\n${source}`);
-  const app: Omit<App, "App" | "go"> = { given: () => undefined, once: () => stateOf(rng(1)), ran: new Set() };
+  const app: Omit<App, "App" | "go"> = { given: () => undefined, once: () => stateOf(rng(1)), ran: new Set(), times: new Map() };
   const reads = new Map([...program.matchAll(READ)].map((m) => [Number(m[1]), m[2]!]));
   const at = (id: number, read: () => unknown): unknown => {
     const now = read();
     if (inspectRuntime().tracking) return now;
     app.ran.add(id);
-    const state = app.given(id);
+    const time = app.times.get(id) ?? 0;
+    app.times.set(id, time + 1);
+    const state = app.given(id, time);
     if (state === undefined) return now;
     const what = reads.get(id)!;
     return what.startsWith("store.rows") && what !== "store.rows.length" ? state.rows : VALUES[what]!(state);
   };
-  const made = new Function("fia", "at", "app", `const { ${IMPORTS.join(", ")} } = fia;\n${js}\nreturn { App, go: (s) => fia.batch(() => { count.value = s.count; open.value = s.open; [${Array.from({ length: SHOWS }, (_, i) => `on${i}`).join(", ")}].forEach((on, i) => { on.value = s.shown[i]; }); name.value = s.name; store.n = s.n; store.s = s.s; store.user = { name: s.user }; store.rows.splice(0, store.rows.length, ...s.rows); }) };`)(fia, at, app) as Pick<App, "App" | "go">;
+  const from = (place: number, tag: (...args: unknown[]) => Element) => (...args: unknown[]): Element => {
+    const el = tag(...args);
+    el.setAttribute("data-from", String(place));
+    return el;
+  };
+  const made = new Function("fia", "at", "app", "made", `const { ${IMPORTS.join(", ")} } = fia;\n${js}\nreturn { App, go: (s) => fia.batch(() => { count.value = s.count; open.value = s.open; [${Array.from({ length: SHOWS }, (_, i) => `on${i}`).join(", ")}].forEach((on, i) => { on.value = s.shown[i]; }); name.value = s.name; store.n = s.n; store.s = s.s; store.user = { name: s.user }; store.rows.splice(0, store.rows.length, ...s.rows); }) };`)(fia, at, app, from) as Pick<App, "App" | "go">;
   return Object.assign(app, made);
 }
 
@@ -251,14 +264,18 @@ describe("reads that go stale (property)", () => {
         const app = run(program);
         const r = rng(program.length);
         /** A state for each number. */
-        const eachIts = (states = new Map<number, State>()) => (n: number): State => {
-          const state = states.get(n) ?? stateOf(r);
-          states.set(n, state);
-          return state;
+        const eachIts = () => {
+          const states = new Map<number, State>();
+          return (n: number): State => {
+            const state = states.get(n) ?? stateOf(r);
+            states.set(n, state);
+            return state;
+          };
         };
         /** The page after `change`, when it was rendered with these reads. */
         const html = (given: App["given"], change?: State): string => {
           app.given = given;
+          app.times.clear();
           const ui = render(() => app.App());
           app.given = () => undefined;
           if (change !== undefined) app.go(change);
@@ -276,17 +293,22 @@ describe("reads that go stale (property)", () => {
           const again = html(() => undefined);
           if (now !== again) throw new Error(`Something is stale that isn't reported. From ${JSON.stringify(from)} to ${JSON.stringify(to)}:\n${now}\nbut rendered again it is\n${again}\nReported: ${problems.map((p) => `${p.line}:${p.column}`).join(", ")}`);
         }
-        // Each read gives the value of a state of its own, so no two conditions depend on each other
+        // Each read gives the value of a state of its own each time, so no two conditions depend on each other
         const unseen = new Set(reads);
         for (let i = 0; i < TRIES && unseen.size > 0; i++) {
-          const states = new Map<number, State>();
-          const given = eachIts(states);
+          const states = new Map<number, (time: number) => State>();
+          const given = (id: number, time: number): State => {
+            const each = states.get(id) ?? eachIts();
+            states.set(id, each);
+            return each(time);
+          };
           app.once = eachIts();
           app.go(stateOf(r));
           const as = html(given);
           for (const id of unseen) {
-            const before = given(id);
-            states.set(id, stateOf(r));
+            const before = states.get(id);
+            if (before === undefined) continue; // it didn't run
+            states.set(id, eachIts());
             if (html(given) !== as) unseen.delete(id);
             states.set(id, before);
           }
