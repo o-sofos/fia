@@ -82,6 +82,18 @@ type ClassValue<P> =
   | (P extends { classList: infer V } ? V : never);
 
 /**
+ * The `class` attribute of an element whose class is a string, or a signal of
+ * strings. An empty one isn't written.
+ */
+export type ClassText<P> = [ClassValue<P>] extends [never]
+  ? unknown
+  : { class: ClassValue<P> extends infer V ? FixedText<V> : never };
+type FixedText<V> =
+  V extends Signal<infer U> ? FixedText<U>
+  : V extends string ? (string extends V ? string | null : V extends "" ? null : V)
+  : string | null;
+
+/**
  * The DOM element `El` with the classes that the props `P` give it. Replaced,
  * not intersected: another signature of `contains()` could never reject a name.
  */

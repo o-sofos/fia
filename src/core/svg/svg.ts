@@ -12,7 +12,8 @@ import { effect, type Signal, isSignal, type MaybeSignal } from "../reactivity/r
 import type { Reject } from "../attributes/aria-props";
 import type { AccessibilityProps } from "../attributes/elements/common";
 import type { PreciseEventHandlers, SVGEvents, TypedEvent } from "../attributes/html-attributes";
-import type { SVGWithClasses } from "../elements/class-names";
+import type { ClassText, SVGWithClasses } from "../elements/class-names";
+import type { AttributeMethods, TypedAttributes } from "../elements/element-attributes";
 
 
 // =============================================================================
@@ -941,8 +942,20 @@ export type SVGProps<K extends keyof SVGElementPropsMap> = SVGElementPropsMap[K]
 /** What the props P of an SVG element may not hold: names the element doesn't have. */
 type CheckSVGProps<K extends keyof SVGElementPropsMap, P> = Reject<P, Exclude<keyof P, keyof SVGProps<K>>>;
 
-/** An SVG element's DOM type, with the `id` and the classes it was created with. */
-export type SmartSVGElement<K extends keyof SVGElementPropsMap, P> = SVGWithClasses<SVGElementOf<K>, P> &
+/** The name of an SVG prop's attribute: `strokeWidth` → `stroke-width`, `viewBox` as it is. */
+type SVGAttributeName<K> =
+    K extends `on${string}` | "class" ? never
+    : K extends keyof typeof CAMEL_TO_KEBAB ? (typeof CAMEL_TO_KEBAB)[K]
+    : K extends `aria-${string}` ? K
+    : K extends `aria${infer Rest}` ? `aria-${Lowercase<Rest>}`
+    : K extends string ? K : never;
+/** The text of an SVG attribute: every value as text, and none for `null`. */
+type SVGAttributeText<V> = V extends Signal<infer U> ? SVGAttributeText<U> : V extends string | number | boolean ? `${V}` : null;
+type SVGAttributesOf<P> = { [X in keyof P as SVGAttributeName<X>]: SVGAttributeText<P[X]> };
+
+/** An SVG element's DOM type, with the `id`, the classes and the attributes it was created with. */
+export type SmartSVGElement<K extends keyof SVGElementPropsMap, P> = Omit<SVGWithClasses<SVGElementOf<K>, P>, AttributeMethods> &
+    TypedAttributes<SVGAttributesOf<P> & ClassText<P>> &
     (P extends { id: infer I } ? { id: I extends Signal<infer U> ? (U extends string ? U : "") : I } : unknown);
 
 /**
@@ -985,7 +998,7 @@ const XLINK_NS = "http://www.w3.org/1999/xlink";
 /**
  * Map of camelCase to kebab-case for presentation attributes
  */
-const CAMEL_TO_KEBAB: Record<string, string> = {
+const CAMEL_TO_KEBAB = {
     fillOpacity: "fill-opacity",
     fillRule: "fill-rule",
     strokeOpacity: "stroke-opacity",
@@ -1024,7 +1037,8 @@ const CAMEL_TO_KEBAB: Record<string, string> = {
     floodColor: "flood-color",
     floodOpacity: "flood-opacity",
     lightingColor: "lighting-color",
-};
+} as const;
+const KEBAB: Readonly<Record<string, string>> = CAMEL_TO_KEBAB;
 
 /**
  * SMIL animation handlers are named after their `onbegin`-style attributes,
@@ -1044,7 +1058,7 @@ function applySVGProps(element: SVGElement, props: Record<string, unknown>): voi
             continue;
         }
         // ariaLabelledBy → aria-labelledby, as on HTML elements
-        const attrName = CAMEL_TO_KEBAB[key] ?? (/^aria[A-Z]/.test(key) ? `aria-${key.slice(4).toLowerCase()}` : key);
+        const attrName = KEBAB[key] ?? (/^aria[A-Z]/.test(key) ? `aria-${key.slice(4).toLowerCase()}` : key);
         const set = (v: unknown): void => {
             if (v === null || v === undefined) element.removeAttribute(attrName);
             else element.setAttributeNS(key.startsWith("xlink:") ? XLINK_NS : null, attrName, String(v));

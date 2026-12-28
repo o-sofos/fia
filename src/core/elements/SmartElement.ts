@@ -1,6 +1,7 @@
 import type { Signal } from "../reactivity/reactivity";
 import type { AssignableString } from "./elements";
-import type { WithClasses } from "./class-names";
+import type { ClassText, WithClasses } from "./class-names";
+import type { AttributeMethods, AttributesOf, DatasetOf, TypedAttributes } from "./element-attributes";
 
 /**
  * The element type a factory returns: the real DOM element, narrowed by the
@@ -18,12 +19,15 @@ import type { WithClasses } from "./class-names";
  *   input's `value`, whether a `<details>` is `open`, an `href` that reads back
  *   as an absolute URL.
  * - Classes narrow `className` and `classList`: see class-names.ts.
+ * - Attributes and `dataset` read what the props wrote: see element-attributes.ts.
  * - `style` narrows only CSS properties given as strings, which the browser
  *   echoes back. Numbers are serialized (`360` → `"360px"`) and custom
  *   properties (`--x`) are not properties of `element.style`, so neither narrows.
  *   Narrowed style properties stay writable with any string.
  */
-export type SmartElement<K extends keyof HTMLElementTagNameMap, P> = WithClasses<HTMLElementTagNameMap[K], P> &
+export type SmartElement<K extends keyof HTMLElementTagNameMap, P> = Omit<WithClasses<HTMLElementTagNameMap[K], P>, AttributeMethods> &
+  TypedAttributes<AttributesOf<P> & ClassText<P>> &
+  DatasetOf<P> &
   NarrowedProps<HTMLElementTagNameMap[K], P, K> &
   StyleNarrowing<P>;
 
@@ -52,8 +56,14 @@ interface TagState {
 /** The properties that don't keep the value they were created with. */
 type Changing<Tag> = Rewritten | (Tag extends keyof TagState ? TagState[Tag] : never);
 
-/** `""` is short for a value the DOM spells out (`crossOrigin: ""` reads `"anonymous"`). */
-type SpelledOut<K, V> = K extends "crossOrigin" | "preload" ? ("" extends V ? true : false) : false;
+/**
+ * Values the DOM doesn't keep: `""` is short for one it spells out
+ * (`crossOrigin: ""` reads `"anonymous"`), and `hidden: "until-found"` ends
+ * when a search finds the element.
+ */
+type Replaced<K, V> = K extends "crossOrigin" | "preload" ? ("" extends V ? true : false)
+  : K extends "hidden" ? ("until-found" extends V ? true : false)
+  : false;
 
 /** A prop narrows its DOM property only if the key exists there and the value fits it. */
 type NarrowsProperty<El, K, V> = K extends "style"
@@ -61,7 +71,7 @@ type NarrowsProperty<El, K, V> = K extends "style"
   : K extends keyof El
     ? [V] extends [(...args: never[]) => unknown]
       ? false
-      : SpelledOut<K, V> extends true
+      : Replaced<K, V> extends true
         ? false
         : [V] extends [El[K]]
           ? true

@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { $, Mut, type Signal } from "../reactivity/reactivity";
 import { Each } from "../control/control";
 import { circle, g, svg, text as svgText } from "../svg/svg";
-import { a, button, canvas, details, div, img, input, li, main, option, p, select, textarea, ul } from "./elements";
+import { a, button, canvas, details, div, img, input, label, li, main, option, p, select, textarea, ul } from "./elements";
 
 type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
 const assertType = <T extends true>(_: T): void => {};
@@ -262,5 +262,101 @@ describe("ids and computed text", () => {
       // @ts-expect-error - an id is text
       if (false) circle({ id: 5 });
     });
+  });
+});
+
+describe("attributes", () => {
+  test("getAttribute reads what the props wrote", () => {
+    const busy = $(Mut(true));
+    const note = $(Mut(null as "a" | "b" | null));
+    const el = main({
+      id: "maain", class: "main", tabIndex: -1, hidden: true, inert: false, draggable: false, ariaBusy: busy, ariaLabel: "Files",
+      "aria-live": "polite", "data-row": `r-${row}`, title: note, lang: "en", contentEditable: "true",
+    });
+    const read = [
+      el.getAttribute("id") satisfies "maain", el.getAttribute("class") satisfies "main", el.getAttribute("tabindex") satisfies "-1",
+      el.getAttribute("hidden") satisfies "", el.getAttribute("inert") satisfies null, el.getAttribute("draggable") satisfies "false",
+      el.getAttribute("aria-busy") satisfies "true" | "false", el.getAttribute("aria-label") satisfies "Files",
+      el.getAttribute("aria-live") satisfies "polite", el.getAttribute("data-row") satisfies `r-${number}`,
+      el.getAttribute("title") satisfies "a" | "b" | null, el.getAttribute("contenteditable") satisfies "true",
+    ];
+    expect(read).toEqual(["maain", "main", "-1", "", null, "false", "true", "Files", "polite", "r-3", null, "true"]);
+    busy.value = false;
+    note.value = "a";
+    expect([el.getAttribute("aria-busy"), el.getAttribute("title")]).toEqual(["false", "a"]);
+    // One the props don't mention is as the DOM says
+    assertType<Equal<ReturnType<typeof plain>, string | null>>(true);
+    function plain() { return el.getAttribute("role"); }
+    expect(plain()).toBeNull();
+    // @ts-expect-error - the id is "maain"
+    expect(el.getAttribute("id") === "main").toBe(false);
+  });
+
+  test("props whose attribute has another name", () => {
+    const l = label({ htmlFor: "email", textContent: "Email" });
+    expect(l.getAttribute("for") satisfies "email").toBe("email");
+    const link = a({ href: "/x", textContent: "X" });
+    // The attribute keeps the text; the property resolves it
+    expect(link.getAttribute("href") satisfies "/x").toBe("/x");
+    const cell = input({ type: "text", readOnly: true, maxLength: 5, value: "x", ariaLabel: "Name" });
+    expect([cell.getAttribute("readonly") satisfies "", cell.getAttribute("maxlength") satisfies "5"]).toEqual(["", "5"]);
+    // Set as a property, so the attribute isn't known
+    assertType<Equal<ReturnType<typeof value>, string | null>>(true);
+    function value() { return cell.getAttribute("value"); }
+    const more = details({ open: true });
+    assertType<Equal<ReturnType<typeof open>, string | null>>(true);
+    function open() { return more.getAttribute("open"); }
+    expect([typeof value, typeof open]).toEqual(["function", "function"]);
+    const empty = div({ class: "" });
+    expect(empty.getAttribute("class") satisfies null).toBeNull();
+    const set = div({ class: ["a", "b"] });
+    assertType<Equal<ReturnType<typeof classes>, string | null>>(true);
+    function classes() { return set.getAttribute("class"); }
+    expect(classes()).toBe("a b");
+  });
+
+  test("setAttribute doesn't contradict the props", () => {
+    const shown = $(Mut(true));
+    const el = div({ id: "x", inert: shown, title: wide });
+    el.setAttribute("lang", "en");
+    el.removeAttribute("lang");
+    el.setAttribute("title", "other");
+    el.removeAttribute("title");
+    el.removeAttribute("inert"); // a signal may turn it off, so it may be off
+    expect(el.toggleAttribute("inert")).toBe(true);
+    expect(el.toggleAttribute("data-new")).toBe(true);
+    el.setAttribute("id", "x");
+    // @ts-expect-error - the props say "x"
+    if (false) el.setAttribute("id", "other");
+    // @ts-expect-error - and that it is there
+    if (false) el.removeAttribute("id");
+    // @ts-expect-error
+    if (false) el.toggleAttribute("id");
+    expect(el.id).toBe("x");
+  });
+
+  test("dataset reads the data-* props", () => {
+    const el = li({ "data-id": 5, "data-row-id": `r-${row}`, "data-a-2": "x", "data-on": true, "data-off": false, id: "x" });
+    expect([
+      el.dataset.id satisfies "5", el.dataset.rowId satisfies `r-${number}`, el.dataset["a-2"] satisfies "x",
+      el.dataset.on satisfies "", el.dataset.off satisfies undefined,
+    ]).toEqual(["5", "r-3", "x", "", undefined]);
+    assertType<Equal<(typeof el.dataset)["other"], string | undefined>>(true);
+    // @ts-expect-error - the props say "5"
+    if (false) el.dataset.id = "6";
+  });
+
+  test("SVG attributes, by the names SVG gives them", () => {
+    svg({ viewBox: "0 0 9 9", ariaLabel: "Chart" }, () => {
+      const dot = circle({ r: 4, strokeWidth: 2, "fill-opacity": 0.5, id: "dot", class: "big" });
+      expect([
+        dot.getAttribute("r") satisfies "4", dot.getAttribute("stroke-width") satisfies "2", dot.getAttribute("fill-opacity") satisfies "0.5",
+        dot.getAttribute("id") satisfies "dot", dot.getAttribute("class") satisfies "big",
+      ]).toEqual(["4", "2", "0.5", "dot", "big"]);
+      // @ts-expect-error - the props say 4
+      if (false) dot.setAttribute("r", "5");
+    });
+    const chart = svg({ viewBox: "0 0 9 9", ariaLabel: "Chart" });
+    expect([chart.getAttribute("viewBox") satisfies "0 0 9 9", chart.getAttribute("aria-label") satisfies "Chart"]).toEqual(["0 0 9 9", "Chart"]);
   });
 });
