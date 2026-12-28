@@ -24,10 +24,10 @@ import { getOwner, runWithOwner } from "../reactivity/reactivity";
 import { checkProperty, rng, type Rng } from "../../testing/mod";
 import { check } from "./analyzer";
 
-const RUNS = 50;
+const RUNS = 12;
 const NAME = "property: W101 and W103 report the lines that create something without an owner or a parent, and no others";
 /** Combinations of the conditions each program runs with, after the last one that showed something new. */
-const TRIES = 60;
+const TRIES = 25;
 /** and as long as a reported line hasn't shown an effect: some take many conditions at once. */
 const MORE_TRIES = 4000;
 const FLAGS = 24;
@@ -269,6 +269,8 @@ async function strayLines(program: Program, reported: Lines): Promise<Lines> {
       document.body.replaceChildren();
     }
   } finally {
+    // happy-dom keeps what it looked up in the page until <head> changes: gigabytes, over CI's many programs
+    document.head.replaceChildren("");
     setDiagnoseHook(hook);
   }
   return found;

@@ -11,8 +11,9 @@
  *   value from the start, the page is what a fresh render gives
  * - nothing is made up: for each read that is reported there are values for
  *   the others with which the page depends on what it gave. Each time a read
- *   runs, in a loop too, it has a value of its own: the check doesn't know
- *   that two reads of one signal give the same. Nor does it know that a
+ *   runs, in a loop too, it has a value of its own, and so has each
+ *   `untrack()` and `peek()`: the check doesn't know that two reads of one
+ *   signal give the same. Nor does it know that a
  *   `const` it asks a second time answers the same, `if (on) { if (on) ... }`,
  *   so no program does that
  */
@@ -241,8 +242,8 @@ interface App {
   readonly go: (s: State) => void;
   /** The state each read that nothing tracks gives the value of, when it isn't the present one. */
   given: (id: number, time: number) => State | undefined;
-  /** What `untrack()` and `peek()` read: whatever it was, it stays. */
-  once: (place: number) => State;
+  /** What `untrack()` and `peek()` read, by the place and how often it ran before: whatever it was, it stays. */
+  once: (place: number, time: number) => State;
   /** The reads that ran with nothing to track them. */
   readonly ran: Set<number>;
   /** How often each of them did, in this render. */
@@ -250,11 +251,18 @@ interface App {
 }
 function run(program: string): App {
   const source = program.split("\n").map((line) => (line.split("#")[1] ?? line).replace(READ, (_, id: string, read: string) => (read.endsWith(".") ? `at(${id}, () => ${read.slice(0, -1)}).` : `at(${id}, () => ${read})`)))
-    .join("\n").replace(/untrack\(\(\) => (open|name)\.value\)|\b(open|count)\.peek\(\)/g, (_, a: string | undefined, b: string | undefined, place: number) => `app.once(${place}).${a ?? b}`)
+    .join("\n").replace(/untrack\(\(\) => (open|name)\.value\)|\b(open|count)\.peek\(\)/g, (_, a: string | undefined, b: string | undefined, place: number) => `app.peeked(${place}).${a ?? b}`)
     // Two branches may render the same, <div></div>: which one ran has to show
     .replace(/\b(p|div)\(/g, (_, tag: string, place: number) => `made(${place}, ${tag})(`).replace(/^export /gm, "");
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(`${HEADER.join("\n")}\n${source}`);
-  const app: Omit<App, "App" | "go"> = { given: () => undefined, once: () => stateOf(rng(1)), ran: new Set(), times: new Map() };
+  const app: Omit<App, "App" | "go"> & { readonly peeked: (place: number) => State } = {
+    peeked: (place) => {
+      const key = -1 - place; // the reads have the others
+      const time = app.times.get(key) ?? 0;
+      app.times.set(key, time + 1);
+      return app.once(place, time);
+    },
+    given: () => undefined, once: () => stateOf(rng(1)), ran: new Set(), times: new Map() };
   const reads = new Map([...program.matchAll(READ)].map((m) => [Number(m[1]), m[2]!]));
   const at = (id: number, read: () => unknown): unknown => {
     const now = read();
@@ -356,7 +364,12 @@ describe("reads that go stale (property)", () => {
             states.set(id, each);
             return each(time);
           };
-          app.once = eachIts();
+          const kept = new Map<number, (time: number) => State>();
+          app.once = (place, time) => {
+            const each = kept.get(place) ?? eachIts();
+            kept.set(place, each);
+            return each(time);
+          };
           app.go(stateOf(r));
           const as = html(given);
           for (const id of unseen) {
