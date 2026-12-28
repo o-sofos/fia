@@ -1,0 +1,95 @@
+/**
+ * The classes an element was created with, as types: which names
+ * `classList.contains()` may ask for, and which may be switched by hand.
+ * Zero runtime.
+ *
+ * - A string is fixed: `class: "card big"` has `card` and `big`, for good.
+ * - An array or an object is a set to switch: `class: ["card", "open"]`,
+ *   `class: { card: true, open: false }`.
+ * - What a signal decides is the signal's: the next change would overwrite
+ *   what `classList.add()` did.
+ * - A template keeps its pattern (`` `item-${i}` `` holds `item-1`, `item-2`, …)
+ *   in a string, an array and a signal. TypeScript widens a computed key of an
+ *   object to `string`, and then every name passes.
+ */
+
+import type { Signal } from "../reactivity/reactivity";
+
+/** The names in a class string. Text known only at run time could hold any. */
+type Words<S> = S extends string
+  ? string extends S ? string
+    : S extends `${infer Head} ${infer Rest}` ? Exclude<Head, ""> | Words<Rest>
+    : Exclude<S, "">
+  : never;
+
+/** Every name a `class` value can produce. */
+type NamesOf<V> =
+  V extends Signal<infer U> ? NamesOf<U>
+  : V extends string ? Words<V>
+  : V extends readonly (infer Item)[] ? Words<Item>
+  : V extends object ? Words<keyof V>
+  : never;
+
+type HasSignal<V> = true extends { [K in keyof V]: V[K] extends Signal<unknown> ? true : false }[keyof V] ? true : false;
+
+/** The names that code may add and remove: those of an array or object no signal decides. */
+type SwitchableOf<V> =
+  V extends string | Signal<unknown> ? never
+  : V extends readonly (infer Item)[] ? Words<Item>
+  : V extends object ? (HasSignal<V> extends true ? never : Words<keyof V>)
+  : never;
+
+/** What `className` reads. */
+type TextOf<V> =
+  V extends Signal<infer U> ? TextOf<U>
+  : V extends string ? V
+  : V extends null | undefined ? ""
+  : string;
+
+/**
+ * An element's `classList`, for the classes it was created with.
+ *
+ * `Names` are the ones it can have, so asking for another is an error.
+ * `Switchable` are the ones to add and remove by hand: those of an array or an
+ * object without signals in it.
+ *
+ * @example
+ * ```ts
+ * div({ class: { card: true, open: false } }, (card) => {
+ *   card.classList.add("open");
+ *   card.classList.contains("card");
+ * });
+ * ```
+ */
+export interface ClassList<Names extends string, Switchable extends string>
+  extends Omit<DOMTokenList, "contains" | "add" | "remove" | "toggle" | "replace"> {
+  /** Whether the element has a class now. Only the classes it was created with can be asked for. */
+  contains(token: Names): boolean;
+  /** Add classes. Declare them where the element is created: `class: { open: false }`. */
+  add(...tokens: Switchable[]): void;
+  /** Remove classes. Declare them where the element is created: `class: { open: true }`. */
+  remove(...tokens: Switchable[]): void;
+  /** Add a class that isn't there, or remove it if it is. Declare it where the element is created: `class: { open: false }`. */
+  toggle(token: Switchable, force?: boolean): boolean;
+  /** Put one class in the place of another. Declare both where the element is created. */
+  replace(token: Switchable, newToken: Switchable): boolean;
+}
+
+/** What the props say about classes, under any of their names; `never` when they say nothing. */
+type ClassValue<P> =
+  | (P extends { class: infer V } ? V : never)
+  | (P extends { className: infer V } ? V : never)
+  | (P extends { classList: infer V } ? V : never);
+
+/**
+ * The DOM element `El` with the classes that the props `P` give it. Replaced,
+ * not intersected: another signature of `contains()` could never reject a name.
+ */
+export type WithClasses<El, P> = [ClassValue<P>] extends [never]
+  ? El
+  : string extends NamesOf<ClassValue<P>>
+    ? El
+    : Omit<El, "classList" | "className"> & {
+      readonly className: TextOf<ClassValue<P>>;
+      readonly classList: ClassList<NamesOf<ClassValue<P>>, SwitchableOf<ClassValue<P>>>;
+    };

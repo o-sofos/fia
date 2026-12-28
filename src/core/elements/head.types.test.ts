@@ -69,9 +69,10 @@ describe("<base>", () => {
     const b4 = base({ target: "_top" });
     const b5 = base({ href: "https://example.com/", target: "_self" });
 
-    assertType<Equal<typeof b1.href, "https://example.com/">>(true);
+    // Not the text given: the DOM resolves a URL
+    assertType<Equal<typeof b1.href, string>>(true);
     assertType<Equal<typeof b2.target, "_blank">>(true);
-    assertType<Equal<typeof b3.href, "https://cdn.example.com/">>(true);
+    assertType<Equal<typeof b3.href, string>>(true);
     assertType<Equal<typeof b4.target, "_top">>(true);
     assertType<Equal<typeof b5.target, "_self">>(true);
 
@@ -455,7 +456,7 @@ describe("<script>", () => {
     );
     const data = script({ type: "application/json", id: "state" }, { count: 3, ok: true });
 
-    assertType<Equal<typeof ext.src, "/app.js">>(true);
+    assertType<Equal<typeof ext.src, string>>(true);
     assertType<Equal<typeof mod.type, "module">>(true);
     assertType<Equal<typeof map.type, "importmap">>(true);
     assertType<Equal<typeof ld.type, "application/ld+json">>(true);
