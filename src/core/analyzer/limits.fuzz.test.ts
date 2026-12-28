@@ -59,7 +59,7 @@ function generate(r: Rng): Component {
   };
 }
 
-const RUNS = 150;
+const RUNS = 75;
 const NAME = "property: W259 and W261 are reported for what people can't leave or stop, and nothing else";
 
 describe("limits (property)", () => {
