@@ -197,7 +197,7 @@ export class Names {
           const says = n.kind === "opt" ? "its text is only there some of the time" : "its text comes from a list, which may be empty";
           return { some: undefined, forms: inner.forms !== undefined && n.kind === "opt" ? ["", ...inner.forms] : undefined, open: inner.open ?? (at !== undefined ? { node: at.call, file: at.file, frame: at.frame, says } : undefined) };
         }
-        case "detached": return NONE;
+        case "detached": return n.onPage === true ? this.content(n.body, seen) : NONE;
         case "opaque": return {
           some: undefined, forms: undefined,
           open: { node: n.call, file: n.file, frame: n.frame, passed: n.why === "param", says: n.why === "param" ? "its content is passed in" : `the source doesn't show what ${n.call.expression.getText(n.file.file)}() renders` },
@@ -335,7 +335,8 @@ export class Names {
       if (n.kind === "alt") return either(n.branches.map(go), undefined);
       if (n.kind === "opt") { const t = go(n.body); return { ...t, some: t.some === true ? undefined : t.some, forms: t.forms !== undefined ? ["", ...t.forms] : undefined }; }
       if (n.kind === "element") return isTag(n, "script", "style", "template") || n.tag === "svg:title" || n.tag === "svg:desc" || present(n, "hidden") === true ? NONE : own(n);
-      return n.kind === "detached" ? NONE : { some: undefined, forms: undefined };
+      if (n.kind === "detached") return n.onPage === true ? go(n.body) : NONE;
+      return { some: undefined, forms: undefined };
     }), " ");
     const own = (e: RenderElement): Text => join([...(e.text !== undefined ? [this.value(e.text.value, e.text, e, "its text", true)] : []), go(e.children)], " ");
     return own(el);

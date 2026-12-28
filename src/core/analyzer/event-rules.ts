@@ -75,6 +75,7 @@ export function layOut(nodes: readonly RenderNode[]): Place[] {
     for (const n of list) {
       if (n.kind === "alt") n.branches.forEach((b, branch) => { go(b, around, hosts, onPage, [...guards, { node: n, branch }], mounted); });
       else if (n.kind === "opt" || n.kind === "repeat") go(n.body, around, hosts, onPage, [...guards, { node: n, branch: 0 }], mounted);
+      else if (n.kind === "detached" && n.onPage === true) go(n.body, around, hosts, true, guards, { by: n, portal: false });
       else if (n.kind === "detached") go(n.body, [], n.via === "Portal" ? [...around, ...hosts] : [], n.via === "mount", guards, n.via === "mount" ? { by: n, portal: false } : n.via === "Portal" && mounted !== undefined ? { by: mounted.by, portal: true } : undefined);
       else if (n.kind === "opaque") { if (n.why !== "recursion") for (const p of around) { p.known = false; p.holes.push(n); } }
       else {
@@ -366,7 +367,7 @@ export function events(places: readonly Place[], interpreter: Interpreter, found
   function idle(): void {
     for (const place of places) {
       const { el } = place;
-      if (!isTag(el, "button") || !place.onPage || el.open || el.escaped || hearsPage(interpreter)) continue;
+      if (!isTag(el, "button") || el.made === "markup" || !place.onPage || el.open || el.escaped || hearsPage(interpreter)) continue;
       if (place.ancestors.some((a) => a.escaped || a.open)) continue;
       if (["disabled", "hidden", "popovertarget", "commandfor", "command", "form", "inert", "id"].some((a) => present(el, a) !== false)) continue;
       if (place.ancestors.some((a) => present(a, "hidden") !== false || present(a, "inert") !== false)) continue;

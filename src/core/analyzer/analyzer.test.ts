@@ -2295,6 +2295,96 @@ export function crossMixed() {
   div("body");
 }
 `,
+  // Elements made without Fia: by hand, and in strings of HTML
+  "made.ts": `
+import { $, Mut, Show, button, div, input, p, ul } from "fia";
+
+declare const names: readonly string[];
+declare const flag: boolean;
+declare function save(): void;
+declare function md(text: string): string;
+const on = $(Mut(false));
+
+export function Mistakes(name: string) {
+  div().innerHTML = '<img src="/a.png">'; // W201
+  const icon = document.createElement("img"); // W201
+  icon.src = "/a.png";
+  div().append(icon);
+  const box = button("Go", save); // W215
+  box.setAttribute("aria-expanded", "banana");
+  div().innerHTML = '<div role="buton">x</div>'; // W215
+  input({ type: "search", title: "Search" }).setAttribute("aria-labeledby", "x"); // W215
+  div().innerHTML = '<div role="checkbox" tabindex="0">News</div>'; // W216
+  const check = document.createElement("div"); // W216
+  check.setAttribute("role", "checkbox");
+  check.tabIndex = 0;
+  check.append("News");
+  div().append(check);
+  div().innerHTML = '<input tabindex="5" title="Search">'; // W220
+  div().innerHTML = '<audio src="/a.mp3" autoplay controls></audio>'; // W226
+  div().innerHTML = "<marquee>Sale</marquee>"; // W229
+  ul().innerHTML = names.map((n) => \`<li>\${n}<button></button></li>\`).join(""); // W203
+  const row = (label: string): string => \`<li>\${label}</li>\`;
+  div().innerHTML = row(name); // W114
+  // Reported on the line it is on
+  const list = ul();
+  list.insertAdjacentHTML("beforeend", \`
+    <li>\${name}</li>
+    <li><button type="button"></button></li> // W203
+  \`);
+  const some = document.createElement("button"); // W203
+  if (flag) some.textContent = name;
+  div().append(some);
+  const cleared = document.createElement("button"); // W203
+  cleared.textContent = "Save";
+  cleared.textContent = "";
+  div().append(cleared);
+}
+/** Each way sets the name, so it is always there. */
+export function Branches(name: string | undefined) {
+  const b = document.createElement("button");
+  if (flag) b.textContent = "On"; else b.innerHTML = "<b>Off</b>";
+  const i = document.createElement("img");
+  i.alt = "";
+  if (name !== undefined) i.alt = "Photo of the shop"; else i.setAttribute("alt", "");
+  flag ? b.setAttribute("title", "On") : b.removeAttribute("title");
+  div().append(b, i);
+}
+/** What returns early drops the button it made. */
+export function Early(name: string | undefined) {
+  const b = document.createElement("button");
+  const item = document.createElement("li");
+  item.append(b);
+  if (name === undefined) return;
+  b.textContent = "Remove from the list";
+  ul().append(item);
+}
+function make(name: string | undefined): HTMLElement | null {
+  const b = document.createElement("button");
+  if (name === undefined) return null;
+  b.append("Remove from the list");
+  return b;
+}
+export function Loops() {
+  const made = make("x");
+  if (made !== null) div().append(made);
+  const list = ul();
+  for (const n of names) {
+    const item = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.addEventListener("click", save);
+    if (n === "") continue;
+    b.textContent = "Open the page";
+    item.append(b);
+    list.append(item);
+  }
+  Show(on, () => { div().innerHTML = '<p>Saved <!-- <img> --> at &lt;img&gt;</p>'; });
+  p().innerHTML = md("**hi**");
+  div().innerHTML = \`<table><tr><th scope="col">Name</th></tr>\${names.map((n) => \`<tr><td>\${n}</td></tr>\`).join("")}</table>\`;
+  div().innerHTML = '<svg viewBox="0 0 1 1" role="img" aria-label="Up 4%"><linearGradient id="fade"></linearGradient></svg>';
+}
+`,
 };
 
 /**
@@ -2517,7 +2607,11 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W250: content outside every landmark of a page", () => expect(found("W250")).toEqual(expected("W250")));
   test("W251: alt text that repeats the text next to it", () => expect(found("W251")).toEqual(expected("W251")));
   test("W252: a box only a pointer can scroll", () => expect(found("W252")).toEqual(expected("W252")));
-  test("W215: a value outside its range", () => expect(found("W215")).toEqual(expected("W215")));
+  test("W215: a value outside its range, a role or attribute ARIA doesn't have", () => expect(found("W215")).toEqual(expected("W215")));
+  test("W216: a role without its state, in markup or set by hand", () => expect(found("W216")).toEqual(expected("W216")));
+  test("W220: a positive tabindex in markup", () => expect(found("W220")).toEqual(expected("W220")));
+  test("W226: a sound that starts by itself, in markup", () => expect(found("W226")).toEqual(expected("W226")));
+  test("W229: text that moves by itself, in markup", () => expect(found("W229")).toEqual(expected("W229")));
   test("W253: a control that doesn't say whether it is on", () => expect(found("W253")).toEqual(expected("W253")));
   test("W254: ARIA that says the opposite of what the element does", () => expect(found("W254")).toEqual(expected("W254")));
   test("W255: a control that is gone once it is pressed", () => expect(found("W255")).toEqual(expected("W255")));
@@ -2564,7 +2658,7 @@ html({ lang: "en" }, () => { head(() => { title("Shop"); style(${JSON.stringify(
   test("W249: the words of a quick fix, left in place", () => expect(found("W249")).toEqual(expected("W249")));
   test("nothing else is reported: correct code passes", () => {
     const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
-      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250", "W251", "W252", "W215", "W253", "W254", "W255", "W256", "W257", "W258", "W259", "W260", "W261", "W262", "W263", "W264", "W265", "W266", "W267", "W268", "W269", "W270", "W271", "W272", "W273", "W274", "W275"];
+      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250", "W251", "W252", "W215", "W253", "W254", "W255", "W256", "W257", "W258", "W259", "W260", "W261", "W262", "W263", "W264", "W265", "W266", "W267", "W268", "W269", "W270", "W271", "W272", "W273", "W274", "W275", "W216", "W220", "W226", "W229"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);

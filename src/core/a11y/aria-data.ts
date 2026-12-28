@@ -371,3 +371,25 @@ export function outOfRange(read: (name: string) => string | undefined, role: str
   if (min !== undefined && now < min) return `ariaValueNow ${now}, which is less than its minimum, ${min}. Set ariaValueMin, or scale the value`;
   return undefined;
 }
+
+/** What is wrong with a `role`, to follow "has": none of its words is a role. */
+export function unknownRole(role: string): string | undefined {
+  const names = role.trim().toLowerCase().split(/\s+/);
+  if (names[0] === "" || names.some((r) => ROLES.has(r) || r.startsWith("doc-") || r.startsWith("graphics-"))) return undefined;
+  return `role="${role.trim()}", which isn't a WAI-ARIA role. Use a real role (button, dialog, tab, ...) or, better, the native element.`;
+}
+
+/** What is wrong with an `aria-*` attribute, to follow "has": it doesn't exist, or its value isn't allowed. */
+export function wrongAria(name: string, value: string): string | undefined {
+  if (!name.startsWith("aria-")) return undefined;
+  const allowed = ARIA_ATTRS[name];
+  if (allowed === undefined) return `${name}, which isn't an ARIA attribute. Check the spelling (aria-labelledby, aria-describedby, ...).`;
+  const v = value.trim();
+  if (v === "") return undefined;
+  if (typeof allowed !== "string") {
+    const tokens = name === "aria-relevant" ? v.split(/\s+/) : [v.toLowerCase()];
+    return tokens.every((t) => allowed.includes(t)) ? undefined : `${name}="${v}". Allowed values: ${allowed.join(", ")}.`;
+  }
+  if (allowed === INT && !/^-?\d+$/.test(v)) return `${name}="${v}", which must be a whole number.`;
+  return allowed === NUM && Number.isNaN(Number(v)) ? `${name}="${v}", which must be a number.` : undefined;
+}

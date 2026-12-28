@@ -22,6 +22,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E104](#e104) | Run time | Returned as a `Result` error when `{ window }` is omitted. Pass `{ window }` and the call is infallible. |
 | [E105](#e105) | Run time | Returned as a `Result` error because whether the entry file exists depends on the project's files. |
 | [E106](#e106) | Run time | Returned as a `Result` error because what the entry does outside the browser shows only when it runs. |
+| [E107](#e107) | Run time | Returned as a `Result` error for what `fia-analyzer` left out or was told to allow, and for values known only when the page renders. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
 | [W101](#w101) | `fia-analyzer` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
@@ -46,40 +47,40 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W120](#w120) | `fia-analyzer` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
 | [W121](#w121) | `fia-analyzer` | In a function that renders elements, when it never removes the listener. |
 | [W122](#w122) | `fia-analyzer` | A comment that allows a rule must give a reason, and must have something to allow. |
-| [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. The audit reports images built by hand. |
+| [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. |
 | [W202](#w202) | `fia-analyzer` | For alt text written in the source. The audit reports the rest. |
 | [W203](#w203) | `fia-analyzer` | `button()` with no arguments is a compiler error. |
 | [W204](#w204) | `fia-analyzer` | `a()` and `a(href)` are compiler errors. |
 | [W205](#w205) | `fia-analyzer` | Follows ids and labels through components and lists. |
 | [W206](#w206) | `fia-analyzer` | `iframe` without `title` is a compiler error. |
-| [W207](#w207) | Compiler | `html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and the audit a page with its own HTML file. |
+| [W207](#w207) | Compiler | `html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and an `index.html` without one. |
 | [W208](#w208) | `fia-analyzer` | For a `lang` written in the source. |
-| [W209](#w209) | `fia-analyzer` | When the source has a `head()`. The audit reports a page with its own HTML file. |
+| [W209](#w209) | `fia-analyzer` | When the source has a `head()`, or an `index.html`. |
 | [W210](#w210) | `fia-analyzer` | In the headings one component renders, with the components it calls. The audit reports the whole page. |
 | [W211](#w211) | `fia-analyzer` | `h1()` to `h6()` with no arguments are compiler errors. |
 | [W212](#w212) | Audit | `fia-analyzer` reports the same mistakes as W114. |
 | [W213](#w213) | `fia-analyzer` | Including rows that components and lists render. |
 | [W214](#w214) | `fia-analyzer` | Including an id a list repeats. |
-| [W215](#w215) | Compiler | Values from outside the program are checked by the audit. `fia-analyzer` compares a value with its range. |
-| [W216](#w216) | Compiler | When the role is written in the element's props. |
+| [W215](#w215) | Compiler | Values from outside the program are checked by the audit. `fia-analyzer` compares a value with its range, and checks markup and `setAttribute()`. |
+| [W216](#w216) | Compiler | When the role is written in the element's props. `fia-analyzer` checks markup and `setAttribute()`. |
 | [W217](#w217) | `fia-analyzer` | Follows ids through components, lists and portals. |
 | [W218](#w218) | `fia-analyzer` | Including a region that is hidden only at times. |
 | [W219](#w219) | `fia-analyzer` | Runs each handler for every element its event can start on. The audit reports elements built by hand. |
-| [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. |
+| [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. `fia-analyzer` checks markup and `setAttribute()`. |
 | [W221](#w221) | `fia-analyzer` | Through components and `aria-activedescendant`. |
 | [W222](#w222) | `fia-analyzer` | For CSS in `style`, `style()` and the CSS files your app imports. |
 | [W223](#w223) | `fia-analyzer` | Including through components. |
 | [W224](#w224) | `fia-analyzer` | For colours in `style`, `style()` and the CSS files your app imports, in light and dark mode. |
 | [W225](#w225) | `fia-analyzer` |  |
-| [W226](#w226) | Compiler | `autoplay` requires `muted`. |
+| [W226](#w226) | Compiler | `autoplay` requires `muted`. `fia-analyzer` checks markup and elements made by hand. |
 | [W227](#w227) | `fia-analyzer` | The audit reports a page with its own HTML file. |
 | [W228](#w228) | `fia-analyzer` |  |
-| [W229](#w229) | Audit |  |
+| [W229](#w229) | `fia-analyzer` | Fia has no `marquee()` or `blink()`: it is about markup and elements made by hand. |
 | [W230](#w230) | `fia-analyzer` | For a value written in the source. |
-| [W231](#w231) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
+| [W231](#w231) | `fia-analyzer` | When the source has a `body()`, or an `index.html` it mounts the app into. |
 | [W232](#w232) | `fia-analyzer` | The types require a name on roles such as `dialog` and `listbox`. |
 | [W233](#w233) | `fia-analyzer` | When the source shows the name and the visible text. |
-| [W234](#w234) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
+| [W234](#w234) | `fia-analyzer` | When the source has a `body()`, or an `index.html` it mounts the app into. |
 | [W235](#w235) | `fia-analyzer` | When both headings are always on the page together. The audit reports the rest. |
 | [W236](#w236) | `fia-analyzer` | The types reject it first, where they know the element's props. |
 | [W237](#w237) | `fia-analyzer` | The types reject it first, where they know the element's props. |
@@ -228,6 +229,17 @@ div((el, onMount) => {
 ```
 
 Or build without prerendering: `bun run build --no-prerender`. The page then starts empty and fills in when the script runs.
+
+### E107
+
+**The page `fia build` prerendered has accessibility problems.** Returned inside an `Err<FiaError<"E107">>` from `build()`, before anything is written to `dist/`. The message lists each one with its `W2xx` code, the element and the fix:
+
+```text
+[Fia E107] the page /app/src/main.ts renders has an accessibility problem. Fix it, or build with --no-audit.
+  [Fia W201] <img src="/logo.png"> has no alt text. ...
+```
+
+The build runs the [audit](guide/accessibility.md#running-the-audit-yourself) on the page as it is before any script runs, so it sees what [`fia-analyzer`](guide/type-safety.md#names) can't: text loaded while building, markup from a package, and rules you allowed in the source. Fix each problem as its entry below says. To leave a rule out, pass `audit: { disable: ["W231"] }` to `build()`; `--no-audit` or `audit: false` skips the check.
 
 ## Warnings
 
@@ -789,7 +801,7 @@ The `W2xx` codes are accessibility problems, held against WCAG 2.2 AA. [`fia-ana
 
 ### W201
 
-**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this for images built by hand, cast, or given `role="img"` with no name.
+**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this for images in markup or made with `document.createElement()`, and for `role="img"` with no name.
 
 A drawing (`svg`) needs a decision too, because nothing in it says whether it matters: hide decoration with `ariaHidden: true`, and give a drawing that shows something `role: "img"` and a name. Inside a button or a link that has its own name, a drawing needs neither.
 
@@ -862,7 +874,7 @@ html({ lang: "en" }, () => {
 });
 ```
 
-or in `index.html`, if the app has one: `<html lang="en">`.
+or in `index.html`, if the app has one: `<html lang="en">`. `fia-analyzer` reports an `index.html` without it, unless the app sets `document.documentElement.lang`.
 
 ### W208
 
@@ -954,7 +966,7 @@ setTimeout(() => {
 
 ### W215
 
-**A role or ARIA attribute doesn't exist, or has a value it doesn't accept** (WCAG 4.1.2): `role="buton"`, `aria-labeledby` (the attribute is `aria-labelledby`), `aria-pressed="yes"`. Fia's ARIA types reject these at compile time; the warning catches markup that crossed the type checker. Prefer the native element to an ARIA role wherever one exists.
+**A role or ARIA attribute doesn't exist, or has a value it doesn't accept** (WCAG 4.1.2): `role="buton"`, `aria-labeledby` (the attribute is `aria-labelledby`), `aria-pressed="yes"`. Fia's ARIA types reject these in props, and `fia-analyzer` in a string of HTML and in `setAttribute()`. Prefer the native element to an ARIA role wherever one exists.
 
 A value outside its range is reported too: `ariaValueNow` must be between `ariaValueMin` and `ariaValueMax`, which are 0 and 100 when a progress bar, meter or slider doesn't set them.
 
@@ -1042,6 +1054,10 @@ If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `
 
 **An element has a positive `tabindex`** (WCAG 2.4.3). It jumps ahead of everything else in the tab order, which is rarely what a keyboard user expects. Use `tabIndex: 0` to make something focusable in reading order, and reorder the DOM if the order is wrong.
 
+```ts
+div({ role: "region", ariaLabel: "Log", tabIndex: 0, style: { overflow: "auto", maxHeight: "20rem" } }, () => p("Started"));
+```
+
 ### W221
 
 **An element has a widget role (`button`, `link`, `checkbox`, `tab`, …) but can't take focus** (WCAG 2.1.1). Add `tabIndex: 0`, or `-1` for the inactive items of a widget that moves focus with a roving tabindex. Items whose widget uses `aria-activedescendant` aren't reported, whether the widget contains them or, like a combobox input, points at their popup with `aria-controls`.
@@ -1114,6 +1130,12 @@ video({ src: "/talk.mp4", controls: true }, () => {
 
 **Audio or video plays sound by itself** (WCAG 1.4.2). Sound that starts on page load talks over screen readers. Add `muted` (people can unmute), or don't autoplay.
 
+```ts
+video({ src: "/tour.mp4", autoplay: true, muted: true, controls: true }, () => {
+  track({ kind: "captions", src: "/tour.vtt", srclang: "en", label: "English" });
+});
+```
+
 ### W227
 
 **The viewport blocks zoom** with `user-scalable=no` or a `maximum-scale` below 2 (WCAG 1.4.4). People with low vision zoom to read. Use:
@@ -1139,6 +1161,10 @@ button("Load new results", () => location.reload()); // people choose when
 ### W229
 
 **A `marquee` or `blink` element** moves with no way to stop it (WCAG 2.2.2). Remove it. If motion matters, animate with CSS, give people a pause control, and respect `prefers-reduced-motion`.
+
+```ts
+p("The sale ends today.", { class: "notice" });
+```
 
 ### W230
 

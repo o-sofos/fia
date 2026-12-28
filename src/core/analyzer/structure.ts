@@ -8,8 +8,8 @@
  */
 
 import {
-  ARIA_ATTRS, DEPRECATED_ROLES, GROUPS, LABELABLE, LANDMARKS, LANG, NOT_READ, ROLES, SHOWS_ITSELF, STANDS_ALONE, WIDGET_ROLES,
-  allowedRoles, blocksZoom, cantBeNamed, contextOf, goesNowhere, isCaptions, isSkipLink, isTransparent, ownsOf, refreshDelay, refuses, supports, targetInPage, validAutofill, type ReadAttr,
+  ARIA_ATTRS, DEPRECATED_ROLES, GROUPS, LABELABLE, LANDMARKS, LANG, NOT_READ, REQUIRED_ATTRS, ROLES, SHOWS_ITSELF, STANDS_ALONE, WIDGET_ROLES,
+  allowedRoles, blocksZoom, cantBeNamed, contextOf, goesNowhere, implicitRoleOf, isCaptions, isSkipLink, isTransparent, ownsOf, refreshDelay, refuses, supports, targetInPage, unknownRole, validAutofill, wrongAria, type ReadAttr,
 } from "../a11y/aria-data";
 import { focusable, present, type Place } from "./event-rules";
 import { fixed, hidden, rolesOf, type Names } from "./names";
@@ -64,7 +64,7 @@ function together(a: Place, b: Place): boolean | undefined {
 function unseen(nodes: readonly RenderNode[]): RenderOpaque | undefined {
   for (const n of nodes) {
     if (n.kind === "opaque") { if (n.why !== "recursion") return n; continue; }
-    if (n.kind === "detached") continue;
+    if (n.kind === "detached" && n.onPage !== true) continue;
     const inner = n.kind === "alt" ? n.branches.map(unseen).find((x) => x !== undefined) : unseen(n.kind === "element" ? n.children : n.body);
     if (inner !== undefined) return inner;
   }
@@ -122,6 +122,7 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
     table(place);
     media(place);
     language(place.el);
+    untyped(place.el);
   }
   landmarks();
   ids();
@@ -320,6 +321,9 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
     if (lang !== undefined && !LANG.test(lang) && (lang !== "" || isTag(el, "html"))) {
       add(isTag(el, "html") ? "W207" : "W208", el, (say) => `${say(el)} has lang: "${lang}", which isn't a language tag, so screen readers may read it with the wrong voice. Use one such as "en", "en-GB" or "pt-BR". (WCAG ${isTag(el, "html") ? "3.1.1" : "3.1.2"})`, { fromCaller: fromCaller(el, "lang") });
     }
+    if (isTag(el, "html") && el.made !== undefined && !el.open && !el.attrs.has("lang") && ![...interpreter.files.values()].some((f) => /\bdocumentElement\s*\.\s*(?:lang\b|setAttribute\(\s*["'`]lang\b)/.test(f.source))) {
+      add("W207", el, (say) => `${say(el)} doesn't say which language the page is in, so screen readers may read it with the wrong voice. Add it: <html lang="en">. (WCAG 3.1.1)`);
+    }
     const autofill = isTag(el, "input", "select", "textarea") ? fixed(el, "autocomplete") : undefined;
     if (autofill !== undefined && !validAutofill(autofill)) {
       add("W230", el, (say) => `${say(el)} has autocomplete: "${autofill}", which browsers and assistive technology don't know, so they can't fill it in. Use a token such as "email", "name", "street-address", "tel" or "one-time-code", with "shipping" or "billing" before it if needed. (WCAG 1.3.5)`, { hints: [autofillFor(fixed(el, "type")), { kind: "drop", attr: "autocomplete" }], fromCaller: fromCaller(el, "autocomplete") });
@@ -334,6 +338,24 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
       const seconds = refreshDelay(content);
       if (seconds !== undefined) add("W228", el, (say) => `${say(el)} refreshes or redirects the page after ${seconds} seconds, which may not leave people time to finish reading. Redirect on the server, or let people choose when to move on. (WCAG 2.2.1)`);
     }
+  }
+
+  /** W215, W216, W220, W226 and W229: what Fia's types reject, in markup and in attributes set by hand. */
+  function untyped(el: RenderElement): void {
+    const texts = (name: string): readonly string[] => alternatives(current(el.attrs.get(name)?.value ?? { k: "lit", v: undefined })).flatMap((a) => (a.k === "lit" && a.v !== undefined && a.v !== null ? [String(a.v)] : []));
+    const role = texts("role").map(unknownRole).find((x) => x !== undefined);
+    if (role !== undefined) add("W215", el, (say) => `${say(el)} has ${role} (WCAG 4.1.2)`, { fromCaller: fromCaller(el, "role"), attr: "role" });
+    for (const name of el.attrs.keys()) {
+      const wrong = name.startsWith("aria-") ? texts(name).map((v) => wrongAria(name, v)).find((x) => x !== undefined) : undefined;
+      if (wrong !== undefined) add("W215", el, (say) => `${say(el)} has ${wrong} (WCAG 4.1.2)`, { fromCaller: fromCaller(el, name), attr: name });
+    }
+    if (!isHtml(el)) return;
+    const own = fixed(el, "role")?.trim().toLowerCase();
+    const missing = own !== undefined && implicitRoleOf(tagOf(el), reader(el)) !== own ? (REQUIRED_ATTRS[own] ?? []).filter((a) => !el.open && !el.escaped && texts(a).length === 0 && alternatives(current(el.attrs.get(a)?.value ?? { k: "lit", v: undefined })).every((v) => v.k === "lit")) : [];
+    if (missing.length > 0) add("W216", el, (say) => `${say(el)} has role: "${own}" but no ${missing.join(" or ")}, which that role requires. Add it and keep it in step with the state, or use the native element, which does it for you. (WCAG 4.1.2)`, { fromCaller: fromCaller(el, "role") });
+    if (texts("tabindex").some((v) => Number(v) > 0)) add("W220", el, (say) => `${say(el)} has tabindex="${texts("tabindex")[0]}", so Tab goes to it before everything else, wherever it is. Use 0, and put it where it belongs in the source. (WCAG 2.4.3)`, { fromCaller: fromCaller(el, "tabindex") });
+    if (isTag(el, "video", "audio") && present(el, "autoplay") === true && present(el, "muted") === false) add("W226", el, (say) => `${say(el)} plays sound by itself, which drowns out a screen reader. Start it muted, or let people press play. (WCAG 1.4.2)`);
+    if (isTag(el, "marquee", "blink")) add("W229", el, (say) => `${say(el)} moves or blinks, and nothing stops it. Use plain text. (WCAG 2.2.2)`);
   }
 
   /** The landmark an element always is; undefined when it isn't one for certain. */
@@ -417,7 +439,7 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
       const go = (nodes: readonly RenderNode[]): void => {
         for (const n of nodes) {
           if (n.kind === "alt") n.branches.forEach(go);
-          else if (n.kind === "opt" || n.kind === "repeat") go(n.body);
+          else if (n.kind === "opt" || n.kind === "repeat" || (n.kind === "detached" && n.onPage === true)) go(n.body);
           else if (n.kind === "opaque") parts.push([undefined, settled(n.frame)]);
           else if (n.kind === "element") parts.push([n, visit(n)]);
         }
@@ -523,25 +545,28 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
       const { el } = place;
       if (isTag(el, "head")) {
         const titles = place.inside.filter((p) => isTag(p.el, "title"));
-        if (titles.length === 0 && ![...interpreter.files.values()].some((f) => f.setsTitle)) {
-          add("W209", el, (say) => `${place.known ? `${say(el)} has no title()` : `Can't prove that ${say(el)} has a title()`}, so people can't tell this page from their other tabs, and screen readers have nothing to announce when it opens. Add title("What the page is about"). (WCAG 2.4.2)`, { hints: [{ kind: "child", el, name: "title", args: JSON.stringify(FILLER.page), placeholder: FILLER.page }], unproven: !place.known });
+        if (titles.every(({ el: { made, text, children, open } }) => made !== undefined && text === undefined && children.length === 0 && !open) && ![...interpreter.files.values()].some((f) => f.setsTitle)) {
+          add("W209", el, (say) => `${place.known ? `${say(el)} has ${titles.length > 0 ? "an empty" : "no"} ${missing(el, "title")}` : `Can't prove that ${say(el)} has a ${missing(el, "title")}`}, so people can't tell this page from their other tabs, and screen readers have nothing to announce when it opens. Add ${el.made !== undefined ? "<title>What the page is about</title>" : 'title("What the page is about")'}. (WCAG 2.4.2)`, { hints: [{ kind: "child", el, name: "title", args: JSON.stringify(FILLER.page), placeholder: FILLER.page }], unproven: !place.known });
         }
       }
       if (!isTag(el, "body")) continue;
       const why = place.known ? "" : "Can't prove it: some of the page isn't in the source. ";
       if (!place.inside.some((p) => landmark(p) === "main" || rolesAt(p).includes("main"))) {
-        add("W231", el, (say) => `${say(el)} has no main() in it, so people who use a keyboard or screen reader can't jump to the content. ${why}Put the page's content in main(() => ...). (WCAG 2.4.1)`, { hints: [{ kind: "around", name: "main" }], unproven: !place.known });
+        add("W231", el, (say) => `${say(el)} has no ${missing(el, "main")} in it, so people who use a keyboard or screen reader can't jump to the content. ${why}Put the page's content in ${el.made !== undefined ? "one, here or in the app" : "main(() => ...)"}. (WCAG 2.4.1)`, { hints: [{ kind: "around", name: "main" }], unproven: !place.known });
       }
       strays(place);
       const top = (p: Place): boolean => (isTag(p.el, "h1") && rolesOf(p.el).includes("heading")) || (rolesOf(p.el).includes("heading") && fixed(p.el, "aria-level") === "1");
       if (!place.inside.some(top)) {
-        add("W234", el, (say) => `${say(el)} has no h1() in it, so the page has no heading that says what it is about. ${why}Add one h1() for its main content. (WCAG 1.3.1)`, { hints: [{ kind: "child", el: place.inside.find((p) => isTag(p.el, "main"))?.el ?? el, name: "h1", args: JSON.stringify(FILLER.page), placeholder: FILLER.page }], unproven: !place.known });
+        add("W234", el, (say) => `${say(el)} has no ${missing(el, "h1")} in it, so the page has no heading that says what it is about. ${why}Add one ${missing(el, "h1")} for its main content. (WCAG 1.3.1)`, { hints: [{ kind: "child", el: place.inside.find((p) => isTag(p.el, "main"))?.el ?? el, name: "h1", args: JSON.stringify(FILLER.page), placeholder: FILLER.page }], unproven: !place.known });
       }
     }
   }
 }
 
 const mayBe = (v: Value | undefined, text: string): boolean => v !== undefined && alternatives(current(v)).some((a) => a.k === "lit" && a.v === text);
+
+/** An element that is missing from `el`, as people write it there. */
+const missing = (el: RenderElement, name: string): string => (el.made !== undefined ? `<${name}>` : `${name}()`);
 
 /** The `autocomplete` token an input's type suggests. */
 function autofillFor(type: string | undefined): Hint {

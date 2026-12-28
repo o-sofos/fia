@@ -20,7 +20,6 @@ import {
   DEPRECATED_ROLES,
   FOCUS_ROLES,
   GROUPS,
-  INT,
   LABELABLE,
   LABELLED_ROLES,
   LANDMARKS,
@@ -30,7 +29,6 @@ import {
   LANG,
   NAMED_ROLES,
   NAME_FROM_CONTENT,
-  NUM,
   REQUIRED_ATTRS,
   ROLES,
   WIDGET_ROLES,
@@ -53,7 +51,9 @@ import {
   supports,
   targetInPage,
   validAutofill,
+  unknownRole,
   words,
+  wrongAria,
 } from "./aria-data";
 import { blend, hex, parseColor, ratio, type RGBA } from "./color";
 
@@ -768,28 +768,11 @@ const RULES: readonly RuleDef[] = [
     check(ctx) {
       for (const el of ctx.elements) {
         const role = attr(el, "role");
-        if (role !== null && role.trim() && !explicitRole(el)) {
-          ctx.report(el, `has role="${q(role)}", which isn't a WAI-ARIA role. Use a real role (button, dialog, tab, ...) or, better, the native element.`);
-        }
+        const unknown = role !== null ? unknownRole(role) : undefined;
+        if (unknown !== undefined) ctx.report(el, `has ${unknown}`);
         for (const { name, value } of el.attributes) {
-          if (!name.startsWith("aria-")) continue;
-          const allowed = ARIA_ATTRS[name];
-          if (allowed === undefined) {
-            ctx.report(el, `has ${name}, which isn't an ARIA attribute. Check the spelling (aria-labelledby, aria-describedby, ...).`);
-            continue;
-          }
-          const v = value.trim();
-          if (!v) continue;
-          if (Array.isArray(allowed)) {
-            const tokens = name === "aria-relevant" ? v.split(/\s+/) : [v.toLowerCase()];
-            if (!tokens.every((t) => allowed.includes(t))) {
-              ctx.report(el, `has ${name}="${q(v)}". Allowed values: ${allowed.join(", ")}.`);
-            }
-          } else if (allowed === INT && !/^-?\d+$/.test(v)) {
-            ctx.report(el, `has ${name}="${q(v)}", which must be a whole number.`);
-          } else if (allowed === NUM && Number.isNaN(Number(v))) {
-            ctx.report(el, `has ${name}="${q(v)}", which must be a number.`);
-          }
+          const wrong = wrongAria(name, value);
+          if (wrong !== undefined) ctx.report(el, `has ${wrong}`);
         }
         const out = outOfRange((name) => attr(el, name) ?? undefined, roleOf(el));
         if (out !== undefined) ctx.report(el, `has ${out}.`);

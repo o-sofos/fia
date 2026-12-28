@@ -36,6 +36,7 @@ import { FILLER, editAt, writerOf, type CheckEdit, type CheckFix } from "./fixes
 import { explainAt } from "./explain";
 import { Interpreter, type CallNode, type TreeFile } from "./render-tree";
 import type { FileStyles } from "./cascade";
+import { readPages, type PageFile } from "./page-file";
 import { readStylesheets, type ReadText } from "./stylesheets";
 import { FIA_FILE, TypeFacts, defaultInclude, readTreeFile, type ReadFile } from "./tree-file";
 import { TreeRules, type PlacedFinding } from "./tree-rules";
@@ -225,9 +226,10 @@ export interface CheckOptions {
   readonly include?: (fileName: string) => boolean;
   /**
    * Reads a text file by its absolute path, for the CSS files the project
-   * imports or links to: `(file) => readFile(file, "utf8")`. Without it, the
-   * check knows only the CSS in `style` and `style()`, and leaves out what
-   * CSS files could change.
+   * imports or links to and the `index.html` its app is mounted into:
+   * `(file) => readFile(file, "utf8")`. It rejects for a file that isn't
+   * there. Without it, the check knows only the CSS in `style` and `style()`
+   * and no HTML file, and leaves out what those could change.
    */
   readonly readFile?: (fileName: string) => Promise<string>;
   /**
@@ -253,7 +255,7 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W215" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "W251" | "W252" | "W253" | "W254" | "W255" | "W256" | "W257" | "W258" | "W259" | "W260" | "W261" | "W262" | "W263" | "W264" | "W265" | "W266" | "W267" | "W268" | "W269" | "W270" | "W271" | "W272" | "W273" | "W274" | "W275" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W215" | "W216" | "W217" | "W218" | "W219" | "W220" | "W221" | "W222" | "W223" | "W224" | "W225" | "W226" | "W227" | "W228" | "W229" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "W251" | "W252" | "W253" | "W254" | "W255" | "W256" | "W257" | "W258" | "W259" | "W260" | "W261" | "W262" | "W263" | "W264" | "W265" | "W266" | "W267" | "W268" | "W269" | "W270" | "W271" | "W272" | "W273" | "W274" | "W275" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -385,7 +387,12 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  * - **W274**: a bar that stays on the screen, over what has focus.
  * - **W275**: something to press that is smaller than 24 by 24 pixels.
  * - **W207** to **W209**, **W227**, **W228**, **W231** and **W234**: the page's
- *   language, title, zoom, `main` and `h1`.
+ *   language, title, zoom, `main` and `h1`. For an app that calls `mount()`,
+ *   `readFile` reads its `index.html`, which is checked with the app in it.
+ * - **W215**, **W216**, **W220**, **W226** and **W229**: in strings of HTML and
+ *   elements made with `document.createElement()`, what the types reject in
+ *   Fia's own: roles and ARIA attributes that don't exist, a role without its
+ *   state, a positive `tabindex`, sound that starts by itself, `marquee`.
  * - **W250**: content of a page that is certainly outside every landmark.
  * - **W219**, **W221** and **W244** to **W248**: what a mouse can do and a
  *   keyboard can't, from running each handler for every element its event can
@@ -423,10 +430,11 @@ export async function check(options: CheckOptions): Promise<CheckProblem[]> {
     const project = snapshot.getProjects().find((p) => p.configFileName === config || p.configFileName?.endsWith(wanted) === true);
     if (project === undefined) throw new Error(`fia-analyzer: TypeScript opened no project for ${config}`);
     const K = options.SyntaxKind;
-    const { sources, files, styles } = await readProject(project, K, options.include, undefined, options.readFile);
-    const rules = new TreeRules(new Interpreter(K, files, styles), { strict: options.accessibility !== "proven" });
+    const { sources, files, styles, pages } = await readProject(project, K, options.include, undefined, options.readFile);
+    const rules = new TreeRules(new Interpreter(K, files, styles), { strict: options.accessibility !== "proven", pages });
     const problems: CheckProblem[] = [];
     for (const file of sources) problems.push(...(await checkSource(file, project, K, options.strictErrors !== false, files.get(file.fileName)!, rules)));
+    for (const page of pages) problems.push(...checkPage(page, rules));
     return problems;
   } finally {
     await snapshot.dispose();
@@ -449,9 +457,10 @@ export interface CheckFileOptions {
   readonly cache?: CheckCache;
   /**
    * Reads a text file by its absolute path, for the CSS files the project
-   * imports or links to: `(file) => readFile(file, "utf8")`. Without it, the
-   * check knows only the CSS in `style` and `style()`, and leaves out what
-   * CSS files could change.
+   * imports or links to and the `index.html` its app is mounted into:
+   * `(file) => readFile(file, "utf8")`. It rejects for a file that isn't
+   * there. Without it, the check knows only the CSS in `style` and `style()`
+   * and no HTML file, and leaves out what those could change.
    */
   readonly readFile?: (fileName: string) => Promise<string>;
   /**
@@ -493,10 +502,10 @@ export async function checkFile(options: CheckFileOptions): Promise<CheckProblem
   const file = await options.project.program.getSourceFile(options.file);
   if (file === undefined || file.isDeclarationFile) return [];
   const { project, SyntaxKind: K } = options;
-  const { files, styles } = await readProject(project, K, undefined, options.cache !== undefined ? { cache: options.cache, file: file.fileName } : undefined, options.readFile);
+  const { files, styles, pages } = await readProject(project, K, undefined, options.cache !== undefined ? { cache: options.cache, file: file.fileName } : undefined, options.readFile);
   const tree = files.get(file.fileName);
   if (tree === undefined) return [];
-  const rules = new TreeRules(new Interpreter(K, files, styles), { strict: options.accessibility !== "proven" });
+  const rules = new TreeRules(new Interpreter(K, files, styles), { strict: options.accessibility !== "proven", pages });
   return checkSource(file, project, K, options.strictErrors !== false, tree, rules);
 }
 
@@ -654,7 +663,7 @@ interface Access {
  * All of them come first, because whether a component is right can depend on
  * what calls it.
  */
-async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileName: string) => boolean) | undefined, cached?: { readonly cache: CheckCache; readonly file: string | undefined }, readFile?: ReadText): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile>; readonly styles: ReadonlyMap<string, FileStyles> }> {
+async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileName: string) => boolean) | undefined, cached?: { readonly cache: CheckCache; readonly file: string | undefined }, readFile?: ReadText): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile>; readonly styles: ReadonlyMap<string, FileStyles>; readonly pages: readonly PageFile[] }> {
   const fileNames = await project.program.getSourceFileNames();
   // Fia's own source (core/ and testing/) is wherever its reactivity module is (a checkout mapped with `paths` included)
   const fiaRoots = fileNames.flatMap((f) => {
@@ -690,7 +699,40 @@ async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileN
     }
     next = [...more];
   }
-  return { sources, files, styles: await readStylesheets(reads, readFile, cached?.cache.sheets) };
+  const { pages, files: styled, read } = await readPages(reads, project.configFileName, readFile);
+  for (const r of styled) files.set(r.tree.file.fileName, r.tree);
+  return { sources, files, styles: await readStylesheets(styled, read, cached?.cache.sheets), pages };
+}
+
+/** A node's place in its file, as problems give it. */
+function rangeIn(node: TsNode, of: TsSourceFile): Omit<CheckRelated, "message"> {
+  const start = of.getLineAndCharacterOfPosition(node.getStart(of));
+  const end = of.getLineAndCharacterOfPosition(node.end);
+  return { file: of.fileName, line: start.line + 1, column: start.character + 1, endLine: end.line + 1, endColumn: end.character + 1 };
+}
+
+/** The problems in the elements of an HTML file. `<!-- @fia-allow W231: reason -->` on the line above allows one. */
+function checkPage(page: PageFile, rules: TreeRules): CheckProblem[] {
+  const { file, source } = page.tree;
+  const problems = rules.checkPage(page).map((f): CheckProblem => ({
+    code: f.code, ...rangeIn(f.node, file), message: fiaMessage(f.code, f.message),
+    ...((f.related ?? []).length > 0 && { related: f.related!.map(({ spot, says }) => ({ ...rangeIn(spot.node, spot.file.file), message: says })) }),
+  }));
+  const lines = source.split("\n");
+  lines.forEach((line, i) => {
+    const m = /^(\s*)<!--\s*@fia-allow\b[ \t]*([^\s:]*):?[ \t]*(.*?)\s*-->\s*$/.exec(line);
+    if (m === null) return;
+    const [, indent = "", code = "", reason = ""] = m;
+    let next = i + 1;
+    while (next < lines.length && /^\s*(?:<!--.*-->\s*)?$/.test(lines[next]!)) next++;
+    const own = problems.filter((p) => p.code === code && p.line === next + 1);
+    const say = (message: string): void => { problems.push({ code: "W122", file: file.fileName, line: i + 1, column: indent.length + 1, endLine: i + 1, endColumn: line.trimEnd().length + 1, message: fiaMessage("W122", message) }); };
+    if (!/^W2\d\d$/.test(code)) say(`@fia-allow names the accessibility rule it allows: <!-- @fia-allow W231: why this is accessible anyway -->. ${code === "" ? "This one names none." : `${code} can't be allowed: it is reported only when the code can't work.`}`);
+    else if (reason === "") say(`@fia-allow ${code} gives no reason. Say why this is accessible anyway, so the next reader can check it: <!-- @fia-allow ${code}: the reason -->.`);
+    else if (own.length > 0) for (const p of own) problems.splice(problems.indexOf(p), 1);
+    else if (rules.strict) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`);
+  });
+  return problems.sort((a, b) => a.line - b.line || a.column - b.column);
 }
 
 function isFnKind(K: TsSyntaxKind, n: TsNode): boolean {
@@ -719,15 +761,10 @@ async function checkSource(
   const isExprStmt = (n: TsNode): n is ExpressionWrapperNode => n.kind === K.ExpressionStatement;
 
   const problems: CheckProblem[] = [];
-  const rangeOf = (node: TsNode, of: TsSourceFile): Omit<CheckRelated, "message"> => {
-    const start = of.getLineAndCharacterOfPosition(node.getStart(of));
-    const end = of.getLineAndCharacterOfPosition(node.end);
-    return { file: of.fileName, line: start.line + 1, column: start.character + 1, endLine: end.line + 1, endColumn: end.character + 1 };
-  };
   const report = (code: CheckProblem["code"], node: TsNode, message: string, fixes: readonly CheckFix[] = [], related: PlacedFinding["related"] = []): void => {
     problems.push({
-      code, ...rangeOf(node, file), message: fiaMessage(code, message),
-      ...(related.length > 0 && { related: related.map(({ spot, says }) => ({ ...rangeOf(spot.node, spot.file.file), message: says })) }),
+      code, ...rangeIn(node, file), message: fiaMessage(code, message),
+      ...(related.length > 0 && { related: related.map(({ spot, says }) => ({ ...rangeIn(spot.node, spot.file.file), message: says })) }),
       ...(fixes.length > 0 && { fixes }),
     });
   };

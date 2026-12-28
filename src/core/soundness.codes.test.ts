@@ -46,6 +46,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   E104: { by: "runtime", note: "Returned as a `Result` error when `{ window }` is omitted. Pass `{ window }` and the call is infallible." },
   E105: { by: "runtime", note: "Returned as a `Result` error because whether the entry file exists depends on the project's files." },
   E106: { by: "runtime", note: "Returned as a `Result` error because what the entry does outside the browser shows only when it runs." },
+  E107: { by: "runtime", note: "Returned as a `Result` error for what `fia-analyzer` left out or was told to allow, and for values known only when the page renders." },
   W001: { by: "runtime", note: "Keys come from the list's data." },
   W002: { by: "runtime", note: "Whether the system has a file watcher left shows only when the dev server starts." },
   W101: { by: "check", note: "At the top level of a module. An effect created outside an owner some other way is reported by fia/dev." },
@@ -70,40 +71,40 @@ const GATES: Readonly<Record<string, Gate>> = {
   W120: { by: "check", note: "When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit." },
   W121: { by: "check", note: "In a function that renders elements, when it never removes the listener." },
   W122: { by: "check", note: "A comment that allows a rule must give a reason, and must have something to allow." },
-  W201: { by: "check", note: "`img` without `alt` is a compiler error. The audit reports images built by hand." },
+  W201: { by: "check", note: "`img` without `alt` is a compiler error." },
   W202: { by: "check", note: "For alt text written in the source. The audit reports the rest." },
   W203: { by: "check", note: "`button()` with no arguments is a compiler error." },
   W204: { by: "check", note: "`a()` and `a(href)` are compiler errors." },
   W205: { by: "check", note: "Follows ids and labels through components and lists." },
   W206: { by: "check", note: "`iframe` without `title` is a compiler error." },
-  W207: { by: "compiler", note: "`html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and the audit a page with its own HTML file." },
+  W207: { by: "compiler", note: "`html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and an `index.html` without one." },
   W208: { by: "check", note: "For a `lang` written in the source." },
-  W209: { by: "check", note: "When the source has a `head()`. The audit reports a page with its own HTML file." },
+  W209: { by: "check", note: "When the source has a `head()`, or an `index.html`." },
   W210: { by: "check", note: "In the headings one component renders, with the components it calls. The audit reports the whole page." },
   W211: { by: "check", note: "`h1()` to `h6()` with no arguments are compiler errors." },
   W212: { by: "audit", note: "`fia-analyzer` reports the same mistakes as W114." },
   W213: { by: "check", note: "Including rows that components and lists render." },
   W214: { by: "check", note: "Including an id a list repeats." },
-  W215: { by: "compiler", note: "Values from outside the program are checked by the audit. `fia-analyzer` compares a value with its range." },
-  W216: { by: "compiler", note: "When the role is written in the element's props." },
+  W215: { by: "compiler", note: "Values from outside the program are checked by the audit. `fia-analyzer` compares a value with its range, and checks markup and `setAttribute()`." },
+  W216: { by: "compiler", note: "When the role is written in the element's props. `fia-analyzer` checks markup and `setAttribute()`." },
   W217: { by: "check", note: "Follows ids through components, lists and portals." },
   W218: { by: "check", note: "Including a region that is hidden only at times." },
   W219: { by: "check", note: "Runs each handler for every element its event can start on. The audit reports elements built by hand." },
-  W220: { by: "compiler", note: "`tabIndex` is `0` or `-1`." },
+  W220: { by: "compiler", note: "`tabIndex` is `0` or `-1`. `fia-analyzer` checks markup and `setAttribute()`." },
   W221: { by: "check", note: "Through components and `aria-activedescendant`." },
   W222: { by: "check", note: "For CSS in `style`, `style()` and the CSS files your app imports." },
   W223: { by: "check", note: "Including through components." },
   W224: { by: "check", note: "For colours in `style`, `style()` and the CSS files your app imports, in light and dark mode." },
   W225: { by: "check", note: "" },
-  W226: { by: "compiler", note: "`autoplay` requires `muted`." },
+  W226: { by: "compiler", note: "`autoplay` requires `muted`. `fia-analyzer` checks markup and elements made by hand." },
   W227: { by: "check", note: "The audit reports a page with its own HTML file." },
   W228: { by: "check", note: "" },
-  W229: { by: "audit", note: "" },
+  W229: { by: "check", note: "Fia has no `marquee()` or `blink()`: it is about markup and elements made by hand." },
   W230: { by: "check", note: "For a value written in the source." },
-  W231: { by: "check", note: "When the source has a `body()`. The audit reports a page with its own HTML file." },
+  W231: { by: "check", note: "When the source has a `body()`, or an `index.html` it mounts the app into." },
   W232: { by: "check", note: "The types require a name on roles such as `dialog` and `listbox`." },
   W233: { by: "check", note: "When the source shows the name and the visible text." },
-  W234: { by: "check", note: "When the source has a `body()`. The audit reports a page with its own HTML file." },
+  W234: { by: "check", note: "When the source has a `body()`, or an `index.html` it mounts the app into." },
   W235: { by: "check", note: "When both headings are always on the page together. The audit reports the rest." },
   W236: { by: "check", note: "The types reject it first, where they know the element's props." },
   W237: { by: "check", note: "The types reject it first, where they know the element's props." },
@@ -290,6 +291,19 @@ test("E106: fia build when main.ts throws while prerendering", async () => {
     const res = await build({ bun: Bun, dom, cwd: dir });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.message).toContain("[Fia E106]");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("E107: fia build when the page has accessibility problems", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fia-e107-"));
+  try {
+    writeFileSync(join(dir, "main.ts"), `import { body, p } from "${resolve(import.meta.dir, "mod.ts")}";\nbody(() => p("No heading"));`);
+    const dom = { register: () => {}, unregister: async () => {} };
+    const res = await build({ bun: Bun, dom, cwd: dir });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.message).toContain("[Fia E107]");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

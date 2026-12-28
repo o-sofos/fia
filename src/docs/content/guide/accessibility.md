@@ -7,6 +7,7 @@ Fia checks accessibility at every stage: the types reject inaccessible markup as
 | Writing code | The types | Images without `alt`, frames without a title, pages without a language, roles and ARIA props an element can't have, invalid ARIA values, roles missing a required name or state |
 | Writing code | [`fia-analyzer`](type-safety.md#names) | Buttons, links, fields, headings and dialogs that aren't sure to have a name, through your components |
 | Developing | `enableDiagnostics()` from `fia/dev` | Every rule below, live in the console, after each DOM change |
+| Building | [`fia build`](dev-and-build.md#fia-build) | Most rules below, on the prerendered page: the build stops |
 | Testing | `expectAccessible()` from `fia/testing` | Every rule below, as a failing test |
 | Anywhere | `audit()` from `fia/a11y` | Every rule below, as data |
 
@@ -60,6 +61,19 @@ button("Details", { role: "heading", ariaLevel: 2 });
 ## At compile time
 
 Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia-analyzer`](type-safety.md#names) works out what your components render and checks it there: names and labels, roles and what belongs in them, ids and what points at them, headings, tables, landmarks, the page itself, and whether everything [a mouse can do](type-safety.md#keyboard) works from the keyboard too. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
+
+It also checks what isn't written with Fia's functions:
+
+- **Markup in strings**, in `innerHTML` and `insertAdjacentHTML()`: templates, `rows.map(...).join("")`, and functions of your project that return markup. A problem is reported at the tag, inside the string.
+- **Elements made by hand**, with `document.createElement()`, `append()` and `setAttribute()`.
+- **The `index.html` your app is mounted into.** It is found by itself, next to the entry, above it, or in `public/`, and checked with the app inside, so `main` can be in either file. `<!-- @fia-allow W231: reason -->` on the line above allows a rule there.
+
+```ts
+const list = ul();
+list.innerHTML = `<li><button><svg viewBox="0 0 8 8"></svg></button></li>`; // ❌ W203: the button has no name
+```
+
+What it can't follow is markup from somewhere else, such as a Markdown renderer or a package's component. The audit covers those when they are on the page.
 
 ## While you develop
 

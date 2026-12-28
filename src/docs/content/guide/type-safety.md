@@ -221,7 +221,8 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W203](../errors.md#w203), [W204](../errors.md#w204) | a button, `summary` or link that has, or may have, no accessible name |
 | [W205](../errors.md#w205) | a form field that has, or may have, no label |
 | [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
-| [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language |
+| [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language; for an app that calls `mount()`, its `index.html` |
+| [W215](../errors.md#w215), [W216](../errors.md#w216), [W220](../errors.md#w220), [W226](../errors.md#w226), [W229](../errors.md#w229) | in markup and elements made by hand, what the types reject in Fia's own: a role or ARIA attribute that doesn't exist, a role without its state, a positive `tabindex`, sound that starts by itself, `marquee` |
 | [W250](../errors.md#w250) | content of a page outside `main`, `header`, `nav`, `aside` and `footer` |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
@@ -394,7 +395,7 @@ import { check, formatProblem } from "@fia/core/analyzer";
 const api = new API({ cwd: process.cwd() });
 const problems = await check({
   api, SyntaxKind, project: "tsconfig.json",
-  readFile: (file) => readFile(file, "utf8"), // the CSS files your app imports
+  readFile: (file) => readFile(file, "utf8"), // the CSS files your app imports, and its index.html
 });
 await api.close();
 
@@ -402,7 +403,7 @@ for (const problem of problems) console.error(formatProblem(problem, process.cwd
 if (problems.length > 0) process.exit(1);
 ```
 
-A script from before `readFile` keeps working, and doesn't check CSS files until you add that line.
+A script from before `readFile` keeps working, and doesn't check CSS files or `index.html` until you add that line.
 
 Before 0.15 the import was `@fia/core/check`. That name still works, with the same exports, but new code should use `@fia/core/analyzer`.
 

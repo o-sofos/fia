@@ -1798,6 +1798,7 @@ Fia checks accessibility at every stage: the types reject inaccessible markup as
 | Writing code | The types | Images without `alt`, frames without a title, pages without a language, roles and ARIA props an element can't have, invalid ARIA values, roles missing a required name or state |
 | Writing code | [`fia-analyzer`](type-safety.md#names) | Buttons, links, fields, headings and dialogs that aren't sure to have a name, through your components |
 | Developing | `enableDiagnostics()` from `fia/dev` | Every rule below, live in the console, after each DOM change |
+| Building | [`fia build`](dev-and-build.md#fia-build) | Most rules below, on the prerendered page: the build stops |
 | Testing | `expectAccessible()` from `fia/testing` | Every rule below, as a failing test |
 | Anywhere | `audit()` from `fia/a11y` | Every rule below, as data |
 
@@ -1841,6 +1842,19 @@ button("Details", { role: "heading", ariaLevel: 2 });
 ## At compile time
 
 Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia-analyzer`](type-safety.md#names) works out what your components render and checks it there: names and labels, roles and what belongs in them, ids and what points at them, headings, tables, landmarks, the page itself, and whether everything [a mouse can do](type-safety.md#keyboard) works from the keyboard too. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
+
+It also checks what isn't written with Fia's functions:
+
+- **Markup in strings**, in `innerHTML` and `insertAdjacentHTML()`: templates, `rows.map(...).join("")`, and functions of your project that return markup. A problem is reported at the tag, inside the string.
+- **Elements made by hand**, with `document.createElement()`, `append()` and `setAttribute()`.
+- **The `index.html` your app is mounted into.** It is found by itself, next to the entry, above it, or in `public/`, and checked with the app inside, so `main` can be in either file. `<!-- @fia-allow W231: reason -->` on the line above allows a rule there.
+
+```ts
+const list = ul();
+list.innerHTML = `<li><button><svg viewBox="0 0 8 8"></svg></button></li>`; // ❌ W203: the button has no name
+```
+
+What it can't follow is markup from somewhere else, such as a Markdown renderer or a package's component. The audit covers those when they are on the page.
 
 ## While you develop
 
@@ -2348,7 +2362,8 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W203](../errors.md#w203), [W204](../errors.md#w204) | a button, `summary` or link that has, or may have, no accessible name |
 | [W205](../errors.md#w205) | a form field that has, or may have, no label |
 | [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
-| [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language |
+| [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language; for an app that calls `mount()`, its `index.html` |
+| [W215](../errors.md#w215), [W216](../errors.md#w216), [W220](../errors.md#w220), [W226](../errors.md#w226), [W229](../errors.md#w229) | in markup and elements made by hand, what the types reject in Fia's own: a role or ARIA attribute that doesn't exist, a role without its state, a positive `tabindex`, sound that starts by itself, `marquee` |
 | [W250](../errors.md#w250) | content of a page outside `main`, `header`, `nav`, `aside` and `footer` |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
@@ -2510,7 +2525,7 @@ import { check, formatProblem } from "@fia/core/analyzer";
 const api = new API({ cwd: process.cwd() });
 const problems = await check({
   api, SyntaxKind, project: "tsconfig.json",
-  readFile: (file) => readFile(file, "utf8"), // the CSS files your app imports
+  readFile: (file) => readFile(file, "utf8"), // the CSS files your app imports, and its index.html
 });
 await api.close();
 
@@ -2518,7 +2533,7 @@ for (const problem of problems) console.error(formatProblem(problem, process.cwd
 if (problems.length > 0) process.exit(1);
 ```
 
-A script from before `readFile` keeps working, and doesn't check CSS files until you add that line.
+A script from before `readFile` keeps working, and doesn't check CSS files or `index.html` until you add that line.
 
 Before 0.15 the import was `@fia/core/check`. That name still works, with the same exports, but new code should use `@fia/core/analyzer`.
 
@@ -2622,11 +2637,14 @@ Hot reload needs a file watcher from the system. When none is left (Bun reports 
 bun run build                  # into dist/
 bun run build --outdir public
 bun run build --no-prerender
+bun run build --no-audit
 ```
 
 The build runs `main.ts` once in happy-dom, as [server rendering](server-rendering.md) does, and writes what `html()`, `head()` and `body()` rendered into `dist/index.html`: the language, the title and metadata that search engines and link previews read, and the content, there before any script loads. Then Bun bundles and minifies the script, CSS and assets next to it.
 
 While it prerenders, event handlers aren't registered and `onMount` callbacks don't run, and `resource` data is awaited (up to `timeout`, 10 seconds by default). Code that needs a real browser, like layout reads, belongs in `onMount`; if `main.ts` throws while prerendering, the build stops with [E106](../errors.md#e106).
+
+The build then checks the prerendered page with the [accessibility audit](accessibility.md#the-rules), and stops with [E107](../errors.md#e107) and the list of problems when it finds any. The rules about colors, focus styles, sizes and the order on the screen need a real browser, so they don't run here. `--no-audit` skips the check.
 
 In the browser, `main.ts` runs again and takes over: `head()` replaces the tags the build wrote (it marks them `data-fia-head`), and `body()` [hydrates](server-rendering.md#on-the-client) the prerendered content (the build marks the body `data-fia-hydrate`). It keeps the page's nodes and attaches handlers and bindings to them, and text typed into a field before the script loaded stays. Where `main.ts` renders something else in the browser, the rest of that element is rendered fresh, with a [W108](../errors.md#w108) warning. With `--no-prerender` the page starts empty, and `body()` renders it.
 
@@ -2651,7 +2669,7 @@ if (built.ok) {
 ```
 
 - `DevOptions`: `bun`, `cwd`, and optionally `entry`, `port`, `hmr`, and `warn` to print [W002](../errors.md#w002) somewhere other than `console.warn`. `dev` returns a `Result<DevServer, FiaError<"E105">>` whose `DevServer` holds `url`, `hmr` (whether hot reload is on) and `stop()`.
-- `BuildOptions`: `bun`, `cwd`, `dom`, and optionally `entry`, `outdir`, `prerender`, `url` (what `location` says while prerendering) and `timeout`. `build` returns a `Result<BuildResult, FiaError<"E105" | "E106">>`, where `BuildResult` holds `success`, the `files` written, and the bundler's `logs`. A failed bundle doesn't throw; check `success`.
+- `BuildOptions`: `bun`, `cwd`, `dom`, and optionally `entry`, `outdir`, `prerender`, `audit` (`false`, or the [options](accessibility.md#running-the-audit-yourself) of the audit, such as `{ disable: ["W231"] }`), `url` (what `location` says while prerendering) and `timeout`. `build` returns a `Result<BuildResult, FiaError<"E105" | "E106" | "E107">>`, where `BuildResult` holds `success`, the `files` written, and the bundler's `logs`. A failed bundle doesn't throw; check `success`.
 - `RunOptions`: those of `build`, plus `argv`, and `log` and `error` to print somewhere other than the console.
 
 With no entry file, `dev` and `build` return an [E105](../errors.md#e105) `Result` and `run` prints it and returns `1`.
@@ -3239,6 +3257,11 @@ is the click handler — use `button(props, () => ...)` for child elements.
   `div` or `span` (`W237`), and every id you point at exists (`W217`) and is
   unique, also in lists (`W214`). Links go somewhere: no `href: "#"` (`W242`).
 - A page has one `main`, one `h1` and a `title` (`W231`, `W234`, `W209`), and its content is in `main`, `header`, `nav`, `aside` or `footer` (`W250`).
+- Build elements with Fia, not with `innerHTML` or `document.createElement()`:
+  `fia-analyzer` holds markup in strings to the same rules, and the types can't
+  help there. An app that calls `mount()` needs `lang`, a `<title>` and a `main`
+  in its `index.html` or its components. `fia build` stops at accessibility
+  problems in the page it prerenders (`E107`): fix them.
 - Tell screen readers what a click changes. A button that shows and hides
   something has `ariaExpanded: open` and an on/off setting `ariaPressed`
   (`W253`). Use `dialog()` with `showModal()` (`W256`). When a pressed button
@@ -3811,18 +3834,19 @@ Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/
 ### `build` {#build}
 
 ```ts
-async function build(options: BuildOptions): Promise<Result<BuildResult, FiaError<"E105" | "E106">>>;
+async function build(options: BuildOptions): Promise<Result<BuildResult, FiaError<"E105" | "E106" | "E107">>>;
 ```
 
 Build the app for production into `dist/`: prerender the page by running
 the entry once in `dom` (so the HTML has its title, metadata and content
-before any script runs), then bundle and minify it with Bun.
+before any script runs), check that page with the accessibility audit, then
+bundle and minify it with Bun.
 
 **Parameters**
 
 - `options`: `Bun`, the project folder, the DOM to prerender in, and optionally the entry and output folder
 
-**Returns** A Result of the build output, or `E105` / `E106`
+**Returns** A Result of the build output, or `E105` (no entry), `E106` (the entry threw) or `E107` (the page has accessibility problems)
 
 ```ts
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -3832,7 +3856,7 @@ const built = await build({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd()
 if (!built.ok || !built.value.success) process.exit(1);
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L331)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L363)
 
 
 ### `dev` {#dev}
@@ -3858,7 +3882,7 @@ const started = await dev({ bun: Bun, cwd: process.cwd() });
 if (started.ok) console.log(`Serving at ${started.value.url}`);
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L272)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L303)
 
 
 ### `run` {#run}
@@ -3884,7 +3908,7 @@ import { run } from "@fia/core/build";
 process.exitCode = await run({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(), argv: process.argv.slice(2) });
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L369)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L402)
 
 
 ## Reactivity {#reactivity}
@@ -4645,7 +4669,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L593)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L602)
 
 
 ### `audit` {#audit}
@@ -4679,7 +4703,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1464)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1447)
 
 
 ### `check` {#check}
@@ -4775,7 +4799,12 @@ run time. The accessibility rules ask for proof instead, unless
 - **W274**: a bar that stays on the screen, over what has focus.
 - **W275**: something to press that is smaller than 24 by 24 pixels.
 - **W207** to **W209**, **W227**, **W228**, **W231** and **W234**: the page's
-  language, title, zoom, `main` and `h1`.
+  language, title, zoom, `main` and `h1`. For an app that calls `mount()`,
+  `readFile` reads its `index.html`, which is checked with the app in it.
+- **W215**, **W216**, **W220**, **W226** and **W229**: in strings of HTML and
+  elements made with `document.createElement()`, what the types reject in
+  Fia's own: roles and ARIA attributes that don't exist, a role without its
+  state, a positive `tabindex`, sound that starts by itself, `marquee`.
 - **W250**: content of a page that is certainly outside every landmark.
 - **W219**, **W221** and **W244** to **W248**: what a mouse can do and a
   keyboard can't, from running each handler for every element its event can
@@ -4806,7 +4835,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L415)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L422)
 
 
 ### `CheckCache` {#CheckCache}
@@ -4904,7 +4933,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L491)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L500)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4978,7 +5007,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L535)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L544)
 
 
 ### `formatProblem` {#formatProblem}
@@ -5006,7 +5035,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L566)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L575)
 
 
 ### `isErr` {#isErr}
@@ -6018,6 +6047,14 @@ interface BuildOptions {
   readonly outdir?: string;
   /** Run `main.ts` once at build time and put its head and body in the HTML. Default true when `dom` is given. */
   readonly prerender?: boolean;
+  /**
+   * Check the prerendered page with the accessibility audit (`fia/a11y`),
+   * and stop with `E107` when it finds something. Default true. Pass the
+   * audit's options to change what it checks (`{ disable: ["W231"] }`), or
+   * `false` to skip it. The rules about colors, focus styles, sizes and
+   * order on the screen need a real browser, so they don't run here.
+   */
+  readonly audit?: boolean | AuditOptions;
   /** The page's URL while prerendering (what `location` says). Default `http://localhost/`. */
   readonly url?: string;
   /** Give up waiting for `resource` data while prerendering after this many milliseconds. Default 10000. */
@@ -6027,7 +6064,7 @@ interface BuildOptions {
 
 Options for {@link build}.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L83)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L85)
 
 
 ### `BuildResult` {#BuildResult}
@@ -6045,7 +6082,7 @@ interface BuildResult {
 
 What {@link build} produced.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L103)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L113)
 
 
 ### `BuildRuntime` {#BuildRuntime}
@@ -6074,7 +6111,7 @@ interface BuildRuntime {
 The part of the `Bun` global the dev server and build use. Typed
 structurally so Fia needs no Bun types: pass `Bun` itself.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L27)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L29)
 
 
 ### `ByVariant` {#ByVariant}
@@ -6137,9 +6174,10 @@ interface CheckFileOptions {
   readonly cache?: CheckCache;
   /**
    * Reads a text file by its absolute path, for the CSS files the project
-   * imports or links to: `(file) => readFile(file, "utf8")`. Without it, the
-   * check knows only the CSS in `style` and `style()`, and leaves out what
-   * CSS files could change.
+   * imports or links to and the `index.html` its app is mounted into:
+   * `(file) => readFile(file, "utf8")`. It rejects for a file that isn't
+   * there. Without it, the check knows only the CSS in `style` and `style()`
+   * and no HTML file, and leaves out what those could change.
    */
   readonly readFile?: (fileName: string) => Promise<string>;
   /**
@@ -6154,7 +6192,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L437)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L445)
 
 
 ### `CheckFix` {#CheckFix}
@@ -6197,7 +6235,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L504)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L513)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -6217,9 +6255,10 @@ interface CheckOptions {
   readonly include?: (fileName: string) => boolean;
   /**
    * Reads a text file by its absolute path, for the CSS files the project
-   * imports or links to: `(file) => readFile(file, "utf8")`. Without it, the
-   * check knows only the CSS in `style` and `style()`, and leaves out what
-   * CSS files could change.
+   * imports or links to and the `index.html` its app is mounted into:
+   * `(file) => readFile(file, "utf8")`. It rejects for a file that isn't
+   * there. Without it, the check knows only the CSS in `style` and `style()`
+   * and no HTML file, and leaves out what those could change.
    */
   readonly readFile?: (fileName: string) => Promise<string>;
   /**
@@ -6240,7 +6279,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L214)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L215)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -6253,7 +6292,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W215" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "W251" | "W252" | "W253" | "W254" | "W255" | "W256" | "W257" | "W258" | "W259" | "W260" | "W261" | "W262" | "W263" | "W264" | "W265" | "W266" | "W267" | "W268" | "W269" | "W270" | "W271" | "W272" | "W273" | "W274" | "W275" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W215" | "W216" | "W217" | "W218" | "W219" | "W220" | "W221" | "W222" | "W223" | "W224" | "W225" | "W226" | "W227" | "W228" | "W229" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "W251" | "W252" | "W253" | "W254" | "W255" | "W256" | "W257" | "W258" | "W259" | "W260" | "W261" | "W262" | "W263" | "W264" | "W265" | "W266" | "W267" | "W268" | "W269" | "W270" | "W271" | "W272" | "W273" | "W274" | "W275" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -6275,7 +6314,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L249)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L251)
 
 
 ### `CheckRelated` {#CheckRelated}
@@ -6299,7 +6338,7 @@ interface CheckRelated {
 
 Code a {@link CheckProblem} is about, besides the place it is reported at.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L276)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L278)
 
 
 ### `Child` {#Child}
@@ -6460,7 +6499,7 @@ interface DevOptions {
 
 Options for {@link dev}.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L64)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L66)
 
 
 ### `DevServer` {#DevServer}
@@ -6478,7 +6517,7 @@ interface DevServer {
 
 A running dev server.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L113)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L123)
 
 
 ### `DistributiveOmit` {#DistributiveOmit}
@@ -6792,7 +6831,7 @@ interface HtmlBundle {
 
 What importing an HTML file gives in Bun (`HTMLBundle`): a page `serve` can route to.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L47)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L49)
 
 
 ### `HtmlElementFactory` {#HtmlElementFactory}
@@ -7125,7 +7164,7 @@ interface PrerenderDom {
 A DOM to prerender in, installed as globals while `main.ts` runs once:
 `GlobalRegistrator` from `@happy-dom/global-registrator`.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L56)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L58)
 
 
 ### `QueryError` {#QueryError}
@@ -7266,7 +7305,7 @@ interface RunOptions extends BuildOptions {
 
 Options for {@link run}: those of {@link build} plus the command line.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L123)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L133)
 
 
 ### `ScriptElementFactory` {#ScriptElementFactory}
@@ -7839,7 +7878,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L182)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L183)
 
 
 ### `TsApi70` {#TsApi70}
@@ -7853,7 +7892,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L170)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L171)
 
 
 ### `TsApi71` {#TsApi71}
@@ -7867,7 +7906,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L176)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L177)
 
 
 ### `TsChecker` {#TsChecker}
@@ -7891,7 +7930,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L133)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L134)
 
 
 ### `TsIntersectionType` {#TsIntersectionType}
@@ -7905,7 +7944,7 @@ interface TsIntersectionType extends TsType {
 
 An intersection type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L127)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L128)
 
 
 ### `TsNode` {#TsNode}
@@ -7929,7 +7968,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L53)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L54)
 
 
 ### `TsProject` {#TsProject}
@@ -7950,7 +7989,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L149)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L150)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -7966,7 +8005,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L162)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L163)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -7986,7 +8025,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L69)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L70)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -8004,7 +8043,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L81)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L82)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -8041,7 +8080,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L185)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L186)
 
 
 ### `TsType` {#TsType}
@@ -8079,7 +8118,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L91)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L92)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -8093,7 +8132,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L121)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L122)
 
 
 ### `TypedEvent` {#TypedEvent}
@@ -8242,6 +8281,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E104](#e104) | Run time | Returned as a `Result` error when `{ window }` is omitted. Pass `{ window }` and the call is infallible. |
 | [E105](#e105) | Run time | Returned as a `Result` error because whether the entry file exists depends on the project's files. |
 | [E106](#e106) | Run time | Returned as a `Result` error because what the entry does outside the browser shows only when it runs. |
+| [E107](#e107) | Run time | Returned as a `Result` error for what `fia-analyzer` left out or was told to allow, and for values known only when the page renders. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
 | [W101](#w101) | `fia-analyzer` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
@@ -8266,40 +8306,40 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W120](#w120) | `fia-analyzer` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
 | [W121](#w121) | `fia-analyzer` | In a function that renders elements, when it never removes the listener. |
 | [W122](#w122) | `fia-analyzer` | A comment that allows a rule must give a reason, and must have something to allow. |
-| [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. The audit reports images built by hand. |
+| [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. |
 | [W202](#w202) | `fia-analyzer` | For alt text written in the source. The audit reports the rest. |
 | [W203](#w203) | `fia-analyzer` | `button()` with no arguments is a compiler error. |
 | [W204](#w204) | `fia-analyzer` | `a()` and `a(href)` are compiler errors. |
 | [W205](#w205) | `fia-analyzer` | Follows ids and labels through components and lists. |
 | [W206](#w206) | `fia-analyzer` | `iframe` without `title` is a compiler error. |
-| [W207](#w207) | Compiler | `html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and the audit a page with its own HTML file. |
+| [W207](#w207) | Compiler | `html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and an `index.html` without one. |
 | [W208](#w208) | `fia-analyzer` | For a `lang` written in the source. |
-| [W209](#w209) | `fia-analyzer` | When the source has a `head()`. The audit reports a page with its own HTML file. |
+| [W209](#w209) | `fia-analyzer` | When the source has a `head()`, or an `index.html`. |
 | [W210](#w210) | `fia-analyzer` | In the headings one component renders, with the components it calls. The audit reports the whole page. |
 | [W211](#w211) | `fia-analyzer` | `h1()` to `h6()` with no arguments are compiler errors. |
 | [W212](#w212) | Audit | `fia-analyzer` reports the same mistakes as W114. |
 | [W213](#w213) | `fia-analyzer` | Including rows that components and lists render. |
 | [W214](#w214) | `fia-analyzer` | Including an id a list repeats. |
-| [W215](#w215) | Compiler | Values from outside the program are checked by the audit. `fia-analyzer` compares a value with its range. |
-| [W216](#w216) | Compiler | When the role is written in the element's props. |
+| [W215](#w215) | Compiler | Values from outside the program are checked by the audit. `fia-analyzer` compares a value with its range, and checks markup and `setAttribute()`. |
+| [W216](#w216) | Compiler | When the role is written in the element's props. `fia-analyzer` checks markup and `setAttribute()`. |
 | [W217](#w217) | `fia-analyzer` | Follows ids through components, lists and portals. |
 | [W218](#w218) | `fia-analyzer` | Including a region that is hidden only at times. |
 | [W219](#w219) | `fia-analyzer` | Runs each handler for every element its event can start on. The audit reports elements built by hand. |
-| [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. |
+| [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. `fia-analyzer` checks markup and `setAttribute()`. |
 | [W221](#w221) | `fia-analyzer` | Through components and `aria-activedescendant`. |
 | [W222](#w222) | `fia-analyzer` | For CSS in `style`, `style()` and the CSS files your app imports. |
 | [W223](#w223) | `fia-analyzer` | Including through components. |
 | [W224](#w224) | `fia-analyzer` | For colours in `style`, `style()` and the CSS files your app imports, in light and dark mode. |
 | [W225](#w225) | `fia-analyzer` |  |
-| [W226](#w226) | Compiler | `autoplay` requires `muted`. |
+| [W226](#w226) | Compiler | `autoplay` requires `muted`. `fia-analyzer` checks markup and elements made by hand. |
 | [W227](#w227) | `fia-analyzer` | The audit reports a page with its own HTML file. |
 | [W228](#w228) | `fia-analyzer` |  |
-| [W229](#w229) | Audit |  |
+| [W229](#w229) | `fia-analyzer` | Fia has no `marquee()` or `blink()`: it is about markup and elements made by hand. |
 | [W230](#w230) | `fia-analyzer` | For a value written in the source. |
-| [W231](#w231) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
+| [W231](#w231) | `fia-analyzer` | When the source has a `body()`, or an `index.html` it mounts the app into. |
 | [W232](#w232) | `fia-analyzer` | The types require a name on roles such as `dialog` and `listbox`. |
 | [W233](#w233) | `fia-analyzer` | When the source shows the name and the visible text. |
-| [W234](#w234) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
+| [W234](#w234) | `fia-analyzer` | When the source has a `body()`, or an `index.html` it mounts the app into. |
 | [W235](#w235) | `fia-analyzer` | When both headings are always on the page together. The audit reports the rest. |
 | [W236](#w236) | `fia-analyzer` | The types reject it first, where they know the element's props. |
 | [W237](#w237) | `fia-analyzer` | The types reject it first, where they know the element's props. |
@@ -8446,6 +8486,17 @@ div((el, onMount) => {
 ```
 
 Or build without prerendering: `bun run build --no-prerender`. The page then starts empty and fills in when the script runs.
+
+### E107
+
+**The page `fia build` prerendered has accessibility problems.** Returned inside an `Err<FiaError<"E107">>` from `build()`, before anything is written to `dist/`. The message lists each one with its `W2xx` code, the element and the fix:
+
+```text
+[Fia E107] the page /app/src/main.ts renders has an accessibility problem. Fix it, or build with --no-audit.
+  [Fia W201] <img src="/logo.png"> has no alt text. ...
+```
+
+The build runs the [audit](guide/accessibility.md#running-the-audit-yourself) on the page as it is before any script runs, so it sees what [`fia-analyzer`](guide/type-safety.md#names) can't: text loaded while building, markup from a package, and rules you allowed in the source. Fix each problem as its entry below says. To leave a rule out, pass `audit: { disable: ["W231"] }` to `build()`; `--no-audit` or `audit: false` skips the check.
 
 ## Warnings
 
@@ -8986,7 +9037,7 @@ The `W2xx` codes are accessibility problems, held against WCAG 2.2 AA. [`fia-ana
 
 ### W201
 
-**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this for images built by hand, cast, or given `role="img"` with no name.
+**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this for images in markup or made with `document.createElement()`, and for `role="img"` with no name.
 
 A drawing (`svg`) needs a decision too, because nothing in it says whether it matters: hide decoration with `ariaHidden: true`, and give a drawing that shows something `role: "img"` and a name. Inside a button or a link that has its own name, a drawing needs neither.
 
@@ -9059,7 +9110,7 @@ html({ lang: "en" }, () => {
 });
 ```
 
-or in `index.html`, if the app has one: `<html lang="en">`.
+or in `index.html`, if the app has one: `<html lang="en">`. `fia-analyzer` reports an `index.html` without it, unless the app sets `document.documentElement.lang`.
 
 ### W208
 
@@ -9149,7 +9200,7 @@ setTimeout(() => {
 
 ### W215
 
-**A role or ARIA attribute doesn't exist, or has a value it doesn't accept** (WCAG 4.1.2): `role="buton"`, `aria-labeledby` (the attribute is `aria-labelledby`), `aria-pressed="yes"`. Fia's ARIA types reject these at compile time; the warning catches markup that crossed the type checker. Prefer the native element to an ARIA role wherever one exists.
+**A role or ARIA attribute doesn't exist, or has a value it doesn't accept** (WCAG 4.1.2): `role="buton"`, `aria-labeledby` (the attribute is `aria-labelledby`), `aria-pressed="yes"`. Fia's ARIA types reject these in props, and `fia-analyzer` in a string of HTML and in `setAttribute()`. Prefer the native element to an ARIA role wherever one exists.
 
 A value outside its range is reported too: `ariaValueNow` must be between `ariaValueMin` and `ariaValueMax`, which are 0 and 100 when a progress bar, meter or slider doesn't set them.
 
@@ -9233,6 +9284,10 @@ If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `
 
 **An element has a positive `tabindex`** (WCAG 2.4.3). It jumps ahead of everything else in the tab order, which is rarely what a keyboard user expects. Use `tabIndex: 0` to make something focusable in reading order, and reorder the DOM if the order is wrong.
 
+```ts
+div({ role: "region", ariaLabel: "Log", tabIndex: 0, style: { overflow: "auto", maxHeight: "20rem" } }, () => p("Started"));
+```
+
 ### W221
 
 **An element has a widget role (`button`, `link`, `checkbox`, `tab`, …) but can't take focus** (WCAG 2.1.1). Add `tabIndex: 0`, or `-1` for the inactive items of a widget that moves focus with a roving tabindex. Items whose widget uses `aria-activedescendant` aren't reported, whether the widget contains them or, like a combobox input, points at their popup with `aria-controls`.
@@ -9303,6 +9358,12 @@ video({ src: "/talk.mp4", controls: true }, () => {
 
 **Audio or video plays sound by itself** (WCAG 1.4.2). Sound that starts on page load talks over screen readers. Add `muted` (people can unmute), or don't autoplay.
 
+```ts
+video({ src: "/tour.mp4", autoplay: true, muted: true, controls: true }, () => {
+  track({ kind: "captions", src: "/tour.vtt", srclang: "en", label: "English" });
+});
+```
+
 ### W227
 
 **The viewport blocks zoom** with `user-scalable=no` or a `maximum-scale` below 2 (WCAG 1.4.4). People with low vision zoom to read. Use:
@@ -9328,6 +9389,10 @@ button("Load new results", () => location.reload()); // people choose when
 ### W229
 
 **A `marquee` or `blink` element** moves with no way to stop it (WCAG 2.2.2). Remove it. If motion matters, animate with CSS, give people a pause control, and respect `prefers-reduced-motion`.
+
+```ts
+p("The sale ends today.", { class: "notice" });
+```
 
 ### W230
 

@@ -8,6 +8,7 @@
  * else at the call that brings them together.
  */
 
+import { mountOn, unmounted, type MountedPage, type PageFile } from "./page-file";
 import type { CheckProblem, TsNode } from "./analyzer";
 import {
   ALL_TRAITS,
@@ -110,12 +111,16 @@ interface Root {
   readonly times: ReadonlyMap<string, number>;
   /** Every function it runs. */
   readonly runs: ReadonlySet<TsNode>;
+  /** The HTML file it mounts the app into. */
+  readonly on: MountedPage | undefined;
 }
 
 /** What {@link TreeRules} reports. */
 export interface TreeRulesOptions {
   /** Report accessibility the source leaves open too, not only what it proves wrong. */
   readonly strict: boolean;
+  /** The HTML files the project's apps are mounted into. */
+  readonly pages?: readonly PageFile[];
 }
 
 /** Runs the rules on every function of a project, and places what they find. */
@@ -147,11 +152,14 @@ export class TreeRules {
     const { interpreter } = this;
     const before = new Set(interpreter.executed);
     interpreter.executed.clear();
-    const nodes = fn === undefined ? interpreter.renderModule(file) : interpreter.renderFunction(file, fn);
+    const rendered = fn === undefined ? interpreter.renderModule(file) : interpreter.renderFunction(file, fn);
+    const page = fn === undefined ? this.options.pages?.find((p) => p.entries.has(file.file.fileName)) : undefined;
+    const on = page !== undefined ? mountOn(page, rendered, interpreter.K) : undefined;
+    const nodes = on?.nodes ?? rendered;
     const runs = new Set(interpreter.executed);
     for (const f of before) interpreter.executed.add(f);
     const found = findings(nodes, fn === undefined, interpreter, interpreter.styles.get(file.file.fileName)).filter((f) => this.options.strict || f.unproven !== true);
-    return { file, fn, nodes, found, keys: Map.groupBy(found, findingKey), times: countCalls(nodes), runs };
+    return { file, fn, nodes, found, keys: Map.groupBy(found, findingKey), times: countCalls(nodes), runs, on };
   }
 
   /** The functions of a file that are checked by themselves, and its top-level statements. */
@@ -169,8 +177,9 @@ export class TreeRules {
       if (interpreter.isFunction(n) && this.enclosingFunction(n) === undefined && (this.isNamed(n) || !inline.has(n))) roots.set(n, this.run(file, n));
     }
     // Callbacks nothing here runs (event handlers, effects) may still create elements
-    for (const [call, kind] of file.fia) {
-      if (kind === "effect" || kind === "signal" || kind === "mount" || interpreter.visited.has(call)) continue;
+    const creating = [...[...file.fia].flatMap(([call, kind]): TsNode[] => (kind === "effect" || kind === "signal" || kind === "mount" ? [] : [call])), ...file.made];
+    for (const call of creating) {
+      if (interpreter.visited.has(call)) continue;
       let start: FnNode | undefined;
       for (let fn = this.enclosingFunction(call); fn !== undefined; fn = this.enclosingFunction(fn)) if (!interpreter.executed.has(fn)) start = fn;
       if (start !== undefined) roots.set(start, this.run(file, start));
@@ -217,6 +226,43 @@ export class TreeRules {
   /** What each function of a file renders, and its top level, with what is wrong there. */
   trees(file: TreeFile): readonly { readonly nodes: readonly RenderNode[]; readonly found: readonly Finding[] }[] {
     return [...this.rootsOf(file).values()];
+  }
+
+  /**
+   * What is wrong in the elements of an HTML file, with the app in it. When
+   * nothing says where the app goes, only what is wrong whatever it renders.
+   */
+  checkPage(page: PageFile): PlacedFinding[] {
+    const { interpreter } = this;
+    const hosts = [...page.entries].flatMap((name) => {
+      const file = interpreter.files.get(name);
+      const root = file !== undefined ? this.rootsOf(file).get(undefined) : undefined;
+      return root?.on?.page === page ? [root] : [];
+    });
+    const here = (f: Finding): boolean => f.at.file === page.tree && /^W2|^W11[34]$/.test(f.code);
+    const placed = new Map<string, PlacedFinding>();
+    const add = (f: Finding, mounts: readonly RenderDetached[]): void => {
+      const place = `${f.code}:${f.at.call.getStart()}`;
+      if (placed.has(place)) return;
+      placed.set(place, {
+        code: f.code, node: f.at.call, fixes: [], message: f.message(leaf),
+        related: [
+          ...(f.with !== undefined && f.with !== f.at ? [{ spot: { node: f.with.call.expression, file: f.with.file }, says: `${formatTag(f.with.tag)} is rendered here` }] : []),
+          ...(f.related ?? []),
+          // What is missing from the page may belong in the app
+          ...(f.with === undefined && (f.code === "W231" || f.code === "W234") ? mounts.map((m) => ({ spot: { node: m.call, file: m.file }, says: "The app is mounted here" })) : []),
+        ],
+      });
+    };
+    const [first, ...others] = hosts;
+    if (first === undefined) {
+      for (const f of findings(unmounted(page, interpreter.K), true, interpreter)) if (here(f) && f.unproven !== true) add(f, []);
+    } else {
+      // Two scripts of a page each show a part of it: only what both leave wrong is
+      const same = (f: Finding): string => `${f.code}:${f.at.call.getStart()}`;
+      for (const f of first.found) if (here(f) && others.every((o) => o.found.some((g) => here(g) && same(g) === same(f)))) add(f, first.on!.mounts);
+    }
+    return [...placed.values()];
   }
 
   check(file: TreeFile): PlacedFinding[] {
@@ -271,13 +317,13 @@ export class TreeRules {
         placed.push({
           code: finding.code, node, related,
           // Reported where a component is used, its element is someone else's to change
-          fixes: direct ? fixesFor(finding, interpreter.K) : spot === undefined ? fixesAtCall(finding, path[from]!.call, file, interpreter.K) : [],
+          fixes: at.made !== undefined || finding.with?.made !== undefined ? [] : direct ? fixesFor(finding, interpreter.K) : spot === undefined ? fixesAtCall(finding, path[from]!.call, file, interpreter.K) : [],
           message: finding.message((el) => {
             // Named from the place reported, or from the first call in this function that leads to it
             const list = frames(el);
             const start = el === at ? (direct ? -1 : from) : list.findIndex((f) => inRoot(f.file, f.call));
             const names = start === -1 || (el !== at && inRoot(el.file, el.call)) ? [] : list.slice(start).map((f) => f.name);
-            return [...names, leaf(el)].map((n) => `${n}()`).join(" → ");
+            return [...names.map((n) => `${n}()`), leaf(el)].join(" → ");
           }),
         });
       }
@@ -294,7 +340,7 @@ export class TreeRules {
   }
 }
 
-const leaf = (el: RenderElement): string => el.call.expression.getText(el.file.file).split(".").pop() ?? el.tag;
+const leaf = (el: RenderElement): string => el.made === "text" ? "The text" : el.made !== undefined ? formatTag(el.tag) : `${el.call.expression.getText(el.file.file).split(".").pop() ?? el.tag}()`;
 
 // =============================================================================
 // Reading an element
@@ -364,7 +410,7 @@ function walk<C>(nodes: readonly RenderNode[], context: C, visit: (el: RenderEle
       if (inner !== undefined) walk(n.children, inner, visit, detached);
     } else if (n.kind === "alt") for (const b of n.branches) walk(b, context, visit, detached);
     else if (n.kind === "opt" || n.kind === "repeat") walk(n.body, context, visit, detached);
-    else if (n.kind === "detached") walk(n.body, detached, visit, detached);
+    else if (n.kind === "detached") walk(n.body, n.onPage === true ? context : detached, visit, detached);
   }
 }
 
@@ -421,7 +467,7 @@ function orphans(nodes: readonly RenderNode[], found: Finding[]): void {
       else if (n.kind === "detached") go(n.body, n.via === "deferred" ? n : undefined);
       else if (n.kind === "opaque") { if (timer !== undefined && n.again !== undefined) go(n.again, timer); }
       else if (n.kind === "element") {
-        if (timer !== undefined && !n.escaped && !PLACES_ITSELF.has(n.tag)) add(n, timer);
+        if (timer !== undefined && !n.escaped && n.made === undefined && !PLACES_ITSELF.has(n.tag)) add(n, timer);
         go(n.children, undefined);
       }
     }
@@ -491,7 +537,7 @@ function nesting(nodes: readonly RenderNode[], found: Finding[]): void {
     const parent = parentEl?.tag;
     const has = (tag: QualTag): RenderElement | undefined => chain.find((a) => a.tag === tag);
     const add = (other: RenderElement | undefined, message: Finding["message"]): true => { found.push({ code: "W114", at: el, with: other, message, hints: between(el, chain) }); return true; };
-    if (parentEl === undefined || parent === undefined) return false;
+    if (parentEl === undefined || parent === undefined || el.made === "text") return false;
     // W113's to report
     if (HEAD_NESTED.has(`${parent}>${child}`)) return true;
     if ((child === "html:title" || child === "html:base" || ((child === "html:meta" || child === "html:link") && !el.attrs.has("itemprop"))) && has("html:head") === undefined) return true;
@@ -597,7 +643,7 @@ function headings(nodes: readonly RenderNode[], found: Finding[]): void {
       case "alt": return [{ kind: "alt", branches: n.branches.map(flow) }];
       case "opt":
       case "repeat": return [{ kind: "opt", body: flow(n.body) }];
-      case "detached": return [{ kind: "scope", body: flow(n.body) }];
+      case "detached": return n.onPage === true ? flow(n.body) : [{ kind: "scope", body: flow(n.body) }];
       case "opaque": return [];
       case "element": {
         const level = headingLevel(n);

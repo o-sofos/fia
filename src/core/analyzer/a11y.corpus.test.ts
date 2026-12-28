@@ -248,12 +248,30 @@ export function LateStatus() { Show(open, () => { p("Saved", { role: "status" })
 export function SilentResults() { button("Search", () => { void fetch("/s").then(() => { open.value = true; }); }); Show(open, () => { p("12 results"); }); }
 /** 4.1.3 An error nobody announces · W258 */
 export function SilentError() { form({ onsubmit: (e) => { e.preventDefault(); open.value = true; } }, () => { label("Name", { htmlFor: "silent" }); input({ id: "silent", type: "text", autocomplete: "name" }); button("Send", { type: "submit" }); }); Show(open, () => { p("Name is required"); }); }
-/** 1.1.1 Markup in a string · gap: unseen */
+/** 1.1.1 Markup in a string · W201 */
 export function InnerHtml() { const box = div(); box.innerHTML = "<img src=x>"; }
-/** 4.1.2 A bad value set by hand · gap: unseen */
+/** 4.1.2 A bad value set by hand · W215 */
 export function SetByHand() { const go = button("Go", save); go.setAttribute("aria-expanded", "banana"); }
-/** 1.1.1 An image made by hand · gap: unseen */
+/** 1.1.1 An image made by hand · W201 */
 export function MadeByHand() { const i = document.createElement("img"); i.src = "/x.png"; div().append(i); }
+/** 4.1.2 An icon button in a string of rows · W203 */
+export function RowsInString() { const list = ul(); list.innerHTML = items.list.map((name) => `<li>${name} <button><svg></svg></button></li>`).join(""); }
+/** 3.3.2 A field a click adds, with no label · W205 */
+export function LateField() { const host = document.querySelector(".more"); button("More", () => { host?.insertAdjacentHTML("beforeend", '<input name="phone" type="tel" autocomplete="tel">'); }); }
+/** 4.1.2 A checkbox in markup that doesn't say whether it is on · W216 */
+export function StatelessCheckbox() { div().innerHTML = '<div role="checkbox" tabindex="0">Send me news</div>'; }
+/** 2.4.3 A positive tabindex in markup · W220 */
+export function PositiveTabindex() { div().innerHTML = '<input tabindex="5" aria-label="Search" type="search">'; }
+/** 1.4.2 A sound that starts by itself, in markup · W226 */
+export function LoudMarkup() { div().innerHTML = '<audio src="/intro.mp3" autoplay controls></audio>'; }
+/** 2.2.2 Text that scrolls by · W229 */
+export function Marquee() { div().innerHTML = "<marquee>Sale ends today</marquee>"; }
+/** 1.3.1 A list item outside a list, from a helper · W114 */
+export function LooseItem() { const item = (name: string): string => `<li>${name}</li>`; div().innerHTML = item("Shoes"); }
+/** 4.1.2 An ARIA attribute that doesn't exist, set by hand · W215 */
+export function MisspelledAria() { const box = input({ type: "search", title: "Search" }); box.setAttribute("aria-labeledby", "x"); }
+/** 2.1.1 A div a script makes clickable · W219 */
+export function ClickableByHand() { const box = document.createElement("div"); box.textContent = "Open"; box.addEventListener("click", save); div().append(box); }
 
 // ── Correct code ─────────────────────────────────────────────────────────────
 
@@ -303,6 +321,17 @@ export function TitleAsLabel() { input({ type: "search", title: "Search the shop
 export function Card() { section({ style: { backgroundColor: "#fff" } }, () => { div({ class: "card" }, () => { p("On the card", { style: { color: "#eee" } }); }); }); }
 /** A skip link that works · correct */
 export function SkipLink() { html({ lang: "en" }, () => { head(() => { title("Shop"); }); body(() => { a("#content", "Skip to content"); main({ id: "content", tabIndex: -1 }, () => { h1("Shop"); }); }); }); }
+
+/** Markup with labels, a table and an icon · correct */
+export function GoodMarkup() { const id = t("city"); div().innerHTML = `<label for="${id}">City</label><input id="${id}" autocomplete="address-level2"><button aria-label="Close"><svg aria-hidden="true"></svg></button><table><tr><th scope="col">Name</th></tr><tr><td>Ana</td></tr></table>`; }
+/** An image made by hand, in an if and in a loop · correct */
+export function GoodByHand() { const box = div(); for (const name of items.list) { const i = document.createElement("img"); i.src = name; i.alt = name; box.append(i, " and "); } if (open.value) { const b = document.createElement("button"); b.append("Save"); b.addEventListener("click", save); box.append(b); } }
+/** Rows in a string, with text and a link each · correct */
+export function GoodRows() { const row = (name: string): string => `<li><a href="/${name}">${name}</a></li>`; div().innerHTML = `<ul>${items.list.map(row).join("")}</ul>`; }
+/** Markup from somewhere else · correct */
+export function ForeignMarkup() { const box = div(); box.innerHTML = t("terms"); }
+/** Text that only looks like a tag · correct */
+export function NotMarkup() { p().innerHTML = "a &lt; b, and 3 < 4"; div({ textContent: "<img src=x>" }); }
 
 // ── The check ────────────────────────────────────────────────────────────────
 

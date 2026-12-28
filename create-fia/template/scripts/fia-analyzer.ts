@@ -5,7 +5,7 @@
 // fix and a link: https://o-sofos.github.io/fia/#/errors
 //
 // readFile lets it read the CSS the app imports, for contrast, focus outlines
-// and sizes.
+// and sizes, and the index.html of an app that calls mount().
 //
 // It uses TypeScript 7's compiler API, which is still marked unstable: keep
 // typescript on the 7.0 line (package.json pins ~7.0) until Fia moves.

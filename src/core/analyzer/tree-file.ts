@@ -236,16 +236,19 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
   const add = (n: TsNode): void => { decls.set(declKey(file, n), n); };
 
   let setsTitle = false;
+  const made: TsNode[] = [];
   const css: { specifier: string }[] = [];
   const visit = (n: TsNode): void => {
     switch (n.kind) {
       case K.BinaryExpression: {
         const { left, operatorToken } = n as TsNode & { readonly left: TsNode; readonly operatorToken: TsNode };
+        if (operatorToken.kind === K.EqualsToken && left.kind === K.PropertyAccessExpression && /\.(?:inner|outer)HTML$/.test(left.getText(file))) made.push(left);
         if (operatorToken.kind === K.EqualsToken && left.kind === K.PropertyAccessExpression && /^(?:window\.)?document\.title$/.test(left.getText(file))) setsTitle = true;
         break;
       }
       case K.CallExpression:
         calls.push(n as CallNode);
+        if (/\.(?:createElement(?:NS)?|insertAdjacentHTML|setHTML(?:Unsafe)?)$/.test((n as CallNode).expression.getText(file))) made.push(n);
         break;
       case K.FunctionDeclaration:
       case K.ArrowFunction:
@@ -357,5 +360,5 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     (plainCalls.length > 0 ? checker.getTypeAtLocation(plainCalls) : Promise.resolve([])).then((of) => Promise.all(plainCalls.map(async (c, i) => { types.set(c, await facts.valueOf(of[i])); }))),
   ]);
 
-  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, setsTitle, css, decls }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
+  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, setsTitle, made, css, decls }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
 }

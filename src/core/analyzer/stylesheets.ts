@@ -21,7 +21,7 @@ export type SheetCache = Map<string, Sheet>;
 const FONTS = /^https?:\/\/(?:fonts\.googleapis\.com|use\.typekit\.net|fonts\.bunny\.net|rsms\.me)\//;
 
 /** A path from the folder of `from`, without `.` and `..`. */
-function resolve(from: string, to: string): string {
+export function resolve(from: string, to: string): string {
   const at = from.slice(0, from.lastIndexOf("/") + 1) + to;
   const names: string[] = [];
   for (const name of at.split("/")) {
@@ -44,7 +44,7 @@ export async function readStylesheets(files: readonly { readonly tree: TreeFile;
         if (text === undefined) return undefined;
         const before = cache?.get(path);
         if (before?.source === text) return before;
-        const now = parseCss(text, path.slice(path.lastIndexOf("/") + 1));
+        const now = parseCss(text, path.slice(path.lastIndexOf("/") + 1).replace(/(\.html)\.\d+\.css$/, "$1"));
         cache?.set(path, now);
         return now;
       })();

@@ -95,6 +95,11 @@ is the click handler — use `button(props, () => ...)` for child elements.
   `div` or `span` (`W237`), and every id you point at exists (`W217`) and is
   unique, also in lists (`W214`). Links go somewhere: no `href: "#"` (`W242`).
 - A page has one `main`, one `h1` and a `title` (`W231`, `W234`, `W209`), and its content is in `main`, `header`, `nav`, `aside` or `footer` (`W250`).
+- Build elements with Fia, not with `innerHTML` or `document.createElement()`:
+  `fia-analyzer` holds markup in strings to the same rules, and the types can't
+  help there. An app that calls `mount()` needs `lang`, a `<title>` and a `main`
+  in its `index.html` or its components. `fia build` stops at accessibility
+  problems in the page it prerenders (`E107`): fix them.
 - Tell screen readers what a click changes. A button that shows and hides
   something has `ariaExpanded: open` and an on/off setting `ariaPressed`
   (`W253`). Use `dialog()` with `showModal()` (`W256`). When a pressed button
