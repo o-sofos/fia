@@ -34,7 +34,8 @@ import { fiaMessage } from "../errors";
 import type { CheckCache } from "./cache";
 import { FILLER, editAt, writerOf, type CheckEdit, type CheckFix } from "./fixes";
 import { explainAt } from "./explain";
-import { mayWriteSignals, reactivityQuestions, signalName, writesAfterRead, type Access, type Reactivity } from "./flow";
+import { mayWriteSignals, reactivityQuestions, type Reactivity } from "./flow";
+import { Order, rerunsOf } from "./order";
 import { Interpreter, type CallNode, type FnNode, type TreeFile } from "./render-tree";
 import type { FileStyles } from "./cascade";
 import { readPages, type PageFile } from "./page-file";
@@ -195,7 +196,7 @@ export type TsSyntaxKind = Readonly<
     | "FalseKeyword" | "ImportDeclaration" | "InterfaceDeclaration" | "LabeledStatement" | "MinusToken"
     | "NewExpression" | "NoSubstitutionTemplateLiteral" | "NonNullExpression" | "NullKeyword" | "NumericLiteral"
     | "ObjectBindingPattern" | "PlusToken" | "SatisfiesExpression" | "ShorthandPropertyAssignment" | "SpreadAssignment"
-    | "SpreadElement" | "TaggedTemplateExpression" | "TemplateExpression" | "TrueKeyword" | "TypeAliasDeclaration" | "TypeOfExpression" | "VariableDeclarationList"
+    | "SpreadElement" | "TaggedTemplateExpression" | "TemplateExpression" | "ThisKeyword" | "ComputedPropertyName" | "TrueKeyword" | "TypeAliasDeclaration" | "TypeOfExpression" | "VariableDeclarationList"
     | "VariableStatement"
     | "Identifier" | "PropertyAccessExpression" | "CallExpression" | "BinaryExpression"
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
@@ -398,18 +399,25 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *
  * Reported (each is also a `fia/dev` runtime warning; see the errors page):
  *
- * - **W101**: `$e()` at the top level of a module, outside any owner.
- * - **W102**: a computed `$(() => ...)` that writes a signal.
- * - **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
- *   (`head()` and `body()` are meant for the top level, so they aren't reported),
- *   or an element created in the callback of `setTimeout`, `setInterval`,
- *   `requestAnimationFrame`, `queueMicrotask` or a promise's `then`, `catch`
- *   or `finally`, directly or through helper functions: rendering has ended by then.
+ * - **W101**: an effect created outside any owner, by `$e()` itself or by a function
+ *   that is called: at the top level of a module, in the callback of a timer, a
+ *   promise or an event, in a computed, or after an `await`. Outside the top
+ *   level, one whose dispose function something keeps isn't reported.
+ * - **W102**: a computed `$(() => ...)` that writes a signal or a store, itself
+ *   or in a function it calls, and the same in the functions `Show`, `Each`,
+ *   `Match` and `selector` run for their value.
+ * - **W103**: an element or `Show`/`Each`/`Match` created with no parent, itself or by a
+ *   function that is called: at the top level of a module (`head()` and `body()` are
+ *   meant for the top level, so they aren't reported), in the callback of a timer
+ *   (`setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`), a
+ *   promise, an event or `onMount`, or after an `await`: rendering has ended by then.
+ *   An element that code with a reference to it may place isn't reported.
  * - **W104**: a signal, computed or store property read once while rendering,
  *   where the page shows it or depends on it, directly (`p(count.value)`) or
  *   through variables, conditions, loops and functions
  *   (`const { name } = store; p(name)`, `if (open.value) p("open")`).
- * - **W106**: an effect that writes a signal it has read in the same run.
+ * - **W106**: an effect that writes a signal or a store key it has read in the
+ *   same run, itself, in a function it calls or in a callback that runs at once.
  * - **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
  *   called outside `head()`, directly or through helper functions (including
  *   across imported files), or illegal `head()`/`body()`/`html()` nesting.
@@ -1026,7 +1034,7 @@ async function checkSource(
 
   // 1. Every call, signal-shaped access, delete, discarded expression, and (in strict mode) throw/try
   const calls: CallNode[] = [];
-  const accesses: Access[] = [];
+  const accesses: { readonly node: TsNode; /** The signal expression, `count` in `count.value`. */ readonly target: TsNode }[] = [];
   const deletes: DeleteNode[] = [];
   const discarded: TsNode[] = [];
   const throws: TsNode[] = [];
@@ -1066,20 +1074,10 @@ async function checkSource(
     if (isCall(node)) {
       calls.push(node);
       if (node.arguments.length <= 1) {
-        accesses.push({ node, target: node.expression, read: node.arguments.length === 0, write: node.arguments.length === 1 });
+        accesses.push({ node, target: node.expression });
       }
     } else if (isAccess(node) && node.name.getText(file) === "value") {
-      const parent = node.parent;
-      let read = true;
-      let write = false;
-      if (parent !== undefined && isBinary(parent) && parent.left === node) {
-        const op = parent.operatorToken.kind;
-        if (op === K.EqualsToken) { read = false; write = true; }
-        else if (op >= K.FirstCompoundAssignment && op <= K.LastCompoundAssignment) write = true;
-      } else if (parent !== undefined && isUnary(parent) && (parent.operator === K.PlusPlusToken || parent.operator === K.MinusMinusToken)) {
-        write = true;
-      }
-      accesses.push({ node, target: node.expression, read, write });
+      accesses.push({ node, target: node.expression });
     }
     node.forEachChild(visit);
   };
@@ -1212,62 +1210,27 @@ async function checkSource(
     const symbol = await symbolOf(types[i]);
     if (symbol?.name === "WritableSignal" && FIA_FILE.test(symbol.declarations[0]?.path ?? "")) writable.add(signalAccesses[i]!.node);
   }
-  const signalAt = new Map<TsNode, Access>();
-  for (const a of signalAccesses) if (writable.has(a.node)) signalAt.set(a.node, a);
-
   // 4. The rules
   const atModuleScope = (node: TsNode): boolean => {
     for (let n = node.parent; n !== undefined; n = n.parent) if (isFunction(n)) return false;
     return true;
   };
-  /**
-   * The signal accesses that run when `node` is evaluated, or when it runs if
-   * it is a function: not those in functions nested inside it, which run
-   * later or not at all.
-   */
-  const signalsIn = (node: TsNode): Access[] => {
-    const found: Access[] = [];
-    const walk = (n: TsNode): void => {
-      const access = signalAt.get(n);
-      if (access !== undefined) found.push(access);
-      if (!isFunction(n)) n.forEachChild(walk);
-    };
-    if (isFunction(node)) node.forEachChild(walk);
-    else walk(node);
-    return found;
-  };
-  /** W102's fix: the write goes, when it is a statement of its own. */
-  const removable = (a: Access): readonly CheckFix[] => {
-    const edits = write.without(isCall(a.node) ? a.node : a.node.parent ?? a.node);
-    return edits === undefined ? [] : [{ title: "Take the write out", applicability: "needs-input", edits }];
-  };
-
-  /** `$(...)`, `Mut(...)`, `Shallow(...)`: they only make a value. */
-  const makesState = (call: TsNode): boolean => fia.get(call as CallNode) === "signal" || /^(?:Mut|Shallow)$/.test(tree.helperOf.get(call as CallNode) ?? "");
+  const order = new Order(interpreter, (access) => writable.has(access));
+  /** An effect in an effect: what it writes may run both again. */
+  const rewritten = new Set<TsNode>();
 
   for (const [call, kind] of fia) {
     if (kind === "mount") continue;
     const name = text(call.expression);
-    const fn = call.arguments[0];
     if (kind === "effect") {
-      if (atModuleScope(call)) {
-        report("W101", call, `${name}() runs at the top level of the module, outside any owner, so nothing disposes it. Create it inside a component (under mount() or render()), or in root() and keep the dispose function.`, write.owned(call));
+      for (const { node, message, fixes, related } of rerunsOf(order, interpreter, tree, call)) {
+        if (rewritten.has(node)) continue;
+        rewritten.add(node);
+        report("W106", node, message, fixes, related);
       }
-      if (fn !== undefined && isFunction(fn)) {
-        const inBody = signalsIn(fn);
-        const names = new Map(inBody.map((a) => [a, signalName(interpreter, tree, a.target)]));
-        for (const a of writesAfterRead(K, fn as FnNode, isFunction, signalAt, names, (id) => interpreter.declarationOf(tree, id), makesState)) {
-          report("W106", a.node, `This effect writes ${text(a.target)} after reading it in the same run, so it re-runs itself. Derive the value with $(() => ...) instead, or read it with ${text(a.target)}.peek() if the effect shouldn't depend on it.`, write.peeked(text(a.target), inBody.filter((r) => r.read && !r.write && names.get(r)?.key === names.get(a)?.key).map((r) => r.node), a.read ? a.node : undefined));
-        }
-      }
-    } else if (kind === "signal") {
-      if (fn !== undefined && isFunction(fn)) {
-        for (const a of signalsIn(fn)) {
-          if (a.write) report("W102", a.node, `This computed writes ${text(a.target)}. Computeds must be pure: derive ${text(a.target)} with its own $(() => ...), or write it from an effect or an event handler.`, removable(a));
-        }
-      }
-    } else {
-      if (kind !== "document" && kind !== "headOnly" && atModuleScope(call)) {
+    } else if (kind !== "signal") {
+      // (Portal has a parent of its own: the element it is given)
+      if (kind !== "document" && kind !== "headOnly" && (tree.factoryOf.get(call) ?? name.split(".").pop()) !== "Portal" && atModuleScope(call)) {
         report("W103", call, `${name}() runs at the top level of the module, with no parent element, so it is appended to document.body. Create it inside a component passed to mount(), or inside a parent element's children callback.`, write.component(call));
       }
     }

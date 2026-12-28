@@ -1278,11 +1278,11 @@ Some mistakes have the right types and still misbehave, because the problem is *
 
 | Code | It reports |
 |---|---|
-| [W101](../errors.md#w101) | \`$e()\` at the top level of a module, where nothing owns or disposes it |
-| [W102](../errors.md#w102) | a computed \`$(() => ...)\` that writes a signal |
-| [W103](../errors.md#w103) | an element, \`Show\`, \`Each\`, \`Match\` or \`Portal\` with no parent: at the top level of a module, or an element created in the callback of a timer or a promise |
+| [W101](../errors.md#w101) | an effect that nothing owns or disposes: created at the top level of a module, in a timer, promise or event callback, in a computed or after an \`await\`, itself or by a function called there |
+| [W102](../errors.md#w102) | a computed \`$(() => ...)\` that writes a signal or a store, itself or in a function it calls |
+| [W103](../errors.md#w103) | an element, \`Show\`, \`Each\` or \`Match\` with no parent: created at the top level of a module, in a timer, promise, event or \`onMount\` callback, or after an \`await\`, itself or by a function called there |
 | [W104](../errors.md#w104) | a signal, computed or store property read once while rendering, where the page shows it or depends on it: \`p(count.value)\`, \`const { name } = store; p(name)\`, \`if (open.value) p(...)\`, \`store.items.forEach(...)\` |
-| [W106](../errors.md#w106) | an effect that writes a signal it has read in the same run |
+| [W106](../errors.md#w106) | an effect that writes a signal or a store key it has read in the same run, itself or in a function it calls |
 | [W109](../errors.md#w109) | a \`Result\` or \`Promise<Result>\` discarded without handling (including \`void\`) |
 | [W110](../errors.md#w110) | a \`throw\` statement (return \`err(...)\` as a \`Result\` instead), unless the types prove it can't run |
 | [W111](../errors.md#w111) | a \`try\`/\`catch\` statement (use \`tryCatch\` or \`tryAsync\` at the boundary instead); \`try\`/\`finally\` is fine |
@@ -2000,12 +2000,12 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E107](#e107) | Run time | Returned as a \`Result\` error for what \`fia-analyzer\` left out or was told to allow, and for values known only when the page renders. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
-| [W101](#w101) | \`fia-analyzer\` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
-| [W102](#w102) | \`fia-analyzer\` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
-| [W103](#w103) | \`fia-analyzer\` | At the top level of a module, except \`html()\`, \`head()\` and \`body()\`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
+| [W101](#w101) | \`fia-analyzer\` | At the top level of a module, in a timer, promise, event or computed callback, and after an \`await\`, also through the functions called there. One whose dispose function is kept, or that code the source doesn't show creates, is reported by fia/dev. |
+| [W102](#w102) | \`fia-analyzer\` | In its own body, and in the functions it calls that the project shows. A write to a store known only by its type is reported by fia/dev. |
+| [W103](#w103) | \`fia-analyzer\` | At the top level of a module, except \`html()\`, \`head()\` and \`body()\`, which belong there, in a timer, promise, event or \`onMount\` callback, and after an \`await\`, also through the functions called there. An element an effect creates when it runs again, or that code the source doesn't show creates, is reported by fia/dev. |
 | [W104](#w104) | \`fia-analyzer\` | Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
-| [W106](#w106) | \`fia-analyzer\` | For a signal written after it is read, in the effect's own body. A store key, or a read or write in a function it calls, is reported by fia/dev. |
+| [W106](#w106) | \`fia-analyzer\` | For a signal or a store key written after it is read, in the effect or in what it calls. A store the source doesn't show being made, such as one in a prop, is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
 | [W108](#w108) | Run time | The server's HTML and the client's state meet only in the browser. |
 | [W109](#w109) | \`fia-analyzer\` | Any expression statement whose \`Result\` or \`Promise<Result>\` is discarded without handling (including \`void\`). |
@@ -2297,11 +2297,46 @@ const stopSync = root((dispose) => {
 });
 \`\`\`
 
+A component owns the effects it creates **while it renders**. Code that runs later has no owner, even when it is written in the component: an event handler, a timer or promise callback, and whatever follows an \`await\`. Each time it runs it adds one more effect that nothing stops. Create the effect while rendering, and let the later code write a signal it reads:
+
+\`\`\`ts
+function Tracker() {
+  const on = $(Mut(false));
+  const x = $(Mut(0));
+
+  button("Log", () => {
+    $e(() => console.log(x.value)); // ❌ W101: one more effect for each click
+  });
+
+  $e(() => { if (on.value) console.log(x.value); }); // ✅ the component owns it
+  button("Track", () => { on.value = !on.value; });
+}
+\`\`\`
+
+A computed owns nothing either, nor does the function you give to \`Show\`, \`Match\` or \`selector\` for its value.
+
+\`fia-analyzer\` follows the functions you call, and reports the call that has no owner. The same function is fine in a component:
+
+\`\`\`ts
+const theme = $(Mut("light"));
+const followTheme = () => {
+  $e(() => { document.documentElement.dataset["theme"] = theme.value; });
+};
+
+function App() {
+  followTheme(); // ✅ App owns the effect
+  setTimeout(followTheme, 1000); // ❌ W101: nothing owns it by then
+  return p("Hello");
+}
+\`\`\`
+
+At the top level of a module, \`root(() => followTheme())\` keeps it for as long as the page is open. In a handler, keeping the dispose function (\`stop = $e(...)\`) is enough for \`fia-analyzer\`, since only what runs can say whether you call it; \`fia/dev\` still warns.
+
 The first stack frame may be inside Fia, when the effect belongs to a binding (an element created outside a component). Look further down for your code.
 
 ### W102
 
-**A signal or store was written while a computed ran.** Computeds should be pure: a write from one makes the result depend on when the computed happens to be read. Derive the value instead, or write it from an effect or an event handler:
+**A signal or store was written while a computed ran.** Computeds should be pure: a write from one makes the result depend on when the computed happens to be read. The functions you give to \`Show\`, \`Each\`, \`Match\` and \`selector\` for their value run the same way. Derive the value instead, or write it from an effect or an event handler:
 
 \`\`\`ts
 const todos = $({ list: [] as string[] }, "list");
@@ -2309,6 +2344,27 @@ const todos = $({ list: [] as string[] }, "list");
 // ❌ $(() => { total.value = todos.list.length; return todos.list; })
 const total = $(() => todos.list.length); // ✅ derive it
 \`\`\`
+
+\`fia-analyzer\` follows the functions a computed calls, and reports the call. A handler may still call the same function:
+
+\`\`\`ts
+const saved = $(Mut(0));
+const save = () => { saved.value++; };
+
+const label = $(() => { save(); return "Saved"; }); // ❌ W102: save() writes saved
+button("Save", save); // ✅ a click may write
+\`\`\`
+
+**\`sort()\`, \`reverse()\` and \`splice()\` change the list they are called on**, so on a list in a store they are writes too. \`toSorted()\`, \`toReversed()\` and \`toSpliced()\` give a new list. \`fia/dev\` doesn't see this one, because it isn't told about writes by array methods:
+
+\`\`\`ts
+const scores = $({ list: [3, 1, 2] }, "list");
+
+const wrong = $(() => scores.list.sort()); // ❌ W102: reorders the list itself
+const ranked = $(() => scores.list.toSorted()); // ✅ a sorted copy
+\`\`\`
+
+A computed may change what it made itself: a new array, or a signal it creates and returns. \`fia/dev\` still warns about writing such a signal, so give it its value when you create it.
 
 ### W103
 
@@ -2331,7 +2387,7 @@ const mounted = mount(() => div(() => {
 if (!mounted.ok) console.error(mounted.error.message);
 \`\`\`
 
-**A timer or a promise creates elements too late.** An element's parent is the one being rendered when you call it. The callback of \`setTimeout\`, \`setInterval\`, \`requestAnimationFrame\`, \`queueMicrotask\`, \`.then()\`, \`.catch()\` or \`.finally()\` runs after that has ended, so what it creates lands at the end of the page, wherever the callback is written:
+**Code that runs later creates elements too late.** An element's parent is the one being rendered when you call it. By the time an event handler, an \`onMount\` callback, the callback of a timer (\`setTimeout\`, \`setInterval\`, \`requestAnimationFrame\`, \`queueMicrotask\`) or of a promise (\`.then()\`, \`.catch()\`, \`.finally()\`), or the code after an \`await\` runs, that has ended. What it creates lands at the end of the page, wherever the code is written:
 
 \`\`\`ts
 main(() => {
@@ -2339,22 +2395,28 @@ main(() => {
   setTimeout(() => {
     h2("Late"); // ❌ W103: appended to document.body, after main
   }, 100);
+  button("Details", () => {
+    p("More"); // ❌ W103: one more for each click, after main
+  });
 });
 \`\`\`
 
-Write a signal in the callback, and render from it where the element belongs:
+Write a signal there instead, and render from it where the element belongs:
 
 \`\`\`ts
 const ready = $(Mut(false));
+const open = $(Mut(false));
 setTimeout(() => { ready.value = true; }, 100);
 
 main(() => {
   h1("Dashboard");
   Show(ready, () => h2("Late")); // ✅ inside main
+  button("Details", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
+  Show(open, () => p("More")); // ✅ and gone when it closes
 });
 \`\`\`
 
-For data you load, [\`resource\`](guide/reactivity.md#async-data) keeps that signal for you. \`fia-analyzer\` follows the functions the callback calls, also when a component calls itself again from its own timer, and leaves out an element your code places itself (\`list.append(li("New"))\`) or renders with \`mount()\`. An element created after an \`await\`, or in an event handler, has no parent either; \`fia/dev\` reports those as they happen.
+For data you load, [\`resource\`](guide/reactivity.md#async-data) keeps that signal for you. \`fia-analyzer\` follows the functions you call, also when a component calls itself again from its own timer, and reports the call to change. It leaves out an element your code places itself (\`list.append(li("New"))\`), returns to a caller, or renders with \`mount()\` or \`Portal()\`. An effect that creates elements puts them in place the first time only; when it runs again they have no parent, which \`fia/dev\` reports as it happens.
 
 ### W104
 
@@ -2411,9 +2473,21 @@ const qty = $(Mut(2));
 const total = $(() => price.value * qty.value); // ✅ derived, no effect
 \`\`\`
 
-Only a write that comes after the read counts. An effect that writes a signal and then reads it, or reads it in one branch and writes it in another, doesn't run itself again.
+The read and the write can each be in a function the effect calls, or in a callback that runs at once, such as \`batch()\`'s or \`forEach()\`'s:
 
-If the effect really must update what it reads (a counter of its own runs, say), read it with \`peek()\` or \`untrack()\` so it isn't a dependency.
+\`\`\`ts
+const cart = $({ items: ["tea"], note: "" }, "items", "note");
+const log = (item: string) => { cart.items.push(item); };
+
+$e(() => { console.log(cart.items.length); log("milk"); }); // ❌ W106: log() changes the list that was just read
+$e(() => { cart.note = cart.note.trim(); }); // ❌ W106: writes the key it reads
+\`\`\`
+
+Changing a list with \`push()\`, \`sort()\` and the like counts when the effect has read its length or gone through its items. A write in \`untrack()\` counts too: \`untrack()\` is about what is read.
+
+Only a write that comes after the read counts. An effect that writes a signal and then reads it, or reads it in one branch and writes it in another, doesn't run itself again. Two effects that write what the other reads aren't reported either: that can settle, as two inputs kept in step do.
+
+If the effect really must update what it reads (a counter of its own runs, say), read a signal with \`peek()\`, and a store key with \`untrack(() => store.key)\`, so it isn't a dependency.
 
 ### W107
 
@@ -5142,4 +5216,4 @@ Each(cart, (item) => li(item.name));
 `,"ts");return}let A=u.trimStart();v.append(u.slice(0,u.length-A.length)),k=C({type:"button",class:"wrong",ariaLabel:`${A} (has a problem)`,ariaDescribedBy:t,onmouseenter:b,onmouseleave:g,onfocus:b,onblur:m,onclick:b},(M)=>At(M,A,"ts")),v.append(`
 `)})})});let c=p({id:t,class:"problem",popover:"auto",onmouseenter:h,onmouseleave:g},()=>{w(()=>{lt(e.error),x({class:"by",textContent:` ${e.by}`})}),w({class:"fix",textContent:`Fix: ${e.fix}`}),an(xt(e.fixed))})})}var{benchmark:Fe}=xe,ur=(e)=>Fe.frameworks.find(({name:t})=>t===e)?.score??NaN,hi=Math.round((ur("Fia")/ur("Vanilla JS")-1)*100);function ui(){let e=Fe.frameworks.toSorted((n,a)=>n.score-a.score),t=Math.max(...e.map(({score:n})=>n));Jt({class:"speed-bars"},()=>{for(let{name:n,version:a,score:o}of e)N({class:n==="Fia"?"fia":""},()=>{x({class:"speed-name"},()=>{if(lt(n),a)x(` ${a}`)}),x({class:"speed-track"},()=>{x({class:"speed-bar",style:{width:`${o/t*100}%`}}),x({class:"speed-value",textContent:`${o.toFixed(2)}×`})})})})}function pi(){ao({class:"speed-all"},()=>{Ya("See all nine tests, in milliseconds"),p({class:"table-wrap",tabIndex:0,role:"region",ariaLabel:"Results of all nine tests"},()=>{Yt(()=>{to("Median milliseconds. Lower is better."),Zt(()=>{ht(()=>{ct({scope:"col",textContent:"Test"});for(let{name:e,version:t}of Fe.frameworks)ct({scope:"col",class:e==="Fia"?"fia":"",textContent:`${e} ${t}`.trim()})})}),Xt(()=>{for(let{name:e,ms:t}of Fe.tests)ht(()=>{ct({scope:"row",textContent:e}),t.forEach((n,a)=>wt({class:Fe.frameworks[a]?.name==="Fia"?"fia":"",textContent:n.toFixed(1)}))})})})})})}function pr(){z({class:"band speed"},()=>{fe("How fast Fia is"),w({class:"band-lead",textContent:`We timed the same table app in each framework: creating, changing, swapping and removing rows in Chrome. Fia takes ${hi}% longer than plain JavaScript with no framework.`}),w({class:"speed-note",textContent:"Shorter is better. The score compares each one's time with the fastest in every test, so 1.00× means fastest at everything."}),ui(),pi(),w({class:"speed-note"},()=>{x(`js-framework-benchmark, keyed, Chrome ${Fe.chrome} on ${Fe.cpu}, ${Fe.date}. Medians of at least ${Fe.samples} runs per test. Your numbers will differ. `),F(`${_e}/tree/main/bench/frameworks`,"How it was measured, and every sample")})})}var mr="bun create fia my-app";function Ne(e,t){return F({class:"more",href:e},()=>{x(t),ke("arrowRight",16)})}function mi(){let e=(xe.demos.count??"").split(`
 `),t=e.findIndex((a)=>a.includes("return div(")),n=e.findIndex((a)=>a==="  });");return e.slice(t+1,n).map((a)=>a.slice(4)).join(`
-`)}function fi(){z({class:"band hero"},()=>{j(()=>{x("Near vanilla speed. "),x("Safe for agents.")}),w({class:"lead",textContent:"Fia is a reactive UI library in plain TypeScript. A write updates only the text or attribute that reads it, and whole kinds of mistakes are caught before the code runs."}),p({class:"hero-actions"},()=>{F({class:"btn primary",href:"#/tutorial/1-first-app",textContent:"Start the tutorial"}),F({class:"btn",href:"#/introduction",textContent:"Read the docs"})}),w({class:"status",textContent:`v${Tt}, under active development: APIs may change.`})})}function ya(e,t,n){p(()=>{fe(e),lt(t),w(n)})}function gi(){let{all:e,accessibility:t}=xe.caught,n=((xe.sizes.find((a)=>a.name==="full")?.gzip??0)/1024).toFixed(1);z({class:"band strengths",ariaLabel:"Why Fia"},()=>{ya("Fast",`${n} KB`,"That's all of Fia, gzipped. When something changes, only that spot on the page is updated."),ya("Reliable",`${e}`,"kinds of mistakes are caught before the code runs."),ya("Accessible",`${t}`,"accessibility rules are checked before the code runs.")})}function ba(e){q({class:"mistakes"},()=>{for(let t of e)N(()=>{p(()=>{Ue(t.title),w(t.body)}),cn(t)})})}function yi(){z({class:"analyzer"},()=>{p({class:"band"},()=>{p({class:"analyzer-row"},()=>{p(()=>{w({class:"analyzer-name",textContent:"fia-analyzer"}),fe("It reads your code before anyone runs it"),w({class:"band-lead",textContent:"Some mistakes look fine to TypeScript. fia-analyzer finds them: numbers that never update, failures nobody handles, slow code, and pages some people can't use. It comes with Fia and adds nothing to your bundle."}),w({class:"hint",textContent:"Point at a red line, or tap it, to see the problem and the fix."}),Ne("#/guide/type-safety#fia-check","What fia-analyzer finds")}),cn(ma)}),p({class:"analyzer-row"},()=>{p(()=>{Ue(Ct.title),w({class:"band-lead",textContent:Ct.body}),Ne("#/guide/type-safety#dom-nesting","How nesting is checked")}),cn(Ct)}),ba(fa)})})}function bi(){z({class:"band"},()=>{fe("Accessibility is checked before the code runs"),w({class:"band-lead",textContent:"Fia stops code that would leave someone out, and says how to fix it. The rules follow WCAG 2.2 level AA, the level accessibility laws point to."}),ba(pa),Ne("#/guide/accessibility","How Fia checks accessibility")})}function wi(){z({class:"band types"},()=>{fe("Fia works out the types for you"),w({class:"band-lead",textContent:"None of the code below names a type. Fia infers what each element, event and value can be from what you wrote, and TypeScript stops what doesn't fit."}),ba(ga),Ne("#/guide/type-safety","What Fia's types check")})}function vi(){z({class:"band"},()=>{fe("An early error is a cheap error"),p({class:"helps"},()=>{p(()=>{Ue("For developers"),w("You see the mistake while you build, with the line it's on and what to change. There's less to track down later, and less for a visitor to find."),Ne("#/guide/type-safety","See what Fia checks")}),p(()=>{Ue("For coding agents"),w("An agent can't always see that a page is broken, but it can read an error. The error says what to change, so the agent fixes the cause instead of spending tokens hunting for it."),Ne("#/agents","Set up an agent")})})})}function ki(){z({class:"band start"},()=>{fe("Start a new app"),p({class:"install-line"},()=>{dt(mr),Yn(mr)}),p({class:"start-actions"},()=>{Ne("#/tutorial/1-first-app","Start the tutorial"),Ne("#/installation","Other ways to install")})})}function fr(){return _t({class:"home"},()=>{fi(),z({class:"band tight",ariaLabel:"Example"},()=>{p({class:"count"},()=>{an(mi()),vt()})}),gi(),pr(),yi(),bi(),wi(),vi(),ki(),ln()})}rr();tr();var xi=()=>p({class:"app"},()=>{dr(),le(()=>Pe.value.slug==="",{then:()=>fr(),else:()=>{cr(),ln()}}),ar()}),gr=so(xi,"#app");if(!gr.ok)console.error(gr.error.message);hr();nr();
+`)}function fi(){z({class:"band hero"},()=>{j(()=>{x("Near vanilla speed. "),x("Safe for agents.")}),w({class:"lead",textContent:"Fia is a reactive UI library in plain TypeScript. A write updates only the text or attribute that reads it, and whole kinds of mistakes are caught before the code runs."}),p({class:"hero-actions"},()=>{F({class:"btn primary",href:"#/tutorial/1-first-app",textContent:"Start the tutorial"}),F({class:"btn",href:"#/introduction",textContent:"Read the docs"})}),w({class:"status",textContent:`v${Tt}, under active development: APIs may change.`})})}function ya(e,t,n){p(()=>{fe(e),lt(t),w(n)})}function gi(){let{all:e,accessibility:t}=xe.caught,n=((xe.sizes.find((a)=>a.name==="full")?.gzip??0)/1024).toFixed(1);z({class:"band strengths",ariaLabel:"Why Fia"},()=>{ya("Fast",`${n} KB`,"That's all of Fia, gzipped. When something changes, only that spot on the page is updated."),ya("Reliable",`${e}`,"kinds of mistakes are caught before the code runs."),ya("Accessible",`${t}`,"accessibility rules are checked before the code runs.")})}function ba(e){q({class:"mistakes"},()=>{for(let t of e)N(()=>{p(()=>{Ue(t.title),w(t.body)}),cn(t)})})}function yi(){z({class:"analyzer"},()=>{p({class:"band"},()=>{p({class:"analyzer-row"},()=>{p(()=>{w({class:"analyzer-name",textContent:"fia-analyzer"}),fe("It reads your code before anyone runs it"),w({class:"band-lead",textContent:"Some mistakes look fine to TypeScript. fia-analyzer finds them: numbers that never update, failures nobody handles, slow code, and pages some people can't use. It comes with Fia and adds nothing to your bundle."}),w({class:"hint",textContent:"Point at a red line, or tap it, to see the problem and the fix."}),Ne("#/guide/type-safety#fia-check","What fia-analyzer finds")}),cn(ma)}),p({class:"analyzer-row"},()=>{p(()=>{Ue(Ct.title),w({class:"band-lead",textContent:Ct.body}),Ne("#/guide/type-safety#dom-nesting","How nesting is checked")}),cn(Ct)}),ba(fa)})})}function bi(){z({class:"band"},()=>{fe("Accessibility is checked before the code runs"),w({class:"band-lead",textContent:"Fia stops code that would leave someone out, and says how to fix it. The rules follow WCAG 2.2 level AA, the level accessibility laws point to."}),ba(pa),Ne("#/guide/accessibility","How Fia checks accessibility")})}function wi(){z({class:"band types"},()=>{fe("Fia works out the types for you"),w({class:"band-lead",textContent:"None of the code below names a type. Fia infers what each element, event and value can be from what you wrote, and TypeScript stops what doesn't fit."}),ba(ga),Ne("#/guide/type-safety","What Fia's types check")})}function vi(){z({class:"band"},()=>{fe("An early error is a cheap error"),p({class:"helps"},()=>{p(()=>{Ue("For developers"),w("You see the mistake while you build, with the line it's on and what to change. There's less to track down later, and less for a visitor to find."),Ne("#/guide/type-safety","See what Fia checks")}),p(()=>{Ue("For coding agents"),w("An agent can't always see that a page is broken, but it can read an error. The error says what to change, so the agent fixes the cause instead of spending tokens hunting for it."),Ne("#/agents","Set up an agent")})})})}function ki(){z({class:"band start"},()=>{fe("Start a new app"),p({class:"install-line"},()=>{dt(mr),Yn(mr)}),p({class:"start-actions"},()=>{Ne("#/tutorial/1-first-app","Start the tutorial"),Ne("#/installation","Other ways to install")})})}function fr(){return _t({class:"home"},()=>{fi(),z({class:"band tight",ariaLabel:"Example"},()=>{p({class:"count"},()=>{an(mi()),vt()})}),gi(),pr(),yi(),bi(),wi(),vi(),ki(),ln()})}tr();var xi=()=>(rr(),hr(),p({class:"app"},()=>{dr(),le(()=>Pe.value.slug==="",{then:()=>fr(),else:()=>{cr(),ln()}}),ar()})),gr=so(xi,"#app");if(!gr.ok)console.error(gr.error.message);nr();

@@ -2436,11 +2436,11 @@ Some mistakes have the right types and still misbehave, because the problem is *
 
 | Code | It reports |
 |---|---|
-| [W101](../errors.md#w101) | `$e()` at the top level of a module, where nothing owns or disposes it |
-| [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal |
-| [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` with no parent: at the top level of a module, or an element created in the callback of a timer or a promise |
+| [W101](../errors.md#w101) | an effect that nothing owns or disposes: created at the top level of a module, in a timer, promise or event callback, in a computed or after an `await`, itself or by a function called there |
+| [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal or a store, itself or in a function it calls |
+| [W103](../errors.md#w103) | an element, `Show`, `Each` or `Match` with no parent: created at the top level of a module, in a timer, promise, event or `onMount` callback, or after an `await`, itself or by a function called there |
 | [W104](../errors.md#w104) | a signal, computed or store property read once while rendering, where the page shows it or depends on it: `p(count.value)`, `const { name } = store; p(name)`, `if (open.value) p(...)`, `store.items.forEach(...)` |
-| [W106](../errors.md#w106) | an effect that writes a signal it has read in the same run |
+| [W106](../errors.md#w106) | an effect that writes a signal or a store key it has read in the same run, itself or in a function it calls |
 | [W109](../errors.md#w109) | a `Result` or `Promise<Result>` discarded without handling (including `void`) |
 | [W110](../errors.md#w110) | a `throw` statement (return `err(...)` as a `Result` instead), unless the types prove it can't run |
 | [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead); `try`/`finally` is fine |
@@ -4835,7 +4835,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L806)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L814)
 
 
 ### `audit` {#audit}
@@ -4883,18 +4883,25 @@ misbehave at run time, and return each one with its code, place and fix.
 
 Reported (each is also a `fia/dev` runtime warning; see the errors page):
 
-- **W101**: `$e()` at the top level of a module, outside any owner.
-- **W102**: a computed `$(() => ...)` that writes a signal.
-- **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
-  (`head()` and `body()` are meant for the top level, so they aren't reported),
-  or an element created in the callback of `setTimeout`, `setInterval`,
-  `requestAnimationFrame`, `queueMicrotask` or a promise's `then`, `catch`
-  or `finally`, directly or through helper functions: rendering has ended by then.
+- **W101**: an effect created outside any owner, by `$e()` itself or by a function
+  that is called: at the top level of a module, in the callback of a timer, a
+  promise or an event, in a computed, or after an `await`. Outside the top
+  level, one whose dispose function something keeps isn't reported.
+- **W102**: a computed `$(() => ...)` that writes a signal or a store, itself
+  or in a function it calls, and the same in the functions `Show`, `Each`,
+  `Match` and `selector` run for their value.
+- **W103**: an element or `Show`/`Each`/`Match` created with no parent, itself or by a
+  function that is called: at the top level of a module (`head()` and `body()` are
+  meant for the top level, so they aren't reported), in the callback of a timer
+  (`setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`), a
+  promise, an event or `onMount`, or after an `await`: rendering has ended by then.
+  An element that code with a reference to it may place isn't reported.
 - **W104**: a signal, computed or store property read once while rendering,
   where the page shows it or depends on it, directly (`p(count.value)`) or
   through variables, conditions, loops and functions
   (`const { name } = store; p(name)`, `if (open.value) p("open")`).
-- **W106**: an effect that writes a signal it has read in the same run.
+- **W106**: an effect that writes a signal or a store key it has read in the
+  same run, itself, in a function it calls or in a callback that runs at once.
 - **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
   called outside `head()`, directly or through helper functions (including
   across imported files), or illegal `head()`/`body()`/`html()` nesting.
@@ -5018,7 +5025,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L532)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L540)
 
 
 ### `CheckCache` {#CheckCache}
@@ -5116,7 +5123,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L657)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L665)
 
 
 ### `checkProject` {#checkProject}
@@ -5147,7 +5154,7 @@ console.log(formatSummary(report, process.cwd()));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L555)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L563)
 
 
 ### `closest` {#closest}
@@ -5255,7 +5262,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L702)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L710)
 
 
 ### `formatProblem` {#formatProblem}
@@ -5283,7 +5290,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L733)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L741)
 
 
 ### `formatSummary` {#formatSummary}
@@ -5311,7 +5318,7 @@ console.log(formatSummary(await checkProject(options), process.cwd()));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L759)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L767)
 
 
 ### `isErr` {#isErr}
@@ -6481,7 +6488,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L597)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L605)
 
 
 ### `CheckFix` {#CheckFix}
@@ -6524,7 +6531,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L671)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L679)
 
 
 ### `CheckLookup` {#CheckLookup}
@@ -6553,7 +6560,7 @@ interface CheckLookup {
 
 A `query()`, `queryAll()` or `closest()` that {@link checkProject} couldn't check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L337)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L338)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -6603,7 +6610,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L219)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L220)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -6644,7 +6651,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L276)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L277)
 
 
 ### `CheckRelated` {#CheckRelated}
@@ -6668,7 +6675,7 @@ interface CheckRelated {
 
 Code a {@link CheckProblem} is about, besides the place it is reported at.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L309)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L310)
 
 
 ### `CheckReport` {#CheckReport}
@@ -6688,7 +6695,7 @@ interface CheckReport {
 
 What {@link checkProject} found, and how much of the project it saw.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L325)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L326)
 
 
 ### `CheckUnfollowed` {#CheckUnfollowed}
@@ -6714,7 +6721,7 @@ interface CheckUnfollowed {
 
 A call {@link checkProject} couldn't follow to what it renders.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L358)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L359)
 
 
 ### `Child` {#Child}
@@ -8268,7 +8275,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L187)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L188)
 
 
 ### `TsApi70` {#TsApi70}
@@ -8282,7 +8289,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L175)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L176)
 
 
 ### `TsApi71` {#TsApi71}
@@ -8296,7 +8303,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L181)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L182)
 
 
 ### `TsChecker` {#TsChecker}
@@ -8320,7 +8327,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L138)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L139)
 
 
 ### `TsIntersectionType` {#TsIntersectionType}
@@ -8334,7 +8341,7 @@ interface TsIntersectionType extends TsType {
 
 An intersection type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L132)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L133)
 
 
 ### `TsNode` {#TsNode}
@@ -8358,7 +8365,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L58)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L59)
 
 
 ### `TsProject` {#TsProject}
@@ -8379,7 +8386,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L154)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L155)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -8395,7 +8402,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L167)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L168)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -8415,7 +8422,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L74)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L75)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -8433,7 +8440,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L86)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L87)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -8447,7 +8454,7 @@ type TsSyntaxKind = Readonly<
     | "FalseKeyword" | "ImportDeclaration" | "InterfaceDeclaration" | "LabeledStatement" | "MinusToken"
     | "NewExpression" | "NoSubstitutionTemplateLiteral" | "NonNullExpression" | "NullKeyword" | "NumericLiteral"
     | "ObjectBindingPattern" | "PlusToken" | "SatisfiesExpression" | "ShorthandPropertyAssignment" | "SpreadAssignment"
-    | "SpreadElement" | "TaggedTemplateExpression" | "TemplateExpression" | "TrueKeyword" | "TypeAliasDeclaration" | "TypeOfExpression" | "VariableDeclarationList"
+    | "SpreadElement" | "TaggedTemplateExpression" | "TemplateExpression" | "ThisKeyword" | "ComputedPropertyName" | "TrueKeyword" | "TypeAliasDeclaration" | "TypeOfExpression" | "VariableDeclarationList"
     | "VariableStatement"
     | "Identifier" | "PropertyAccessExpression" | "CallExpression" | "BinaryExpression"
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
@@ -8470,7 +8477,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L190)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L191)
 
 
 ### `TsType` {#TsType}
@@ -8508,7 +8515,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L96)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L97)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -8522,7 +8529,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L126)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L127)
 
 
 ### `TypedEvent` {#TypedEvent}
@@ -8674,12 +8681,12 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E107](#e107) | Run time | Returned as a `Result` error for what `fia-analyzer` left out or was told to allow, and for values known only when the page renders. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
-| [W101](#w101) | `fia-analyzer` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
-| [W102](#w102) | `fia-analyzer` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
-| [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
+| [W101](#w101) | `fia-analyzer` | At the top level of a module, in a timer, promise, event or computed callback, and after an `await`, also through the functions called there. One whose dispose function is kept, or that code the source doesn't show creates, is reported by fia/dev. |
+| [W102](#w102) | `fia-analyzer` | In its own body, and in the functions it calls that the project shows. A write to a store known only by its type is reported by fia/dev. |
+| [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, in a timer, promise, event or `onMount` callback, and after an `await`, also through the functions called there. An element an effect creates when it runs again, or that code the source doesn't show creates, is reported by fia/dev. |
 | [W104](#w104) | `fia-analyzer` | Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
-| [W106](#w106) | `fia-analyzer` | For a signal written after it is read, in the effect's own body. A store key, or a read or write in a function it calls, is reported by fia/dev. |
+| [W106](#w106) | `fia-analyzer` | For a signal or a store key written after it is read, in the effect or in what it calls. A store the source doesn't show being made, such as one in a prop, is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
 | [W108](#w108) | Run time | The server's HTML and the client's state meet only in the browser. |
 | [W109](#w109) | `fia-analyzer` | Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`). |
@@ -8969,11 +8976,46 @@ const stopSync = root((dispose) => {
 });
 ```
 
+A component owns the effects it creates **while it renders**. Code that runs later has no owner, even when it is written in the component: an event handler, a timer or promise callback, and whatever follows an `await`. Each time it runs it adds one more effect that nothing stops. Create the effect while rendering, and let the later code write a signal it reads:
+
+```ts
+function Tracker() {
+  const on = $(Mut(false));
+  const x = $(Mut(0));
+
+  button("Log", () => {
+    $e(() => console.log(x.value)); // ❌ W101: one more effect for each click
+  });
+
+  $e(() => { if (on.value) console.log(x.value); }); // ✅ the component owns it
+  button("Track", () => { on.value = !on.value; });
+}
+```
+
+A computed owns nothing either, nor does the function you give to `Show`, `Match` or `selector` for its value.
+
+`fia-analyzer` follows the functions you call, and reports the call that has no owner. The same function is fine in a component:
+
+```ts
+const theme = $(Mut("light"));
+const followTheme = () => {
+  $e(() => { document.documentElement.dataset["theme"] = theme.value; });
+};
+
+function App() {
+  followTheme(); // ✅ App owns the effect
+  setTimeout(followTheme, 1000); // ❌ W101: nothing owns it by then
+  return p("Hello");
+}
+```
+
+At the top level of a module, `root(() => followTheme())` keeps it for as long as the page is open. In a handler, keeping the dispose function (`stop = $e(...)`) is enough for `fia-analyzer`, since only what runs can say whether you call it; `fia/dev` still warns.
+
 The first stack frame may be inside Fia, when the effect belongs to a binding (an element created outside a component). Look further down for your code.
 
 ### W102
 
-**A signal or store was written while a computed ran.** Computeds should be pure: a write from one makes the result depend on when the computed happens to be read. Derive the value instead, or write it from an effect or an event handler:
+**A signal or store was written while a computed ran.** Computeds should be pure: a write from one makes the result depend on when the computed happens to be read. The functions you give to `Show`, `Each`, `Match` and `selector` for their value run the same way. Derive the value instead, or write it from an effect or an event handler:
 
 ```ts
 const todos = $({ list: [] as string[] }, "list");
@@ -8981,6 +9023,27 @@ const todos = $({ list: [] as string[] }, "list");
 // ❌ $(() => { total.value = todos.list.length; return todos.list; })
 const total = $(() => todos.list.length); // ✅ derive it
 ```
+
+`fia-analyzer` follows the functions a computed calls, and reports the call. A handler may still call the same function:
+
+```ts
+const saved = $(Mut(0));
+const save = () => { saved.value++; };
+
+const label = $(() => { save(); return "Saved"; }); // ❌ W102: save() writes saved
+button("Save", save); // ✅ a click may write
+```
+
+**`sort()`, `reverse()` and `splice()` change the list they are called on**, so on a list in a store they are writes too. `toSorted()`, `toReversed()` and `toSpliced()` give a new list. `fia/dev` doesn't see this one, because it isn't told about writes by array methods:
+
+```ts
+const scores = $({ list: [3, 1, 2] }, "list");
+
+const wrong = $(() => scores.list.sort()); // ❌ W102: reorders the list itself
+const ranked = $(() => scores.list.toSorted()); // ✅ a sorted copy
+```
+
+A computed may change what it made itself: a new array, or a signal it creates and returns. `fia/dev` still warns about writing such a signal, so give it its value when you create it.
 
 ### W103
 
@@ -9003,7 +9066,7 @@ const mounted = mount(() => div(() => {
 if (!mounted.ok) console.error(mounted.error.message);
 ```
 
-**A timer or a promise creates elements too late.** An element's parent is the one being rendered when you call it. The callback of `setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`, `.then()`, `.catch()` or `.finally()` runs after that has ended, so what it creates lands at the end of the page, wherever the callback is written:
+**Code that runs later creates elements too late.** An element's parent is the one being rendered when you call it. By the time an event handler, an `onMount` callback, the callback of a timer (`setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`) or of a promise (`.then()`, `.catch()`, `.finally()`), or the code after an `await` runs, that has ended. What it creates lands at the end of the page, wherever the code is written:
 
 ```ts
 main(() => {
@@ -9011,22 +9074,28 @@ main(() => {
   setTimeout(() => {
     h2("Late"); // ❌ W103: appended to document.body, after main
   }, 100);
+  button("Details", () => {
+    p("More"); // ❌ W103: one more for each click, after main
+  });
 });
 ```
 
-Write a signal in the callback, and render from it where the element belongs:
+Write a signal there instead, and render from it where the element belongs:
 
 ```ts
 const ready = $(Mut(false));
+const open = $(Mut(false));
 setTimeout(() => { ready.value = true; }, 100);
 
 main(() => {
   h1("Dashboard");
   Show(ready, () => h2("Late")); // ✅ inside main
+  button("Details", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
+  Show(open, () => p("More")); // ✅ and gone when it closes
 });
 ```
 
-For data you load, [`resource`](guide/reactivity.md#async-data) keeps that signal for you. `fia-analyzer` follows the functions the callback calls, also when a component calls itself again from its own timer, and leaves out an element your code places itself (`list.append(li("New"))`) or renders with `mount()`. An element created after an `await`, or in an event handler, has no parent either; `fia/dev` reports those as they happen.
+For data you load, [`resource`](guide/reactivity.md#async-data) keeps that signal for you. `fia-analyzer` follows the functions you call, also when a component calls itself again from its own timer, and reports the call to change. It leaves out an element your code places itself (`list.append(li("New"))`), returns to a caller, or renders with `mount()` or `Portal()`. An effect that creates elements puts them in place the first time only; when it runs again they have no parent, which `fia/dev` reports as it happens.
 
 ### W104
 
@@ -9083,9 +9152,21 @@ const qty = $(Mut(2));
 const total = $(() => price.value * qty.value); // ✅ derived, no effect
 ```
 
-Only a write that comes after the read counts. An effect that writes a signal and then reads it, or reads it in one branch and writes it in another, doesn't run itself again.
+The read and the write can each be in a function the effect calls, or in a callback that runs at once, such as `batch()`'s or `forEach()`'s:
 
-If the effect really must update what it reads (a counter of its own runs, say), read it with `peek()` or `untrack()` so it isn't a dependency.
+```ts
+const cart = $({ items: ["tea"], note: "" }, "items", "note");
+const log = (item: string) => { cart.items.push(item); };
+
+$e(() => { console.log(cart.items.length); log("milk"); }); // ❌ W106: log() changes the list that was just read
+$e(() => { cart.note = cart.note.trim(); }); // ❌ W106: writes the key it reads
+```
+
+Changing a list with `push()`, `sort()` and the like counts when the effect has read its length or gone through its items. A write in `untrack()` counts too: `untrack()` is about what is read.
+
+Only a write that comes after the read counts. An effect that writes a signal and then reads it, or reads it in one branch and writes it in another, doesn't run itself again. Two effects that write what the other reads aren't reported either: that can settle, as two inputs kept in step do.
+
+If the effect really must update what it reads (a counter of its own runs, say), read a signal with `peek()`, and a store key with `untrack(() => store.key)`, so it isn't a dependency.
 
 ### W107
 

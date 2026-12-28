@@ -25,6 +25,229 @@ export const stop = root((dispose) => { $e(() => console.log(count.value)); retu
 const mounted = mount(() => p(count), "#app");
 if (!mounted.ok) console.error(mounted.error.message);
 `,
+  "owner-lib.ts": `
+import { $, $e, Mut } from "fia";
+export const theme = $(Mut("light"));
+export function follow(): void { $e(() => { document.documentElement.dataset["theme"] = theme.value; }); }
+export function watch(fn: () => void): () => void { return $e(fn); }
+export function soon(fn: () => void): void { setTimeout(() => { fn(); }, 10); }
+export async function load(): Promise<void> {
+  follow();
+  await Promise.resolve();
+  follow(); // W101
+}
+export const made = watch(() => {}); // W101
+`,
+  // What a module creates at its top level, itself or through a helper
+  "owner.ts": `
+import { $, $e, batch, body, h1, main, mount, Mut, p, root, untrack } from "fia";
+import { follow, soon, watch } from "./owner-lib";
+const count = $(Mut(0));
+const log = () => { console.log(count.value); };
+function start(): void { $e(log); }
+function each(fn: () => void): void { [1].forEach(() => fn()); }
+function createTheme(): { stop: () => void } { return { stop: $e(log) }; }
+start(); // W101
+follow(); // W101
+const stop = watch(log); // W101
+batch(() => { start(); }); // W101
+batch(() => { $e(log); }); // W101
+untrack(() => start()); // W101
+if (location.search === "") start(); // W101
+export const theme = createTheme(); // W101
+each(() => { $e(log); }); // W101
+each(start); // W101
+$e(() => { start(); }); // W101
+soon(() => { follow(); }); // W101
+soon(start); // W101
+const ready = async (): Promise<void> => { await Promise.resolve(); start(); }; // W101
+void ready();
+// Owned, or nothing says it isn't
+root(() => { start(); $e(log); });
+export const owned = root(() => createTheme());
+root(() => each(start));
+body(() => { start(); main(() => { h1("Hi"); }); });
+const mounted = mount(() => { start(); follow(); return p("x"); }, "#app");
+if (!mounted.ok) console.error(mounted.error.message);
+export function calledSomewhere(): void { start(); $e(log); }
+export { stop };
+`,
+  // A component owns what it creates while it renders, and nothing else
+  "owner-later.ts": `
+import { $, $e, batch, button, div, Each, h2, Match, Mut, onCleanup, p, Portal, root, selector, Show, untrack } from "fia";
+import { follow, load, soon, watch } from "./owner-lib";
+const count = $(Mut(0));
+const log = () => { console.log(count.value); };
+const start = (): void => { $e(log); };
+export function Rendering() {
+  start();
+  follow();
+  batch(start);
+  untrack(() => { $e(log); });
+  soon(() => { console.log("no effect"); });
+  div({}, (_, onMount) => { start(); onMount(() => { $e(log); }); });
+  Show(count, () => { $e(log); });
+  Each(() => [count.value], () => { $e(log); p("x"); });
+  Match(count, { 0: () => { start(); }, _: () => { $e(log); } });
+  Portal(document.body, () => { start(); });
+  $e(() => { start(); });
+  const safe = $(() => { root(() => start()); return 1; });
+  setTimeout(() => { root(() => start()); }, 10);
+  button("Mine", () => { root(() => start()); });
+  void load();
+  return h2(safe);
+}
+export function Later() {
+  Show(() => { start(); return count.value > 1; }, () => { p("x"); }); // W101
+  const is = selector(() => { $e(log); return count.value; }); // W101
+  void is;
+  const double = $(() => { start(); return count.value * 2; }); // W101
+  setTimeout(() => { start(); }, 10); // W101
+  setTimeout(start, 10); // W101
+  void Promise.resolve(1).then(() => { $e(log); }); // W101
+  void Promise.resolve(1).then(() => {}).finally(start); // W101
+  button("Track", () => { $e(log); }); // W101
+  button("Start", start); // W101
+  button({ onclick: start }, () => { p("Start"); }); // W101
+  button("Later", () => { setTimeout(() => { start(); }, 5); }); // W101
+  Press({ press: () => { start(); } }); // W101
+  Press({ press: () => { count.value++; } });
+  matchMedia("print").addEventListener("change", () => { $e(log); }); // W101
+  const box = div("Box");
+  box.addEventListener("scroll", () => { start(); }); // W101
+  $e(() => { start(); setTimeout(() => { $e(log); }); }); // W101
+  $e(async () => { start(); await load(); start(); }); // W101
+  soon(() => { $e(log); }); // W101
+  soon(() => { soon(start); }); // W101
+  return h2(double);
+}
+function Press(props: { press: () => void }) { button("Press", () => props.press()); }
+export async function rounds(urls: readonly string[]): Promise<void> {
+  for (const url of urls) {
+    start(); // W101
+    await fetch(url);
+  }
+}
+export async function sometimes(url: string): Promise<void> {
+  if (url !== "") await fetch(url);
+  start(); // W101
+}
+export async function before(url: string): Promise<void> {
+  if (url !== "") { await fetch(url); return; }
+  start();
+  const answer = url === "" ? watch(log) : await fetch(url);
+  void answer;
+}
+// Something keeps the dispose function: only what runs can say whether it is called
+export function Kept() {
+  let stop: (() => void) | undefined;
+  onCleanup(() => stop?.());
+  button("a", () => { stop?.(); stop = $e(log); });
+  button("b", () => { stop = watch(log); });
+  setTimeout(() => { stop = $e(log); }, 1);
+  const later = Promise.resolve().then(() => $e(log));
+  void later;
+  button("c", () => { watch(log); }); // W101
+  button("d", () => $e(log)); // W101
+  button("e", () => { if (count.peek() > 1) $e(log); }); // W101
+  button("f", () => { [1].forEach(() => $e(log)); }); // W101
+  button("g", () => { count.peek() > 1 && $e(log); }); // W101
+  return h2("Kept");
+}
+`,
+  // Elements made where nothing is being rendered: at the top level through a helper, in handlers, in onMount, after an await
+  "loose.ts": `
+import { $, $e, a, batch, button, div, Each, fragment, li, mount, Mut, p, Portal, root, Show, span } from "fia";
+import { Note, Rows } from "./loose-parts";
+declare function load(): Promise<string>;
+declare const host: HTMLElement;
+const count = $(Mut(0));
+const card = (text: string) => { div(() => { p(text); }); };
+const tracked = () => { div(() => { $e(() => { console.log(count.value); }); }); };
+function each(fn: () => void): void { [1].forEach(() => fn()); }
+card("top"); // W103
+Note(); // W103
+batch(() => { p("x"); }); // W103
+root(() => card("x")); // W103
+fragment(() => { Note(); }); // W103
+each(() => { p("x"); }); // W103
+each(Note); // W103
+if (location.search === "") card("y"); // W103
+// One problem: in a component the effect has an owner too
+tracked(); // W103
+each(() => { host.append(li("placed")); });
+Portal(host, () => { card("in the portal"); });
+export function Handlers() {
+  const open = $(Mut(false));
+  button("a", () => { p("x"); }); // W103
+  button("b", () => p("x")); // W103
+  button("c", () => { card("x"); }); // W103
+  button("d", Note); // W103
+  button({ onclick: () => { Note(); } }, () => { span("e"); }); // W103
+  button("f", () => { Show(open, () => { p("x"); }); }); // W103
+  button("g", () => { Each([1, 2], (n) => { p(String(n)); }); }); // W103
+  button("h", () => { root(() => { p("x"); }); }); // W103
+  button("i", () => { tracked(); }); // W103
+  button("j", async () => { await load(); p("x"); }); // W103
+  button("k", () => { if (open.peek()) p("x"); }); // W103
+  Press({ press: () => { card("x"); } }); // W103
+  matchMedia("print").addEventListener("change", () => { p("x"); }); // W103
+  div("Box").addEventListener("scroll", () => { Rows(["a"]); }); // W103
+  // The handler gives it a place, or writes state that does
+  button("l", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
+  button("m", () => { host.append(p("x")); });
+  button("n", () => { const row = li("x"); host.prepend(row); });
+  button("o", () => { mount(() => p("x"), host); });
+  button("q", () => { Portal(host, () => { card("x"); }); });
+  button("r", () => { const link = a("/file", "Save"); link.click(); link.remove(); });
+  Show(open, () => { card("x"); });
+  return div();
+}
+export function Mounted() {
+  return div({}, (el, onMount) => {
+    onMount(() => { el.focus(); });
+    onMount(() => { p("x"); }); // W103
+    onMount(() => { card("x"); }); // W103
+    onMount(Note); // W103
+    onMount(() => { el.append(p("x")); });
+    onMount(() => { el.append(...["a"].map((text) => p(text))); });
+    onMount(() => { el.append(document.hidden ? p("x") : span("y")); });
+    onMount(() => { const box = document.createElement("div"); box.append(p("x")); el.append(box); });
+    onMount(() => { const box = document.createElement("div"); el.append(box); p("x"); }); // W103
+  });
+}
+export async function Late() {
+  p("in place");
+  card("in place");
+  const text = await load();
+  p(text); // W103
+  card(text); // W103
+}
+export function Wrapped() {
+  return div(() => { void Late(); });
+}
+export async function Again(): Promise<void> {
+  p("again");
+  await load();
+  void Again(); // W103
+}
+// Its caller has the element, and may place it
+export async function made() { return p(await load()); }
+export async function Placing() { host.append(await made()); }
+export async function pair() { const text = await load(); return { term: p(text), more: [span(text)] }; }
+export async function Dropped(on: boolean) {
+  if (on) { await load(); return; }
+  p("in place");
+}
+function Press(props: { press: () => void }) { button("Press", () => props.press()); }
+// Nothing says what calls it
+export function Unknown() { card("x"); Rows(["a"]); }
+`,
+  "loose-parts.ts": `
+import { li, p } from "fia";
+export function Note() { p("note"); }
+export function Rows(rows: readonly string[]) { rows.forEach((row) => { li(row); }); }
+`,
   "deferred.ts": `
 import { $, $e, Mut, Show, Each, Portal, body, button, div, fragment, h1, h2, li, main, mount, p, root, span, ul } from "fia";
 import { Late, Notice } from "./deferred-parts";
@@ -376,6 +599,228 @@ export function again(ready: () => boolean, rows: readonly number[]): void {
   $e(async () => { console.log(count.value); await Promise.resolve(); count.value = 1; }); // W106
 }
 `,
+  "rerun-lib.ts": `
+import { $, Mut, type WritableSignal } from "fia";
+export const shared = $(Mut(0));
+export function reset(): void { shared.value = 0; }
+export function add(n: WritableSignal<number>, by = 1): void { n.value += by; }
+export const sync = (): void => { shared.value++; };
+`,
+  "rerun.ts": `
+import { $, $e, Mut, batch, div, p, root, tryCatch, untrack, type WritableSignal } from "fia";
+import { add, reset, shared, sync } from "./rerun-lib";
+interface Row { id: number; done: boolean; tags: string[] }
+const count = $(Mut(0));
+const other = $(Mut(0));
+const store = $({ name: "Ada", title: "Dr", rows: [] as Row[], hits: 0, view: Mut({ dense: false }) }, "name", "rows", "hits");
+const names = $(Mut(["a", "b"]));
+const bump = () => { count.value++; };
+const save = () => { count.value = 1; };
+const twice = () => { save(); };
+const load = () => count.value;
+const actions = { save() { count.value = 1; }, add: () => { count.value++; } };
+class Clock { readonly now = $(Mut(0)); constructor() { $e(() => { this.now.value = this.now.value + 1; }); } } // W106
+void Clock;
+
+export function helpers(): void {
+  $e(() => { bump(); }); // W106
+  $e(() => { console.log(count.value); save(); }); // W106
+  $e(() => { console.log(count.value); twice(); }); // W106
+  $e(() => { console.log(load()); count.value = 1; }); // W106
+  $e(() => { console.log(load()); save(); }); // W106
+  $e(() => { add(count); }); // W106
+  $e(() => { const cell = $(Mut(0)); add(cell, 1); }); // W106
+  $e(() => { console.log(shared.value); reset(); }); // W106
+  $e(() => { actions.add(); }); // W106
+  $e(() => { console.log(count()); actions.save(); }); // W106
+  $e(byName);
+  $e(sync); // W106
+  $e(() => { const inc = () => { count.value++; }; inc(); }); // W106
+}
+function byName() { count.value++; } // W106
+export function callbacks(rows: readonly number[], jobs: readonly (() => void)[]): void {
+  $e(() => { batch(() => { count.value = count.value + 1; }); }); // W106
+  $e(() => { const seen = untrack(() => other.value); void seen; console.log(count.value); untrack(() => { count.value = 1; }); }); // W106
+  $e(() => { const r = tryCatch(() => { count.value++; }); console.log(r.ok); }); // W106
+  $e(() => { rows.forEach((n) => { count.value += n; }); }); // W106
+  $e(() => { console.log(count.value); rows.forEach(save); }); // W106
+  $e(() => { console.log(count.value); $e(() => { count.value = 1; }); }); // W106
+  $e(() => { console.log(count.value); root(() => { count.value = 1; }); }); // W106
+  $e(() => { div(() => { p(String(count.value)); }); count.value = 1; }); // W106
+  $e(() => { console.log(count.value); jobs.forEach((job) => { job(); }); });
+}
+export function stores(i: number): void {
+  $e(() => { store.hits = store.hits + 1; }); // W106
+  $e(() => { store.hits++; }); // W106
+  $e(() => { const { name } = store; store.name = name.trim(); }); // W106
+  $e(() => { console.log(store.rows.length); store.rows.push({ id: 1, done: false, tags: [] }); }); // W106
+  $e(() => { store.rows = store.rows.filter((r) => r.done); }); // W106
+  $e(() => { for (const row of store.rows) if (!row.done) row.done = true; }); // W106
+  $e(() => { store.rows.forEach((row) => { if (!row.done) row.done = true; }); }); // W106
+  $e(() => { const row = store.rows.find((r) => r.id === 1); if (row && !row.done) row.done = true; }); // W106
+  $e(() => { const { rows } = store; if (rows.length > 9) store.rows.pop(); }); // W106
+  $e(() => { console.log(store.rows[i]?.done); store.rows[i]!.done = true; }); // W106
+  $e(() => { console.log({ ...store }); store.name = "x"; }); // W106
+  $e(() => { console.log(JSON.stringify(store)); store.hits = 1; }); // W106
+  $e(() => { console.log(names.join()); names.push("c"); }); // W106
+  $e(() => { const last = names.map((n) => n); names[0] = String(last.length); }); // W106
+  $e(() => { names.forEach((n) => { console.log(n); }); names.sort(); }); // W106
+  $e(() => { console.log(names.length); names[names.length] = "z"; }); // W106
+  $e(() => { if (store.view.dense) store.view.dense = false; }); // W106
+}
+function useCounter() { const n = $(Mut(0)); return { n, add: () => { n.value++; }, clear: () => { n.value = 0; } }; }
+export function returned(): void {
+  const { n, clear } = useCounter();
+  const a = useCounter();
+  const b = useCounter();
+  const again = a.n;
+  $e(() => { console.log(n.value); clear(); }); // W106
+  $e(() => { a.add(); }); // W106
+  $e(() => { console.log(a.n.value); a.clear(); }); // W106
+  $e(() => { console.log(again.value); a.n.value = 1; }); // W106
+  $e(() => { console.log(a.n.value); b.clear(); });
+  $e(() => { console.log(n.value); a.clear(); });
+  const cells = [1, 2].map(() => useCounter());
+  $e(() => { cells[0]!.add(); }); // W106
+  $e(() => { console.log(cells[0]!.n.value); cells[1]!.clear(); });
+  $e(() => { cells[0]!.clear(); console.log(cells[1]!.n.value); });
+}
+// Correct code: another signal, another key, an order that doesn't read first, or a read that isn't one
+export function fine(rows: readonly WritableSignal<number>[], first: WritableSignal<number>, pick: () => WritableSignal<number>, later: (fn: () => void) => void): void {
+  $e(() => { save(); console.log(count.value); });
+  $e(() => { console.log(other.value); save(); });
+  $e(() => { console.log(untrack(load)); save(); });
+  $e(() => { const seen = untrack(() => count.value); count.value = seen + 1; });
+  $e(() => { console.log(count.value); first.value = 1; });
+  $e(() => { console.log(count.value); setTimeout(save, 10); later(save); });
+  $e(() => { console.log(count.value); const undo = () => { save(); }; later(undo); });
+  $e(() => { for (const row of rows) row.value = 1; });
+  $e(() => { for (const row of rows) { console.log(row.value); } });
+  $e(() => { console.log(rows[0]!.value); rows[1]!.value = 1; });
+  $e(() => { console.log(pick().value); pick().value = 1; });
+  $e(() => { console.log(store.name); store.hits = 1; });
+  $e(() => { console.log(store.title); store.name = "x"; });
+  $e(() => { console.log(store.rows); store.rows.push({ id: 1, done: false, tags: [] }); });
+  $e(() => { store.rows.push({ id: 1, done: false, tags: [] }); store.rows.push({ id: 2, done: false, tags: [] }); });
+  $e(() => { console.log(store.$raw.hits); store.hits = 1; });
+  $e(() => { console.log(names[0]); names.push("x"); });
+  $e(() => { console.log(names.length); names[0] = "x"; });
+  $e(() => { console.log(names.length); [...names].sort(); names.slice().push("x"); });
+  $e(() => { for (const row of store.rows) row.done = true; });
+  $e(() => { const row = store.rows[0]; if (row) { console.log(row.id); row.done = true; } });
+  $e(() => { console.log(Object.keys(store)); store.name = "x"; });
+  $e(() => { const own = useCounter(); own.clear(); console.log(own.n.value); });
+  $e(() => { const list: number[] = []; console.log(list.length); list.push(count.value); });
+  $e(() => { [count.value, other.value] = [1, 2]; console.log(count.value); });
+}
+`,
+  "pure-lib.ts": `
+import { $, Mut, type Signal } from "fia";
+export const lines = $(Mut(["a"]));
+export function log(line: string): void { lines.push(line); }
+export function reset(user: { name: string }): void { user.name = ""; }
+// Right for a plain object, wrong for a store: the problem is where a store is passed
+export function meter(user: { name: string }): Signal<number> { return $(() => { user.name = "seen"; return user.name.length; }) as Signal<number>; }
+`,
+  "pure.ts": `
+import { $, $e, Match, Mut, Show, Each, batch, button, div, p, root, selector, tryCatch, untrack, type Signal, type WritableSignal } from "fia";
+import { log, meter, reset } from "./pure-lib";
+interface Row { id: number; done: boolean; tags: string[] }
+const count = $(Mut(0));
+const seen = $(Mut(0));
+const store = $({ name: "Ada", title: "Dr", rows: [] as Row[], hits: 0 as number | undefined, view: Mut({ dense: false }) }, "name", "rows", "hits");
+const names = $(Mut(["a", "b"]));
+const save = () => { seen.value = 1; };
+const twice = () => { save(); save(); };
+function bump(s: WritableSignal<number>) { s.value++; }
+function rename(to: string) { store.name = to; }
+const quiet = false;
+
+export const inStore = $(() => { store.name = "Bo"; return 1; }); // W102
+export const nested = $(() => { store.view.dense = true; return 1; }); // W102
+export const pushed = $(() => { names.push("c"); return names.length; }); // W102
+export const sorted = $(() => store.rows.sort((a, b) => a.id - b.id)); // W102
+export const emptied = $(() => { store.rows.length = 0; return 1; }); // W102
+export const removed = $(() => { delete store.hits; return 1; }); // P301 W102
+export const assigned = $(() => { Object.assign(store, { name: "Cy" }); return 1; }); // W102
+export const stepped = $(() => { store.hits! += 2; return 1; }); // W102
+export const counted = $(() => { store.hits!++; return 1; }); // W102
+export const spread = $(() => { [count.value] = [1]; return 1; }); // W102
+export const spreadStore = $(() => { [, store.name = "y"] = [1, "x"]; return 1; }); // W102
+export const taken = $(() => { ({ name: store.name } = { name: "x" }); return 1; }); // W102
+export const items = $(() => { for (const row of store.rows) row.done = true; return 1; }); // W102
+export const each = $(() => { store.rows.forEach((row) => { row.done = true; }); return 1; }); // W102
+export const tagged = $(() => { store.rows[0]?.tags.push("x"); return 1; }); // W102
+export const chosen = $(() => { (count.value > 1 ? count : seen).value = 1; return 1; }); // W102
+export const mapped = $(() => names.map((n) => { count.value = n.length; return n; })); // W102
+
+export const helped = $(() => { save(); return 1; }); // W102
+export const deeper = $(() => { twice(); return 1; }); // W102
+export const given = $(() => { bump(count); return 1; }); // W102
+export const renamed = $(() => { rename("x"); return 1; }); // W102
+export const logged = $(() => { log("x"); return 1; }); // W102
+export const metered = meter(store); // W102
+export const metering = meter({ name: "x" });
+export const cleared = $(() => { reset(store); return 1; }); // W102
+export const byName = $(compute);
+function compute() { count.value = 3; return 1; } // W102
+const derived = <T>(get: () => T): Signal<T> => $(() => get()) as Signal<T>;
+export const passed = derived(() => { count.value = 1; return 2; }); // W102
+export const passedOn = derived(() => { save(); return 2; }); // W102
+export const passedName = derived(compute2); // W102
+function compute2() { save(); return 1; }
+export const batched = $(() => { batch(() => { count.value = 1; }); return 1; }); // W102
+export const caught = $(() => { const r = tryCatch(() => { count.value = 1; }); return r.ok; }); // W102
+export const pick = selector(() => { count.value = 1; return seen.value; }); // W102
+
+export function Panel() {
+  Show(() => { count.value = 1; return seen.value > 0; }, () => p("x")); // W102
+  Show(() => { save(); return seen.value > 0; }, () => p("x")); // W102
+  Each(() => { names.push("x"); return names; }, (n) => p(n)); // W102
+  Match(() => { save(); return seen.value > 0 ? "a" : "b"; }, { a: () => p("a"), b: () => p("b") }); // W102
+  Badge(count);
+  button("Save", () => { const late = $(() => { count.value = 1; return 1; }); console.log(late.value); }); // W102
+}
+function Badge(n: WritableSignal<number>) {
+  p($(() => { n.value = 1; return "x"; })); // W102
+}
+export class Counter {
+  readonly n = $(Mut(0));
+  readonly twice = $(() => { this.n.value = 1; return 2; }); // W102
+}
+
+interface Props { count: WritableSignal<number>; store: { n: number } }
+export function Field(props: Props) {
+  p($(() => { props.count.value = 1; return "x"; })); // W102
+  p($(() => { props.count(1); return "x"; })); // W102
+  p($(() => { props.count.value++; return "x"; })); // W102
+}
+
+// Correct code: what is written is the computed's own, or it is written later, or on purpose
+function makeRow(id: number) { const done = $(Mut(false)); done.value = id > 2; const own = $({ tags: [] as string[] }, "tags"); own.tags.push("a"); return { id, done, own }; }
+export const made = $(() => [1, 2].map(makeRow));
+export const madeOne = $(() => { const row = makeRow(1); row.done.value = true; row.own.tags.push("b"); return row; });
+export const own = $(() => { const n = $(Mut(0)); n.value = count.value; bump(n); return n.peek(); });
+export const copy = $(() => { const list = [...names]; list.push("x"); return list.sort(); });
+export const copies = $(() => [
+  store.rows.filter((r) => r.done).sort((a, b) => a.id - b.id), names.slice().reverse(), names.map((n) => n).sort(), names.toSorted(), Array.from(names).reverse(),
+  store.rows.map((r) => ({ ...r })).map((r) => { r.done = true; return r; }), names.concat("x").sort(), Object.keys(store).sort(),
+]);
+export const plain = $(() => { const total = { n: 0 }; for (const r of store.rows) total.n += r.id; let i = 0; i++; return total.n + i; });
+export const raw = $(() => { const all = store.rows.map((r) => r.id); all.reverse(); all.length = 1; return all; });
+export const meant = $(() => { untrack(() => { count.value = 1; }); root(() => { count.value = 1; }); return 1; });
+export const later = $(() => { const stop = () => { count.value = 1; }; setTimeout(() => { count.value = 1; }, 10); return stop; });
+export const never = $(() => { if (quiet) count.value = 1; return 1; });
+export const reads = $(() => count.value + (store.hits ?? 0) + seen());
+export function Page() {
+  $e(() => { save(); });
+  $e(() => { seen.value = count.value; rename("x"); });
+  save();
+  div(() => { button("Save", () => { save(); names.push("x"); store.rows.sort(); }); });
+  p($(() => { const n = count.value; return String(n); }));
+  Show(() => count.value > 0, () => { save(); p("shown"); });
+}
+`,
   "deletes.ts": `
 type Draft = { title: string; note?: string };
 const dict: Record<string, number> = {};
@@ -483,12 +928,12 @@ declare function elsewhere(): void;
 export function calls(given: () => void, box: { tick(): void }, canvas: { width: number }): void {
   const other = $(Mut(0));
   const out: number[] = [];
-  $e(() => { for (const n of [1, 2]) { refresh(); out.push(n * factor.value); } });
-  $e(() => { for (const n of [1, 2]) { indirect(); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { refresh(); out.push(n * factor.value); } }); // W106
+  $e(() => { for (const n of [1, 2]) { indirect(); out.push(n * factor.value); } }); // W106
   $e(() => { for (const n of [1, 2]) { given(); out.push(n * factor.value); } });
   $e(() => { for (const n of [1, 2]) { box.tick(); out.push(n * factor.value); } });
   $e(() => { for (const n of [1, 2]) { elsewhere(); out.push(n * factor.value); } });
-  $e(() => { for (const n of [1, 2]) { [n].forEach(refresh); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { [n].forEach(refresh); out.push(n * factor.value); } }); // W106
   $e(() => { for (const n of [1, 2]) { other.value = n; out.push(n * factor.value); } });
   $e(() => { for (const n of [1, 2]) { rows.selected = n; out.push(n * factor.value); } });
   $e(() => { for (const n of [1, 2]) { console.log(label(n)); out.push(n * factor.value); } }); // P302
@@ -805,7 +1250,7 @@ export function Repeats(items: readonly string[], empty: boolean) {
 // Elements created later still have rules
 export function Later() {
   button("Add", () => {
-    p(() => { div("no"); }); // W114
+    p(() => { div("no"); }); // W103 W114
   });
 }
 // A component that calls itself ends
@@ -813,7 +1258,7 @@ export function Tree(depth: number) {
   ul(() => { li(() => { span(String(depth)); Tree(depth - 1); }); });
 }
 // A callback written at the top level belongs to the call it is in
-Card("Top", () => { li("orphan"); }); // W114
+Card("Top", () => { li("orphan"); }); // W103 W114
 // Optional and unknown parts are not guessed at
 export function Unknown(props: { ariaLabel: string }, slot: () => void, tag: "a" | "b") {
   a({ href: "/x", ariaLabel: "x" }, () => { slot(); });
@@ -2683,11 +3128,56 @@ function found(code: string): string[] {
 }
 
 describe("fia-analyzer reports what the runtime would warn about, at compile time", () => {
-  test("W101: $e at the top level of a module", () => {
+  test("W101: an effect that nothing owns, created directly or through what is called", () => {
     expect(found("W101")).toEqual(expected("W101"));
   });
-  test("W102: a computed that writes a signal", () => {
+  test("W101 says why nothing owns the effect, and where it is created", () => {
+    const of = (file: string, source: string): CheckProblem => {
+      const line = FIXTURES[file]!.split("\n").findIndex((l) => l.includes(source)) + 1;
+      return problems.find((p) => p.code === "W101" && basename(p.file) === file && p.line === line)!;
+    };
+    const says = (file: string, source: string): string => of(file, source).message.replace(/^\[Fia W101\] | See https:.*$/g, "");
+    const related = (file: string, source: string): string[] => (of(file, source).related ?? []).map((r) => `${basename(r.file)} ${r.message}`);
+    expect(says("owner.ts", "batch(() => { $e(log)")).toBe("$e() runs at the top level of the module, outside any owner, so nothing disposes it for you. Create it inside a component (under mount() or render()), or in root() and keep the dispose function.");
+    expect(says("owner.ts", "const theme")).toStartWith("createTheme() creates an effect at the top level of the module, outside any owner, so nothing disposes the effect for you. Call it inside a component");
+    expect(of("owner.ts", "const theme").fixes!.map((f) => f.edits.map((e) => e.text))).toEqual([["root(() => ", ")"]]);
+    expect(related("owner.ts", "follow(); // W101")).toEqual(["owner-lib.ts the effect is created here"]);
+    expect(says("owner-later.ts", "const double")).toStartWith("start() creates an effect in a computed, which owns nothing,");
+    expect(says("owner-later.ts", "const is =")).toStartWith("$e() runs in the function given to selector(), which owns nothing,");
+    expect(says("owner-later.ts", "setTimeout(start, 10)")).toStartWith("start creates an effect in a setTimeout() callback, outside any owner,");
+    expect(says("owner-later.ts", "then(() => { $e(log); }); // W101")).toStartWith("$e() runs in a .then() callback,");
+    expect(says("owner-later.ts", "button(\"Track\"")).toBe("$e() runs in an event handler, outside any owner, so nothing disposes it for you. Create the effect while the component renders, reading a signal that the handler writes, or create it in root() and keep the dispose function.");
+    expect(says("owner-lib.ts", "follow(); // W101")).toStartWith("follow() creates an effect after an await, when there is no owner any more,");
+    expect(related("owner-lib.ts", "follow(); // W101")).toEqual(["owner-lib.ts the effect is created here", "owner-lib.ts what follows this has no owner"]);
+    expect(related("owner-later.ts", "Press({ press: () => { start()")).toEqual(["owner-later.ts the effect is created here", "owner-later.ts this is what runs it"]);
+    // root() here would only hide it: one more effect for each click
+    expect(of("owner-later.ts", "button(\"Track\"").fixes ?? []).toEqual([]);
+  });
+  test("W102: a computed that writes a signal or a store, itself or through what it calls", () => {
     expect(found("W102")).toEqual(expected("W102"));
+  });
+  test("W102 names the write and the call that makes it, and what to do instead", () => {
+    const of = (source: string): CheckProblem => {
+      const line = FIXTURES["pure.ts"]!.split("\n").findIndex((l) => l.includes(source)) + 1;
+      return problems.find((p) => p.code === "W102" && p.file.endsWith("/pure.ts") && p.line === line)!;
+    };
+    const says = (source: string): string => of(source).message.replace(/^\[Fia W102\] | See https:.*$/g, "");
+    const related = (source: string): string[] => (of(source).related ?? []).map((r) => `${basename(r.file)} ${r.message}`);
+    expect(says("const inStore")).toBe("This computed writes store.name. Computeds must be pure: derive store.name with its own $(() => ...), or write it from an effect or an event handler.");
+    expect(says("const helped")).toStartWith("This computed calls save(), which writes seen.");
+    expect(related("const helped")).toEqual(["pure.ts seen is written here"]);
+    expect(related("const logged")).toEqual(["pure-lib.ts lines is written here"]);
+    expect(says("const passedOn")).toStartWith("This computed calls save(), which writes seen.");
+    expect(says("const passedName")).toStartWith("derived() runs a computed that writes seen.");
+    expect(says("const metered")).toStartWith("meter() runs a computed that writes user.name.");
+    expect(related("const metered")).toEqual(["pure-lib.ts user.name is written here", "pure-lib.ts this computed runs it"]);
+    expect(says("Show(() => { save();")).toStartWith("This function given to Show() calls save(), which writes seen. It must be pure, like a computed:");
+    // sort() is there for its result: a copy has it too
+    expect(says("const sorted")).toBe("This computed writes store.rows. Computeds must be pure: use toSorted(), which gives a new list and leaves store.rows as it is.");
+    expect(of("const sorted").fixes!.map((f) => [f.title, f.applicability, ...f.edits.map((e) => e.text)])).toEqual([["Use toSorted()", "safe", "toSorted"]]);
+    expect(of("const helped").fixes!.map((f) => f.title)).toEqual(["Take the call out"]);
+    // Nothing to take out: the write is part of an expression
+    expect(of("const passedName").fixes ?? []).toEqual([]);
   });
   test("W103: an element or control flow at the top level of a module, or an element made after rendering", () => {
     expect(found("W103")).toEqual(expected("W103"));
@@ -2696,6 +3186,16 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
     const line = 1 + FIXTURES["deferred.ts"]!.split("\n").findIndex((l) => l.includes("renderh2(); // W103"));
     const problem = problems.find((p) => p.code === "W103" && p.file.endsWith("/deferred.ts") && p.line === line)!;
     expect(problem.message).toStartWith("[Fia W103] renderh2() → h2() is created in a setTimeout() callback, which runs after rendering has ended");
+    const says = (source: string): string => {
+      const at = 1 + FIXTURES["loose.ts"]!.split("\n").findIndex((l) => l.includes(source));
+      return problems.find((p) => p.code === "W103" && basename(p.file) === "loose.ts" && p.line === at)!.message.replace(/^\[Fia W103\] | See https:.*$/g, "");
+    };
+    expect(says('card("top")')).toBe("card() → div() is created at the top level of the module, so it has no parent and is appended to document.body. Create it inside a component passed to mount(), or inside a parent element's children callback.");
+    expect(says('button("a"')).toBe("p() is created in an event handler, which runs after rendering has ended, so it has no parent and is appended to document.body. Write a signal in the handler instead, and render this from it with Show() or Each(), inside the element it belongs to.");
+    expect(says('button("d"')).toStartWith("Note() → p() is created in an event handler,");
+    expect(says('button("f"')).toStartWith("Show() is created in an event handler,");
+    expect(says('onMount(() => { p("x"); });')).toStartWith("p() is created in an onMount() callback,");
+    expect(says("p(text); // W103")).toStartWith("p() is created after an await, when rendering has ended,");
     expect(problem.related?.map((r) => `${r.line}: ${r.message}`)).toEqual([
       "7: <h2> is rendered here",
       `${line - 1}: this runs its callback after rendering has ended`,
@@ -2725,6 +3225,30 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   });
   test("W106: an effect that writes a signal it reads", () => {
     expect(found("W106")).toEqual(expected("W106"));
+  });
+  test("W106 says what is written, the call that does it, and how to read it without following it", () => {
+    const of = (source: string): CheckProblem => {
+      const line = FIXTURES["rerun.ts"]!.split("\n").findIndex((l) => l.includes(source)) + 1;
+      return problems.find((p) => p.code === "W106" && p.file.endsWith("/rerun.ts") && p.line === line)!;
+    };
+    const says = (source: string): string => of(source).message.replace(/^\[Fia W106\] | See https:.*$/g, "");
+    const related = (source: string): string[] => (of(source).related ?? []).map((r) => `${basename(r.file)} ${r.message}`);
+    const fixes = (source: string): string[][] => (of(source).fixes ?? []).map((f) => f.edits.map((e) => e.text));
+    expect(says("batch(() => { count.value = count.value + 1")).toBe("This effect writes count after reading it in the same run, so it re-runs itself. Derive the value with $(() => ...) instead, or read it with count.peek() if the effect shouldn't depend on it.");
+    expect(says("console.log(count.value); twice();")).toStartWith("This effect reads count and then calls twice(), which writes it in the same run, so it re-runs itself.");
+    expect(related("console.log(count.value); twice();")).toEqual(["rerun.ts count is read here", "rerun.ts count is written here"]);
+    expect(fixes("console.log(count.value); twice();")).toEqual([["count.peek()"]]);
+    expect(says("$e(() => { bump(); });")).toStartWith("This effect calls bump(), which reads count and then writes it, so it re-runs itself.");
+    // The read isn't in the effect: there is nothing to change here
+    expect(fixes("$e(() => { bump(); });")).toEqual([]);
+    expect(says("$e(sync);")).toStartWith("This effect runs sync, which reads shared and then writes it, so it re-runs itself.");
+    expect(related("$e(sync);")).toEqual(["rerun-lib.ts shared is read here", "rerun-lib.ts shared is written here"]);
+    // What a store holds has no peek()
+    expect(says("store.hits = store.hits + 1")).toEndWith("or read it with untrack(() => store.hits) if the effect shouldn't depend on it.");
+    expect(fixes("store.hits++;")).toEqual([["store.hits = untrack(() => store.hits) + 1"]]);
+    expect(says("store.rows.push({ id: 1")).toStartWith("This effect changes store.rows with push() after reading it in the same run");
+    expect(says("const { name } = store; store.name")).toContain("This effect writes store.name after reading it");
+    expect(fixes("const { name } = store; store.name")).toEqual([]);
   });
   test("W109: a discarded Result or Promise<Result>", () => {
     expect(found("W109")).toEqual(expected("W109"));
