@@ -1272,6 +1272,15 @@ const RULES: readonly RuleDef[] = [
       }
     },
   },
+  {
+    code: "W264", id: "password-manager", wcag: "3.3.8", level: "AA",
+    title: "Password managers can fill in passwords",
+    check(ctx) {
+      each(ctx, (el) => tag(el) === "input" && attr(el, "type")?.toLowerCase() === "password" && attr(el, "autocomplete")?.trim().toLowerCase() === "off", (el) => {
+        ctx.report(el, 'has autocomplete="off", which asks browsers and password managers not to fill it in, so people have to remember and type the password. Use "current-password", or "new-password" where people choose one.');
+      });
+    },
+  },
 ];
 
 /** `a, b or c`. */

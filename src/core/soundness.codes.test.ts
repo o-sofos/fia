@@ -128,6 +128,13 @@ const GATES: Readonly<Record<string, Gate>> = {
   W256: { by: "check", note: "For a modal `role: \"dialog\"`, and a `dialog` opened with `open`, when nothing in the component moves focus or handles Escape." },
   W257: { by: "check", note: "When the field and its error follow the same signal, or the field points at an `alert`." },
   W258: { by: "check", note: "For messages that are only text, after a submit, a timer or something awaited." },
+  W259: { by: "check", note: "For a handler that stops Tab every time, when it doesn't look at Shift and nothing handles Escape." },
+  W260: { by: "check", note: "For a delay written in the source, when nothing can stop the timer. A message that is only text isn't reported." },
+  W261: { by: "check", note: "For an interval of 30 seconds or less that makes the next value from the last one, and a `video` with `autoplay` and `loop`. A clock and a countdown aren't reported." },
+  W262: { by: "check", note: "When one finger does nothing in the handler, and no button or key makes the same change." },
+  W263: { by: "check", note: "For `location`, `history`, `window.open()`, and forms no handler keeps on the page. A field with `ariaDescribedBy` isn't reported: it may say so." },
+  W264: { by: "check", note: "The audit reports `autocomplete: \"off\"` on a password." },
+  W265: { by: "check", note: "For a tooltip, menu, dialog or list, or something with `position: \"absolute\"` or `\"fixed\"` in its own `style`." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
   P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
 };

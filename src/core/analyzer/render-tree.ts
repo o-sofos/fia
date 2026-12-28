@@ -219,6 +219,8 @@ export interface Scenario {
   readonly type: string;
   /** The key pressed, with no modifier; any key when undefined. */
   readonly key?: string;
+  /** The event's list of touches: an object with a `length`; not known when undefined. */
+  readonly touches?: Value;
   /** The element the event starts on; `page`: none the project knows. */
   readonly target?: Spotted | "page";
   /** The element with the handler. */
@@ -246,6 +248,23 @@ export interface Act {
   readonly fromCaller: boolean;
   /** Whether a true-or-false state of the app decides if it happens. */
   readonly optional: boolean;
+  /** Whether it happens on every run. */
+  readonly sure: boolean;
+  /** The timer the handler starts that does it, when one does. */
+  readonly after?: Timer;
+}
+
+/** A call of `setTimeout()` or `setInterval()`. */
+export interface Timer {
+  readonly name: "setTimeout" | "setInterval";
+  readonly call: CallNode;
+  readonly file: TreeFile;
+  readonly frame: Frame | undefined;
+  readonly handlers: readonly Closure[];
+  /** Milliseconds, when the source fixes them. */
+  readonly delay: number | undefined;
+  /** Whether it is started on every run. */
+  readonly sure: boolean;
 }
 
 /** A signal, or a property of a store: what a handler's `write` changes. */
@@ -522,6 +541,11 @@ export class Interpreter {
   /** Listeners on `document` and `window` added while rendering the last root. */
   readonly pageListeners: { readonly type: string; readonly handlers: readonly Closure[]; readonly frame: Frame | undefined }[] = [];
 
+  /** Timers started while rendering the last root. */
+  readonly timers: Timer[] = [];
+  /** The timer whose callback runs now, while a handler is run. */
+  private waiting: Timer | undefined;
+
   constructor(K: TsSyntaxKind, files: ReadonlyMap<string, TreeFile>) {
     this.K = K;
     this.files = files;
@@ -532,6 +556,7 @@ export class Interpreter {
     const out: RenderNode[] = [];
     this.reset();
     this.pageListeners.length = 0;
+    this.timers.length = 0;
     const env = new Env(undefined);
     for (const p of fn.parameters) this.bindUnknown(file, p, env);
     this.runBody({ file, node: fn, env: undefined }, env, out);
@@ -543,6 +568,7 @@ export class Interpreter {
     const out: RenderNode[] = [];
     this.reset();
     this.pageListeners.length = 0;
+    this.timers.length = 0;
     const statements: TsNode[] = [];
     file.file.forEachChild((n) => { statements.push(n); });
     this.runStatements(file, statements, new Env(undefined), out);
@@ -603,6 +629,7 @@ export class Interpreter {
     this.frame = undefined;
     this.tracing = undefined;
     this.scenario = undefined;
+    this.waiting = undefined;
     this.visited.clear();
     for (const v of visited) this.visited.add(v);
     this.executed.clear();
@@ -925,7 +952,8 @@ export class Interpreter {
         if (key !== undefined) taken.add(key);
         this.bind(file, el, key === undefined ? UNKNOWN : this.property(v, key), env, out);
       } else {
-        this.bind(file, el, el.dotDotDotToken === undefined && v.k === "arr" ? v.item : UNKNOWN, env, out);
+        const i = (name as PatternNode).elements.indexOf(el);
+        this.bind(file, el, el.dotDotDotToken !== undefined ? UNKNOWN : v.k === "arr" ? v.item : v.k === "obj" && v.props.has("length") ? this.property(v, String(i)) : UNKNOWN, env, out);
       }
     }
   }
@@ -1122,7 +1150,7 @@ export class Interpreter {
           for (const name of object.props.keys()) this.tracing?.keys.add(name);
           if (key.k === "str" && !object.open) return oneOf([...[...object.props.values()].map((p) => p.value), UNDEFINED]);
         }
-        const v = key.k === "lit" && typeof key.v === "string" ? this.property(object, key.v) : object.k === "arr" ? oneOf([object.item, UNDEFINED]) : UNKNOWN;
+        const v = key.k === "lit" && (typeof key.v === "string" || (typeof key.v === "number" && object.k === "obj")) ? this.property(object, String(key.v)) : object.k === "arr" ? oneOf([object.item, UNDEFINED]) : UNKNOWN;
         return this.refine(file, node, v);
       }
       case K.ConditionalExpression: {
@@ -1218,6 +1246,7 @@ export class Interpreter {
       const equal = this.compares(left, right);
       return equal === undefined ? BOOLEAN : lit(equal === (op === K.EqualsEqualsEqualsToken || op === K.EqualsEqualsToken));
     }
+    if (op === K.AsteriskToken && left.k === "lit" && right.k === "lit" && typeof left.v === "number" && typeof right.v === "number") return lit(left.v * right.v);
     if (op === K.CommaToken) return right;
     return file.types.get(n) ?? UNKNOWN;
   }
@@ -1303,7 +1332,7 @@ export class Interpreter {
     if (kind === "write" && this.given !== undefined && value !== undefined && this.sure && !this.optional && target.key !== "" && target.key === this.given.state.key) this.given.value = value;
     const made = value?.k === "str" ? value.made : undefined;
     const source = made !== undefined ? this.origin(made.file, made.node, made.frame).key : from !== undefined && from.kind !== this.K.SpreadElement ? this.origin(file, from, this.frame).key : undefined;
-    this.tracing.acts.push({ kind, key: target.key, on, prop, value, source, node, file, fromCaller: target.fromCaller, optional: this.optional });
+    this.tracing.acts.push({ kind, key: target.key, on, prop, value, source, node, file, fromCaller: target.fromCaller, optional: this.optional, sure: this.sure, ...(this.waiting !== undefined ? { after: this.waiting } : {}) });
   }
 
   /** Note a call of a function that is declared, but not shown: `declare function save(): void`. */
@@ -1373,7 +1402,21 @@ export class Interpreter {
       const at = object !== undefined ? this.origin(file, object, this.frame) : { key: "", fromCaller: false };
       this.act("call", call, file, { key: `${at.key}.${name}`, fromCaller: at.fromCaller }, receiver, name, args[0], call.arguments[0]);
     }
-    if (!ITERATING.has(name)) for (const a of args) if (a.k === "fn") this.callback(a, [], call, file, []);
+    if (ITERATING.has(name)) return;
+    const { waiting } = this;
+    this.waiting = this.timerOf(file, call, name, args) ?? waiting;
+    for (const a of args) if (a.k === "fn") this.callback(a, [], call, file, []);
+    this.waiting = waiting;
+  }
+
+  /** The timer a call starts, if it is one. */
+  private timerOf(file: TreeFile, call: CallNode, name: string, args: readonly Value[]): Timer | undefined {
+    if (name !== "setTimeout" && name !== "setInterval") return undefined;
+    const [handler, delay] = args;
+    return {
+      name, call, file, frame: this.frame, sure: this.sure && !this.optional, handlers: handler !== undefined ? alternatives(handler).flatMap((a) => (a.k === "fn" ? [a.fn] : [])) : [],
+      delay: delay === undefined ? 0 : delay.k === "lit" && typeof delay.v === "number" ? delay.v : undefined,
+    };
   }
 
   private propertyKey(file: TreeFile, name: TsNode): string | undefined {
@@ -1451,6 +1494,7 @@ export class Interpreter {
           if (/^(?:ctrl|meta|alt)Key$/.test(key)) return pressed !== undefined ? lit(false) : BOOLEAN;
           if (/^(?:repeat|isComposing|defaultPrevented)$/.test(key) && pressed !== undefined) return lit(false);
           if (key === "button") return lit(0);
+          if ((key === "touches" || key === "targetTouches") && this.scenario.touches !== undefined) return this.scenario.touches;
         }
         if (key === "relatedTarget") return oneOf([{ k: "dom", from: "related", selector: undefined }, lit(null)]);
         return UNKNOWN;
@@ -1477,6 +1521,10 @@ export class Interpreter {
     if (key === "parentElement" || key === "parentNode") {
       const [parent] = at.ancestors;
       return parent !== undefined ? { ...object, from: "closest", at: { el: parent, ancestors: at.ancestors.slice(1) } } : UNKNOWN;
+    }
+    if (key === "form") {
+      const i = at.ancestors.findIndex((a) => a.tag === "html:form");
+      return i >= 0 ? { ...object, from: "closest", at: { el: at.ancestors[i]!, ancestors: at.ancestors.slice(i + 1) } } : UNKNOWN;
     }
     if (this.tracing !== undefined && object.from === "target" && key !== "className") this.tracing.raw = true;
     const open = at.el.open || at.el.escaped;
@@ -2031,6 +2079,8 @@ export class Interpreter {
   private deferred(file: TreeFile, call: CallNode, name: string, args: readonly Value[], out: RenderNode[]): void {
     const count = DEFERRING.get(name) ?? 0;
     const passed = name === "setTimeout" || name === "setInterval" ? args.slice(2) : name === "requestAnimationFrame" ? [NUMBER] : name === "then" || name === "catch" ? [UNKNOWN] : [];
+    const started = this.settling ? undefined : this.timerOf(file, call, name, args);
+    if (started !== undefined) this.timers.push(started);
     const body: RenderNode[] = [];
     const { late, timer } = this;
     this.late = true;

@@ -233,6 +233,9 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W253](../errors.md#w253), [W254](../errors.md#w254) | a control that doesn't say whether it is on, or says it is disabled and still acts |
 | [W255](../errors.md#w255), [W256](../errors.md#w256) | a button that takes focus with it when it goes, a dialog that doesn't take focus or close on Escape |
 | [W257](../errors.md#w257), [W258](../errors.md#w258) | an error its field doesn't point at, a message no screen reader reads out |
+| [W259](../errors.md#w259), [W260](../errors.md#w260), [W261](../errors.md#w261) | Tab that doesn't leave an element, a timer that leaves the page or takes a control away, something that moves and can't be paused |
+| [W262](../errors.md#w262), [W263](../errors.md#w263) | a gesture for two fingers only, a field that leaves the page or sends the form on focus or change |
+| [W264](../errors.md#w264), [W265](../errors.md#w265) | a password that can't be pasted or filled in, something shown on hover that Escape doesn't close |
 | [W222](../errors.md#w222), [W224](../errors.md#w224) | a style in the source that removes the focus outline, or makes text unreadable |
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |

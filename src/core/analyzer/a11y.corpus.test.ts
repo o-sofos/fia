@@ -118,7 +118,7 @@ export function ViewportText() { p("Hello", { style: { fontSize: "2vw" } }); }
 export function FixedWidth() { div({ style: { width: "1200px" } }, () => { p("Wide text"); }); }
 /** 1.4.12 Text that is cut off when it grows · gap: css */
 export function CutOff() { p("A long paragraph that wraps when people raise the text spacing or size.", { style: { height: "20px", overflow: "hidden" } }); }
-/** 1.4.13 A tooltip Escape doesn't close · gap: handlers */
+/** 1.4.13 A tooltip Escape doesn't close · W265 */
 export function StuckTooltip() {
   button("Info", { ariaDescribedBy: "tip", onmouseenter: () => { open.value = true; }, onmouseleave: () => { open.value = false; }, onfocus: () => { open.value = true; }, onblur: () => { open.value = false; }, onclick: save });
   div({ id: "tip", role: "tooltip", hidden: $(() => !open.value), textContent: "Prices include VAT" });
@@ -132,7 +132,7 @@ export function HoverMenu() { style(".sub { display: none } .item:hover .sub { d
 export function ClickableDiv() { div({ onclick: save, textContent: "Save" }); }
 /** 2.1.1 A box only a pointer can scroll · W252 */
 export function ScrollBox() { div({ style: { overflow: "auto", height: "100px" } }, () => { for (let i = 0; i < 40; i++) p("Line"); }); }
-/** 2.1.2 Tab never leaves the field · gap: handlers */
+/** 2.1.2 Tab never leaves the field · W259 */
 export function TabTrap() { textarea({ ariaLabel: "Code", onkeydown: (e) => { if (e.key === "Tab") { e.preventDefault(); query.value += "  "; } } }); }
 /** 2.4.3 Tab stops at plain text · gap: review */
 export function StopAtText() { p("Just text", { tabIndex: 0 }); }
@@ -141,13 +141,15 @@ export function AccessKey() {
   // @ts-expect-error - access keys clash with those of browsers and screen readers
   button("Save", { accessKey: "s", onclick: save });
 }
-/** 2.2.1 A message that is gone after three seconds · gap: handlers */
+/** 2.2.1 An Undo that is gone after five seconds · W260 */
+export function UndoToast() { button("Delete", () => { save(); open.value = true; setTimeout(() => { open.value = false; }, 5000); }); div({ role: "status" }, () => { Show(open, () => { p("Deleted"); button("Undo", save); }); }); }
+/** 2.2.1 A message that is gone after three seconds · gap: review */
 export function ShortMessage() { div({ role: "status" }, () => { Show(open, () => { p("Saved"); setTimeout(() => { open.value = false; }, 3000); }); }); }
-/** 2.2.1 A timer that leaves the page · gap: handlers */
+/** 2.2.1 A timer that leaves the page · W260 */
 export function TimedRedirect() { setTimeout(() => { location.href = "/logged-out"; }, 60000); p("Hi"); }
-/** 2.2.2 A carousel nobody can pause · gap: handlers */
+/** 2.2.2 A carousel nobody can pause · W261 */
 export function Carousel() { setInterval(() => { index.value = index.value + 1; }, 4000); p($(() => `Slide ${index.value}`)); }
-/** 2.2.2 A video in a loop, with no controls · gap: handlers */
+/** 2.2.2 A video in a loop, with no controls · W261 */
 export function LoopingVideo() { video({ src: "/bg.mp4", autoplay: true, muted: true, loop: true }); }
 /** 2.2.2 An animation that never ends · gap: css */
 export function EndlessAnimation() { style("@keyframes spin { to { rotate: 360deg } } .x { animation: spin 1s linear infinite }"); p("Moving text", { class: "x" }); }
@@ -184,7 +186,7 @@ export function NoFocusAnywhere() { style("*:focus { outline: none }"); button("
 export function NoOutlineRule() { style("button { outline: none }"); button("Save", save); }
 /** 2.4.11 A bar over what has focus · gap: css */
 export function CoveredFocus() { header({ style: { position: "fixed", top: 0, height: "80px" } }, () => { p("Shop"); }); a("/a", "Shoes"); }
-/** 2.5.1 Only a pinch zooms · gap: handlers */
+/** 2.5.1 Only a pinch zooms · W262 */
 export function PinchOnly() { div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { if (e.touches.length === 2) zoom(e.touches[0]!.clientX); } }); }
 /** 2.5.8 A target of 16 pixels · gap: css */
 export function SmallTarget() { button({ ariaLabel: "Close", style: { width: "16px", height: "16px", padding: 0 }, onclick: save }, () => { svg({ ariaHidden: true }); }); }
@@ -193,21 +195,23 @@ export function SmallTarget() { button({ ariaLabel: "Close", style: { width: "16
 
 /** 3.1.2 Greek on an English page · gap: review */
 export function OtherLanguage() { html({ lang: "en" }, () => { head(() => { title("Shop"); }); body(() => { main(() => { h1("Shop"); p("Καλώς ήρθατε στο κατάστημά μας"); }); }); }); }
-/** 3.2.1 Focus leaves the page · gap: handlers */
+/** 3.2.1 Focus leaves the page · W263 */
 export function FocusLeaves() { label("City", { htmlFor: "leave" }); input({ id: "leave", type: "text", onfocus: () => { location.href = "/pick"; } }); }
-/** 3.2.2 A choice leaves the page · gap: handlers */
+/** 3.2.2 A choice leaves the page · W263 */
 export function ChoiceLeaves() { label("Country", { htmlFor: "go" }); select({ id: "go", onchange: (e) => { location.href = `/${e.currentTarget.value}`; } }, () => { option("Greece", { value: "gr" }); option("France", { value: "fr" }); }); }
-/** 3.2.2 A tick sends the form · gap: handlers */
-export function TickSends() { form({ onsubmit: (e) => { e.preventDefault(); save(); } }, () => { label(() => { input({ type: "checkbox", onchange: (e) => { e.currentTarget.form?.requestSubmit(); } }); span("I agree"); }); }); }
+/** 3.2.2 A tick sends the form · W263 */
+export function TickSends() { form({ action: "/agree", method: "post" }, () => { label(() => { input({ type: "checkbox", name: "agree", onchange: (e) => { e.currentTarget.form?.requestSubmit(); } }); span("I agree"); }); }); }
+/** 3.2.2 A tick saves, and the page stays · correct */
+export function TickSaves() { form({ onsubmit: (e) => { e.preventDefault(); save(); } }, () => { label(() => { input({ type: "checkbox", onchange: (e) => { e.currentTarget.form?.requestSubmit(); } }); span("I agree"); }); }); }
 /** 3.3.1 An error its field doesn't point at · W257 */
 export function LooseError() { label("Email", { htmlFor: "loose" }); input({ id: "loose", type: "email", autocomplete: "email", ariaInvalid: open }); Show(open, () => { p("Enter a valid email", { role: "alert" }); }); }
 /** 3.3.1 An error, and a field that never says it is wrong · W257 */
 export function NeverInvalid() { label("Email", { htmlFor: "never" }); input({ id: "never", type: "email", autocomplete: "email", ariaDescribedBy: "never-err" }); p($(() => (open.value ? "Enter a valid email" : "")), { id: "never-err", role: "alert" }); }
 /** 3.3.2 A star says it is required, the field doesn't · gap: review */
 export function StarOnly() { label("Name *", { htmlFor: "star" }); input({ id: "star", type: "text", autocomplete: "name" }); }
-/** 3.3.8 A password can't be pasted · gap: handlers */
+/** 3.3.8 A password can't be pasted · W264 */
 export function NoPaste() { label("Password", { htmlFor: "paste" }); input({ id: "paste", type: "password", autocomplete: "current-password", onpaste: (e) => { e.preventDefault(); } }); }
-/** 3.3.8 A password that password managers leave alone · gap: handlers */
+/** 3.3.8 A password that password managers leave alone · W264 */
 export function NoPasswordManager() { label("Password", { htmlFor: "manager" }); input({ id: "manager", type: "password", autocomplete: "off" }); }
 
 // ── 4.1: what assistive technology is told ───────────────────────────────────
@@ -362,6 +366,11 @@ describe("accessibility corpus: what each mistake is caught by", () => {
   test("correct code passes", () => {
     const wrong = CASES.filter((c) => c.caught === "correct").filter((c) => codesOf(c).length > 0);
     expect(wrong.map((c) => `${c.name}: ${codesOf(c).join(" ")}`)).toEqual([]);
+  });
+  test("W263 leaves a field alone that only changes the hash: the page stays", async () => {
+    const page = (to: string): string => `import { label, option, select } from "fia";\nexport function Tabs() { label("Tab", { htmlFor: "tab" }); select({ id: "tab", onchange: (e) => { ${to} = e.currentTarget.value; } }, () => { option("One", { value: "1" }); }); }\n`;
+    const [hash, href] = await Promise.all([analyze({ "app.ts": page("location.hash") }), analyze({ "app.ts": page("location.href") })]);
+    expect([hash.map((p) => p.code), href.map((p) => p.code)]).toEqual([[], ["W263"]]);
   });
   test("W242 leaves #names alone in an app that reads the hash itself", async () => {
     const page = `import { a, body, h1, head, html, main, title } from "fia";\nexport function Page() { html({ lang: "en" }, () => { head(() => { title("Shop"); }); body(() => { main(() => { h1("Shop"); a("#about", "About"); }); }); }); }\n`;

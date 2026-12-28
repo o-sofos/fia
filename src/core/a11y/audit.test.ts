@@ -775,4 +775,9 @@ describe("audit: gaps axe-core covers", () => {
     expect(page('<label>Name <input readonly aria-readonly="false"></label>')).toEqual(["W254"]);
     expect(page('<label>Name <input required aria-required="true"></label><label>City <input aria-required="false"></label>')).toEqual([]);
   });
+  test("W264: a password that password managers leave alone", () => {
+    expect(page('<label>Password <input type="password" autocomplete="off"></label>')).toEqual(["W264"]);
+    expect(page('<label>Password <input type="password" autocomplete="current-password"></label>')).toEqual([]);
+    expect(page('<label>Coupon <input type="text" autocomplete="off"></label>')).toEqual([]);
+  });
 });

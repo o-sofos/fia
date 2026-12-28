@@ -189,6 +189,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W251](../errors.md#w251) | `alt-repeats-text` | 1.1.1, best practice | Alt text doesn't repeat the text next to it |
 | [W252](../errors.md#w252) | `scroll-focus` | 2.1.1 A | A keyboard can scroll what scrolls |
 | [W254](../errors.md#w254) | `aria-conflict` | 4.1.2 A | ARIA doesn't contradict the element |
+| [W264](../errors.md#w264) | `password-manager` | 3.3.8 AA | Password managers can fill in passwords |
 
 These depend on what a handler does, which the rendered page doesn't show. `fia-analyzer` reads it from the source:
 
@@ -205,6 +206,13 @@ These depend on what a handler does, which the rendered page doesn't show. `fia-
 | [W256](../errors.md#w256) | 2.4.3 A | Dialogs take focus and close on Escape |
 | [W257](../errors.md#w257) | 3.3.1 A | A field says when it is wrong, and points at its error |
 | [W258](../errors.md#w258) | 4.1.3 AA | Messages that come up are read out |
+| [W259](../errors.md#w259) | 2.1.2 A | Tab leaves every element |
+| [W260](../errors.md#w260) | 2.2.1 A | No timer leaves the page, or takes a control away |
+| [W261](../errors.md#w261) | 2.2.2 A | What moves by itself can be paused |
+| [W262](../errors.md#w262) | 2.5.1 A | What two fingers do, a button does too |
+| [W263](../errors.md#w263) | 3.2.1 and 3.2.2 A | Focus and changes don't leave the page |
+| [W264](../errors.md#w264) | 3.3.8 AA | Passwords can be pasted and filled in |
+| [W265](../errors.md#w265) | 1.4.13 AA | What shows on hover can be closed and pointed at |
 
 It also reports the words a quick fix left for you to replace, which on the page look like any other text:
 

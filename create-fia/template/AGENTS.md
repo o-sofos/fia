@@ -102,6 +102,12 @@ is the click handler — use `button(props, () => ...)` for child elements.
   and `ariaDescribedBy` pointing at its error (`W257`). Put messages in a
   `role: "status"` (or `"alert"`) element that is always rendered, with the
   `Show` inside it (`W258`).
+- Leave people their time and their keys. Never stop Tab without a way out
+  (`W259`), leave the page or take away a control on a timer (`W260`), or move
+  things nobody can pause (`W261`). Navigate or send a form from a button, not
+  from `onfocus` or `onchange` (`W263`). A pinch has buttons too (`W262`).
+  Passwords can be pasted and have `autocomplete: "current-password"` or
+  `"new-password"` (`W264`). Escape closes what hovering shows (`W265`).
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).

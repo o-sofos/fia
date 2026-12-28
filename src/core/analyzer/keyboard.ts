@@ -15,7 +15,7 @@ import { bubbles } from "./event-data";
 import { deliver, focusable, listenersOf, present, startsOn, stopsOf, type Listener, type Place } from "./event-rules";
 import { formatTag } from "./nesting";
 import { hidden, rolesOf, type Names } from "./names";
-import { alternatives, type Act, type Closure, type HandlerStep, type Interpreter, type RenderElement, type Scenario, type Spotted, type Trace, type TreeFile, type Value } from "./render-tree";
+import { alternatives, lit, type Act, type Closure, type HandlerStep, type Interpreter, type RenderElement, type Scenario, type Spotted, type Trace, type TreeFile, type Value } from "./render-tree";
 import { closest, current, matches, parseSelector } from "./selectors";
 import type { TsNode } from "./analyzer";
 import type { Hint } from "./fixes";
@@ -62,6 +62,7 @@ const EMPTY = new Set(["ul", "ol", "menu", "dl", "table", "tbody", "thead", "tfo
 const KEY_NAMES: Readonly<Record<string, string>> = { " ": "Space", ArrowDown: "Down", ArrowUp: "Up", ArrowLeft: "Left", ArrowRight: "Right" };
 const keyName = (k: string): string => KEY_NAMES[k] ?? k;
 
+const TOUCH = new Set(["touchstart", "touchmove", "touchend", "gesturestart", "gesturechange", "gestureend"]);
 /** A change a keyboard can make: by which handler, and what else happens with it. */
 interface Way {
   readonly start: Place | undefined;
@@ -197,7 +198,7 @@ function merge(traces: readonly Trace[], l: Listener, interpreter: Interpreter):
   if (l.known) { all.lost = traces.some((t) => t.lost); return all; }
   const { node, file } = l.spot;
   const from = interpreter.origin(file, node, l.place.el.frame);
-  all.acts.push({ kind: "call", key: from.key, on: undefined, prop: "", value: undefined, source: undefined, node, file, fromCaller: from.fromCaller, optional: false });
+  all.acts.push({ kind: "call", key: from.key, on: undefined, prop: "", value: undefined, source: undefined, node, file, fromCaller: from.fromCaller, optional: false, sure: true });
   return all;
 }
 
@@ -355,6 +356,7 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
   }
   drop();
   drag();
+  pinch();
   roles();
   widgets();
 
@@ -452,6 +454,24 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
   function withoutDrag(act: Act): boolean {
     return native(act) || keyboardWays().some((w) => w.trace.acts.some((b) => sameAct(act, b))) ||
       listeners.some((m) => m.type === "click" && handlers.reach(m).some((p) => handlers.run(m, p).acts.some((b) => sameAct(act, b))));
+  }
+
+  /** W262: two fingers are the only way to do it. */
+  function pinch(): void {
+    const done = new Set<RenderElement>();
+    for (const l of listeners) {
+      const { el } = l.place;
+      if (!TOUCH.has(l.type) || !inTree(l) || done.has(el) || !l.known) continue;
+      const { node, file } = l.spot;
+      const one: Value = { k: "obj", open: false, props: new Map([["length", { value: lit(1), node, file }], ["0", { value: { k: "obj", open: true, props: new Map() }, node, file }]]) };
+      const alone = l.handlers.map((h) => interpreter.play(h, { ...scenario(l.type, l.place, l.place, undefined), touches: one }, el.frame));
+      if (!l.type.startsWith("gesture") && alone.some((t) => t.lost || t.acts.length > 0)) continue;
+      const acts = handlers.run(l, l.place).acts.filter((a) => a.kind === "write" || a.kind === "call" || a.kind === "look");
+      // What it keeps for itself between two moves, like the distance of the fingers, is no change
+      if (acts.length === 0 || acts.some((a) => a.key !== "" && withoutDrag(a))) continue;
+      done.add(el);
+      add("W262", el, (say) => `Only two fingers can do what the ${l.name} on ${say(el)} does, which people who use one finger, a mouse or a head pointer can't. Add buttons that do the same: Zoom in and Zoom out.${wcag("2.5.1")}`, settled(l));
+    }
   }
 
   /** W247: dropping is the only way to do it. */

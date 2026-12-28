@@ -104,6 +104,13 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W256](#w256) | `fia-analyzer` | For a modal `role: "dialog"`, and a `dialog` opened with `open`, when nothing in the component moves focus or handles Escape. |
 | [W257](#w257) | `fia-analyzer` | When the field and its error follow the same signal, or the field points at an `alert`. |
 | [W258](#w258) | `fia-analyzer` | For messages that are only text, after a submit, a timer or something awaited. |
+| [W259](#w259) | `fia-analyzer` | For a handler that stops Tab every time, when it doesn't look at Shift and nothing handles Escape. |
+| [W260](#w260) | `fia-analyzer` | For a delay written in the source, when nothing can stop the timer. A message that is only text isn't reported. |
+| [W261](#w261) | `fia-analyzer` | For an interval of 30 seconds or less that makes the next value from the last one, and a `video` with `autoplay` and `loop`. A clock and a countdown aren't reported. |
+| [W262](#w262) | `fia-analyzer` | When one finger does nothing in the handler, and no button or key makes the same change. |
+| [W263](#w263) | `fia-analyzer` | For `location`, `history`, `window.open()`, and forms no handler keeps on the page. A field with `ariaDescribedBy` isn't reported: it may say so. |
+| [W264](#w264) | `fia-analyzer` | The audit reports `autocomplete: "off"` on a password. |
+| [W265](#w265) | `fia-analyzer` | For a tooltip, menu, dialog or list, or something with `position: "absolute"` or `"fixed"` in its own `style`. |
 | [P301](#p301) | `fia-analyzer` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -1511,3 +1518,117 @@ div({ role: "status" }, () => { Show(saved, () => p("Saved")); });
 ```
 
 It is reported for a message that is only text and comes up after a form is sent, or after something was waited for, and for a `status` that is added together with its text. It isn't reported when the component moves focus, because people then hear what focus lands on.
+
+### W259
+
+**Tab doesn't leave an element** (WCAG 2.1.2). Tab is how people who use a keyboard move on. A handler that calls `preventDefault()` on it, to indent code for example, keeps them there. Let Escape give Tab back, and say so next to the field:
+
+```ts
+const code = $(Mut(""));
+const indents = $(Mut(true));
+label("Code", { htmlFor: "code" });
+textarea({
+  id: "code", ariaDescribedBy: "code-help",
+  onfocus: () => { indents.value = true; },
+  onkeydown: (e) => {
+    if (e.key === "Escape") indents.value = false;
+    if (e.key === "Tab" && indents.value) { e.preventDefault(); code.value += "  "; }
+  },
+});
+p("Tab indents. Press Escape, then Tab, to move on.", { id: "code-help" });
+```
+
+A handler that moves focus itself, like one that keeps it inside a dialog, isn't reported.
+
+### W260
+
+**A timer leaves the page, or takes a control away** (WCAG 2.2.1). People who read with a screen reader, type with one hand or were called away need more time than you do. When the page reloads or goes elsewhere after five minutes, their work is gone. When "Undo" is there for five seconds, they never reach it. Leave a message with a control in it until people close it, and let them ask for more time:
+
+```ts
+const asks = $(Mut(false));
+const leave = () => { location.href = "/signed-out"; };
+let timer = setTimeout(leave, 20 * 60_000);
+setTimeout(() => { asks.value = true; }, 18 * 60_000);
+div({ role: "alert" }, () => {
+  Show(asks, () => p("You will be signed out in 2 minutes."));
+});
+button("Stay signed in", () => { clearTimeout(timer); timer = setTimeout(leave, 20 * 60_000); asks.value = false; });
+```
+
+A timer that something else than `onCleanup` can clear isn't reported, nor one of 20 hours or more, nor a redirect in less than a second.
+
+### W261
+
+**Something moves by itself and can't be stopped** (WCAG 2.2.2). Slides that change every few seconds, blinking text and a video in a loop pull the eyes away from what people try to read, and some can't read on at all. Give them a button that pauses it:
+
+```ts
+const slide = $(Mut(0));
+const paused = $(Mut(false));
+const timer = setInterval(() => { if (!paused.value) slide.value = (slide.value + 1) % 3; }, 6000);
+onCleanup(() => clearInterval(timer));
+button("Pause", { ariaPressed: paused, onclick: () => { paused.value = !paused.value; } });
+p($(() => `Slide ${slide.value + 1} of 3`));
+```
+
+A `video()` that starts by itself and loops needs `controls: true`, or a button that calls `pause()`.
+
+### W262
+
+**Only two fingers can do it** (WCAG 2.5.1). A pinch or a two-finger turn is impossible with a mouse, a head pointer or one finger. Keep the gesture, and add buttons that make the same change:
+
+```ts
+const zoom = $(Mut(1));
+div({
+  role: "img", ariaLabel: "Map of the centre",
+  ontouchmove: (e) => { if (e.touches.length === 2) zoom.value = Math.abs(e.touches[0]!.clientX - e.touches[1]!.clientX) / 100; },
+});
+button("Zoom in", () => { zoom.value += 0.5; });
+button("Zoom out", () => { zoom.value -= 0.5; });
+```
+
+### W263
+
+**A field leaves the page, or sends the form, on focus or change** (WCAG 3.2.1 and 3.2.2). In a closed `select()`, arrow keys change the choice at each press on some systems, so people who use a keyboard end up at the first country in the list. On focus it is worse: they can't Tab past the field. Let the field hold the choice, and a button act on it:
+
+```ts
+const country = $(Mut("/gr"));
+label("Country", { htmlFor: "country" });
+select({ id: "country", onchange: (e) => { country.value = e.currentTarget.value; } }, () => {
+  option("Greece", { value: "/gr" });
+  option("France", { value: "/fr" });
+});
+button("Go", () => { location.href = country.value; });
+```
+
+A form whose `onsubmit` calls `preventDefault()` saves without leaving the page, so sending it on a change isn't reported.
+
+### W264
+
+**A password can't be pasted or filled in** (WCAG 3.3.8). Remembering a password and typing it without a mistake is a memory test, and many people can't pass it. Password managers do it for them, unless `onpaste` stops them or `autocomplete: "off"` asks them to stay away. Name what the field wants instead:
+
+```ts
+label("Password", { htmlFor: "password" });
+input({ id: "password", type: "password", autocomplete: "current-password" });
+```
+
+Use `"new-password"` where people choose one, which makes the manager offer a strong one.
+
+### W265
+
+**Something shown on hover is in the way, or out of reach** (WCAG 1.4.13). People who zoom in see a small part of the page, and a tooltip may cover all of it. They must be able to close it with Escape, without moving the pointer, and to move the pointer onto it to read it. Put the handlers around both the control and what it shows:
+
+```ts
+declare function pay(): void; // @hide
+const tip = $(Mut(false));
+const show = () => { tip.value = true; };
+const hide = () => { tip.value = false; };
+div({ onmouseenter: show, onmouseleave: hide }, () => {
+  button("Total", {
+    ariaDescribedBy: "vat", onclick: pay, onfocus: show, onblur: hide,
+    onkeydown: (e) => { if (e.key === "Escape") hide(); },
+  });
+  div({ id: "vat", role: "tooltip", hidden: $(() => !tip.value), textContent: "With 24% VAT" });
+});
+```
+
+With `popover: "auto"`, the browser closes it on Escape.

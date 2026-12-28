@@ -917,6 +917,104 @@ export function Never(props: { label?: string }) { button({ ariaLabel: props.lab
 export function NoOne() { input({ type: "text" }); } // W205
 export function Both() { NoOne(); }
 `,
+  "limits.ts": `
+import { $, $e, Each, Match, Mut, Show, a, button, div, form, h2, img, input, label, li, onCleanup, option, p, progress, section, select, span, textarea, ul, video } from "fia";
+declare function save(): void;
+declare function ago(d: Date): string;
+declare function zoom(n: number): void;
+declare const images: string[];
+const open = $(Mut(false));
+const index = $(Mut(0));
+const query = $(Mut(""));
+const paused = $(Mut(false));
+const tick = $(Mut(0));
+const left = $(Mut(30));
+const LIMIT = 10_000;
+// What people can't leave, stop or do
+export function AllKeysStopped() { label("Pin", { htmlFor: "a1" }); input({ id: "a1", type: "text", onkeydown: (e) => { e.preventDefault(); query.value += e.key; } }); } // W259
+export function SwitchTab() { textarea({ ariaLabel: "Code", onkeydown: (e) => { switch (e.key) { case "Tab": e.preventDefault(); query.value += "\\t"; break; } } }); } // W259
+export function TabRangeText() { textarea({ ariaLabel: "Code", onkeydown: (e) => { if (e.key !== "Tab") return; e.preventDefault(); e.currentTarget.setRangeText("  "); } }); } // W259
+export function TabAround() { div({ onkeydown: (e) => { if (e.code === "Tab") e.preventDefault(); } }, () => { button("Save", save); }); } // W259
+export function MountRedirect() { $e(() => { const t = setTimeout(() => location.assign("/bye"), 5 * 60 * 1000); onCleanup(() => clearTimeout(t)); }); p("Hi"); } // W260
+export function AutoReload() { setInterval(() => location.reload(), 60_000); p("Scores"); } // W260
+export function NamedLimit() { const go = () => { window.location.replace("/x"); }; setTimeout(go, LIMIT); p("Hi"); } // W260
+export function CountdownRedirect() { const left = $(Mut(5)); setInterval(() => { left.value--; if (left.value === 0) location.href = "/new"; }, 1000); p($(() => \`Moving in \${left.value}\`)); } // W260
+export function UndoToast() { const shown = $(Mut(false)); button("Delete", () => { save(); shown.value = true; setTimeout(() => { shown.value = false; }, 5000); }); div({ role: "status" }, () => { Show(shown, () => { p("Deleted"); button("Undo", save); }); }); } // W260
+export function UndoToastCleanup() { const shown = $(Mut(true)); Show(shown, () => { const t = setTimeout(() => { shown.value = false; }, 5000); onCleanup(() => clearTimeout(t)); p("Deleted"); button("Undo", save); }); } // W260
+export function ImageCarousel() { const at = $(Mut(0)); const t = setInterval(() => { at.value = (at.value + 1) % images.length; }, 4000); onCleanup(() => clearInterval(t)); img({ src: $(() => images[at.value] ?? ""), alt: "Our shop" }); } // W261
+export function ClassCarousel() { const at = $(Mut(0)); $e(() => { const t = setInterval(() => at((at.value + 1) % 3), 4000); onCleanup(() => clearInterval(t)); }); ul(() => { for (let i = 0; i < 3; i++) li({ class: $(() => (at.value === i ? "on" : "")), textContent: "Slide" }); }); } // W261
+export function MatchCarousel() { const next = () => { index.value = index.value + 1; }; setInterval(next, 6000); Show($(() => index.value === 0), () => { p("One"); }); button("Next", next); } // W261
+export function Blinking() { const on = $(Mut(true)); setInterval(() => { on.value = !on.value; }, 500); p("Sale", { style: { visibility: $(() => (on.value ? "visible" : "hidden")) } }); } // W261
+export function LoopingVideo() { video({ src: "/b.mp4", autoplay: true, muted: true, loop: true }); } // W261
+export function BackgroundVideo() { section(() => { video({ autoplay: true, muted: true, loop: true, playsInline: true, ariaHidden: true, src: "/b.mp4" }); h2("Shop"); }); } // W261
+export function PinchSwipe() { const z = $(Mut(1)); div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { const [a, b] = e.touches; if (a === undefined || b === undefined) return; z.value = Math.abs(a.clientX - b.clientX); } }); } // W262
+export function LanguageMenu() { label("Language", { htmlFor: "b1" }); select({ id: "b1", onchange: (e) => { if (e.currentTarget.value !== "") location.assign(e.currentTarget.value); } }, () => { option("Greek", { value: "/el" }); }); } // W263
+export function SortSends() { form({ action: "/list", method: "get" }, () => { label("Sort", { htmlFor: "b2" }); select({ id: "b2", name: "s", onchange: (e) => { e.currentTarget.form?.submit(); } }, () => { option("Name", { value: "n" }); }); }); } // W263
+export function FormDelegates() { form({ action: "/list", method: "get", onchange: (e) => { e.currentTarget.requestSubmit(); } }, () => { label(() => { input({ type: "checkbox", name: "x" }); span("New only"); }); }); } // W263
+export function FocusOpens() { label("Date", { htmlFor: "b3" }); input({ id: "b3", type: "text", onfocus: () => { window.open("/calendar"); } }); } // W263
+export function PasteAlert() { label("Password", { htmlFor: "b4" }); input({ id: "b4", type: "password", autocomplete: "current-password", onpaste: (e) => { e.preventDefault(); alert("No pasting"); } }); } // W264
+export function PasteFalse() { label("User", { htmlFor: "b5" }); input({ id: "b5", type: "text", autocomplete: "username", onpaste: (e) => e.preventDefault() }); } // W264
+export function RevealOff() { const show = $(Mut(false)); label("Password", { htmlFor: "b6" }); input({ id: "b6", type: $(() => (show.value ? "text" : "password")), autocomplete: "off" }); } // W264
+export function MenuOnHover() { const m = $(Mut(false)); div({ onmouseenter: () => { m.value = true; }, onmouseleave: () => { m.value = false; }, onfocusin: () => { m.value = true; }, onfocusout: () => { m.value = false; } }, () => { a("/p", "Products"); Show(m, () => { div({ style: { position: "absolute" } }, () => { a("/a", "Shoes"); }); }); }); } // W265
+export function TipSlips() { const tip = $(Mut(false)); button("Info", { ariaDescribedBy: "tipB", onfocus: () => { tip.value = true; }, onblur: () => { tip.value = false; }, onmouseenter: () => { tip.value = true; }, onmouseleave: () => { tip.value = false; }, onkeydown: (e) => { if (e.key === "Escape") tip.value = false; }, onclick: save }); div({ id: "tipB", role: "tooltip", hidden: $(() => !tip.value), textContent: "With VAT" }); } // W265
+export function PinchAtOne() { const z = $(Mut(1)); div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { const second = e.touches[1]; if (!second) return; z.value = second.clientX; } }); } // W262
+export function FormBang() { form({ action: "/l", method: "get" }, () => { label("Sort", { htmlFor: "b9" }); input({ id: "b9", name: "q", type: "search", oninput: (e) => { e.currentTarget.form!.requestSubmit(); } }); }); } // W263
+// In a function of its own, and in a component that is used elsewhere
+function useLogout(ms: number) { setTimeout(() => { location.href = "/out"; }, ms); }
+export function UsesLogout() { useLogout(600_000); p("Hi"); } // W260
+function SlideShow() { setInterval(() => { index.value++; }, 5000); p($(() => \`Slide \${index.value}\`)); } // W261
+export function Home() { h2("Shop"); SlideShow(); }
+// The same things, done right
+export function MarksOnly() { const t = $(Mut(false)); button("Bold", { ariaPressed: t, onclick: () => { t.value = !t.value; } }); }
+export function LocalOpen() { const location = $({ href: "" }, "href"); label("Go", { htmlFor: "lo" }); input({ id: "lo", type: "text", oninput: (e) => { location.href = e.currentTarget.value; } }); }
+export function Described() { p("Choosing a country opens its page.", { id: "de" }); label("Country", { htmlFor: "dc" }); select({ id: "dc", ariaDescribedBy: "de", onchange: (e) => { location.href = e.currentTarget.value; } }, () => { option("Greece", { value: "/gr" }); }); }
+export function EscapeOnPage() { const tip = $(Mut(false)); const key = (e: KeyboardEvent) => { if (e.key === "Escape") tip.value = false; }; document.addEventListener("keydown", key); onCleanup(() => document.removeEventListener("keydown", key)); div({ onmouseenter: () => { tip.value = true; }, onmouseleave: () => { tip.value = false; } }, () => { button("Info", { ariaDescribedBy: "tipC", onfocus: () => { tip.value = true; }, onblur: () => { tip.value = false; }, onclick: save }); div({ id: "tipC", role: "tooltip", hidden: $(() => !tip.value), textContent: "With VAT" }); }); }
+export function TakesTimer(run: () => void) { setTimeout(run, 5000); p("Hi"); }
+export function HoverHint() { const h = $(Mut(false)); div({ onmouseenter: () => { h.value = true; }, onmouseleave: () => { h.value = false; } }, () => { button("Plan", { onfocus: () => { h.value = true; }, onblur: () => { h.value = false; }, onclick: save }); Show(h, () => { p("Best for teams"); }); }); }
+export function IndentWithEscape() { const on = $(Mut(true)); textarea({ ariaLabel: "Code", onkeydown: (e) => { if (e.key === "Escape") { on.value = false; return; } if (e.key === "Tab" && on.value) { e.preventDefault(); query.value += "  "; } } }); }
+export function IndentNoShift() { textarea({ ariaLabel: "Code", onkeydown: (e) => { if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); query.value += "  "; } } }); }
+export function CompleteOnTab() { const hint = $(Mut("")); label("City", { htmlFor: "c1" }); input({ id: "c1", type: "text", onkeydown: (e) => { if (e.key === "Tab" && hint.value !== "") { e.preventDefault(); query.value = hint.value; hint.value = ""; } } }); }
+export function FocusLoop() { let first: HTMLButtonElement; div({ role: "dialog", ariaModal: "true", ariaLabel: "Edit", onkeydown: (e) => { if (e.key === "Escape") open.value = false; if (e.key === "Tab") { e.preventDefault(); first.focus(); } } }, () => { first = button("Save", save); }); }
+export function EnterOnly() { label("Tag", { htmlFor: "t1" }); input({ id: "t1", type: "text", onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); query.value = ""; } } }); }
+export function ArrowKeys() { textarea({ ariaLabel: "Code", onkeydown: (e) => { switch (e.key) { case "ArrowUp": e.preventDefault(); index.value--; break; case "ArrowDown": e.preventDefault(); index.value++; break; } } }); }
+export function RedirectNow() { setTimeout(() => { location.href = "/x"; }, 0); p("Moved"); }
+export function SessionWithExtend() { const warn = $(Mut(false)); let t = setTimeout(logoutNow, 15 * 60_000); function logoutNow() { location.href = "/out"; } button("Stay signed in", () => { clearTimeout(t); t = setTimeout(logoutNow, 15 * 60_000); warn.value = false; }); }
+export function LongSession() { setTimeout(() => { location.href = "/out"; }, 24 * 60 * 60 * 1000); p("Hi"); }
+export function RedirectIfIdle() { let last = Date.now(); setInterval(() => { if (Date.now() - last > 900_000) location.href = "/out"; }, 10_000); div({ onpointermove: () => { last = Date.now(); } }, () => { p("Hi"); }); }
+export function CopiedLabel() { const copied = $(Mut(false)); button($(() => (copied.value ? "Copied" : "Copy")), () => { copied.value = true; setTimeout(() => { copied.value = false; }, 1500); }); }
+export function SavedToast() { const saved = $(Mut(false)); button("Save", () => { save(); saved.value = true; setTimeout(() => { saved.value = false; }, 4000); }); div({ role: "status" }, () => { Show(saved, () => { p("Saved"); }); }); }
+export function ToastPausable() { const shown = $(Mut(false)); let t: ReturnType<typeof setTimeout> | undefined; button("Delete", () => { save(); shown.value = true; t = setTimeout(() => { shown.value = false; }, 8000); }); div({ role: "status" }, () => { Show(shown, () => { div({ onmouseenter: () => clearTimeout(t), onfocusin: () => clearTimeout(t) }, () => { p("Deleted"); button("Undo", save); }); }); }); }
+export function DisabledForAWhile() { const wait = $(Mut(false)); button("Send code again", { disabled: wait, onclick: () => { save(); wait.value = true; setTimeout(() => { wait.value = false; }, 30_000); } }); }
+export function DelayedOffer() { const there = $(Mut(false)); setTimeout(() => { there.value = true; }, 2000); Show(there, () => { h2("Examples"); a("/e", "See them"); }); }
+export function PausableCarousel() { setInterval(() => { if (!paused.value) index.value = (index.value + 1) % 3; }, 5000); p($(() => \`Slide \${index.value}\`)); button("Pause", { ariaPressed: paused, onclick: () => { paused.value = !paused.value; } }); }
+export function ClearedCarousel() { const t = setInterval(() => { index.value = (index.value + 1) % 3; }, 5000); onCleanup(() => clearInterval(t)); img({ src: $(() => images[index.value] ?? ""), alt: "Shop" }); button("Stop", () => { clearInterval(t); }); }
+export function EffectCarousel() { $e(() => { if (paused.value) return; const t = setInterval(() => { index.value = (index.peek() + 1) % 3; }, 5000); onCleanup(() => clearInterval(t)); }); p($(() => \`Slide \${index.value}\`)); }
+export function Clock() { const now = $(Mut("")); const t = setInterval(() => { now.value = new Date().toLocaleTimeString(); }, 1000); onCleanup(() => clearInterval(t)); p(now); }
+export function Stopwatch() { const s = $(Mut(0)); const t = setInterval(() => { s.value++; }, 1000); onCleanup(() => clearInterval(t)); p($(() => \`\${s.value} s\`)); }
+export function Countdown() { setInterval(() => { left.value = left.value - 1; }, 5000); p($(() => \`\${left.value} left\`)); }
+export function TimeAgo() { const d = new Date(); setInterval(() => { tick.value++; }, 10_000); p($(() => (tick.value, ago(d)))); }
+export function TimeAgoBlock() { const d = new Date(); setInterval(() => { tick.value++; }, 10_000); p($(() => { tick.value; return ago(d); })); }
+export function Poll() { const n = $(Mut(0)); setInterval(async () => { const r = await fetch("/n"); n.value = Number(await r.text()); }, 10_000); p($(() => \`\${n.value} new\`)); }
+export function Loading() { const done = $(Mut(0)); setInterval(() => { done.value += 10; }, 2000); progress({ ariaLabel: "Upload", max: 100, value: done }); }
+export function VideoControls() { video({ src: "/b.mp4", autoplay: true, muted: true, loop: true, controls: true }); }
+export function VideoOnce() { video({ src: "/b.mp4", autoplay: true, muted: true }); }
+export function StopInHook() { const { stop } = every(5000); p($(() => \`Slide \${index.value}\`)); button("Stop", stop); }
+function every(ms: number) { const t = setInterval(() => { index.value++; }, 5000); return { stop: () => clearInterval(t) }; }
+export function PinchAndButtons() { const z = $(Mut(1)); div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { if (e.touches.length === 2) { z.value = e.touches[0]!.clientX; } } }); button("Zoom in", () => { z.value = z.value + 1; }); }
+export function OneFinger() { div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { if (e.touches.length > 1) return; zoom(e.touches[0]!.clientX); } }); button("Move", () => zoom(1)); }
+export function SelectFilters() { label("Sort", { htmlFor: "s1" }); select({ id: "s1", onchange: (e) => { query.value = e.currentTarget.value; } }, () => { option("Name", { value: "n" }); }); }
+export function SelectWithGo() { let to = "/gr"; label("Country", { htmlFor: "s2" }); select({ id: "s2", onchange: (e) => { to = e.currentTarget.value; } }, () => { option("Greece", { value: "/gr" }); }); button("Go", () => { location.href = to; }); }
+export function AutoSave() { form({ onsubmit: (e) => { e.preventDefault(); save(); } }, () => { label(() => { input({ type: "checkbox", onchange: (e) => { e.currentTarget.form?.requestSubmit(); } }); span("I agree"); }); }); }
+export function FilePick() { form({ action: "/up", method: "post" }, () => { label("Photo", { htmlFor: "f1" }); input({ id: "f1", type: "file", name: "f", onchange: (e) => { e.currentTarget.form?.requestSubmit(); } }); }); }
+export function OpenSignal() { label("Q", { htmlFor: "s4" }); input({ id: "s4", type: "search", onfocus: () => { open(true); }, oninput: () => { open.value = true; } }); }
+export function PasteCleans() { label("Code", { htmlFor: "p1" }); input({ id: "p1", type: "text", autocomplete: "one-time-code", onpaste: (e) => { e.preventDefault(); query.value = e.clipboardData?.getData("text").replaceAll(" ", "") ?? ""; } }); }
+export function PasteInEditor() { div({ contentEditable: "true", role: "textbox", ariaLabel: "Note", onpaste: (e) => { e.preventDefault(); } }); }
+export function SearchOff() { label("Coupon", { htmlFor: "p2" }); input({ id: "p2", type: "text", autocomplete: "off" }); }
+export function TipWithEscape() { const tip = $(Mut(false)); div({ onmouseenter: () => { tip.value = true; }, onmouseleave: () => { tip.value = false; } }, () => { button("Info", { ariaDescribedBy: "tipA", onfocus: () => { tip.value = true; }, onblur: () => { tip.value = false; }, onkeydown: (e) => { if (e.key === "Escape") tip.value = false; }, onclick: save }); div({ id: "tipA", role: "tooltip", hidden: $(() => !tip.value), textContent: "With VAT" }); }); }
+export function HoverLook() { const hot = $(Mut(false)); button("Save", { class: $(() => (hot.value ? "hot" : "")), onmouseenter: () => { hot.value = true; }, onmouseleave: () => { hot.value = false; }, onfocus: () => { hot.value = true; }, onblur: () => { hot.value = false; }, onclick: save }); }
+export function HoverPreload() { a("/big", "Big page", { onmouseenter: () => save(), onfocus: () => save() }); }
+export function PanOrPinch() { const z = $(Mut(1)); div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { if (e.touches.length === 1) { index.value = e.touches[0]!.clientX; } else { z.value = 2; } } }); button("Left", () => { index.value = 0; }); }
+`,
   "state.ts": `
 import { $, $e, Each, Match, Mut, Show, a, button, batch, details, dialog, div, form, h2, input, label, li, nav, output, p, span, summary, svg, svgPath, ul, type WritableSignal } from "fia";
 declare function save(): Promise<string>;
@@ -2311,10 +2409,17 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W256: a dialog without what showModal() does", () => expect(found("W256")).toEqual(expected("W256")));
   test("W257: a field and its error that don't know of each other", () => expect(found("W257")).toEqual(expected("W257")));
   test("W258: a message nothing reads out", () => expect(found("W258")).toEqual(expected("W258")));
+  test("W259: a handler that keeps Tab from leaving", () => expect(found("W259")).toEqual(expected("W259")));
+  test("W260: a timer that leaves the page, or takes a control away", () => expect(found("W260")).toEqual(expected("W260")));
+  test("W261: something that moves by itself and can't be stopped", () => expect(found("W261")).toEqual(expected("W261")));
+  test("W262: a gesture that takes two fingers", () => expect(found("W262")).toEqual(expected("W262")));
+  test("W263: a field that leaves the page on focus or change", () => expect(found("W263")).toEqual(expected("W263")));
+  test("W264: a password that can't be pasted or filled in", () => expect(found("W264")).toEqual(expected("W264")));
+  test("W265: something shown on hover that people can't close or point at", () => expect(found("W265")).toEqual(expected("W265")));
   test("W249: the words of a quick fix, left in place", () => expect(found("W249")).toEqual(expected("W249")));
   test("nothing else is reported: correct code passes", () => {
     const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
-      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250", "W251", "W252", "W215", "W253", "W254", "W255", "W256", "W257", "W258"];
+      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250", "W251", "W252", "W215", "W253", "W254", "W255", "W256", "W257", "W258", "W259", "W260", "W261", "W262", "W263", "W264", "W265"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);
@@ -2423,8 +2528,8 @@ describe("fia-analyzer on TypeScript 7.1, and checkFile() for editors", () => {
 });
 
 /** The codes with a fix: for at least one shape of the mistake, the source shows what to write. */
-const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248", "W250", "W251", "W252", "W253", "W254"];
-const SECOND_FIXES: readonly CheckProblem["code"][] = ["W114", "W115", "W201", "W202", "W205", "W219", "W225", "W230", "W250"];
+const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248", "W250", "W251", "W252", "W253", "W254", "W261", "W264"];
+const SECOND_FIXES: readonly CheckProblem["code"][] = ["W114", "W115", "W201", "W202", "W205", "W219", "W225", "W230", "W250", "W264"];
 
 describe("the changes fia-analyzer offers", () => {
   /** Problems whose fixes don't touch the same code or declare the same name, so they can be applied at once. */

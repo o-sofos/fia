@@ -1967,6 +1967,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W251](../errors.md#w251) | `alt-repeats-text` | 1.1.1, best practice | Alt text doesn't repeat the text next to it |
 | [W252](../errors.md#w252) | `scroll-focus` | 2.1.1 A | A keyboard can scroll what scrolls |
 | [W254](../errors.md#w254) | `aria-conflict` | 4.1.2 A | ARIA doesn't contradict the element |
+| [W264](../errors.md#w264) | `password-manager` | 3.3.8 AA | Password managers can fill in passwords |
 
 These depend on what a handler does, which the rendered page doesn't show. `fia-analyzer` reads it from the source:
 
@@ -1983,6 +1984,13 @@ These depend on what a handler does, which the rendered page doesn't show. `fia-
 | [W256](../errors.md#w256) | 2.4.3 A | Dialogs take focus and close on Escape |
 | [W257](../errors.md#w257) | 3.3.1 A | A field says when it is wrong, and points at its error |
 | [W258](../errors.md#w258) | 4.1.3 AA | Messages that come up are read out |
+| [W259](../errors.md#w259) | 2.1.2 A | Tab leaves every element |
+| [W260](../errors.md#w260) | 2.2.1 A | No timer leaves the page, or takes a control away |
+| [W261](../errors.md#w261) | 2.2.2 A | What moves by itself can be paused |
+| [W262](../errors.md#w262) | 2.5.1 A | What two fingers do, a button does too |
+| [W263](../errors.md#w263) | 3.2.1 and 3.2.2 A | Focus and changes don't leave the page |
+| [W264](../errors.md#w264) | 3.3.8 AA | Passwords can be pasted and filled in |
+| [W265](../errors.md#w265) | 1.4.13 AA | What shows on hover can be closed and pointed at |
 
 It also reports the words a quick fix left for you to replace, which on the page look like any other text:
 
@@ -2337,6 +2345,9 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W253](../errors.md#w253), [W254](../errors.md#w254) | a control that doesn't say whether it is on, or says it is disabled and still acts |
 | [W255](../errors.md#w255), [W256](../errors.md#w256) | a button that takes focus with it when it goes, a dialog that doesn't take focus or close on Escape |
 | [W257](../errors.md#w257), [W258](../errors.md#w258) | an error its field doesn't point at, a message no screen reader reads out |
+| [W259](../errors.md#w259), [W260](../errors.md#w260), [W261](../errors.md#w261) | Tab that doesn't leave an element, a timer that leaves the page or takes a control away, something that moves and can't be paused |
+| [W262](../errors.md#w262), [W263](../errors.md#w263) | a gesture for two fingers only, a field that leaves the page or sends the form on focus or change |
+| [W264](../errors.md#w264), [W265](../errors.md#w265) | a password that can't be pasted or filled in, something shown on hover that Escape doesn't close |
 | [W222](../errors.md#w222), [W224](../errors.md#w224) | a style in the source that removes the focus outline, or makes text unreadable |
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
@@ -3210,6 +3221,12 @@ is the click handler — use `button(props, () => ...)` for child elements.
   and `ariaDescribedBy` pointing at its error (`W257`). Put messages in a
   `role: "status"` (or `"alert"`) element that is always rendered, with the
   `Show` inside it (`W258`).
+- Leave people their time and their keys. Never stop Tab without a way out
+  (`W259`), leave the page or take away a control on a timer (`W260`), or move
+  things nobody can pause (`W261`). Navigate or send a form from a button, not
+  from `onfocus` or `onchange` (`W263`). A pinch has buttons too (`W262`).
+  Passwords can be pasted and have `autocomplete: "current-password"` or
+  `"new-password"` (`W264`). Escape closes what hovering shows (`W265`).
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).
@@ -4595,7 +4612,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L558)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L566)
 
 
 ### `audit` {#audit}
@@ -4629,7 +4646,7 @@ const problems = audit(document.body);
 for (const v of problems) console.warn(v.message, v.element);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1380)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1389)
 
 
 ### `check` {#check}
@@ -4706,6 +4723,14 @@ run time. The accessibility rules ask for proof instead, unless
 - **W256**: a dialog that opens without taking focus, or that Escape doesn't close.
 - **W257**: a field and its error that don't point at each other.
 - **W258**: a message that comes up and no screen reader reads out.
+- **W259**: a handler that keeps Tab from leaving an element.
+- **W260**: a timer that leaves the page, or takes a control away.
+- **W261**: something that moves or changes by itself, and can't be paused.
+- **W262**: a gesture that takes two fingers, with nothing else that does it.
+- **W263**: a field that leaves the page or sends the form on focus or change.
+- **W264**: a password that can't be pasted or filled in.
+- **W265**: something shown on hover that Escape doesn't close, or that
+  goes away when the pointer moves onto it.
 - **W207** to **W209**, **W227**, **W228**, **W231** and **W234**: the page's
   language, title, zoom, `main` and `h1`.
 - **W250**: content of a page that is certainly outside every landmark.
@@ -4737,7 +4762,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L387)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L395)
 
 
 ### `CheckCache` {#CheckCache}
@@ -4835,7 +4860,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L456)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L464)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4909,7 +4934,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L500)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L508)
 
 
 ### `formatProblem` {#formatProblem}
@@ -4937,7 +4962,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L531)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L539)
 
 
 ### `isErr` {#isErr}
@@ -6078,7 +6103,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L409)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L417)
 
 
 ### `CheckFix` {#CheckFix}
@@ -6121,7 +6146,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L469)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L477)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -6170,7 +6195,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W215" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "W251" | "W252" | "W253" | "W254" | "W255" | "W256" | "W257" | "W258" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W215" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "W251" | "W252" | "W253" | "W254" | "W255" | "W256" | "W257" | "W258" | "W259" | "W260" | "W261" | "W262" | "W263" | "W264" | "W265" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -7941,7 +7966,7 @@ type TsSyntaxKind = Readonly<
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
     | "FunctionDeclaration" | "MethodDeclaration" | "Constructor" | "GetAccessor" | "SetAccessor"
     | "PropertyDeclaration" | "EqualsToken" | "FirstCompoundAssignment" | "LastCompoundAssignment"
-    | "PlusPlusToken" | "MinusMinusToken" | "DeleteExpression" | "ElementAccessExpression" | "StringLiteral"
+    | "PlusPlusToken" | "MinusMinusToken" | "AsteriskToken" | "DeleteExpression" | "ElementAccessExpression" | "StringLiteral"
     | "ForStatement" | "ForInStatement" | "ForOfStatement" | "WhileStatement" | "DoStatement"
     | "VariableDeclaration" | "Parameter" | "BindingElement" | "Block" | "IfStatement"
     | "SwitchStatement" | "TryStatement" | "ConditionalExpression" | "BreakStatement"
@@ -8241,6 +8266,13 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W256](#w256) | `fia-analyzer` | For a modal `role: "dialog"`, and a `dialog` opened with `open`, when nothing in the component moves focus or handles Escape. |
 | [W257](#w257) | `fia-analyzer` | When the field and its error follow the same signal, or the field points at an `alert`. |
 | [W258](#w258) | `fia-analyzer` | For messages that are only text, after a submit, a timer or something awaited. |
+| [W259](#w259) | `fia-analyzer` | For a handler that stops Tab every time, when it doesn't look at Shift and nothing handles Escape. |
+| [W260](#w260) | `fia-analyzer` | For a delay written in the source, when nothing can stop the timer. A message that is only text isn't reported. |
+| [W261](#w261) | `fia-analyzer` | For an interval of 30 seconds or less that makes the next value from the last one, and a `video` with `autoplay` and `loop`. A clock and a countdown aren't reported. |
+| [W262](#w262) | `fia-analyzer` | When one finger does nothing in the handler, and no button or key makes the same change. |
+| [W263](#w263) | `fia-analyzer` | For `location`, `history`, `window.open()`, and forms no handler keeps on the page. A field with `ariaDescribedBy` isn't reported: it may say so. |
+| [W264](#w264) | `fia-analyzer` | The audit reports `autocomplete: "off"` on a password. |
+| [W265](#w265) | `fia-analyzer` | For a tooltip, menu, dialog or list, or something with `position: "absolute"` or `"fixed"` in its own `style`. |
 | [P301](#p301) | `fia-analyzer` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -9606,6 +9638,119 @@ div({ role: "status" }, () => { Show(saved, () => p("Saved")); });
 ```
 
 It is reported for a message that is only text and comes up after a form is sent, or after something was waited for, and for a `status` that is added together with its text. It isn't reported when the component moves focus, because people then hear what focus lands on.
+
+### W259
+
+**Tab doesn't leave an element** (WCAG 2.1.2). Tab is how people who use a keyboard move on. A handler that calls `preventDefault()` on it, to indent code for example, keeps them there. Let Escape give Tab back, and say so next to the field:
+
+```ts
+const code = $(Mut(""));
+const indents = $(Mut(true));
+label("Code", { htmlFor: "code" });
+textarea({
+  id: "code", ariaDescribedBy: "code-help",
+  onfocus: () => { indents.value = true; },
+  onkeydown: (e) => {
+    if (e.key === "Escape") indents.value = false;
+    if (e.key === "Tab" && indents.value) { e.preventDefault(); code.value += "  "; }
+  },
+});
+p("Tab indents. Press Escape, then Tab, to move on.", { id: "code-help" });
+```
+
+A handler that moves focus itself, like one that keeps it inside a dialog, isn't reported.
+
+### W260
+
+**A timer leaves the page, or takes a control away** (WCAG 2.2.1). People who read with a screen reader, type with one hand or were called away need more time than you do. When the page reloads or goes elsewhere after five minutes, their work is gone. When "Undo" is there for five seconds, they never reach it. Leave a message with a control in it until people close it, and let them ask for more time:
+
+```ts
+const asks = $(Mut(false));
+const leave = () => { location.href = "/signed-out"; };
+let timer = setTimeout(leave, 20 * 60_000);
+setTimeout(() => { asks.value = true; }, 18 * 60_000);
+div({ role: "alert" }, () => {
+  Show(asks, () => p("You will be signed out in 2 minutes."));
+});
+button("Stay signed in", () => { clearTimeout(timer); timer = setTimeout(leave, 20 * 60_000); asks.value = false; });
+```
+
+A timer that something else than `onCleanup` can clear isn't reported, nor one of 20 hours or more, nor a redirect in less than a second.
+
+### W261
+
+**Something moves by itself and can't be stopped** (WCAG 2.2.2). Slides that change every few seconds, blinking text and a video in a loop pull the eyes away from what people try to read, and some can't read on at all. Give them a button that pauses it:
+
+```ts
+const slide = $(Mut(0));
+const paused = $(Mut(false));
+const timer = setInterval(() => { if (!paused.value) slide.value = (slide.value + 1) % 3; }, 6000);
+onCleanup(() => clearInterval(timer));
+button("Pause", { ariaPressed: paused, onclick: () => { paused.value = !paused.value; } });
+p($(() => `Slide ${slide.value + 1} of 3`));
+```
+
+A `video()` that starts by itself and loops needs `controls: true`, or a button that calls `pause()`.
+
+### W262
+
+**Only two fingers can do it** (WCAG 2.5.1). A pinch or a two-finger turn is impossible with a mouse, a head pointer or one finger. Keep the gesture, and add buttons that make the same change:
+
+```ts
+const zoom = $(Mut(1));
+div({
+  role: "img", ariaLabel: "Map of the centre",
+  ontouchmove: (e) => { if (e.touches.length === 2) zoom.value = Math.abs(e.touches[0]!.clientX - e.touches[1]!.clientX) / 100; },
+});
+button("Zoom in", () => { zoom.value += 0.5; });
+button("Zoom out", () => { zoom.value -= 0.5; });
+```
+
+### W263
+
+**A field leaves the page, or sends the form, on focus or change** (WCAG 3.2.1 and 3.2.2). In a closed `select()`, arrow keys change the choice at each press on some systems, so people who use a keyboard end up at the first country in the list. On focus it is worse: they can't Tab past the field. Let the field hold the choice, and a button act on it:
+
+```ts
+const country = $(Mut("/gr"));
+label("Country", { htmlFor: "country" });
+select({ id: "country", onchange: (e) => { country.value = e.currentTarget.value; } }, () => {
+  option("Greece", { value: "/gr" });
+  option("France", { value: "/fr" });
+});
+button("Go", () => { location.href = country.value; });
+```
+
+A form whose `onsubmit` calls `preventDefault()` saves without leaving the page, so sending it on a change isn't reported.
+
+### W264
+
+**A password can't be pasted or filled in** (WCAG 3.3.8). Remembering a password and typing it without a mistake is a memory test, and many people can't pass it. Password managers do it for them, unless `onpaste` stops them or `autocomplete: "off"` asks them to stay away. Name what the field wants instead:
+
+```ts
+label("Password", { htmlFor: "password" });
+input({ id: "password", type: "password", autocomplete: "current-password" });
+```
+
+Use `"new-password"` where people choose one, which makes the manager offer a strong one.
+
+### W265
+
+**Something shown on hover is in the way, or out of reach** (WCAG 1.4.13). People who zoom in see a small part of the page, and a tooltip may cover all of it. They must be able to close it with Escape, without moving the pointer, and to move the pointer onto it to read it. Put the handlers around both the control and what it shows:
+
+```ts
+const tip = $(Mut(false));
+const show = () => { tip.value = true; };
+const hide = () => { tip.value = false; };
+div({ onmouseenter: show, onmouseleave: hide }, () => {
+  button("Total", {
+    ariaDescribedBy: "vat", onclick: pay, onfocus: show, onblur: hide,
+    onkeydown: (e) => { if (e.key === "Escape") hide(); },
+  });
+  div({ id: "vat", role: "tooltip", hidden: $(() => !tip.value), textContent: "With 24% VAT" });
+});
+```
+
+With `popover: "auto"`, the browser closes it on Escape.
 
 ---
 
