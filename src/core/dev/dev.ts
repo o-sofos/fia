@@ -99,10 +99,21 @@ const MESSAGES: Record<string, string> = {
  *
  * @example
  * ```ts
- * if (import.meta.env?.DEV) {
- *   const { enableDiagnostics } = await import("@fia/core/dev");
- *   enableDiagnostics();
- * }
+ * import { enableDiagnostics } from "@fia/core/dev";
+ *
+ * const stopDiagnostics = enableDiagnostics(); // warnings go to console.warn
+ * // ... later, to turn them off again:
+ * stopDiagnostics();
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { enableDiagnostics } from "@fia/core/dev";
+ *
+ * enableDiagnostics({
+ *   a11y: { level: "AAA" }, // stricter accessibility checks
+ *   onWarning: (diagnostic) => console.warn(diagnostic.code, diagnostic.subject),
+ * });
  * ```
  *
  * @param options - Which checks to run and where warnings go

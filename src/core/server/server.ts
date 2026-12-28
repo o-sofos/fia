@@ -102,10 +102,22 @@ function begin(doc: Document, component: () => unknown): { container: HTMLElemen
  * import { Window } from "happy-dom";
  * import { renderToString } from "@fia/core/server";
  *
- * const html = renderToString(() => App(), { window: new Window() });
- * return new Response(`<!doctype html><main id="app">${html}</main>`, {
- *   headers: { "content-type": "text/html" },
- * });
+ * function respond(App: () => void): Response {
+ *   const html = renderToString(() => App(), { window: new Window() });
+ *   return new Response(`<!doctype html><main id="app">${html}</main>`, {
+ *     headers: { "content-type": "text/html" },
+ *   });
+ * }
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { renderToString } from "@fia/core/server";
+ *
+ * // No window: renders through the global document and returns a Result
+ * const rendered = renderToString(() => p("Hello from the server"));
+ * if (rendered.ok) console.log(rendered.value);
+ * else console.error(rendered.error.message);
  * ```
  *
  * @param component - Renders the UI, as you'd pass it to `mount`
@@ -149,8 +161,29 @@ export function renderToString(
  * ```ts
  * import { Window } from "happy-dom";
  * import { renderToStringAsync } from "@fia/core/server";
+ * import { div, p, resource, Match, $ } from "@fia/core";
  *
- * const html = await renderToStringAsync(() => UserPage(), { window: new Window(), timeout: 5000 });
+ * const UserPage = () => div(() => {
+ *   const user = resource(async () => "Ada");
+ *   Match(user, "status", {
+ *     loading: () => p("Loading…"),
+ *     ready: (u) => p($(() => `Hello, ${u.value.data}`)),
+ *     error: () => p("Could not load"),
+ *   });
+ * });
+ *
+ * const html = await renderToStringAsync(UserPage, { window: new Window(), timeout: 5000 });
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { renderToStringAsync } from "@fia/core/server";
+ * import { p } from "@fia/core";
+ *
+ * // No window: returns a Promise of a Result
+ * const page = await renderToStringAsync(() => p("Hello"));
+ * if (page.ok) console.log(page.value);
+ * else console.error(page.error.message);
  * ```
  *
  * @param component - Renders the UI, as you'd pass it to `mount`

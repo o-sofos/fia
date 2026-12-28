@@ -44,10 +44,28 @@ const isGlobal = (text: string): boolean => GLOBAL.test(text) || !MODULE.test(te
  * `package.json` changes. The problems are the same with and without it.
  *
  * @example
- * ```ts nocheck
+ * ```ts
+ * import { CheckCache } from "fia/analyzer";
+ *
+ * // One cache per project, shared by every check of that project
  * const cache = new CheckCache();
- * // on every change, with the language server's current snapshot:
- * const problems = await checkFile({ project, SyntaxKind, file, cache });
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { CheckCache, checkFile } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * const snapshot = await api.updateSnapshot({ openProject: "tsconfig.json" });
+ * const project = snapshot.getProjects()[0]!;
+ * const cache = new CheckCache(); // one per project; drop it when tsconfig.json changes
+ * const file = "/project/src/app.ts";
+ * await checkFile({ project, SyntaxKind, file, cache }); // reads the whole file
+ * await checkFile({ project, SyntaxKind, file, cache }); // after a keystroke, only what changed
+ * await snapshot.dispose();
+ * await api.close();
  * ```
  */
 export class CheckCache {

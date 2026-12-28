@@ -34,7 +34,8 @@ import { fiaMessage } from "../errors";
 import type { CheckCache } from "./cache";
 import { FILLER, editAt, writerOf, type CheckEdit, type CheckFix } from "./fixes";
 import { explainAt } from "./explain";
-import { mayWriteSignals, reactivityQuestions, signalName, writesAfterRead, type Access, type Reactivity } from "./flow";
+import { mayWriteSignals, reactivityQuestions, type Reactivity } from "./flow";
+import { Order, rerunsOf } from "./order";
 import { Interpreter, type CallNode, type FnNode, type TreeFile } from "./render-tree";
 import type { FileStyles } from "./cascade";
 import { readPages, type PageFile } from "./page-file";
@@ -195,7 +196,7 @@ export type TsSyntaxKind = Readonly<
     | "FalseKeyword" | "ImportDeclaration" | "InterfaceDeclaration" | "LabeledStatement" | "MinusToken"
     | "NewExpression" | "NoSubstitutionTemplateLiteral" | "NonNullExpression" | "NullKeyword" | "NumericLiteral"
     | "ObjectBindingPattern" | "PlusToken" | "SatisfiesExpression" | "ShorthandPropertyAssignment" | "SpreadAssignment"
-    | "SpreadElement" | "TaggedTemplateExpression" | "TemplateExpression" | "TrueKeyword" | "TypeAliasDeclaration" | "TypeOfExpression" | "VariableDeclarationList"
+    | "SpreadElement" | "TaggedTemplateExpression" | "TemplateExpression" | "ThisKeyword" | "ComputedPropertyName" | "TrueKeyword" | "TypeAliasDeclaration" | "TypeOfExpression" | "VariableDeclarationList"
     | "VariableStatement"
     | "Identifier" | "PropertyAccessExpression" | "CallExpression" | "BinaryExpression"
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
@@ -398,18 +399,25 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *
  * Reported (each is also a `fia/dev` runtime warning; see the errors page):
  *
- * - **W101**: `$e()` at the top level of a module, outside any owner.
- * - **W102**: a computed `$(() => ...)` that writes a signal.
- * - **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
- *   (`head()` and `body()` are meant for the top level, so they aren't reported),
- *   or an element created in the callback of `setTimeout`, `setInterval`,
- *   `requestAnimationFrame`, `queueMicrotask` or a promise's `then`, `catch`
- *   or `finally`, directly or through helper functions: rendering has ended by then.
+ * - **W101**: an effect created outside any owner, by `$e()` itself or by a function
+ *   that is called: at the top level of a module, in the callback of a timer, a
+ *   promise or an event, in a computed, or after an `await`. Outside the top
+ *   level, one whose dispose function something keeps isn't reported.
+ * - **W102**: a computed `$(() => ...)` that writes a signal or a store, itself
+ *   or in a function it calls, and the same in the functions `Show`, `Each`,
+ *   `Match` and `selector` run for their value.
+ * - **W103**: an element or `Show`/`Each`/`Match` created with no parent, itself or by a
+ *   function that is called: at the top level of a module (`head()` and `body()` are
+ *   meant for the top level, so they aren't reported), in the callback of a timer
+ *   (`setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`), a
+ *   promise, an event or `onMount`, or after an `await`: rendering has ended by then.
+ *   An element that code with a reference to it may place isn't reported.
  * - **W104**: a signal, computed or store property read once while rendering,
  *   where the page shows it or depends on it, directly (`p(count.value)`) or
  *   through variables, conditions, loops and functions
  *   (`const { name } = store; p(name)`, `if (open.value) p("open")`).
- * - **W106**: an effect that writes a signal it has read in the same run.
+ * - **W106**: an effect that writes a signal or a store key it has read in the
+ *   same run, itself, in a function it calls or in a callback that runs at once.
  * - **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
  *   called outside `head()`, directly or through helper functions (including
  *   across imported files), or illegal `head()`/`body()`/`html()` nesting.
@@ -518,15 +526,27 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  * @returns The problems found, in file and position order
  *
  * @example
- * ```ts nocheck
+ * ```ts
  * import { API } from "typescript/unstable/async";
  * import { SyntaxKind } from "typescript/unstable/ast";
- * import { check, formatProblem } from "@fia/core/analyzer";
+ * import { check, formatProblem } from "fia/analyzer";
  *
- * const api = new API({ cwd: process.cwd() });
+ * const api = new API({ cwd: "." });
  * const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
  * await api.close();
  * for (const problem of problems) console.error(formatProblem(problem));
+ * ```
+ * @example
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { check } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * // Only the accessibility problems the source proves; leave out Result-style throws (W110, W111)
+ * const proven = await check({ api, SyntaxKind, project: "tsconfig.json", accessibility: "proven", strictErrors: false });
+ * await api.close();
+ * console.log(`${proven.length} problems the source proves`);
  * ```
  */
 export async function check(options: CheckOptions): Promise<CheckProblem[]> {
@@ -546,10 +566,30 @@ export async function check(options: CheckOptions): Promise<CheckProblem[]> {
  * @returns The problems, the files checked and the calls it couldn't follow
  *
  * @example
- * ```ts nocheck
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { checkProject, formatProblem, formatSummary } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
  * const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json" });
- * for (const problem of report.problems) console.error(formatProblem(problem, process.cwd()));
- * console.log(formatSummary(report, process.cwd()));
+ * await api.close();
+ * for (const problem of report.problems) console.error(formatProblem(problem));
+ * console.log(formatSummary(report));
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { checkProject } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * // The HTML file the app is mounted into: lookups are compared with its elements too
+ * const page = `<!doctype html><html lang="en"><body><div id="app"></div></body></html>`;
+ * const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json", pages: [page] });
+ * await api.close();
+ * for (const { selector, why } of report.lookups) console.log(`not checked: ${selector} (${why})`);
  * ```
  */
 export async function checkProject(options: CheckOptions): Promise<CheckReport> {
@@ -642,16 +682,35 @@ export interface CheckFileOptions {
  * @returns The file's problems, in position order
  *
  * @example
- * ```ts nocheck
- * import { API } from "typescript/async";
- * import { SyntaxKind } from "typescript/ast";
- * import { checkFile } from "@fia/core/analyzer";
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { checkFile, formatProblem } from "fia/analyzer";
  *
- * const api = await API.fromLSPConnection({ pipe }); // the editor's language server
- * const snapshot = await api.getCurrentLanguageServerSnapshot();
- * const project = await snapshot.getDefaultProjectForFile(fileName);
- * if (project) for (const problem of await checkFile({ project, SyntaxKind, file: fileName })) show(problem);
+ * const api = new API({ cwd: "." });
+ * const snapshot = await api.updateSnapshot({ openProject: "tsconfig.json" });
+ * const project = snapshot.getProjects()[0]!;
+ * for (const problem of await checkFile({ project, SyntaxKind, file: "/project/src/app.ts" })) console.error(formatProblem(problem));
  * await snapshot.dispose();
+ * await api.close();
+ * ```
+ * @example
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { CheckCache, checkFile } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * const snapshot = await api.updateSnapshot({ openProject: "tsconfig.json" });
+ * const project = snapshot.getProjects()[0]!;
+ * const cache = new CheckCache();
+ * // the editor runs this on every change; the second check reuses what the first kept
+ * const file = "/project/src/app.ts";
+ * await checkFile({ project, SyntaxKind, file, cache });
+ * const problems = await checkFile({ project, SyntaxKind, file, cache, accessibility: "proven" });
+ * console.log(problems.map((p) => p.code).join(", "));
+ * await snapshot.dispose();
+ * await api.close();
  * ```
  */
 export async function checkFile(options: CheckFileOptions): Promise<CheckProblem[]> {
@@ -691,12 +750,35 @@ export interface CheckHover {
  * @returns What to show, or undefined where there is nothing to say
  *
  * @example
- * ```ts nocheck
- * const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column: 6 });
- * // hover.lines, on the onclick of a list:
- * // `click` · Fia's one listener on `document` calls it
- * // Hears it from `<ul>`, and from `<li>` and `<button>` inside.
- * // Keyboard: Enter or Space on `<button>`.
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { explain } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * const snapshot = await api.updateSnapshot({ openProject: "tsconfig.json" });
+ * const project = snapshot.getProjects()[0]!;
+ * const hover = await explain({ project, SyntaxKind, file: "/project/src/app.ts", line: 12, column: 6 });
+ * console.log(hover?.lines.join("\n") ?? "nothing to say here");
+ * // e.g. "Hears it from <ul>, and from <li> and <button> inside."
+ * await snapshot.dispose();
+ * await api.close();
+ * ```
+ * @example
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { CheckCache, explain } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * const snapshot = await api.updateSnapshot({ openProject: "tsconfig.json" });
+ * const project = snapshot.getProjects()[0]!;
+ * const cache = new CheckCache();
+ * // line and column are 1-based; the result is undefined where there is nothing to say
+ * const hover = await explain({ project, SyntaxKind, file: "/project/src/app.ts", cache, line: 8, column: 3 });
+ * for (const line of hover?.lines ?? []) console.log(line);
+ * await snapshot.dispose();
+ * await api.close();
  * ```
  */
 export async function explain(options: CheckFileOptions & { readonly line: number; readonly column: number }): Promise<CheckHover | undefined> {
@@ -724,9 +806,32 @@ export async function explain(options: CheckFileOptions & { readonly line: numbe
  * @returns One line of text, then one for each related place and each fix
  *
  * @example
- * ```ts nocheck
- * for (const problem of await check(options)) console.error(formatProblem(problem, process.cwd()));
- * // app.ts:7:5 - error W104: [Fia W104] count.value is read once while rendering, ...
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { check, formatProblem } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
+ * await api.close();
+ * for (const problem of problems) console.error(formatProblem(problem, "/project"));
+ * ```
+ * @example
+ * ```ts
+ * import { formatProblem, type CheckProblem } from "fia/analyzer";
+ *
+ * const problem: CheckProblem = {
+ *   code: "W104",
+ *   file: "/project/src/app.ts",
+ *   line: 7,
+ *   column: 5,
+ *   endLine: 7,
+ *   endColumn: 11,
+ *   message: "[Fia W104] count.value is read once while rendering",
+ *   fixes: [{ title: "Pass the signal itself: count", applicability: "safe", edits: [] }],
+ * };
+ * console.error(formatProblem(problem, "/project"));
+ * // /project/src/app.ts:7:5 - error W104: [Fia W104] count.value is read once while rendering
  * //   fix: Pass the signal itself: count
  * ```
  */
@@ -750,10 +855,25 @@ export function formatProblem(problem: CheckProblem, cwd?: string): string {
  * @returns One line of text, then up to two for each kind of call it couldn't follow
  *
  * @example
- * ```ts nocheck
- * console.log(formatSummary(await checkProject(options), process.cwd()));
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { checkProject, formatSummary } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * console.log(formatSummary(await checkProject({ api, SyntaxKind, project: "tsconfig.json" })));
  * // fia-analyzer: no problems in 14 files
  * //   not seen: the content of 2 calls the project's source doesn't show: Icon, Chart (first at src/App.ts:12:5)
+ * await api.close();
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { formatSummary } from "fia/analyzer";
+ *
+ * // Paths in the summary are printed relative to the second argument
+ * const report = { problems: [], files: ["/project/src/App.ts"], unfollowed: [], lookups: [] };
+ * console.log(formatSummary(report, "/project")); // fia-analyzer: no problems in 1 file
  * ```
  */
 export function formatSummary(report: CheckReport, cwd?: string): string {
@@ -796,11 +916,23 @@ export function formatSummary(report: CheckReport, cwd?: string): string {
  * @returns The new text
  *
  * @example
- * ```ts nocheck
- * const problems = await checkFile({ project, SyntaxKind, file });
- * // the changes that need nobody's judgement
- * const safe = problems.flatMap((p) => p.fixes?.find((f) => f.applicability === "safe")?.edits ?? []);
- * await writeFile(file, applyEdits(source, safe));
+ * ```ts
+ * import { applyEdits, type CheckEdit } from "fia/analyzer";
+ *
+ * const source = "const greeting = 'hi';\n";
+ * // replace 'hi' (columns 18 to 22, the end just past it) with "hello"
+ * const edits: CheckEdit[] = [{ line: 1, column: 18, endLine: 1, endColumn: 22, text: '"hello"' }];
+ * console.log(applyEdits(source, edits)); // const greeting = "hello";
+ * ```
+ * @example
+ * ```ts
+ * import { applyEdits, type CheckProblem } from "fia/analyzer";
+ *
+ * // Apply the safe fix of every problem in one file, given the file's text
+ * function fixSafely(source: string, problems: readonly CheckProblem[]): string {
+ *   const edits = problems.flatMap((p) => p.fixes?.find((f) => f.applicability === "safe")?.edits ?? []);
+ *   return applyEdits(source, edits);
+ * }
  * ```
  */
 export function applyEdits(source: string, edits: readonly CheckEdit[]): string {
@@ -1026,7 +1158,7 @@ async function checkSource(
 
   // 1. Every call, signal-shaped access, delete, discarded expression, and (in strict mode) throw/try
   const calls: CallNode[] = [];
-  const accesses: Access[] = [];
+  const accesses: { readonly node: TsNode; /** The signal expression, `count` in `count.value`. */ readonly target: TsNode }[] = [];
   const deletes: DeleteNode[] = [];
   const discarded: TsNode[] = [];
   const throws: TsNode[] = [];
@@ -1066,20 +1198,10 @@ async function checkSource(
     if (isCall(node)) {
       calls.push(node);
       if (node.arguments.length <= 1) {
-        accesses.push({ node, target: node.expression, read: node.arguments.length === 0, write: node.arguments.length === 1 });
+        accesses.push({ node, target: node.expression });
       }
     } else if (isAccess(node) && node.name.getText(file) === "value") {
-      const parent = node.parent;
-      let read = true;
-      let write = false;
-      if (parent !== undefined && isBinary(parent) && parent.left === node) {
-        const op = parent.operatorToken.kind;
-        if (op === K.EqualsToken) { read = false; write = true; }
-        else if (op >= K.FirstCompoundAssignment && op <= K.LastCompoundAssignment) write = true;
-      } else if (parent !== undefined && isUnary(parent) && (parent.operator === K.PlusPlusToken || parent.operator === K.MinusMinusToken)) {
-        write = true;
-      }
-      accesses.push({ node, target: node.expression, read, write });
+      accesses.push({ node, target: node.expression });
     }
     node.forEachChild(visit);
   };
@@ -1212,62 +1334,27 @@ async function checkSource(
     const symbol = await symbolOf(types[i]);
     if (symbol?.name === "WritableSignal" && FIA_FILE.test(symbol.declarations[0]?.path ?? "")) writable.add(signalAccesses[i]!.node);
   }
-  const signalAt = new Map<TsNode, Access>();
-  for (const a of signalAccesses) if (writable.has(a.node)) signalAt.set(a.node, a);
-
   // 4. The rules
   const atModuleScope = (node: TsNode): boolean => {
     for (let n = node.parent; n !== undefined; n = n.parent) if (isFunction(n)) return false;
     return true;
   };
-  /**
-   * The signal accesses that run when `node` is evaluated, or when it runs if
-   * it is a function: not those in functions nested inside it, which run
-   * later or not at all.
-   */
-  const signalsIn = (node: TsNode): Access[] => {
-    const found: Access[] = [];
-    const walk = (n: TsNode): void => {
-      const access = signalAt.get(n);
-      if (access !== undefined) found.push(access);
-      if (!isFunction(n)) n.forEachChild(walk);
-    };
-    if (isFunction(node)) node.forEachChild(walk);
-    else walk(node);
-    return found;
-  };
-  /** W102's fix: the write goes, when it is a statement of its own. */
-  const removable = (a: Access): readonly CheckFix[] => {
-    const edits = write.without(isCall(a.node) ? a.node : a.node.parent ?? a.node);
-    return edits === undefined ? [] : [{ title: "Take the write out", applicability: "needs-input", edits }];
-  };
-
-  /** `$(...)`, `Mut(...)`, `Shallow(...)`: they only make a value. */
-  const makesState = (call: TsNode): boolean => fia.get(call as CallNode) === "signal" || /^(?:Mut|Shallow)$/.test(tree.helperOf.get(call as CallNode) ?? "");
+  const order = new Order(interpreter, (access) => writable.has(access));
+  /** An effect in an effect: what it writes may run both again. */
+  const rewritten = new Set<TsNode>();
 
   for (const [call, kind] of fia) {
     if (kind === "mount") continue;
     const name = text(call.expression);
-    const fn = call.arguments[0];
     if (kind === "effect") {
-      if (atModuleScope(call)) {
-        report("W101", call, `${name}() runs at the top level of the module, outside any owner, so nothing disposes it. Create it inside a component (under mount() or render()), or in root() and keep the dispose function.`, write.owned(call));
+      for (const { node, message, fixes, related } of rerunsOf(order, interpreter, tree, call)) {
+        if (rewritten.has(node)) continue;
+        rewritten.add(node);
+        report("W106", node, message, fixes, related);
       }
-      if (fn !== undefined && isFunction(fn)) {
-        const inBody = signalsIn(fn);
-        const names = new Map(inBody.map((a) => [a, signalName(interpreter, tree, a.target)]));
-        for (const a of writesAfterRead(K, fn as FnNode, isFunction, signalAt, names, (id) => interpreter.declarationOf(tree, id), makesState)) {
-          report("W106", a.node, `This effect writes ${text(a.target)} after reading it in the same run, so it re-runs itself. Derive the value with $(() => ...) instead, or read it with ${text(a.target)}.peek() if the effect shouldn't depend on it.`, write.peeked(text(a.target), inBody.filter((r) => r.read && !r.write && names.get(r)?.key === names.get(a)?.key).map((r) => r.node), a.read ? a.node : undefined));
-        }
-      }
-    } else if (kind === "signal") {
-      if (fn !== undefined && isFunction(fn)) {
-        for (const a of signalsIn(fn)) {
-          if (a.write) report("W102", a.node, `This computed writes ${text(a.target)}. Computeds must be pure: derive ${text(a.target)} with its own $(() => ...), or write it from an effect or an event handler.`, removable(a));
-        }
-      }
-    } else {
-      if (kind !== "document" && kind !== "headOnly" && atModuleScope(call)) {
+    } else if (kind !== "signal") {
+      // (Portal has a parent of its own: the element it is given)
+      if (kind !== "document" && kind !== "headOnly" && (tree.factoryOf.get(call) ?? name.split(".").pop()) !== "Portal" && atModuleScope(call)) {
         report("W103", call, `${name}() runs at the top level of the module, with no parent element, so it is appended to document.body. Create it inside a component passed to mount(), or inside a parent element's children callback.`, write.component(call));
       }
     }

@@ -25,12 +25,12 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E107](#e107) | Run time | Returned as a `Result` error for what `fia-analyzer` left out or was told to allow, and for values known only when the page renders. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
-| [W101](#w101) | `fia-analyzer` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
-| [W102](#w102) | `fia-analyzer` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
-| [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
+| [W101](#w101) | `fia-analyzer` | At the top level of a module, in a timer, promise, event or computed callback, and after an `await`, also through the functions called there. One whose dispose function is kept, or that code the source doesn't show creates, is reported by fia/dev. |
+| [W102](#w102) | `fia-analyzer` | In its own body, and in the functions it calls that the project shows. A write to a store known only by its type is reported by fia/dev. |
+| [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, in a timer, promise, event or `onMount` callback, and after an `await`, also through the functions called there. An element an effect creates when it runs again, or that code the source doesn't show creates, is reported by fia/dev. |
 | [W104](#w104) | `fia-analyzer` | Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
-| [W106](#w106) | `fia-analyzer` | For a signal written after it is read, in the effect's own body. A store key, or a read or write in a function it calls, is reported by fia/dev. |
+| [W106](#w106) | `fia-analyzer` | For a signal or a store key written after it is read, in the effect or in what it calls. A store the source doesn't show being made, such as one in a prop, is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
 | [W108](#w108) | Run time | The server's HTML and the client's state meet only in the browser. |
 | [W109](#w109) | `fia-analyzer` | Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`). |
@@ -322,11 +322,46 @@ const stopSync = root((dispose) => {
 });
 ```
 
+A component owns the effects it creates **while it renders**. Code that runs later has no owner, even when it is written in the component: an event handler, a timer or promise callback, and whatever follows an `await`. Each time it runs it adds one more effect that nothing stops. Create the effect while rendering, and let the later code write a signal it reads:
+
+```ts
+function Tracker() {
+  const on = $(Mut(false));
+  const x = $(Mut(0));
+
+  button("Log", () => {
+    $e(() => console.log(x.value)); // ❌ W101: one more effect for each click
+  });
+
+  $e(() => { if (on.value) console.log(x.value); }); // ✅ the component owns it
+  button("Track", () => { on.value = !on.value; });
+}
+```
+
+A computed owns nothing either, nor does the function you give to `Show`, `Match` or `selector` for its value.
+
+`fia-analyzer` follows the functions you call, and reports the call that has no owner. The same function is fine in a component:
+
+```ts
+const theme = $(Mut("light"));
+const followTheme = () => {
+  $e(() => { document.documentElement.dataset["theme"] = theme.value; });
+};
+
+function App() {
+  followTheme(); // ✅ App owns the effect
+  setTimeout(followTheme, 1000); // ❌ W101: nothing owns it by then
+  return p("Hello");
+}
+```
+
+At the top level of a module, `root(() => followTheme())` keeps it for as long as the page is open. In a handler, keeping the dispose function (`stop = $e(...)`) is enough for `fia-analyzer`, since only what runs can say whether you call it; `fia/dev` still warns.
+
 The first stack frame may be inside Fia, when the effect belongs to a binding (an element created outside a component). Look further down for your code.
 
 ### W102
 
-**A signal or store was written while a computed ran.** Computeds should be pure: a write from one makes the result depend on when the computed happens to be read. Derive the value instead, or write it from an effect or an event handler:
+**A signal or store was written while a computed ran.** Computeds should be pure: a write from one makes the result depend on when the computed happens to be read. The functions you give to `Show`, `Each`, `Match` and `selector` for their value run the same way. Derive the value instead, or write it from an effect or an event handler:
 
 ```ts
 const todos = $({ list: [] as string[] }, "list");
@@ -334,6 +369,27 @@ const todos = $({ list: [] as string[] }, "list");
 // ❌ $(() => { total.value = todos.list.length; return todos.list; })
 const total = $(() => todos.list.length); // ✅ derive it
 ```
+
+`fia-analyzer` follows the functions a computed calls, and reports the call. A handler may still call the same function:
+
+```ts
+const saved = $(Mut(0));
+const save = () => { saved.value++; };
+
+const label = $(() => { save(); return "Saved"; }); // ❌ W102: save() writes saved
+button("Save", save); // ✅ a click may write
+```
+
+**`sort()`, `reverse()` and `splice()` change the list they are called on**, so on a list in a store they are writes too. `toSorted()`, `toReversed()` and `toSpliced()` give a new list. `fia/dev` doesn't see this one, because it isn't told about writes by array methods:
+
+```ts
+const scores = $({ list: [3, 1, 2] }, "list");
+
+const wrong = $(() => scores.list.sort()); // ❌ W102: reorders the list itself
+const ranked = $(() => scores.list.toSorted()); // ✅ a sorted copy
+```
+
+A computed may change what it made itself: a new array, or a signal it creates and returns. `fia/dev` still warns about writing such a signal, so give it its value when you create it.
 
 ### W103
 
@@ -356,7 +412,7 @@ const mounted = mount(() => div(() => {
 if (!mounted.ok) console.error(mounted.error.message);
 ```
 
-**A timer or a promise creates elements too late.** An element's parent is the one being rendered when you call it. The callback of `setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`, `.then()`, `.catch()` or `.finally()` runs after that has ended, so what it creates lands at the end of the page, wherever the callback is written:
+**Code that runs later creates elements too late.** An element's parent is the one being rendered when you call it. By the time an event handler, an `onMount` callback, the callback of a timer (`setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`) or of a promise (`.then()`, `.catch()`, `.finally()`), or the code after an `await` runs, that has ended. What it creates lands at the end of the page, wherever the code is written:
 
 ```ts
 main(() => {
@@ -364,22 +420,28 @@ main(() => {
   setTimeout(() => {
     h2("Late"); // ❌ W103: appended to document.body, after main
   }, 100);
+  button("Details", () => {
+    p("More"); // ❌ W103: one more for each click, after main
+  });
 });
 ```
 
-Write a signal in the callback, and render from it where the element belongs:
+Write a signal there instead, and render from it where the element belongs:
 
 ```ts
 const ready = $(Mut(false));
+const open = $(Mut(false));
 setTimeout(() => { ready.value = true; }, 100);
 
 main(() => {
   h1("Dashboard");
   Show(ready, () => h2("Late")); // ✅ inside main
+  button("Details", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
+  Show(open, () => p("More")); // ✅ and gone when it closes
 });
 ```
 
-For data you load, [`resource`](guide/reactivity.md#async-data) keeps that signal for you. `fia-analyzer` follows the functions the callback calls, also when a component calls itself again from its own timer, and leaves out an element your code places itself (`list.append(li("New"))`) or renders with `mount()`. An element created after an `await`, or in an event handler, has no parent either; `fia/dev` reports those as they happen.
+For data you load, [`resource`](guide/reactivity.md#async-data) keeps that signal for you. `fia-analyzer` follows the functions you call, also when a component calls itself again from its own timer, and reports the call to change. It leaves out an element your code places itself (`list.append(li("New"))`), returns to a caller, or renders with `mount()` or `Portal()`. An effect that creates elements puts them in place the first time only; when it runs again they have no parent, which `fia/dev` reports as it happens.
 
 ### W104
 
@@ -436,9 +498,21 @@ const qty = $(Mut(2));
 const total = $(() => price.value * qty.value); // ✅ derived, no effect
 ```
 
-Only a write that comes after the read counts. An effect that writes a signal and then reads it, or reads it in one branch and writes it in another, doesn't run itself again.
+The read and the write can each be in a function the effect calls, or in a callback that runs at once, such as `batch()`'s or `forEach()`'s:
 
-If the effect really must update what it reads (a counter of its own runs, say), read it with `peek()` or `untrack()` so it isn't a dependency.
+```ts
+const cart = $({ items: ["tea"], note: "" }, "items", "note");
+const log = (item: string) => { cart.items.push(item); };
+
+$e(() => { console.log(cart.items.length); log("milk"); }); // ❌ W106: log() changes the list that was just read
+$e(() => { cart.note = cart.note.trim(); }); // ❌ W106: writes the key it reads
+```
+
+Changing a list with `push()`, `sort()` and the like counts when the effect has read its length or gone through its items. A write in `untrack()` counts too: `untrack()` is about what is read.
+
+Only a write that comes after the read counts. An effect that writes a signal and then reads it, or reads it in one branch and writes it in another, doesn't run itself again. Two effects that write what the other reads aren't reported either: that can settle, as two inputs kept in step do.
+
+If the effect really must update what it reads (a counter of its own runs, say), read a signal with `peek()`, and a store key with `untrack(() => store.key)`, so it isn't a dependency.
 
 ### W107
 

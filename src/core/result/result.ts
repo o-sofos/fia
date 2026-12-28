@@ -63,7 +63,14 @@ export type Result<T, E> = Ok<T> | Err<E>;
  *
  * @example
  * ```ts
- * import { ok } from "@fia/core/result";
+ * import { ok, err, type Result } from "fia/result";
+ *
+ * const save = (draft: string): Result<void, string> => (draft ? ok() : err("empty draft"));
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { ok } from "fia/result";
  *
  * const done = ok(42); // Ok<number>
  * if (done.ok) console.log(done.value);
@@ -80,10 +87,21 @@ export function ok(value?: unknown): Ok<unknown> {
  *
  * @example
  * ```ts
- * import { err } from "@fia/core/result";
+ * import { err } from "fia/result";
  *
  * const missing = err("not-found" as const); // Err<"not-found">
  * if (!missing.ok) console.error(missing.error);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { ok, err, type Result } from "fia/result";
+ *
+ * function divide(a: number, b: number): Result<number, string> {
+ *   return b === 0 ? err("division by zero") : ok(a / b);
+ * }
+ * const failed = divide(1, 0);
+ * if (!failed.ok) console.error(failed.error);
  * ```
  */
 export function err<E>(error: E): Err<E> {
@@ -95,10 +113,18 @@ export function err<E>(error: E): Err<E> {
  *
  * @example
  * ```ts
- * import { ok, err, isOk, type Result } from "@fia/core/result";
+ * import { ok, err, isOk, type Result } from "fia/result";
  *
  * const items: Result<number, string>[] = [ok(1), err("bad"), ok(2)];
  * const values = items.filter(isOk).map((r) => r.value); // [1, 2]
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { ok, err, isOk, type Result } from "fia/result";
+ *
+ * const lookup: Result<string, string> = ok("Ada");
+ * if (isOk(lookup)) console.log(lookup.value.toUpperCase()); // "ADA"
  * ```
  */
 export function isOk<T, E>(result: Result<T, E>): result is Ok<T> {
@@ -110,10 +136,18 @@ export function isOk<T, E>(result: Result<T, E>): result is Ok<T> {
  *
  * @example
  * ```ts
- * import { ok, err, isErr, type Result } from "@fia/core/result";
+ * import { ok, err, isErr, type Result } from "fia/result";
  *
  * const items: Result<number, string>[] = [ok(1), err("bad")];
  * const errors = items.filter(isErr).map((r) => r.error); // ["bad"]
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { err, isErr, type Result } from "fia/result";
+ *
+ * const outcome: Result<number, string> = err("offline");
+ * if (isErr(outcome)) console.error(`Request failed: ${outcome.error}`);
  * ```
  */
 export function isErr<T, E>(result: Result<T, E>): result is Err<E> {
@@ -133,9 +167,17 @@ export function isResult(value: unknown): value is Result<unknown, unknown> {
  *
  * @example
  * ```ts
- * import { ok, mapResult } from "@fia/core/result";
+ * import { ok, mapResult } from "fia/result";
  *
  * const doubled = mapResult(ok(21), (n) => n * 2); // Ok<number> (42)
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { ok, err, mapResult, type Result } from "fia/result";
+ *
+ * const parse = (text: string): Result<number, string> => (Number(text) ? ok(Number(text)) : err("bad input"));
+ * const still = mapResult(parse("oops"), (n) => n * 2); // still the same Err: the callback never runs
  * ```
  */
 export function mapResult<T, U, E>(result: Result<T, E>, fn: (value: T) => U): Result<U, E> {
@@ -147,9 +189,17 @@ export function mapResult<T, U, E>(result: Result<T, E>, fn: (value: T) => U): R
  *
  * @example
  * ```ts
- * import { err, mapErr } from "@fia/core/result";
+ * import { err, mapErr } from "fia/result";
  *
  * const message = mapErr(err(404), (code) => `HTTP ${code}`); // Err<string>
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { ok, mapErr, type Result } from "fia/result";
+ *
+ * const listen = (): Result<number, string> => ok(8080);
+ * const same = mapErr(listen(), (msg) => msg.toUpperCase()); // still Ok: the callback never runs
  * ```
  */
 export function mapErr<T, E, F>(result: Result<T, E>, fn: (error: E) => F): Result<T, F> {
@@ -161,10 +211,18 @@ export function mapErr<T, E, F>(result: Result<T, E>, fn: (error: E) => F): Resu
  *
  * @example
  * ```ts
- * import { ok, err, andThen, type Result } from "@fia/core/result";
+ * import { ok, err, andThen, type Result } from "fia/result";
  *
  * const half = (n: number): Result<number, string> => (n % 2 === 0 ? ok(n / 2) : err("odd"));
  * const res = andThen(ok(10), half); // Ok<number> (5)
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { ok, err, andThen, type Result } from "fia/result";
+ *
+ * const parse = (text: string): Result<number, string> => (Number.isNaN(Number(text)) ? err("not a number") : ok(Number(text)));
+ * const checked = andThen(parse("7"), (n): Result<number, string> => (n > 0 ? ok(n) : err("must be positive")));
  * ```
  */
 export function andThen<T, U, E, F>(result: Result<T, E>, fn: (value: T) => Result<U, F>): Result<U, E | F> {
@@ -176,9 +234,16 @@ export function andThen<T, U, E, F>(result: Result<T, E>, fn: (value: T) => Resu
  *
  * @example
  * ```ts
- * import { err, unwrapOr } from "@fia/core/result";
+ * import { err, unwrapOr } from "fia/result";
  *
  * const port = unwrapOr(err("missing"), 3000); // 3000
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { ok, unwrapOr } from "fia/result";
+ *
+ * const name = unwrapOr(ok("Ada"), "guest"); // "Ada"
  * ```
  */
 export function unwrapOr<T, E>(result: Result<T, E>, fallback: T): T {
@@ -192,9 +257,18 @@ export function unwrapOr<T, E>(result: Result<T, E>, fallback: T): T {
  *
  * @example
  * ```ts
- * import { tryCatch } from "@fia/core/result";
+ * import { tryCatch } from "fia/result";
  *
- * const url = tryCatch(() => new URL("https://example.com"), () => "Invalid URL");
+ * const text = '{"port": 3000}';
+ * const config = tryCatch(() => JSON.parse(text) as unknown);
+ * if (config.ok) console.log(config.value);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { tryCatch } from "fia/result";
+ *
+ * const url =tryCatch(() => new URL("https://example.com"), () => "Invalid URL");
  * if (url.ok) console.log(url.value.hostname);
  * ```
  */
@@ -218,9 +292,17 @@ export function tryCatch<T, E = unknown>(
  *
  * @example
  * ```ts
- * import { tryAsync } from "@fia/core/result";
+ * import { tryAsync } from "fia/result";
  *
- * const res = await tryAsync(() => fetch("/api/health").then((r) => r.text()), String);
+ * const user = await tryAsync(() => fetch("/api/user").then((r) => r.json() as Promise<unknown>));
+ * if (user.ok) console.log(user.value);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { tryAsync } from "fia/result";
+ *
+ * const res =await tryAsync(() => fetch("/api/health").then((r) => r.text()), String);
  * if (res.ok) console.log(res.value);
  * ```
  */

@@ -129,8 +129,6 @@ export class TypeFacts {
     }
     if (kind !== undefined) return { ...NOTHING, kind };
     if (LIB_FILE.test(decl.path) || TYPED_DOM_FILE.test(decl.path) || (TIMERS.has(symbol.name) && TIMER_FILE.test(decl.path))) return { ...NOTHING, lib: symbol.name };
-    // Calling a signal reads or writes it; its type says that it is one
-    if (symbol.name === "Signal" || symbol.name === "WritableSignal") return NOTHING;
     if (FIA_HELPER_FILE.test(decl.path)) return { ...NOTHING, helper: symbol.name };
     // Fia linked as source is like an installed one: what the analyzer knows about it is above, and running its code takes minutes
     if (this.isFia(decl.path)) return NOTHING;
@@ -273,6 +271,8 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
   const decls = new Map<string, TsNode>();
   const add = (n: TsNode): void => { decls.set(declKey(file, n), n); };
 
+  /** Whether `n` is the signal in `props.count.value`: W102 and W106 ask whether it is one, whatever `props` is. */
+  const isSignalRead = (n: TsNode): boolean => n.parent?.kind === K.PropertyAccessExpression && (n.parent as Named).name?.getText(file) === "value";
   let setsTitle = false;
   const made: TsNode[] = [];
   const css: { specifier: string }[] = [];
@@ -327,7 +327,7 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
         if (n.kind === K.NewExpression) others.push({ node: n, callee: (n as CallNode).expression });
         const p = n.parent;
         const inner = p !== undefined && (p.kind === K.PropertyAccessExpression || p.kind === K.ElementAccessExpression || p.kind === K.CallExpression) && (p as CallNode).expression === n;
-        if (!inner) typed.push(n);
+        if (!inner || isSignalRead(n)) typed.push(n);
         break;
       }
       case K.StringLiteral: {

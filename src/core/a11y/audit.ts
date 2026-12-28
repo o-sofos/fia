@@ -483,8 +483,16 @@ function contentText(el: Element, seen: Set<Element>): string {
  *
  * @example
  * ```ts
+ * import { accessibleName } from "fia/a11y";
  * const close = button({ "aria-label": "Close dialog" }, () => span("×"));
  * accessibleName(close); // "Close dialog"
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { accessibleName } from "fia/a11y";
+ * const logo = img({ src: "/logo.svg", alt: "Fia logo" });
+ * accessibleName(logo); // "Fia logo"
  * ```
  *
  * @param el - The element to name
@@ -504,8 +512,16 @@ export function accessibleName(el: Element): string {
  *
  * @example
  * ```ts
+ * import { contrastRatio } from "fia/a11y";
  * contrastRatio("#767676", "#ffffff"); // 4.54: passes AA
  * contrastRatio("#999", "white");      // 2.85: fails
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { contrastRatio } from "fia/a11y";
+ * const brand = contrastRatio("#0b5cad", "#f4f4f4");
+ * if (brand !== undefined && brand >= 4.5) console.log("body text passes AA");
  * ```
  *
  * @param foreground - Text colour: hex, rgb(), hsl() or a common named colour
@@ -1400,7 +1416,14 @@ function backgroundOf(el: Element, ctx: Ctx): RGBA | undefined {
  *
  * @example
  * ```ts
+ * import { A11Y_RULES } from "fia/a11y";
  * const aaRules = A11Y_RULES.filter((r) => r.level === "AA").map((r) => r.id);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { A11Y_RULES } from "fia/a11y";
+ * const titles = A11Y_RULES.map((r) => `${r.code}: ${r.title}`);
  * ```
  */
 export const A11Y_RULES: readonly A11yRule[] = /*#__PURE__*/ RULES.map(({ code, id, wcag, level, title }) => ({ code, id, wcag, level, title }));
@@ -1436,8 +1459,17 @@ function allElements(root: Element | Document): Element[] {
  *
  * @example
  * ```ts
+ * import { audit } from "fia/a11y";
  * const problems = audit(document.body);
  * for (const v of problems) console.warn(v.message, v.element);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { audit } from "fia/a11y";
+ * // Hold the page to AAA, but skip the contrast rule (by id) in this report
+ * const report = audit(document, { level: "AAA", disable: ["color-contrast"] });
+ * console.log(`${report.length} problems`);
  * ```
  *
  * @param root - The document or element to check. Default: `document`.

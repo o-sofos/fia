@@ -21,8 +21,38 @@ function dispatch<E extends Event>(target: Element, event: E): E {
  *
  * @example
  * ```ts
- * fire(view.get("dialog"), "close");  // any event type
- * fire.click(view.get("button"));      // or a typed helper
+ * import { render, fire } from "@fia/core/testing";
+ *
+ * const view = render(() => dialog({ open: true, ariaLabel: "Saved" }, () => p("Saved")));
+ * fire(view.get("dialog"), "close"); // any event type
+ * view.dispose();
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { render, fire } from "@fia/core/testing";
+ * import { $, Mut, button } from "fia";
+ *
+ * const count = $(Mut(0));
+ * const view = render(() => button($(() => `Clicked ${count.value}`), () => count.value++));
+ * fire.click(view.get("button")); // or a typed helper
+ * // view.text() is now "Clicked 1"
+ * view.dispose();
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { render, fire } from "@fia/core/testing";
+ * import { $, Mut, input, label } from "fia";
+ *
+ * const name = $(Mut(""));
+ * const view = render(() => {
+ *   label("Your name", { htmlFor: "name" });
+ *   input({ id: "name", type: "text", oninput: (e) => (name.value = e.currentTarget.value) });
+ * });
+ * fire.input(view.get("input"), "Ada"); // sets the value, then fires input
+ * fire.keydown(view.get("input"), "Enter");
+ * view.dispose();
  * ```
  */
 export function fire(target: Target, type: string, init: EventInit = {}): Event {

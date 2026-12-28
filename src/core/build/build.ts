@@ -292,9 +292,25 @@ async function prerender(file: string, dom: PrerenderDom, url: string, timeout: 
  * @example
  * ```ts
  * import { dev } from "@fia/core/build";
+ * import type { BuildRuntime } from "@fia/core/build"; // @hide
+ * declare const Bun: BuildRuntime; // @hide
+ * declare const process: { cwd(): string }; // @hide
  *
  * const started = await dev({ bun: Bun, cwd: process.cwd() });
  * if (started.ok) console.log(`Serving at ${started.value.url}`);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { dev } from "@fia/core/build";
+ * import type { BuildRuntime } from "@fia/core/build"; // @hide
+ * declare const Bun: BuildRuntime; // @hide
+ * declare const process: { cwd(): string }; // @hide
+ *
+ * // Another entry, port 4000, and no hot reload
+ * const started = await dev({ bun: Bun, cwd: process.cwd(), entry: "src/app.ts", port: 4000, hmr: false });
+ * if (!started.ok) console.error(started.error.message);
+ * else started.value.stop(); // stops serving when the script is done
  * ```
  *
  * @param options - `Bun`, the project folder, and optionally the entry, port and hot reload
@@ -352,9 +368,24 @@ function watcherLimit(error: unknown): "EMFILE" | "ENOSPC" | undefined {
  * ```ts
  * import { GlobalRegistrator } from "@happy-dom/global-registrator";
  * import { build } from "@fia/core/build";
+ * import type { BuildRuntime } from "@fia/core/build"; // @hide
+ * declare const Bun: BuildRuntime; // @hide
+ * declare const process: { cwd(): string; exit(code: number): never }; // @hide
  *
  * const built = await build({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd() });
  * if (!built.ok || !built.value.success) process.exit(1);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { build } from "@fia/core/build";
+ * import type { BuildRuntime } from "@fia/core/build"; // @hide
+ * declare const Bun: BuildRuntime; // @hide
+ * declare const process: { cwd(): string }; // @hide
+ *
+ * // No prerendering: the page is only bundled, into out/
+ * const built = await build({ bun: Bun, cwd: process.cwd(), prerender: false, outdir: "out" });
+ * if (built.ok) for (const file of built.value.files) console.log(file.path, file.size);
  * ```
  *
  * @param options - `Bun`, the project folder, the DOM to prerender in, and optionally the entry and output folder
@@ -392,8 +423,22 @@ The entry defaults to src/main.ts, or main.ts.`;
  * // scripts/fia.ts — `bun scripts/fia.ts dev`, `bun scripts/fia.ts build`
  * import { GlobalRegistrator } from "@happy-dom/global-registrator";
  * import { run } from "@fia/core/build";
+ * import type { BuildRuntime } from "@fia/core/build"; // @hide
+ * declare const Bun: BuildRuntime; // @hide
+ * declare const process: { argv: string[]; cwd(): string; exitCode?: number }; // @hide
  *
  * process.exitCode = await run({ bun: Bun, dom: GlobalRegistrator, cwd: process.cwd(), argv: process.argv.slice(2) });
+ * ```
+ *
+ * @example
+ * ```ts
+ * // scripts/build-static.ts — builds without prerendering, whatever the arguments
+ * import { run } from "@fia/core/build";
+ * import type { BuildRuntime } from "@fia/core/build"; // @hide
+ * declare const Bun: BuildRuntime; // @hide
+ * declare const process: { cwd(): string; exitCode?: number }; // @hide
+ *
+ * process.exitCode = await run({ bun: Bun, cwd: process.cwd(), argv: ["build", "--no-prerender"] });
  * ```
  *
  * @param options - Those of {@link build}, plus the arguments
