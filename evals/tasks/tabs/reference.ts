@@ -1,4 +1,4 @@
-import { $, Mut, button, div, h1, p } from "@fia/core";
+import { $, Mut, button, div, h1, p, query } from "@fia/core";
 
 const TABS = [
   { id: "overview", name: "Overview", text: "A lamp for late nights." },
@@ -20,7 +20,8 @@ export function App(): HTMLElement {
     if (next === undefined) return;
     e.preventDefault();
     selected.value = next;
-    document.getElementById(`tab-${TABS[next]!.id}`)?.focus();
+    const tab = query(`button#tab-${TABS[next]!.id}`);
+    if (tab.ok) tab.value.focus();
   };
 
   return div(() => {

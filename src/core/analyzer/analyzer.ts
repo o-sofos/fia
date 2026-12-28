@@ -38,6 +38,8 @@ import { mayWriteSignals, reactivityQuestions, signalName, writesAfterRead, type
 import { Interpreter, type CallNode, type FnNode, type TreeFile } from "./render-tree";
 import { FIA_FILE, TypeFacts, defaultInclude, readTreeFile } from "./tree-file";
 import { TreeRules, type PlacedFinding } from "./tree-rules";
+import { Lookups } from "./query-rules";
+import { classTests } from "./class-rules";
 
 export { CheckCache } from "./cache";
 export type { CheckEdit, CheckFix } from "./fixes";
@@ -227,9 +229,18 @@ export interface CheckOptions {
    * and `try`/`catch` statements (W111) in app code. A `throw` the types
    * prove unreachable (`default: throw new Error(String(x))` with every case
    * handled) and `try`/`finally` without `catch` are fine. Default `true`; set
-   * to `false` to opt out. `W109` (discarded `Result`) is always on.
+   * to `false` to opt out. `W109` (discarded `Result`) is always on. It also
+   * reports the DOM's own lookups, such as `querySelector()`, which give `null`
+   * for a missing element where `query()` gives a `Result` (W125).
    */
   readonly strictErrors?: boolean;
+  /**
+   * The text of each HTML file the app is mounted into: `[await readFile("index.html", "utf8")]`.
+   * A `query()` may find an element of it, so without them a lookup that
+   * nothing in the source matches is listed as unchecked instead of reported
+   * (W124). An app whose page is `body()` needs none.
+   */
+  readonly pages?: readonly string[];
   /**
    * How sure an accessibility rule (`W2xx`) must be. `"strict"`, the default,
    * also reports what the source leaves open, such as a label that may be
@@ -247,7 +258,7 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W123" | "W124" | "W125" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -290,6 +301,29 @@ export interface CheckReport {
   readonly files: readonly string[];
   /** The calls it couldn't follow, in file and position order: a mistake behind one of them isn't reported. */
   readonly unfollowed: readonly CheckUnfollowed[];
+  /** The lookups nothing in the source matches, whose element may come from somewhere it doesn't show. */
+  readonly lookups: readonly CheckLookup[];
+}
+
+/** A `query()`, `queryAll()` or `closest()` that {@link checkProject} couldn't check. */
+export interface CheckLookup {
+  /** The file's absolute path. */
+  readonly file: string;
+  /** 1-based line. */
+  readonly line: number;
+  /** 1-based column. */
+  readonly column: number;
+  /** The selector, as it is written. */
+  readonly selector: string;
+  /**
+   * Where the element may come from: `"html-file"`, an HTML file the app is
+   * mounted into (see {@link CheckOptions.pages}); `"no-page"`, the page of an
+   * app that uses this project; `"html"`, content set as HTML; `"element"`, an
+   * element whose tag isn't fixed; `"external"`, code outside the project;
+   * `"limit"`, components that nest too deep to follow. Or what isn't known
+   * about the lookup itself: its `"selector"`, or the `"root"` it looks in.
+   */
+  readonly why: "html-file" | "no-page" | "html" | "element" | "external" | "limit" | "selector" | "root";
 }
 
 /** A call {@link checkProject} couldn't follow to what it renders. */
@@ -313,6 +347,17 @@ export interface CheckUnfollowed {
 const RESULT_FILE = /(?:^|\/)core\/result\/result(?:\.d)?\.ts$/i;
 const RESULT_ALIAS = new Set(["Result"]);
 const RESULT_VARIANTS = new Set(["Ok", "Err"]);
+/** The DOM's lookups, and Fia's function for each. `list`: it gives a list, empty when nothing matches. */
+const NATIVE_LOOKUPS: ReadonlyMap<string, { readonly list?: boolean; readonly use: string }> = new Map([
+  ["querySelector", { use: "query(selector)" }],
+  ["querySelectorAll", { list: true, use: "queryAll(selector)" }],
+  ["closest", { use: "Fia's closest(selector, element)" }],
+  ["getElementById", { use: "query(\"#id\")" }],
+  ["getElementsByClassName", { list: true, use: "queryAll(\".name\")" }],
+  ["getElementsByTagName", { list: true, use: "queryAll(\"tag\")" }],
+  ["getElementsByTagNameNS", { list: true, use: "queryAll(\"tag\")" }],
+  ["getElementsByName", { list: true, use: "queryAll(\"[name=...]\")" }],
+]);
 const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
 
 // =============================================================================
@@ -353,6 +398,10 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  * - **W119**: two click handlers on one button; **W120**: a button that also
  *   submits its form; **W121**: a `document` or `window` listener a component
  *   never removes.
+ * - **W123**: `className.includes("main")`, which finds text and not a class.
+ * - **W124**: `query("dialog")` when nothing the project creates can match.
+ * - **W125**: `querySelector()` and the DOM's other lookups, whose `null` is
+ *   easy to miss: `query()` gives a `Result` (off with `strictErrors: false`).
  * - **W223**: interactive control nested inside `<a>` or `<button>`, directly
  *   or through helper functions (including across imported files).
  * - **W210** and **W235**: headings that skip a level or come before the
@@ -452,8 +501,9 @@ export async function checkProject(options: CheckOptions): Promise<CheckReport> 
     }
     const interpreter = new Interpreter(K, files);
     const rules = new TreeRules(interpreter, { strict: options.accessibility !== "proven" });
+    const lookups = new Lookups(interpreter, rules, options.pages);
     const problems: CheckProblem[] = [];
-    for (const file of sources) problems.push(...(await checkSource(file, project, K, options.strictErrors !== false, files.get(file.fileName)!, rules, interpreter)));
+    for (const file of sources) problems.push(...(await checkSource(file, project, K, options.strictErrors !== false, files.get(file.fileName)!, rules, interpreter, lookups)));
     const order = new Map(sources.map((file, i) => [file.fileName, i]));
     const unfollowed = [...interpreter.unfollowed].flatMap(([call, { file: { file }, why }]): CheckUnfollowed[] => {
       if (!order.has(file.fileName)) return [];
@@ -461,7 +511,11 @@ export async function checkProject(options: CheckOptions): Promise<CheckReport> 
       return [{ file: file.fileName, line: at.line + 1, column: at.character + 1, name: call.expression.getText(file), why }];
     });
     unfollowed.sort((a, b) => order.get(a.file)! - order.get(b.file)! || a.line - b.line || a.column - b.column);
-    return { problems, files: sources.map((file) => file.fileName), unfollowed };
+    const unchecked = sources.flatMap((file) => lookups.check(files.get(file.fileName)!).unchecked.map(({ call, selector, why }): CheckLookup => {
+      const at = file.getLineAndCharacterOfPosition(call.getStart(file));
+      return { file: file.fileName, line: at.line + 1, column: at.character + 1, selector, why };
+    }));
+    return { problems, files: sources.map((file) => file.fileName), unfollowed, lookups: unchecked };
   } finally {
     await snapshot.dispose();
   }
@@ -483,9 +537,12 @@ export interface CheckFileOptions {
   readonly cache?: CheckCache;
   /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
-   * and `try`/`catch` statements (W111). Default `true`; set to `false` to opt out.
+   * and `try`/`catch` statements (W111), and the DOM's own lookups (W125).
+   * Default `true`; set to `false` to opt out.
    */
   readonly strictErrors?: boolean;
+  /** As in {@link CheckOptions.pages}. */
+  readonly pages?: readonly string[];
   /** As in {@link CheckOptions.accessibility}. */
   readonly accessibility?: "strict" | "proven";
 }
@@ -525,7 +582,7 @@ export async function checkFile(options: CheckFileOptions): Promise<CheckProblem
   if (tree === undefined) return [];
   const interpreter = new Interpreter(K, files);
   const rules = new TreeRules(interpreter, { strict: options.accessibility !== "proven" });
-  return checkSource(file, project, K, options.strictErrors !== false, tree, rules, interpreter);
+  return checkSource(file, project, K, options.strictErrors !== false, tree, rules, interpreter, new Lookups(interpreter, rules, options.pages));
 }
 
 /** What {@link explain} says about a piece of code. */
@@ -627,9 +684,20 @@ export function formatSummary(report: CheckReport, cwd?: string): string {
     const file = cwd !== undefined && first.file.startsWith(cwd + "/") ? first.file.slice(cwd.length + 1) : first.file;
     return [`  not seen: ${says(count(calls.length, "call"))}: ${shown} (first at ${file}:${first.line}:${first.column})`];
   };
+  const missing = (): string[] => {
+    const reasons = [...new Set(report.lookups.map((l) => l.why))];
+    return reasons.map((why) => {
+      const list = report.lookups.filter((l) => l.why === why);
+      const first = list[0]!;
+      const shown = [...new Set(list.map((l) => l.selector))];
+      const file = cwd !== undefined && first.file.startsWith(cwd + "/") ? first.file.slice(cwd.length + 1) : first.file;
+      return `  not checked: ${count(list.length, "lookup")} ${WHY_UNCHECKED[why]}: ${shown.slice(0, 5).join(", ")}${shown.length > 5 ? ` and ${shown.length - 5} more` : ""} (first at ${file}:${first.line}:${first.column})`;
+    });
+  };
   return [
     `fia-analyzer: ${count(report.problems.length, "problem")} in ${count(report.files.length, "file")}`,
     ...about("unknown", (calls) => `the content of ${calls} the project's source doesn't show`),
+    ...missing(),
     ...about("limit", (calls) => `the content of ${calls} inside components that nest too deep or render too much`),
   ].join("\n");
 }
@@ -666,6 +734,17 @@ export function applyEdits(source: string, edits: readonly CheckEdit[]): string 
   }
   return parts.join("") + source.slice(from);
 }
+
+const WHY_UNCHECKED: Readonly<Record<CheckLookup["why"], string>> = {
+  "html-file": "for something nothing here renders, so it must be in the HTML file the app is mounted into (pass its text as `pages`)",
+  "no-page": "for something nothing here renders, as this project has no page of its own",
+  html: "for something nothing here renders, which may be in content set as HTML",
+  element: "for something nothing here renders, which may be an element whose tag isn't fixed",
+  external: "for something nothing here renders, which code outside the project may add",
+  limit: "for something that may be inside components that nest too deep or render too much",
+  selector: "whose selector is known only at run time",
+  root: "in an element the source doesn't show",
+};
 
 /** A property access: `expression.name`, or `expression?.name`. */
 interface AccessNode extends TsNode { readonly expression: TsNode; readonly name: TsNode; readonly questionDotToken?: TsNode }
@@ -714,7 +793,7 @@ async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileN
     return base !== undefined ? [`${base}core/`, `${base}testing/`] : [];
   });
   const wanted = fileNames.filter(include ?? ((f: string) => defaultInclude(f) && !fiaRoots.some((root) => f.startsWith(root))));
-  const facts = new TypeFacts(project, K);
+  const facts = new TypeFacts(project, K, fiaRoots);
   // The file to check, if any, is always read again: the compiler takes questions about its own snapshot's nodes only
   const known = await cached?.cache.refresh(project, K, fileNames);
   const sources: TsSourceFile[] = [];
@@ -757,6 +836,7 @@ async function checkSource(
   tree: TreeFile,
   rules: TreeRules,
   interpreter: Interpreter,
+  lookups: Lookups,
 ): Promise<CheckProblem[]> {
   const checker = project.checker;
   const isCall = (n: TsNode): n is CallNode => n.kind === K.CallExpression;
@@ -898,6 +978,17 @@ async function checkSource(
     report("W111", node, "`try`/`catch` is disallowed in error-first mode. Wrap throwing JS or Web APIs with `tryCatch(...)` or `tryAsync(...)` at the boundary.", write.caught(node));
   }
 
+  // W125 (strictErrors): the DOM's own lookups
+  if (strictErrors) {
+    for (const [call, name] of tree.libOf) {
+      const instead = NATIVE_LOOKUPS.get(name);
+      if (instead === undefined) continue;
+      report("W125", call, instead.list === true
+        ? `${name}() gives an empty list for an element that is never created, and nothing says so. Use ${instead.use}: its selector decides the type of what it finds, and is checked against what this project renders.`
+        : `${name}() gives null when it finds nothing, and nothing says so when what it looks for is never created. Use ${instead.use}: its Result has the element only once you have checked \`ok\`, and its selector is checked against what this project renders.`);
+    }
+  }
+
   // The symbol of each type, fetched once per type
   const typeSymbols = new Map<number, TsSymbol | undefined>();
   const symbolOf = async (type: TsType | undefined): Promise<TsSymbol | undefined> => {
@@ -990,7 +1081,10 @@ async function checkSource(
 
   // 2. What this file renders
   const { fia } = tree;
-  for (const { code, node, message, fixes, related } of rules.check(tree)) report(code, node, message, fixes, related);
+  const missing = lookups.check(tree).findings;
+  // A closest() that finds nothing anywhere finds nothing from here either
+  const said = new Set(missing.map((m) => m.node.parent));
+  for (const { code, node, message, fixes, related } of [...rules.check(tree).filter((f) => f.code !== "W118" || !said.has(f.node)), ...missing, ...classTests(tree, interpreter, rules, lookups)]) report(code, node, message, fixes, related);
   if (fia.size === 0) return allowed();
 
   // 3. Which accesses are on a writable signal (one batched request)

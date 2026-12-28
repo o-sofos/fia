@@ -131,9 +131,11 @@ for (const v of audit(document)) {
 
 ```ts
 import { accessibleName, contrastRatio } from "fia/a11y";
+import { query } from "fia";
 
 contrastRatio("#767676", "#ffffff"); // 4.54: passes AA for body text
-accessibleName(document.querySelector("button")!); // "Close dialog"
+const close = query("dialog button");
+if (close.ok) accessibleName(close.value); // "Close dialog"
 ```
 
 ## The rules

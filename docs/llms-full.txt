@@ -804,7 +804,7 @@ hr();
 
 Props set DOM properties or attributes, by name. Fia knows which names are properties (`value`, `checked`, `textContent`, …) and which are attributes.
 
-- `class` takes a string, or an object of class names to booleans.
+- `class` takes a string, an array of names (`["card", wide && "wide"]`: what is `false`, `null` or `undefined` is left out), or an object of class names to booleans. The element [knows its classes](type-safety.md#dom).
 - `style` takes an object of CSS properties, typed per property.
 - `aria*` props (`ariaLabel`, `ariaExpanded`, …) become `aria-*` attributes, with typed values.
 - `on*` props are event handlers (see below).
@@ -1909,9 +1909,11 @@ for (const v of audit(document)) {
 
 ```ts
 import { accessibleName, contrastRatio } from "fia/a11y";
+import { query } from "fia";
 
 contrastRatio("#767676", "#ffffff"); // 4.54: passes AA for body text
-accessibleName(document.querySelector("button")!); // "Close dialog"
+const close = query("dialog button");
+if (close.ok) accessibleName(close.value); // "Close dialog"
 ```
 
 ## The rules
@@ -2207,6 +2209,82 @@ a({ href: "/", role: "heading", textContent: "Home" }); // ❌ a link can't be a
 
 `img` requires `alt` the same way. The types catch what can be known from one call. [`fia-analyzer`](#names) follows names and labels through your components, and the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast.
 
+## Classes, attributes and lookups {#dom}
+
+An element remembers what you gave it, so what you read back is as precise as what you wrote. A class it can't have doesn't compile, and the editor suggests the ones it can:
+
+```ts
+main({ id: "page", class: ["main", wide && "wide"], ariaBusy: false }, (el) => {
+  el.classList.contains("wide"); // ✅ "main" | "wide"
+  el.getAttribute("id"); // "page"
+  el.classList.contains("side"); // ❌ not one of its classes
+  el.setAttribute("id", "other"); // ❌ the props say what its id is
+});
+```
+
+A name with a part known at run time keeps its pattern, so ids and classes that count along with a list are checked too:
+
+```ts
+for (let i = 0; i < 3; i++) {
+  li({ id: `item-${i}`, class: ["item", `item-${i}`] }, (el) => {
+    el.classList.contains("item-2"); // ✅ `item-${number}`
+    el.classList.contains("item-x"); // ❌ not a number
+  });
+}
+```
+
+How you write `class` says who may change it:
+
+| Written | `contains()` takes | `add()`, `remove()` and `toggle()` take |
+|---|---|---|
+| `"card big"` | `"card"`, `"big"` | nothing: a string is fixed |
+| `` ["card", `item-${i}`] ``, `{ card: true, open: false }` | each of its names | the same names |
+| a signal, or an object with one in it | every name it can give | nothing: the signal would overwrite it |
+| a `string` variable, or no `class` | anything | anything |
+
+Use the array for a dynamic name. As the key of an object, `` { [`item-${i}`]: true } ``, TypeScript only knows it is a string, and the element's classes are unchecked.
+
+What the browser or a person changes isn't narrowed: an input's `value`, a checkbox's `checked`, a `dialog`'s `open`. And `href` or `src` read from an element is a full address, not the text you wrote, so its type is `string`. Anything you can write to an element this way, `img.src = "/b.png"`, may change its attribute as well, so `getAttribute("src")` is `string | null`.
+
+Elements with different classes have different types. A list or a `let` that holds several kinds needs the plain one: `const tabs: HTMLElement[] = [...]`, whose `classList` takes any name.
+
+### Looking something up {#query}
+
+`query()`, `queryAll()` and `closest()` return a [`Result`](#result): you can't reach the element without handling that it isn't there. The selector decides its type:
+
+```ts
+const settings = query("dialog.settings"); // Result<HTMLDialogElement, QueryError>
+if (settings.ok) settings.value.showModal();
+
+const fields = queryAll("form input, form select"); // (HTMLInputElement | HTMLSelectElement)[]
+
+ul({
+  onclick: (e) => {
+    const row = closest("li", e.target); // Result<HTMLLIElement, QueryError>
+    if (row.ok) console.log(row.value.dataset["id"]);
+  },
+}, () => { li({ "data-id": "a" }, () => button("Open")); });
+
+query("buton.save"); // ❌ there is no <buton>
+```
+
+A selector with no tag, such as `"#save"`, gives an `Element`. Name the tag, `"button#save"`, to get a `HTMLButtonElement`: there is no cast to write, and none to get wrong. [`fia-analyzer`](#fia-check) then checks that something in your project creates such an element, and reports a lookup that can never find one ([W124](../errors.md#w124)).
+
+### What is written in a prop {#grammars}
+
+Many attributes take text with rules of its own. When it is written in the source, or put together from parts with known shapes, it is checked:
+
+```ts
+input({ id: "born", type: "date", autocomplete: "bday", min: "1900-01-01", ariaLabel: "Born" });
+time("Launch", { dateTime: "2026-03-01" });
+
+div({ id: "my panel" }); // ❌ an id has no spaces
+a({ href: "/", target: "_blnk", textContent: "Docs" }); // ❌ _blank
+time("Launch", { dateTime: "March 1" }); // ❌ not a date a browser can read
+```
+
+This covers ids and the props that refer to them, languages, dates, colours, MIME types, `autocomplete`, `sandbox`, `srcset`, `sizes`, `integrity` and an SVG `viewBox`. Text known only at run time passes. URLs, `pattern` and SVG path data aren't checked.
+
 ## Immutability in the types
 
 Read-only state is read-only in the types, not just at runtime: signals without `Mut` have a read-only `.value`, and stores mark every key you didn't opt in as `readonly`, including array methods like `push`.
@@ -2259,7 +2337,7 @@ const values = all.filter(isOk);
 const errors = all.filter(isErr);
 ```
 
-Fia's own fallible APIs return `Result<..., FiaError<...>>` when their target can fail at run time: `mount`/`hydrate` with a CSS selector (`E101`/`E102`), `Portal` with a selector (`E103`), `renderToString`/`renderToStringAsync` without `{ window }` (`E104`), and `fia/build`'s `dev`/`build` (`E105`/`E106`). Passing an `HTMLElement`, `Element`, or `{ window }` stays infallible. For querying external DOM nodes without `null` or `SyntaxError` throws, use `query(selector)` and `queryAll(selector)` (returning `Result<Element, QueryError>`). `Catch` remains as the render-tree boundary for unexpected defects and third-party widget crashes.
+Fia's own fallible APIs return `Result<..., FiaError<...>>` when their target can fail at run time: `mount`/`hydrate` with a CSS selector (`E101`/`E102`), `Portal` with a selector (`E103`), `renderToString`/`renderToStringAsync` without `{ window }` (`E104`), and `fia/build`'s `dev`/`build` (`E105`/`E106`). Passing an `HTMLElement`, `Element`, or `{ window }` stays infallible. [`query()`, `queryAll()` and `closest()`](#query) find elements without a `null` or a thrown `SyntaxError`. `Catch` remains as the render-tree boundary for unexpected defects and third-party widget crashes.
 
 ## Literal types are kept
 
@@ -2310,6 +2388,9 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W120](../errors.md#w120) | a button in a form that runs its click handler and submits too |
 | [W121](../errors.md#w121) | a `document` or `window` listener a component never removes |
 | [W122](../errors.md#w122) | an `@fia-allow` comment with no reason, or with nothing to allow |
+| [W123](../errors.md#w123) | `className.includes("main")`, which finds text and not a class |
+| [W124](../errors.md#w124) | `query()`, `queryAll()` or `closest()` for an element, id or class nothing in the project creates |
+| [W125](../errors.md#w125) | `querySelector()`, `getElementById()` and the DOM's other lookups, whose `null` is easy to miss |
 | [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button or drawing with no text alternative, or with a file name as one |
 | [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as `"Say what it does"` |
 | [W203](../errors.md#w203), [W204](../errors.md#w204) | a button or link that has, or may have, no accessible name |
@@ -2326,7 +2407,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
-All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw` and `try`/`catch`.
+The error-first rules (`W109`, `W110`, `W111`, `W125`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw`, `try`/`catch` and the DOM's own lookups.
 
 ```text
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
@@ -2353,9 +2434,8 @@ For every handler, `fia-analyzer` works out where it is attached, how its event 
 const items = $(Mut(["a", "b"]));
 ul({
   onclick: (event) => {
-    if (!(event.target instanceof Element)) return;
-    const hit = event.target.closest("button");
-    if (hit) remove(hit.dataset["id"] ?? "");
+    const hit = closest("button", event.target);
+    if (hit.ok) remove(hit.value.dataset["id"] ?? "");
   },
 }, () => {
   Each(() => items, (id) => li(() => button("Delete", { "data-id": id })));
@@ -2424,8 +2504,8 @@ Every handler is run for each element its event can start on, following `closest
 ```ts
 ul({
   onclick: (e) => {
-    const row = e.target instanceof Element ? e.target.closest("li") : null;
-    if (row) open(row.id);
+    const row = closest("li", e.target);
+    if (row.ok) open(row.value.id);
   },
 }, () => {
   Each(files, (file) => {
@@ -2478,6 +2558,8 @@ No problems means none in the code it could follow, so `formatSummary()` says ho
 fia-analyzer: no problems in 14 files
   not seen: the content of 2 calls the project's source doesn't show: Icon, Chart (first at src/App.ts:12:5)
 ```
+
+Lookups that only an HTML file, content set as `innerHTML` or a package could answer are listed too, as `not checked` ([W124](../errors.md#w124)). `report.lookups` has every one as a `CheckLookup`, and the `pages` option takes the HTML files your app is mounted into, so those are checked as well.
 
 A call is listed when it may render something and its source isn't in the project, such as a component from a package, or when the components around it nest more than about sixty deep or render many thousands of elements. A mistake behind such a call isn't reported, so check that part in the running page with the [accessibility audit](accessibility.md). `report.unfollowed` has every one, with its place. `check()` returns the problems alone.
 
@@ -2935,6 +3017,8 @@ svg({ width: 200, height: 20, viewBox: "0 0 200 20", role: "img", ariaLabel: $((
 });
 ```
 
+The `id` and `class` you give an SVG element are part of its type, as on [HTML elements](type-safety.md#dom), and so is a `viewBox` written in the source: `viewBox: "0 0 24"` doesn't compile.
+
 ## Say what a drawing shows {#accessibility}
 
 A screen reader can't tell an icon from a chart, so every `svg()` says which it is. Give one that shows something `role: "img"` and an `ariaLabel`, and one that only decorates `ariaHidden: true`. Inside a button or link, neither is needed: the control's own name is what's read. [`fia-analyzer`](type-safety.md#names) reports a drawing that says nothing ([W201](../errors.md#w201)).
@@ -3022,7 +3106,7 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 - **Return `Result<T, E>` for expected failures.** Use `ok(value)` and `err(error)` instead of `throw` (`W110`). `Result` carries both `ok: true | false` for `if (res.ok)` narrowing and `status: "ok" | "err"` for exhaustive `Match(res, "status", { ok, err })`.
 - **Wrap throwing JS and Web APIs at the boundary.** Use `tryCatch` and `tryAsync` around `JSON.parse`, `new URL`, `localStorage`, `fetch` and third-party libraries instead of `try`/`catch` (`W111`).
 - **Never discard a `Result`.** Always branch on `result.ok` or return it to the caller; `fia-analyzer` flags ignored `Result` and `Promise<Result>` values (including `void`) as `W109`.
-- **Use `query` / `queryAll` for external DOM lookups.** They turn both missing nodes (`"not-found"`) and invalid CSS selectors (`"invalid-selector"`) into a `Result` instead of `null` or a thrown `DOMException`.
+- **Look elements up with `query`, `queryAll` and `closest`,** not with `querySelector` or `getElementById` (`W125`). A missing element is a `Result` to handle instead of a `null` to forget. Name the tag, `query("button#save")`, and the result has its type; `fia-analyzer` reports a lookup for something nothing creates (`W124`).
 - **Reserve `Catch` for unexpected panics.** Keep `Catch` around risky subtrees or third-party widgets so an unexpected defect degrades locally instead of taking down the page.
 
 ## Accessibility
@@ -3150,6 +3234,12 @@ installed version of Fia differs from the docs, its type declarations win.
 - `items[i]` and `record[key]` are `T | undefined`: handle the missing case
   with a check, `??`, or a default when destructuring. Use `!` only where a
   loop bound proves the index is in range.
+- Look elements up with `query("button#save")`, `queryAll("li", list)` and
+  `closest("li", e.target)`, never `querySelector` or `getElementById` (`W125`).
+  They give a `Result` typed by the selector's tag: check `.ok`. Look only for
+  what the app renders (`W124`), and test classes with `classList.contains()`,
+  not `className.includes()` (`W123`). For dynamic classes use an array:
+  ``class: ["item", `item-${i}`]``.
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
   `optgroup` also take a click handler after the text: `button("Save", save)`
   or `button("Save", props, save)`.
@@ -3290,8 +3380,12 @@ const container = document.createElement("div");
 document.body.append(container);
 const unmount = mount(Counter, container);
 
-container.querySelector("button")!.click();
-console.assert(container.querySelector("span")!.textContent === "1");
+const plus = query("button", container);
+const shown = query("span", container);
+if (plus.ok && shown.ok) {
+  plus.value.click();
+  console.assert(shown.value.textContent === "1");
+}
 
 unmount();
 container.remove();
@@ -3480,7 +3574,8 @@ function onArrow(e: KeyboardEvent) {
   const next = tabs.at((tabs.indexOf(active.value) + step) % tabs.length);
   if (step === 0 || next === undefined) return;
   active.value = next;
-  document.getElementById(`tab-${next}`)?.focus();
+  const tab = query(`button#tab-${next}`);
+  if (tab.ok) tab.value.focus();
 }
 
 div(() => {
@@ -3588,8 +3683,8 @@ All entry points tree-shake the same way, so pick the one that reads best. See [
 
 ```ts
 function hydrate(component: () => HTMLElement, target?: HTMLElement): () => void;
-function hydrate(component: () => HTMLElement, target: string): Result<() => void, FiaError<"E101" | "E102">>;
-function hydrate(component: () => HTMLElement, target?: HTMLElement | string): (() => void) | Result<() => void, FiaError<"E101" | "E102">>;
+function hydrate<const S extends SelectorText>(component: () => HTMLElement, target: CheckSelector<S>): Result<() => void, FiaError<"E101" | "E102">>;
+function hydrate<const S extends SelectorText>(component: () => HTMLElement, target?: HTMLElement | CheckSelector<S>): (() => void) | Result<() => void, FiaError<"E101" | "E102">>;
 ```
 
 Mount a Fia application over the HTML the server rendered for it
@@ -3627,15 +3722,15 @@ const hydrated = hydrate(App, "#app");
 if (!hydrated.ok) console.error(hydrated.error.message);
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L146)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L147)
 
 
 ### `mount` {#mount}
 
 ```ts
 function mount(component: () => HTMLElement, target?: HTMLElement): () => void;
-function mount(component: () => HTMLElement, target: string): Result<() => void, FiaError<"E101" | "E102">>;
-function mount(component: () => HTMLElement, target?: HTMLElement | string): (() => void) | Result<() => void, FiaError<"E101" | "E102">>;
+function mount<const S extends SelectorText>(component: () => HTMLElement, target: CheckSelector<S>): Result<() => void, FiaError<"E101" | "E102">>;
+function mount<const S extends SelectorText>(component: () => HTMLElement, target?: HTMLElement | CheckSelector<S>): (() => void) | Result<() => void, FiaError<"E101" | "E102">>;
 ```
 
 Mount a Fia application to a DOM element.
@@ -3672,7 +3767,7 @@ if (mounted.ok) {
 }
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L93)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/mount.ts#L94)
 
 
 ### `renderToString` {#renderToString}
@@ -3833,6 +3928,7 @@ Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/s
 ### `$` {#$}
 
 ```ts
+function $<T extends string | null | undefined>(compute: () => T): Signal<T>;
 function $<T>(compute: () => T): Signal<T>;
 function $<T>(initial: ShallowValue<T>): WritableSignal<T>;
 function $<T, E>(initial: Mutable<Result<T, E>>): WritableSignal<Result<T, E>>;
@@ -3975,7 +4071,7 @@ isSignal($(Mut(0))); // true
 isSignal(() => 0);    // false: a plain function
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1842)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1844)
 
 
 ### `Mut` {#Mut}
@@ -4176,6 +4272,7 @@ Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/bl
 
 ```ts
 // exported as signal
+function $<T extends string | null | undefined>(compute: () => T): Signal<T>;
 function $<T>(compute: () => T): Signal<T>;
 function $<T>(initial: ShallowValue<T>): WritableSignal<T>;
 function $<T, E>(initial: Mutable<Result<T, E>>): WritableSignal<Result<T, E>>;
@@ -4292,7 +4389,7 @@ Catch(
 );
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L295)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L296)
 
 
 ### `Each` {#Each}
@@ -4339,7 +4436,7 @@ Each(() => todos.items, (todo) => {
 }, (todo) => todo.id);
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L508)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L509)
 
 
 ### `Match` {#Match}
@@ -4405,15 +4502,15 @@ Match(load, "status", {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L1134)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L1135)
 
 
 ### `Portal` {#Portal}
 
 ```ts
 function Portal(target: Element, render: () => void): void;
-function Portal(target: string, render: () => void): Result<void, FiaError<"E103">>;
-function Portal(target: Element | string, render: () => void): void | Result<void, FiaError<"E103">>;
+function Portal<const S extends SelectorText>(target: CheckSelector<S>, render: () => void): Result<void, FiaError<"E103">>;
+function Portal<const S extends SelectorText>(target: Element | CheckSelector<S>, render: () => void): void | Result<void, FiaError<"E103">>;
 ```
 
 Render `render`'s content into another element, such as `document.body`
@@ -4431,7 +4528,7 @@ Show(() => state.open, () => {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L372)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L373)
 
 
 ### `Show` {#Show}
@@ -4468,7 +4565,7 @@ Show(() => data.loading, {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L217)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L218)
 
 
 ## Execution context {#execution-context}
@@ -4586,7 +4683,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L654)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L722)
 
 
 ### `audit` {#audit}
@@ -4662,6 +4759,10 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
 - **W119**: two click handlers on one button; **W120**: a button that also
   submits its form; **W121**: a `document` or `window` listener a component
   never removes.
+- **W123**: `className.includes("main")`, which finds text and not a class.
+- **W124**: `query("dialog")` when nothing the project creates can match.
+- **W125**: `querySelector()` and the DOM's other lookups, whose `null` is
+  easy to miss: `query()` gives a `Result` (off with `strictErrors: false`).
 - **W223**: interactive control nested inside `<a>` or `<button>`, directly
   or through helper functions (including across imported files).
 - **W210** and **W235**: headings that skip a level or come before the
@@ -4722,7 +4823,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L412)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L461)
 
 
 ### `CheckCache` {#CheckCache}
@@ -4820,7 +4921,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L518)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L575)
 
 
 ### `checkProject` {#checkProject}
@@ -4851,7 +4952,41 @@ console.log(formatSummary(report, process.cwd()));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L435)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L484)
+
+
+### `closest` {#closest}
+
+```ts
+function closest<const S extends SelectorText>(selector: CheckSelector<S>, from: Element): Result<SelectedElement<S>, QueryError>;
+```
+
+Find the nearest element around `from`, `from` itself included, that matches
+a selector, as a {@link Result}: `Element.closest()` with a missing element
+as a value to handle instead of `null`. The selector decides the element's
+type, as in {@link query}.
+
+**Parameters**
+
+- `selector`: CSS selector string
+- `from`: The element to start at, such as an event's `target`
+
+**Returns** `Ok<Element>` on match, or `Err<QueryError>` when missing or invalid
+
+```ts
+import { closest, ul, li, button } from "@fia/core";
+
+ul({
+  onclick: (e) => {
+    const row = closest("li", e.target);
+    if (row.ok) console.log(row.value.dataset["id"]);
+  },
+}, () => {
+  li({ "data-id": "a" }, () => button("Open", { type: "button" }));
+});
+```
+
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/query.ts#L103)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -4925,7 +5060,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L563)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L620)
 
 
 ### `formatProblem` {#formatProblem}
@@ -4953,7 +5088,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L594)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L651)
 
 
 ### `formatSummary` {#formatSummary}
@@ -4980,7 +5115,7 @@ console.log(formatSummary(await checkProject(options), process.cwd()));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L619)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L676)
 
 
 ### `isErr` {#isErr}
@@ -5075,17 +5210,17 @@ Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blo
 ### `query` {#query}
 
 ```ts
-function query<K extends keyof HTMLElementTagNameMap>(selector: K, root?: ParentNode): Result<HTMLElementTagNameMap[K], QueryError>;
-function query<K extends keyof SVGElementTagNameMap>(selector: K, root?: ParentNode): Result<SVGElementTagNameMap[K], QueryError>;
-function query<E extends Element = Element>(selector: string, root?: ParentNode): Result<E, QueryError>;
+function query<const S extends SelectorText>(selector: CheckSelector<S>, root?: ParentNode): Result<SelectedElement<S>, QueryError>;
 ```
 
 Query a single DOM element as a {@link Result}, turning both missing nodes
 (`"not-found"`) and invalid CSS selector syntax (`"invalid-selector"`) into
 typed error values instead of `null` or a thrown `DOMException`.
 
-Known HTML and SVG tag names narrow the returned element type automatically
-(`query("button")` returns `Result<HTMLButtonElement, QueryError>`).
+The selector decides the element's type: `query("ul.list > li")` gives a
+`Result<HTMLLIElement, QueryError>`, and a selector without a tag, like
+`"#app"`, an `Element`. A tag no element has (`"buton"`) and a selector the
+browser would throw on (`"ul >"`) don't compile.
 
 **Parameters**
 
@@ -5102,18 +5237,17 @@ if (target.ok) console.log(target.value.tagName);
 else console.error(target.error.kind, target.error.selector);
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/query.ts#L29)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/query.ts#L32)
 
 
 ### `queryAll` {#queryAll}
 
 ```ts
-function queryAll<K extends keyof HTMLElementTagNameMap>(selector: K, root?: ParentNode): Result<HTMLElementTagNameMap[K][], Extract<QueryError, { readonly kind: "invalid-selector" }>>;
-function queryAll<K extends keyof SVGElementTagNameMap>(selector: K, root?: ParentNode): Result<SVGElementTagNameMap[K][], Extract<QueryError, { readonly kind: "invalid-selector" }>>;
-function queryAll<E extends Element = Element>(selector: string, root?: ParentNode): Result<E[], Extract<QueryError, { readonly kind: "invalid-selector" }>>;
+function queryAll<const S extends SelectorText>(selector: CheckSelector<S>, root?: ParentNode): Result<SelectedElement<S>[], Extract<QueryError, { readonly kind: "invalid-selector" }>>;
 ```
 
-Query every matching DOM element as a {@link Result}, turning invalid CSS
+Query every matching DOM element as a {@link Result}, typed by the selector
+as in {@link query}, turning invalid CSS
 selector syntax (`"invalid-selector"`) into a typed error instead of throwing
 a `DOMException`. Returns `ok([])` when nothing matches.
 
@@ -5131,7 +5265,7 @@ const buttons = queryAll("button");
 if (buttons.ok) console.log(buttons.value.length);
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/query.ts#L68)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/query.ts#L64)
 
 
 ### `tryAsync` {#tryAsync}
@@ -5354,7 +5488,7 @@ const view = render(() => div((el, onMount) => onMount(() => el.focus())));
 await nextFrame(); // onMount callbacks have run
 ```
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L84)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L94)
 
 
 ### `PropertySpec` {#PropertySpec}
@@ -5402,7 +5536,7 @@ expect(view.text()).toContain("1");
 view.dispose();
 ```
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L41)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L51)
 
 
 ### `RenderResult` {#RenderResult}
@@ -5417,18 +5551,27 @@ interface RenderResult {
     text(): string;
     /** `container.innerHTML` */
     html(): string;
-    /** First match or throw — keeps tests from silently asserting on `null`. */
+    /**
+     * First match or throw — keeps tests from silently asserting on `null`.
+     * The selector decides the type: `get("form input")` is an `HTMLInputElement`.
+     */
+    get<const S extends SelectorText>(selector: CheckSelector<S>): SelectedElement<S, HTMLElement>;
+    /** First match or throw, as the type you name. Nothing checks it: prefer a tag in the selector. */
     get<E extends Element = HTMLElement>(selector: string): E;
-    /** First match or `null`. */
+    /** First match or `null`, typed by the selector. */
+    query<const S extends SelectorText>(selector: CheckSelector<S>): SelectedElement<S, HTMLElement> | null;
+    /** First match or `null`, as the type you name. */
     query<E extends Element = HTMLElement>(selector: string): E | null;
-    /** All matches. */
+    /** All matches, typed by the selector. */
+    all<const S extends SelectorText>(selector: CheckSelector<S>): SelectedElement<S, HTMLElement>[];
+    /** All matches, as the type you name. */
     all<E extends Element = HTMLElement>(selector: string): E[];
 }
 ```
 
 What `render` returns: the container, queries over it, and `dispose()`.
 
-Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L11)
+Exported from `fia/testing` · [Source](https://github.com/o-sofos/fia/blob/main/src/testing/render.ts#L12)
 
 
 ### `resetDom` {#resetDom}
@@ -5906,7 +6049,7 @@ Branded string type that prevents union simplification.
 This allows `"1rem" | AssignableString` to remain as-is instead of
 being simplified to just `string` or `CSSLength`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L324)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L325)
 
 
 ### `AuditOptions` {#AuditOptions}
@@ -5973,7 +6116,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1821)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1823)
 
 
 ### `BuildOptions` {#BuildOptions}
@@ -6111,9 +6254,12 @@ interface CheckFileOptions {
   readonly cache?: CheckCache;
   /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
-   * and `try`/`catch` statements (W111). Default `true`; set to `false` to opt out.
+   * and `try`/`catch` statements (W111), and the DOM's own lookups (W125).
+   * Default `true`; set to `false` to opt out.
    */
   readonly strictErrors?: boolean;
+  /** As in {@link CheckOptions.pages}. */
+  readonly pages?: readonly string[];
   /** As in {@link CheckOptions.accessibility}. */
   readonly accessibility?: "strict" | "proven";
 }
@@ -6121,7 +6267,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L471)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L525)
 
 
 ### `CheckFix` {#CheckFix}
@@ -6164,7 +6310,36 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L532)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L589)
+
+
+### `CheckLookup` {#CheckLookup}
+
+```ts
+interface CheckLookup {
+  /** The file's absolute path. */
+  readonly file: string;
+  /** 1-based line. */
+  readonly line: number;
+  /** 1-based column. */
+  readonly column: number;
+  /** The selector, as it is written. */
+  readonly selector: string;
+  /**
+   * Where the element may come from: `"html-file"`, an HTML file the app is
+   * mounted into (see {@link CheckOptions.pages}); `"no-page"`, the page of an
+   * app that uses this project; `"html"`, content set as HTML; `"element"`, an
+   * element whose tag isn't fixed; `"external"`, code outside the project;
+   * `"limit"`, components that nest too deep to follow. Or what isn't known
+   * about the lookup itself: its `"selector"`, or the `"root"` it looks in.
+   */
+  readonly why: "html-file" | "no-page" | "html" | "element" | "external" | "limit" | "selector" | "root";
+}
+```
+
+A `query()`, `queryAll()` or `closest()` that {@link checkProject} couldn't check.
+
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L309)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -6187,9 +6362,18 @@ interface CheckOptions {
    * and `try`/`catch` statements (W111) in app code. A `throw` the types
    * prove unreachable (`default: throw new Error(String(x))` with every case
    * handled) and `try`/`finally` without `catch` are fine. Default `true`; set
-   * to `false` to opt out. `W109` (discarded `Result`) is always on.
+   * to `false` to opt out. `W109` (discarded `Result`) is always on. It also
+   * reports the DOM's own lookups, such as `querySelector()`, which give `null`
+   * for a missing element where `query()` gives a `Result` (W125).
    */
   readonly strictErrors?: boolean;
+  /**
+   * The text of each HTML file the app is mounted into: `[await readFile("index.html", "utf8")]`.
+   * A `query()` may find an element of it, so without them a lookup that
+   * nothing in the source matches is listed as unchecked instead of reported
+   * (W124). An app whose page is `body()` needs none.
+   */
+  readonly pages?: readonly string[];
   /**
    * How sure an accessibility rule (`W2xx`) must be. `"strict"`, the default,
    * also reports what the source leaves open, such as a label that may be
@@ -6202,7 +6386,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L213)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L215)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -6215,7 +6399,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W123" | "W124" | "W125" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -6237,7 +6421,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L243)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L254)
 
 
 ### `CheckRelated` {#CheckRelated}
@@ -6261,7 +6445,7 @@ interface CheckRelated {
 
 Code a {@link CheckProblem} is about, besides the place it is reported at.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L270)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L281)
 
 
 ### `CheckReport` {#CheckReport}
@@ -6274,12 +6458,14 @@ interface CheckReport {
   readonly files: readonly string[];
   /** The calls it couldn't follow, in file and position order: a mistake behind one of them isn't reported. */
   readonly unfollowed: readonly CheckUnfollowed[];
+  /** The lookups nothing in the source matches, whose element may come from somewhere it doesn't show. */
+  readonly lookups: readonly CheckLookup[];
 }
 ```
 
 What {@link checkProject} found, and how much of the project it saw.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L286)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L297)
 
 
 ### `CheckUnfollowed` {#CheckUnfollowed}
@@ -6305,7 +6491,7 @@ interface CheckUnfollowed {
 
 A call {@link checkProject} couldn't follow to what it renders.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L296)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L330)
 
 
 ### `Child` {#Child}
@@ -6326,7 +6512,7 @@ type Child =
 Valid child types for element content.
 Can be text, numbers, booleans, reactive signals, elements, or render callbacks.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L304)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L305)
 
 
 ### `ChildrenCallback` {#ChildrenCallback}
@@ -6345,7 +6531,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L298)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L299)
 
 
 ### `ColgroupElementFactory` {#ColgroupElementFactory}
@@ -6439,7 +6625,7 @@ Style objects are validated one level deeper: `const P` inference means the
 object is checked by assignability, not as a fresh literal, so without this
 misspelled CSS properties (`colr`, `widht`) would slip through silently.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L91)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L92)
 
 
 ### `DevOptions` {#DevOptions}
@@ -6499,7 +6685,7 @@ Helper to make Omit distributive over unions.
 This ensures that keys unique to specific union members (like 'capture' on file input)
 are preserved, and discriminated unions stay discriminated.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L47)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L48)
 
 
 ### `DocumentElementFactory` {#DocumentElementFactory}
@@ -6549,7 +6735,7 @@ type DOMPropertyKey =
 Properties that should be set as DOM properties rather than attributes.
 These properties have special behavior and must be set directly on the element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L412)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L413)
 
 
 ### `ElementFactory` {#ElementFactory}
@@ -7041,7 +7227,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1815)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1817)
 
 
 ### `MetaElementFactory` {#MetaElementFactory}
@@ -7114,7 +7300,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L284)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L285)
 
 
 ### `PrerenderDom` {#PrerenderDom}
@@ -7142,9 +7328,9 @@ type QueryError =
   | { readonly kind: "invalid-selector"; readonly selector: string; readonly cause: unknown };
 ```
 
-Failure returned by {@link query} when a CSS selector is invalid or matches nothing.
+Failure returned by {@link query} and {@link closest} when a CSS selector is invalid or matches nothing.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/query.ts#L4)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/query.ts#L5)
 
 
 ### `Renderable` {#Renderable}
@@ -7156,7 +7342,7 @@ type Renderable = string | number | boolean | null | undefined;
 Types that can be rendered as text content in an element.
 Includes primitives that will be converted to strings.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L240)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L241)
 
 
 ### `RenderToStringAsyncOptions` {#RenderToStringAsyncOptions}
@@ -7378,6 +7564,19 @@ double.value; // 10
 Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L864)
 
 
+### `SmartSVGElement` {#SmartSVGElement}
+
+```ts
+type SmartSVGElement<K extends keyof SVGElementPropsMap, P> = Omit<SVGWithClasses<SVGElementOf<K>, P>, AttributeMethods> &
+    TypedAttributes<SVGAttributesOf<P> & ClassText<P>> &
+    (P extends { id: infer I } ? { id: I extends Signal<infer U> ? (U extends string ? U : "") : I } : unknown);
+```
+
+An SVG element's DOM type, with the `id`, the classes and the attributes it was created with.
+
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L959)
+
+
 ### `SpeculationDocumentRule` {#SpeculationDocumentRule}
 
 ```ts
@@ -7578,16 +7777,16 @@ interface SVGAnimationEventHandlers<E extends Element = SVGElement> {
 
 SMIL timing events on animate/animateMotion/animateTransform/set
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L241)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L245)
 
 
 ### `SVGElementFactory` {#SVGElementFactory}
 
 ```ts
 interface SVGElementFactory<K extends keyof SVGElementPropsMap> {
-    (props: SVGProps<K>, children: () => void): SVGElementOf<K>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, children: () => void): SmartSVGElement<K, P>;
     (children: () => void): SVGElementOf<K>;
-    (props: SVGProps<K>): SVGElementOf<K>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>): SmartSVGElement<K, P>;
     (): SVGElementOf<K>;
 }
 ```
@@ -7596,7 +7795,7 @@ An SVG container element factory (`svg`, `g`, `defs`, …): call it with
 props, a children callback, both, or nothing. Creates the element in the
 SVG namespace and appends it to the current parent.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L944)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L968)
 
 
 ### `SVGElementOf` {#SVGElementOf}
@@ -7609,7 +7808,7 @@ type SVGElementOf<K extends keyof SVGElementPropsMap> = K extends keyof SVGEleme
 
 The DOM element type for an SVG tag (SVGCircleElement for "circle", ...)
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L930)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L934)
 
 
 ### `SVGEventHandlers` {#SVGEventHandlers}
@@ -7621,7 +7820,7 @@ type SVGEventHandlers<E extends Element = SVGElement> = Pick<PreciseEventHandler
 UI event handlers for an SVG element: the same map as HTML elements
 (SVGElementEventMap = element + global event maps), element-typed.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L238)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L242)
 
 
 ### `SVGProps` {#SVGProps}
@@ -7634,16 +7833,16 @@ type SVGProps<K extends keyof SVGElementPropsMap> = SVGElementPropsMap[K] &
 
 Props for an SVG tag: its attributes plus element-typed event handlers
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L935)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L939)
 
 
 ### `SVGTextElementFactory` {#SVGTextElementFactory}
 
 ```ts
 interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
-    (props: SVGProps<K>, text: string | number | Signal<unknown>): SVGElementOf<K>;
-    (props: SVGProps<K>, children: () => void): SVGElementOf<K>;
-    (props: SVGProps<K>): SVGElementOf<K>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, text: string | number | Signal<unknown>): SmartSVGElement<K, P>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, children: () => void): SmartSVGElement<K, P>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>): SmartSVGElement<K, P>;
     (text: string | number | Signal<unknown>): SVGElementOf<K>;
     (): SVGElementOf<K>;
 }
@@ -7652,20 +7851,21 @@ interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
 An SVG element factory for elements that hold text (`text`, `tspan`,
 `title`, …): pass the text (or a signal of it) with or without props.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L960)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L985)
 
 
 ### `SVGVoidElementFactory` {#SVGVoidElementFactory}
 
 ```ts
 interface SVGVoidElementFactory<K extends keyof SVGElementPropsMap> {
-    (props?: SVGProps<K>): SVGElementOf<K>;
+    (): SVGElementOf<K>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>): SmartSVGElement<K, P>;
 }
 ```
 
 An SVG element factory that takes props only (`circle`, `rect`, `path`, …).
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L952)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L976)
 
 
 ### `TemplateElementFactory` {#TemplateElementFactory}
@@ -7742,7 +7942,7 @@ type TextContent = string | number | Signal<string | number>;
 Text content that can be passed as a shorthand first argument.
 Supports static strings, numbers, or reactive signals.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L246)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L247)
 
 
 ### `TextElementFactory` {#TextElementFactory}
@@ -7845,7 +8045,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L181)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L183)
 
 
 ### `TsApi70` {#TsApi70}
@@ -7859,7 +8059,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L169)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L171)
 
 
 ### `TsApi71` {#TsApi71}
@@ -7873,7 +8073,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L175)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L177)
 
 
 ### `TsChecker` {#TsChecker}
@@ -7897,7 +8097,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L132)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L134)
 
 
 ### `TsIntersectionType` {#TsIntersectionType}
@@ -7911,7 +8111,7 @@ interface TsIntersectionType extends TsType {
 
 An intersection type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L126)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L128)
 
 
 ### `TsNode` {#TsNode}
@@ -7935,7 +8135,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L52)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L54)
 
 
 ### `TsProject` {#TsProject}
@@ -7956,7 +8156,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L148)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L150)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -7972,7 +8172,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L161)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L163)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -7992,7 +8192,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L68)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L70)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -8010,7 +8210,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L80)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L82)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -8047,7 +8247,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L184)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L186)
 
 
 ### `TsType` {#TsType}
@@ -8085,7 +8285,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L90)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L92)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -8099,7 +8299,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L120)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L122)
 
 
 ### `TypedEvent` {#TypedEvent}
@@ -8272,14 +8472,17 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W120](#w120) | `fia-analyzer` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
 | [W121](#w121) | `fia-analyzer` | In a function that renders elements, when it never removes the listener. |
 | [W122](#w122) | `fia-analyzer` | A comment that allows a rule must give a reason, and must have something to allow. |
+| [W123](#w123) | `fia-analyzer` | When the source fixes every class the element gets. `classList.contains()` with a class it never has is a compiler error. |
+| [W124](#w124) | `fia-analyzer` | When the source shows everything the project renders. A tag that doesn't exist (`"buton"`) and a broken selector are compiler errors. |
+| [W125](#w125) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`. |
 | [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. The audit reports images built by hand. |
 | [W202](#w202) | `fia-analyzer` | For alt text written in the source. The audit reports the rest. |
 | [W203](#w203) | `fia-analyzer` | `button()` with no arguments is a compiler error. |
 | [W204](#w204) | `fia-analyzer` | `a()` and `a(href)` are compiler errors. |
 | [W205](#w205) | `fia-analyzer` | Follows ids and labels through components and lists. |
 | [W206](#w206) | `fia-analyzer` | `iframe` without `title` is a compiler error. |
-| [W207](#w207) | Compiler | `html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and the audit a page with its own HTML file. |
-| [W208](#w208) | `fia-analyzer` | For a `lang` written in the source. |
+| [W207](#w207) | Compiler | `html()` requires `lang`, and a language written there is checked. The audit reports a page with its own HTML file. |
+| [W208](#w208) | Compiler | For a `lang` written in the source. The audit reports the rest. |
 | [W209](#w209) | `fia-analyzer` | When the source has a `head()`. The audit reports a page with its own HTML file. |
 | [W210](#w210) | `fia-analyzer` | In the headings one component renders, with the components it calls. The audit reports the whole page. |
 | [W211](#w211) | `fia-analyzer` | `h1()` to `h6()` with no arguments are compiler errors. |
@@ -8301,7 +8504,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W227](#w227) | `fia-analyzer` | The audit reports a page with its own HTML file. |
 | [W228](#w228) | `fia-analyzer` |  |
 | [W229](#w229) | Audit |  |
-| [W230](#w230) | `fia-analyzer` | For a value written in the source. |
+| [W230](#w230) | Compiler | For a value written in the source. The audit reports the rest. |
 | [W231](#w231) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
 | [W232](#w232) | `fia-analyzer` | The types require a name on roles such as `dialog` and `listbox`. |
 | [W233](#w233) | `fia-analyzer` | When the source shows the name and the visible text. |
@@ -8841,7 +9044,7 @@ Portal(document.body, () => {
 
 ### W118
 
-**A handler looks for a selector that nothing it covers matches.** One handler on a list can serve every item, by asking which one the event came from. If no rendered element matches, `closest()` gives `null` and the handler does nothing, with no error:
+**A handler looks for a selector that nothing it covers matches.** One handler on a list can serve every item, by asking which one the event came from. If none of its elements match, `closest()` never finds one and the handler does nothing, with no error:
 
 ```ts
 const items = ["a", "b"];
@@ -8850,13 +9053,13 @@ body(() => {
     h1("Files");
     ul({
       onclick: (event) => {
-        if (!(event.target instanceof Element)) return;
-        const hit = event.target.closest(".delete"); // ❌ W118: the class is "remove"
-        if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
+        const hit = closest("button.clear", event.target); // ❌ W118: the class is "remove"
+        if (hit.ok) remove(hit.value.dataset["id"] ?? "");
       },
     }, () => {
       for (const id of items) li(() => button("Delete", { class: "remove", "data-id": id }));
     });
+    button("Clear all", { class: "clear", onclick: () => items.forEach(remove) });
   });
 });
 ```
@@ -8866,9 +9069,8 @@ Ask for what the items render:
 ```ts
 ul({
   onclick: (event) => {
-    if (!(event.target instanceof Element)) return;
-    const hit = event.target.closest(".remove");
-    if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
+    const hit = closest("button.remove", event.target);
+    if (hit.ok) remove(hit.value.dataset["id"] ?? "");
   },
 }, () => {
   for (const id of files) li(() => button("Delete", { class: "remove", "data-id": id }));
@@ -8934,6 +9136,90 @@ button({ onclick: save }, (el) => iconFont(el));
 ```
 
 Only accessibility rules (`W2xx`) can be allowed. The `W1xx` codes report code that can't work, so there is nothing to allow.
+
+### W123
+
+**`className` was searched for text, not for a class.** `className` is one string, so `includes("main")` is also true for `"domain"`. And when none of the element's classes contain the text, the answer is always `false`:
+
+```ts
+div({ class: "main domain" }, (el) => {
+  if (el.className.includes("main")) return; // ❌ W123: also finds "domain"
+  if (el.className.includes("aside")) return; // ❌ W123: always false
+});
+```
+
+`classList.contains()` asks for a whole class, and its type knows the ones the element was created with, so a name it can't have doesn't compile:
+
+```ts
+div({ class: "main domain" }, (el) => {
+  if (el.classList.contains("main")) el.title = "The main part";
+});
+```
+
+Looking for the start of a dynamic class is fine: `` class: `item-${i}` `` and `className.includes("item-")`.
+
+Reported only when the source fixes every class the element gets and no code adds others.
+
+### W124
+
+**A lookup asks for something nothing in the project creates.** The compiler checks that a selector is one and that its tag exists. `fia-analyzer` then compares it with every element your code can render, with its id, classes, attributes and parents:
+
+```ts
+body(() => {
+  main(() => {
+    h1("Settings");
+    button("Save", { id: "save", class: "primary" });
+  });
+});
+const save = query("button#save.primary"); // ✅ HTMLButtonElement
+const send = query("#send"); // ❌ W124: nothing has the id "send"
+const settings = query("dialog"); // ❌ W124: nothing creates a <dialog>
+```
+
+Render what you look for, or fix the selector. When a name is close to one that exists, the message suggests it:
+
+```ts
+body(() => {
+  main(() => {
+    h1("Settings");
+    button("Send", { id: "send", onclick: () => {
+      const settings = query("dialog#settings");
+      if (settings.ok) settings.value.showModal();
+    } });
+    dialog({ id: "settings", ariaLabel: "Settings" }, () => p("Nothing to set yet."));
+  });
+});
+```
+
+Reported is only what can never be found. An element behind `Show`, `Match` or `Each`, in a component, or created by a handler counts as created: whether it is on the page *now* is what the `Result` is for. Ids and classes known only at run time keep their pattern, so with `` id: `item-${i}` `` the check accepts `#item-3` and reports `#item-x`. It looks at the whole project, not at one page of it: an id that exists only on another page isn't reported.
+
+Some elements come from where the source doesn't show: the HTML file you `mount()` into, content set as `innerHTML`, a library. A lookup that only those could answer isn't reported but listed after the check, as `not checked`. For an app mounted into an HTML file, pass the file's text as `pages`, and it is checked too:
+
+```ts
+await checkProject({ api, SyntaxKind, pages: [await readFile("index.html", "utf8")] });
+```
+
+### W125
+
+**The DOM's own lookups give `null` when they find nothing,** and a missing element is easy to forget: `!` or a cast hides it from the compiler. Fia's give a [`Result`](guide/type-safety.md#result), whose value you can't reach without handling the other case, and their selector decides the element's type:
+
+```ts
+const field = document.querySelector("input"); // ❌ W125
+```
+
+```ts
+const field = query("input#name"); // Result<HTMLInputElement, QueryError>
+if (field.ok) field.value.select();
+```
+
+| Instead of | Write |
+|---|---|
+| `document.querySelector("main")`, `getElementById("main")` | `query("main")`, `query("#main")` |
+| `list.querySelector("li")` | `query("li", list)` |
+| `querySelectorAll()`, `getElementsBy…()` | `queryAll(selector, root)` |
+| `event.target.closest("li")` | `closest("li", event.target)` |
+
+`matches()` is fine: it gives a boolean. Often you need no lookup at all: an element function returns its element, and passes it to its callback. `strictErrors: false` turns this rule off, with W110 and W111.
 
 ## Performance
 
@@ -9204,7 +9490,12 @@ button({ class: "card", onclick: () => {} }, () => {
 `fia-analyzer` runs each handler for every element its event can start on, and looks at what it changes. Then it asks whether a key press, focus or a submitted form changes the same thing. So **event delegation is fine**: Enter on a button clicks it, and that click bubbles to the list.
 
 ```ts
-ul({ onclick: (e) => console.log((e.target as Element).closest("button")?.value) }, () => {
+ul({
+  onclick: (e) => {
+    const pressed = closest("button", e.target);
+    if (pressed.ok) console.log(pressed.value.value);
+  },
+}, () => {
   li(() => button("Delete", { value: "1" }));
   li(() => button("Delete", { value: "2" }));
 });

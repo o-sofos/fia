@@ -109,6 +109,90 @@ a({ href: "/", role: "heading", textContent: "Home" }); // ❌ a link can't be a
 
 `img` requires `alt` the same way. The types catch what can be known from one call. [`fia-analyzer`](#names) follows names and labels through your components, and the [accessibility audit](accessibility.md) checks the rendered page for the rest, such as contrast.
 
+## Classes, attributes and lookups {#dom}
+
+An element remembers what you gave it, so what you read back is as precise as what you wrote. A class it can't have doesn't compile, and the editor suggests the ones it can:
+
+```ts
+declare const wide: boolean; // @hide
+main({ id: "page", class: ["main", wide && "wide"], ariaBusy: false }, (el) => {
+  el.classList.contains("wide"); // ✅ "main" | "wide"
+  el.getAttribute("id"); // "page"
+  // @ts-expect-error
+  el.classList.contains("side"); // ❌ not one of its classes
+  // @ts-expect-error
+  el.setAttribute("id", "other"); // ❌ the props say what its id is
+});
+```
+
+A name with a part known at run time keeps its pattern, so ids and classes that count along with a list are checked too:
+
+```ts
+for (let i = 0; i < 3; i++) {
+  li({ id: `item-${i}`, class: ["item", `item-${i}`] }, (el) => {
+    el.classList.contains("item-2"); // ✅ `item-${number}`
+    // @ts-expect-error
+    el.classList.contains("item-x"); // ❌ not a number
+  });
+}
+```
+
+How you write `class` says who may change it:
+
+| Written | `contains()` takes | `add()`, `remove()` and `toggle()` take |
+|---|---|---|
+| `"card big"` | `"card"`, `"big"` | nothing: a string is fixed |
+| `` ["card", `item-${i}`] ``, `{ card: true, open: false }` | each of its names | the same names |
+| a signal, or an object with one in it | every name it can give | nothing: the signal would overwrite it |
+| a `string` variable, or no `class` | anything | anything |
+
+Use the array for a dynamic name. As the key of an object, `` { [`item-${i}`]: true } ``, TypeScript only knows it is a string, and the element's classes are unchecked.
+
+What the browser or a person changes isn't narrowed: an input's `value`, a checkbox's `checked`, a `dialog`'s `open`. And `href` or `src` read from an element is a full address, not the text you wrote, so its type is `string`. Anything you can write to an element this way, `img.src = "/b.png"`, may change its attribute as well, so `getAttribute("src")` is `string | null`.
+
+Elements with different classes have different types. A list or a `let` that holds several kinds needs the plain one: `const tabs: HTMLElement[] = [...]`, whose `classList` takes any name.
+
+### Looking something up {#query}
+
+`query()`, `queryAll()` and `closest()` return a [`Result`](#result): you can't reach the element without handling that it isn't there. The selector decides its type:
+
+```ts
+const settings = query("dialog.settings"); // Result<HTMLDialogElement, QueryError>
+if (settings.ok) settings.value.showModal();
+
+const fields = queryAll("form input, form select"); // (HTMLInputElement | HTMLSelectElement)[]
+
+ul({
+  onclick: (e) => {
+    const row = closest("li", e.target); // Result<HTMLLIElement, QueryError>
+    if (row.ok) console.log(row.value.dataset["id"]);
+  },
+}, () => { li({ "data-id": "a" }, () => button("Open")); });
+
+// @ts-expect-error
+query("buton.save"); // ❌ there is no <buton>
+```
+
+A selector with no tag, such as `"#save"`, gives an `Element`. Name the tag, `"button#save"`, to get a `HTMLButtonElement`: there is no cast to write, and none to get wrong. [`fia-analyzer`](#fia-check) then checks that something in your project creates such an element, and reports a lookup that can never find one ([W124](../errors.md#w124)).
+
+### What is written in a prop {#grammars}
+
+Many attributes take text with rules of its own. When it is written in the source, or put together from parts with known shapes, it is checked:
+
+```ts
+input({ id: "born", type: "date", autocomplete: "bday", min: "1900-01-01", ariaLabel: "Born" });
+time("Launch", { dateTime: "2026-03-01" });
+
+// @ts-expect-error
+div({ id: "my panel" }); // ❌ an id has no spaces
+// @ts-expect-error
+a({ href: "/", target: "_blnk", textContent: "Docs" }); // ❌ _blank
+// @ts-expect-error
+time("Launch", { dateTime: "March 1" }); // ❌ not a date a browser can read
+```
+
+This covers ids and the props that refer to them, languages, dates, colours, MIME types, `autocomplete`, `sandbox`, `srcset`, `sizes`, `integrity` and an SVG `viewBox`. Text known only at run time passes. URLs, `pattern` and SVG path data aren't checked.
+
 ## Immutability in the types
 
 Read-only state is read-only in the types, not just at runtime: signals without `Mut` have a read-only `.value`, and stores mark every key you didn't opt in as `readonly`, including array methods like `push`.
@@ -163,7 +247,7 @@ const values = all.filter(isOk);
 const errors = all.filter(isErr);
 ```
 
-Fia's own fallible APIs return `Result<..., FiaError<...>>` when their target can fail at run time: `mount`/`hydrate` with a CSS selector (`E101`/`E102`), `Portal` with a selector (`E103`), `renderToString`/`renderToStringAsync` without `{ window }` (`E104`), and `fia/build`'s `dev`/`build` (`E105`/`E106`). Passing an `HTMLElement`, `Element`, or `{ window }` stays infallible. For querying external DOM nodes without `null` or `SyntaxError` throws, use `query(selector)` and `queryAll(selector)` (returning `Result<Element, QueryError>`). `Catch` remains as the render-tree boundary for unexpected defects and third-party widget crashes.
+Fia's own fallible APIs return `Result<..., FiaError<...>>` when their target can fail at run time: `mount`/`hydrate` with a CSS selector (`E101`/`E102`), `Portal` with a selector (`E103`), `renderToString`/`renderToStringAsync` without `{ window }` (`E104`), and `fia/build`'s `dev`/`build` (`E105`/`E106`). Passing an `HTMLElement`, `Element`, or `{ window }` stays infallible. [`query()`, `queryAll()` and `closest()`](#query) find elements without a `null` or a thrown `SyntaxError`. `Catch` remains as the render-tree boundary for unexpected defects and third-party widget crashes.
 
 ## Literal types are kept
 
@@ -215,6 +299,9 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W120](../errors.md#w120) | a button in a form that runs its click handler and submits too |
 | [W121](../errors.md#w121) | a `document` or `window` listener a component never removes |
 | [W122](../errors.md#w122) | an `@fia-allow` comment with no reason, or with nothing to allow |
+| [W123](../errors.md#w123) | `className.includes("main")`, which finds text and not a class |
+| [W124](../errors.md#w124) | `query()`, `queryAll()` or `closest()` for an element, id or class nothing in the project creates |
+| [W125](../errors.md#w125) | `querySelector()`, `getElementById()` and the DOM's other lookups, whose `null` is easy to miss |
 | [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button or drawing with no text alternative, or with a file name as one |
 | [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as `"Say what it does"` |
 | [W203](../errors.md#w203), [W204](../errors.md#w204) | a button or link that has, or may have, no accessible name |
@@ -231,7 +318,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
-All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw` and `try`/`catch`.
+The error-first rules (`W109`, `W110`, `W111`, `W125`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw`, `try`/`catch` and the DOM's own lookups.
 
 ```text
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
@@ -259,9 +346,8 @@ declare function remove(id: string): void; // @hide
 const items = $(Mut(["a", "b"]));
 ul({
   onclick: (event) => {
-    if (!(event.target instanceof Element)) return;
-    const hit = event.target.closest("button");
-    if (hit) remove(hit.dataset["id"] ?? "");
+    const hit = closest("button", event.target);
+    if (hit.ok) remove(hit.value.dataset["id"] ?? "");
   },
 }, () => {
   Each(() => items, (id) => li(() => button("Delete", { "data-id": id })));
@@ -340,8 +426,8 @@ declare const files: readonly { id: string; name: string }[]; // @hide
 declare function open(id: string): void; // @hide
 ul({
   onclick: (e) => {
-    const row = e.target instanceof Element ? e.target.closest("li") : null;
-    if (row) open(row.id);
+    const row = closest("li", e.target);
+    if (row.ok) open(row.value.id);
   },
 }, () => {
   Each(files, (file) => {
@@ -394,6 +480,8 @@ No problems means none in the code it could follow, so `formatSummary()` says ho
 fia-analyzer: no problems in 14 files
   not seen: the content of 2 calls the project's source doesn't show: Icon, Chart (first at src/App.ts:12:5)
 ```
+
+Lookups that only an HTML file, content set as `innerHTML` or a package could answer are listed too, as `not checked` ([W124](../errors.md#w124)). `report.lookups` has every one as a `CheckLookup`, and the `pages` option takes the HTML files your app is mounted into, so those are checked as well.
 
 A call is listed when it may render something and its source isn't in the project, such as a component from a package, or when the components around it nest more than about sixty deep or render many thousands of elements. A mistake behind such a call isn't reported, so check that part in the running page with the [accessibility audit](accessibility.md). `report.unfollowed` has every one, with its place. `check()` returns the problems alone.
 

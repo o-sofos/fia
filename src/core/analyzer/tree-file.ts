@@ -14,12 +14,16 @@ import { UNKNOWN, declKey, lit, oneOf, type CallNode, type DeclRef, type FiaCall
  * is installed: the TypeScript source (a checkout, or JSR for Deno), or the
  * declaration files JSR's npm layer ships (`_dist/src/core/...d.ts`).
  */
-export const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|result\/result|svg\/svg|mount|elements\/\w+)(?:\.d)?\.ts$/i;
+export const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|result\/result|svg\/svg|mount|query|elements\/\w+)(?:\.d)?\.ts$/i;
 /** Fia's other modules with functions that run a callback. */
-const FIA_HELPER_FILE = /(?:^|\/)core\/(?:reactivity\/reactivity|context\/context|result\/result)(?:\.d)?\.ts$/i;
+const FIA_HELPER_FILE = /(?:^|\/)core\/(?:reactivity\/reactivity|context\/context|result\/result|query)(?:\.d)?\.ts$/i;
+/** Where Fia gives an element's own methods the types of its props: `classList.add()`, `getAttribute()`. */
+const TYPED_DOM_FILE = /(?:^|\/)core\/elements\/(?:class-names|element-attributes)(?:\.d)?\.ts$/;
 const LIB_FILE = /(?:^|\/)lib\.[\w.]+\.d\.ts$/;
 /** Where Bun's and Node's types declare the global timers, which then hide the DOM library's (not `node:timers/promises`). */
 const TIMER_FILE = /(?:^|\/)(?:bun-types\/globals|@types\/node\/(?:web-globals\/)?(?:timers|globals))\.d\.ts$/;
+/** Types of a runtime outside the browser, whose functions put nothing on a page. */
+const RUNTIME_FILE = /\/(?:bun-types|undici-types|@types\/(?:node|bun))\//;
 const TIMERS = new Set(["setTimeout", "setInterval", "queueMicrotask"]);
 const CONTROL = new Set(["Show", "Each", "Match", "Portal"]);
 const MOUNT = new Set(["mount", "hydrate"]);
@@ -57,9 +61,14 @@ interface Callee {
   readonly helper: string | undefined;
   readonly lib: string | undefined;
   readonly target: DeclRef | undefined;
+  /** Whether it is declared outside the project, or has no type. */
+  readonly external: boolean;
+  /** What it creates when it may be one of several element functions. */
+  readonly tags?: readonly QualTag[];
 }
 
-const NOTHING: Callee = { kind: undefined, factory: undefined, tag: undefined, helper: undefined, lib: undefined, target: undefined };
+const NOTHING: Callee = { kind: undefined, factory: undefined, tag: undefined, helper: undefined, lib: undefined, target: undefined, external: false };
+const EXTERNAL: Callee = { ...NOTHING, external: true };
 
 /** Answers about types, shared by every file of a project. */
 export class TypeFacts {
@@ -70,7 +79,11 @@ export class TypeFacts {
   private readonly values = new Map<number, Promise<Value>>();
   private readonly callees = new Map<number, Promise<Callee>>();
 
-  constructor(project: TsProject, K: TsSyntaxKind) {
+  /** Where Fia's own source is. */
+  private readonly fiaRoots: readonly string[];
+
+  constructor(project: TsProject, K: TsSyntaxKind, fiaRoots: readonly string[] = []) {
+    this.fiaRoots = fiaRoots;
     this.project = project;
     this.checker = project.checker;
     this.K = K;
@@ -93,13 +106,16 @@ export class TypeFacts {
     if (type.isUnionType()) {
       // e.dataTransfer?.getData: the method, or undefined
       const members = (await type.getTypes()).filter((m) => !(m.isIntrinsicType() && (m.intrinsicName === "undefined" || m.intrinsicName === "null")));
-      return members.length === 1 ? this.calleeOf(members[0]) : NOTHING;
+      if (members.length === 1) return this.calleeOf(members[0]);
+      const each = await Promise.all(members.map((m) => this.calleeOf(m)));
+      return { ...NOTHING, external: each.some((c) => c.external), tags: each.flatMap((c) => (c.tag !== undefined ? [c.tag] : c.tags ?? [])) };
     }
     if (type.isIntersectionType()) {
       // window.addEventListener: Window's and globalThis's, one function
       const [first, ...rest] = await Promise.all((await type.getTypes()).map((m) => this.calleeOf(m)));
       return first?.lib !== undefined && rest.every((c) => c.lib === first.lib) ? first : NOTHING;
     }
+    if (type.isIntrinsicType()) return type.intrinsicName === "any" || type.intrinsicName === "error" ? EXTERNAL : NOTHING;
     const symbol = await this.symbolOf(type);
     const decl = symbol?.declarations[0];
     if (symbol === undefined || decl === undefined) return NOTHING;
@@ -109,9 +125,9 @@ export class TypeFacts {
       return { ...NOTHING, kind, factory: symbol.name, tag: await this.readTag(type, symbol) };
     }
     if (kind !== undefined) return { ...NOTHING, kind };
-    if (LIB_FILE.test(decl.path) || (TIMERS.has(symbol.name) && TIMER_FILE.test(decl.path))) return { ...NOTHING, lib: symbol.name };
+    if (LIB_FILE.test(decl.path) || TYPED_DOM_FILE.test(decl.path) || (TIMERS.has(symbol.name) && TIMER_FILE.test(decl.path))) return { ...NOTHING, lib: symbol.name };
     if (FIA_HELPER_FILE.test(decl.path)) return { ...NOTHING, helper: symbol.name };
-    if (!defaultInclude(decl.path)) return NOTHING;
+    if (!defaultInclude(decl.path)) return RUNTIME_FILE.test(decl.path) || this.fiaRoots.some((root) => decl.path.startsWith(root)) ? NOTHING : EXTERNAL;
     return { ...NOTHING, target: await this.refOf(symbol) };
   }
 
@@ -229,6 +245,10 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
   const checker = project.checker;
   const calls: CallNode[] = [];
   const typed: TsNode[] = [];
+  /** What `new` and a tagged template call. */
+  const others: { readonly node: TsNode; readonly callee: TsNode }[] = [];
+  /** Names used as a value and not called. */
+  const uncalled = new Set<string>();
   const importNames: TsNode[] = [];
   const decls = new Map<string, TsNode>();
   const add = (n: TsNode): void => { decls.set(declKey(file, n), n); };
@@ -243,6 +263,17 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
       }
       case K.CallExpression:
         calls.push(n as CallNode);
+        break;
+      case K.Identifier: {
+        const p = n.parent;
+        const called = p?.kind === K.CallExpression && (p as CallNode).expression === n;
+        // (`el.p`, `import { p }` and `export { p }` don't use the variable p; `{ p }` does)
+        const named = p?.kind === K.PropertyAccessExpression ? (p as Named).name === n : p?.kind === K.ImportSpecifier || p?.kind === K.ExportSpecifier || p?.kind === K.ImportClause;
+        if (!called && !named) uncalled.add(n.getText(file));
+        break;
+      }
+      case K.TaggedTemplateExpression:
+        others.push({ node: n, callee: (n as TsNode & { readonly tag: TsNode }).tag });
         break;
       case K.FunctionDeclaration:
       case K.ArrowFunction:
@@ -269,6 +300,7 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
       case K.PropertyAccessExpression:
       case K.ElementAccessExpression:
       case K.NewExpression: {
+        if (n.kind === K.NewExpression) others.push({ node: n, callee: (n as CallNode).expression });
         const p = n.parent;
         const inner = p !== undefined && (p.kind === K.PropertyAccessExpression || p.kind === K.ElementAccessExpression || p.kind === K.CallExpression) && (p as CallNode).expression === n;
         if (!inner) typed.push(n);
@@ -299,16 +331,26 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
   };
 
   // Every request about this file at once: the server answers in order
-  const [calleeTypes, importSymbols, nodeTypes, moduleSymbols] = await Promise.all([
+  const passedNames = importNames.filter((n) => uncalled.has(n.getText(file)));
+  const [calleeTypes, importSymbols, nodeTypes, moduleSymbols, otherTypes, passedTypes] = await Promise.all([
     calls.length > 0 ? checker.getTypeAtLocation(calls.map((c) => c.expression)) : [],
     importNames.length > 0 ? checker.getSymbolAtLocation(importNames) : [],
     typed.length > 0 ? checker.getTypeAtLocation(typed) : [],
     specifiers.length > 0 ? checker.getSymbolAtLocation(specifiers) : [],
+    others.length > 0 ? checker.getTypeAtLocation(others.map((o) => o.callee)) : [],
+    passedNames.length > 0 ? checker.getTypeAtLocation(passedNames) : [],
   ]);
 
   const callees = await Promise.all(calls.map((_, i) => facts.calleeOf(calleeTypes[i])));
+  const external = new Set<TsNode>();
+  const passedCallees = await Promise.all(passedNames.map((_, i) => facts.calleeOf(passedTypes[i])));
+  const passed = new Set<QualTag>([...callees.flatMap((c) => c.tags ?? []), ...passedCallees.flatMap((c) => (c.tag !== undefined ? [c.tag] : []))]);
+  const otherCallees = await Promise.all(others.map((_, i) => facts.calleeOf(otherTypes[i])));
+  others.forEach(({ node }, i) => { if (otherCallees[i]!.external) external.add(node); });
   calls.forEach((call, i) => {
     const c = callees[i]!;
+    // (a module import() loads is in the project, or read by its calls)
+    if (c.external && call.expression.getText(file) !== "import") external.add(call);
     if (c.kind !== undefined) fia.set(call, c.kind);
     if (c.factory !== undefined) factoryOf.set(call, c.factory);
     if (c.tag !== undefined) tagOf.set(call, c.tag);
@@ -346,5 +388,5 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     (plainCalls.length > 0 ? checker.getTypeAtLocation(plainCalls) : Promise.resolve([])).then((of) => Promise.all(plainCalls.map(async (c, i) => { types.set(c, await facts.valueOf(of[i])); }))),
   ]);
 
-  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, setsTitle, decls }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
+  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, external, passed, setsTitle, decls }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
 }

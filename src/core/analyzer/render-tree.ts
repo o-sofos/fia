@@ -113,8 +113,8 @@ interface Known {
 export type Value = Known & (
   /** Exactly this primitive. `key`: it is the key a keyboard event is about. */
   | { readonly k: "lit"; readonly v: string | number | boolean | null | undefined; readonly key?: boolean }
-  /** Some string, number or boolean the source doesn't fix. */
-  | { readonly k: "str"; readonly key?: boolean; /** The attribute it was read from. */ readonly made?: { readonly node: TsNode; readonly file: TreeFile; readonly frame: Frame | undefined } } | { readonly k: "num" } | { readonly k: "bool" }
+  /** Some string, number or boolean the source doesn't fix. `form`: the parts of a string it does; see {@link ANY_TEXT}. */
+  | { readonly k: "str"; readonly key?: boolean; readonly form?: string; /** The attribute it was read from. */ readonly made?: { readonly node: TsNode; readonly file: TreeFile; readonly frame: Frame | undefined } } | { readonly k: "num" } | { readonly k: "bool" }
   | { readonly k: "fn"; readonly fn: Closure }
   /** An object literal; `open` when a spread or a computed key may add properties. */
   | { readonly k: "obj"; readonly props: ReadonlyMap<string, PropValue>; readonly open: boolean }
@@ -126,8 +126,8 @@ export type Value = Known & (
   | { readonly k: "el"; readonly el: RenderElement }
   /** The event a handler is running with. */
   | { readonly k: "event" }
-  /** An element found from the event: its target, or what `closest(selector)` gives. `at`: which one, in a {@link Scenario}. `list`: its `classList`. */
-  | { readonly k: "dom"; readonly from: "target" | "currentTarget" | "related" | "closest"; readonly selector: string | undefined; readonly at?: Spotted; readonly list?: boolean }
+  /** An element the DOM gives: the event's target, or what `closest(selector)` or `query(selector)` finds. `at`: which one, in a {@link Scenario}. `list`: its `classList`. */
+  | { readonly k: "dom"; readonly from: "target" | "currentTarget" | "related" | "closest" | "query"; readonly selector: string | undefined; readonly at?: Spotted; readonly list?: boolean }
   /** A function Fia passes to a callback. */
   | { readonly k: "host"; readonly name: "onMount" }
   /** One of several values. */
@@ -143,15 +143,42 @@ const NUMBER: Value = { k: "num" };
 const BOOLEAN: Value = { k: "bool" };
 export const lit = (v: string | number | boolean | null | undefined): Value => ({ k: "lit", v });
 
+/** In a string's `form` and in a selector, any text; and a number: `item-${i}` is `item-` and {@link ANY_NUMBER}. */
+export const ANY_TEXT = "\uE000";
+/** In a string's `form` and in a selector, a number. */
+export const ANY_NUMBER = "\uE001";
+/** A string made of more unknown parts than this has no `form`, so that text a component adds to at each level ends. */
+const MAX_HOLES = 3;
+/** A template of a few known values each is each of the texts, up to this many. */
+const MAX_TEXTS = 16;
+
+/** The text of some values one after another, as far as the source fixes it, made from what they were. */
+function joined(parts: readonly Value[]): Value {
+  let texts = [""];
+  for (const part of parts) {
+    const each = alternatives(part);
+    const known = each.every((a) => a.k === "lit") && texts.length * each.length <= MAX_TEXTS;
+    const next = known ? each.map((a) => String((a as Extract<Value, { k: "lit" }>).v)) : [part.k === "num" ? ANY_NUMBER : part.k === "str" ? part.form ?? ANY_TEXT : ANY_TEXT];
+    texts = texts.flatMap((t) => next.map((n) => t + n));
+  }
+  const text = oneOf(texts.map((t): Value => {
+    const holes = t.split(/[\uE000\uE001]/).length - 1;
+    return holes === 0 ? lit(t) : holes > MAX_HOLES || t === ANY_TEXT ? STRING : { k: "str", form: t };
+  }));
+  return madeFrom(text, parts.reduce((all, part) => readsAnd(all, readsOf(part)), NO_READS));
+}
+
 /** One of `values`, flattened, without repeats. */
 export function oneOf(values: readonly Value[]): Value {
+  const each = values.flatMap(alternatives);
+  // Any string is every form of one
+  const anyText = each.find((v) => v.k === "str" && v.form === undefined);
   const flat: Value[] = [];
-  for (const v of values) {
-    for (const x of v.k === "one" ? v.of : [v]) {
-      const same = flat.findIndex((y) => y === x || (x.k === "lit" && y.k === "lit" && Object.is(x.v, y.v)) || (x.k === y.k && (x.k === "str" || x.k === "num" || x.k === "bool")));
-      if (same === -1) flat.push(x);
-      else if (x.reads !== undefined) flat[same] = madeFrom(flat[same]!, x.reads);
-    }
+  for (const v of each) {
+    const x = v.k === "str" && anyText !== undefined ? madeFrom(anyText, v.reads ?? NO_READS) : v;
+    const same = flat.findIndex((y) => y === x || (x.k === "lit" && y.k === "lit" && Object.is(x.v, y.v)) || (x.k === "str" && y.k === "str" && x.form === y.form) || (x.k === y.k && (x.k === "num" || x.k === "bool")));
+    if (same === -1) flat.push(x);
+    else if (x.reads !== undefined) flat[same] = madeFrom(flat[same]!, x.reads);
   }
   return flat.length === 1 ? flat[0]! : flat.length === 0 ? UNKNOWN : { k: "one", of: flat };
 }
@@ -305,7 +332,7 @@ export interface HandlerStep {
   readonly does: "preventDefault" | "stopPropagation" | "stopImmediatePropagation" | "ask" | "lost";
   /** For `ask`: which method, on which element, with which selector (undefined when it isn't fixed). */
   readonly method?: "closest" | "matches";
-  readonly on?: "target" | "currentTarget" | "related" | "closest";
+  readonly on?: "target" | "currentTarget" | "related" | "closest" | "query";
   readonly selector?: string | undefined;
   readonly call: CallNode;
   readonly file: TreeFile;
@@ -440,6 +467,10 @@ export interface TreeFile {
   readonly types: ReadonlyMap<TsNode, Value>;
   /** Its calls that add or remove a listener on `document` or `window`. */
   readonly globalListeners: readonly GlobalListener[];
+  /** Calls, constructors and template tags from outside the project, such as a package's: what they put on the page isn't known. */
+  readonly external: ReadonlySet<TsNode>;
+  /** Tags of the element functions used as a value (`[h2, h3]`, `wrap(span)`) or called by a name that stands for several (`tags[level]()`): what calls them isn't known. */
+  readonly passed: ReadonlySet<QualTag>;
   /** Whether it sets `document.title`. */
   readonly setsTitle: boolean;
   /** The file's functions and variables, by {@link declKey}. */
@@ -470,8 +501,10 @@ export class Env {
 
 /** HTML attribute name of a prop: `ariaLabel` → `aria-label`, `className` → `class`. */
 export function attrName(prop: string): string {
-  if (prop === "className") return "class";
+  if (prop === "className" || prop === "classList") return "class";
   if (prop === "htmlFor") return "for";
+  if (prop === "httpEquiv") return "http-equiv";
+  if (prop === "acceptCharset") return "accept-charset";
   if (/^aria[A-Z]/.test(prop)) return `aria-${prop.slice(4).toLowerCase()}`;
   return prop.toLowerCase();
 }
@@ -496,6 +529,13 @@ const CHANGES = new Set(["append", "appendChild", "prepend", "insertBefore", "re
 /** Methods of an event that change what happens next. */
 const EVENT_STEPS = new Set(["preventDefault", "stopPropagation", "stopImmediatePropagation"]);
 /** Fia functions that run their callback at once, in the current parent. */
+export const LOOKUPS: ReadonlySet<string> = new Set(["query", "queryAll", "closest"]);
+/** How many ways to call one lookup are kept: after that, it is one with an unknown selector. */
+const MAX_LOOKUPS = 64;
+/** How many calls {@link Interpreter.renderCuts} follows. */
+const MAX_CUTS = 256;
+/** Methods that look for text in a string. */
+export const CLASS_TESTS: ReadonlySet<string> = new Set(["includes", "indexOf", "match"]);
 const INLINE = new Set(["fragment", "batch", "untrack", "root", "runWithOwner", "tryCatch"]);
 
 /** Functions and methods of the JavaScript and DOM libraries that change something people can notice. */
@@ -600,6 +640,8 @@ export class Interpreter {
   private late = false;
   /** The calls cut off because their function was running, by the node that stands for them; without those known to render something. */
   private readonly selfCalls = new WeakMap<RenderNode, SelfCall>();
+  /** Every call that was cut off because its function was already running. */
+  private readonly cuts = new WeakMap<RenderNode, SelfCall>();
   /** Whether {@link silent} is running functions again: only what they render counts. */
   private settling = false;
   /** The frame the callback of a timer or a promise that runs now was given in; undefined outside one. */
@@ -629,6 +671,13 @@ export class Interpreter {
   /** Listeners on `document` and `window` added while rendering the last root. */
   readonly pageListeners: { readonly type: string; readonly handlers: readonly Closure[]; readonly frame: Frame | undefined }[] = [];
 
+  /** The handlers run with an event, where they are written. */
+  readonly traced = new Set<TsNode>();
+  /** The arguments each `query()`, `queryAll()` and `closest()` was seen to be called with. */
+  readonly lookups = new Map<CallNode, readonly { readonly selector: Value; readonly from: Value | undefined }[]>();
+  /** The elements whose `className` a call was seen to look for text in. */
+  readonly classTests = new Map<CallNode, Value>();
+
   constructor(K: TsSyntaxKind, files: ReadonlyMap<string, TreeFile>) {
     this.K = K;
     this.files = files;
@@ -655,6 +704,39 @@ export class Interpreter {
     file.file.forEachChild((n) => { statements.push(n); });
     this.runStatements(file, statements, new Env(undefined), out);
     return out;
+  }
+
+  /**
+   * What the calls in `trees` that were cut off render: a card in a card in a
+   * card, each with its own arguments. Every call is followed once for the
+   * arguments it gets; undefined when they never repeat. Adds the functions it
+   * runs to `ran`.
+   */
+  renderCuts(trees: readonly (readonly RenderNode[])[], ran: Set<TsNode>): RenderNode[][] | undefined {
+    const found: RenderNode[][] = [];
+    const done: SelfCall[] = [];
+    const todo: SelfCall[] = [];
+    const collect = (nodes: readonly RenderNode[]): void => {
+      for (const n of nodes) {
+        if (n.kind === "opaque") { const cut = this.cuts.get(n); if (cut !== undefined) todo.push(cut); }
+        else if (n.kind === "alt") n.branches.forEach(collect);
+        else collect(n.kind === "element" ? n.children : n.body);
+      }
+    };
+    trees.forEach(collect);
+    for (const next of todo) {
+      if (done.some((d) => this.sameCall(d, next))) continue;
+      if (done.length >= MAX_CUTS) return undefined;
+      done.push(next);
+      const body: RenderNode[] = [];
+      this.reset();
+      this.frame = { call: next.call, file: next.file, fn: next.fn.node, fnFile: next.fn.file, name: next.name, direct: next.direct, parent: undefined };
+      this.run(next.fn, next.args, body);
+      for (const fn of this.executed) ran.add(fn);
+      found.push(body);
+      collect(body);
+    }
+    return found;
   }
 
   private reset(): void {
@@ -684,6 +766,7 @@ export class Interpreter {
     const trace: Trace = { steps: [], acts: [], keys: new Set(), found: [], listens: [], target: false, raw: false, coordinates: false, lost: false };
     this.reset();
     this.mode = "quiet";
+    this.traced.add(handler.node);
     this.tracing = trace;
     this.scenario = scenario;
     this.own = new Set();
@@ -1269,14 +1352,7 @@ export class Interpreter {
         return UNDEFINED;
       case K.TemplateExpression: {
         const t = node as TemplateNode;
-        let text: string | undefined = t.head.text;
-        let reads = NO_READS;
-        for (const span of t.templateSpans) {
-          const v = this.eval(file, span.expression, env, out);
-          reads = readsAnd(reads, readsOf(v));
-          text = text !== undefined && v.k === "lit" ? text + String(v.v) + span.literal.text : undefined;
-        }
-        return madeFrom(text !== undefined ? lit(text) : STRING, reads);
+        return joined([lit(t.head.text), ...t.templateSpans.flatMap((span) => [this.eval(file, span.expression, env, out), lit(span.literal.text)])]);
       }
       case K.ArrowFunction:
       case K.FunctionExpression:
@@ -1415,7 +1491,7 @@ export class Interpreter {
       if (left.k === "lit" && right.k === "lit" && (typeof left.v === "string" || typeof right.v === "string")) return madeFrom(lit(String(left.v) + String(right.v)), reads);
       if (left.k === "lit" && right.k === "lit" && typeof left.v === "number" && typeof right.v === "number") return madeFrom(lit(left.v + right.v), reads);
       const stringy = (v: Value): boolean => v.k === "str" || (v.k === "lit" && typeof v.v === "string");
-      return madeFrom(stringy(left) || stringy(right) ? STRING : (file.types.get(n) ?? UNKNOWN), reads);
+      return stringy(left) || stringy(right) ? joined([left, right]) : madeFrom(file.types.get(n) ?? UNKNOWN, reads);
     }
     if (op === K.EqualsEqualsEqualsToken || op === K.ExclamationEqualsEqualsToken || op === K.EqualsEqualsToken || op === K.ExclamationEqualsToken) {
       const equal = this.compares(left, right);
@@ -1759,7 +1835,7 @@ export class Interpreter {
   private attribute(el: RenderElement, name: string): Value {
     const p = el.attrs.get(name)!;
     const v = p.value.k === "sig" ? p.value.of : p.value;
-    return v.k === "lit" || v.k === "arr" || v.k === "obj" ? v : { k: "str", made: { node: p.node, file: p.file, frame: el.frame } };
+    return v.k === "lit" || v.k === "arr" || v.k === "obj" ? v : { k: "str", ...(v.k === "str" && v.form !== undefined ? { form: v.form } : {}), made: { node: p.node, file: p.file, frame: el.frame } };
   }
 
   // ── Calls ──────────────────────────────────────────────────────────────────
@@ -1812,7 +1888,9 @@ export class Interpreter {
       const again: RenderNode[] = [];
       const value = this.runAgain(fn, args, call, file, again, name, direct);
       const node: RenderOpaque = { kind: "opaque", call, file, frame: this.frame, why: "recursion", ...(onlyRecursion(again) ? {} : { again }) };
-      this.selfCalls.set(node, { fn, args, call, file, name, direct });
+      const cut: SelfCall = { fn, args, call, file, name, direct };
+      this.selfCalls.set(node, cut);
+      this.cuts.set(node, cut);
       out.push(node);
       return value;
     }
@@ -1904,7 +1982,8 @@ export class Interpreter {
     if (a === b) return true;
     switch (a.k) {
       case "lit": return b.k === "lit" && Object.is(a.v, b.v);
-      case "str": case "num": case "bool": return a.k === b.k;
+      case "str": return b.k === "str" && a.form === b.form;
+      case "num": case "bool": return a.k === b.k;
       case "fn": return b.k === "fn" && this.sameClosure(a.fn, b.fn);
       case "obj": return b.k === "obj" && a.open === b.open && a.props.size === b.props.size && [...a.props].every(([key, p]) => { const q = b.props.get(key); return q !== undefined && this.same(p.value, q.value); });
       case "arr": return b.k === "arr" && a.single === b.single && this.same(a.item, b.item);
@@ -2011,6 +2090,7 @@ export class Interpreter {
     if (helper !== undefined && helper !== "Signal" && helper !== "WritableSignal") {
       const values = args();
       if (helper === "Mut") return { ...(values[0] ?? UNKNOWN), mut: true };
+      if (LOOKUPS.has(helper)) return madeFrom(this.lookUp(file, call, helper, values), this.given(values, call, file));
       if (INLINE.has(helper)) {
         const fn = values.find((v) => v.k === "fn" || v.k === "one") ?? values.find((v) => v.k === "?");
         const mode = helper === "untrack" ? "quiet" : helper === "root" ? this.content : this.mode;
@@ -2022,7 +2102,10 @@ export class Interpreter {
     const callee = this.unwrap(call.expression);
     const receiver = callee.kind === K.PropertyAccessExpression ? this.eval(file, (callee as AccessNode).expression, env, out) : undefined;
     const lib = file.libOf.get(call);
-    if (lib !== undefined) return this.library(file, call, lib, receiver, args(), out, env);
+    if (lib !== undefined) {
+      if (CLASS_TESTS.has(lib) && this.scenario === undefined) this.noteClassTest(file, call, (callee as AccessNode).expression, env);
+      return this.library(file, call, lib, receiver, args(), out, env);
+    }
     const target = receiver !== undefined ? this.property(receiver, (callee as AccessNode).name.getText(file.file)) : this.eval(file, callee, env, out);
     if (target.k === "host") {
       const before = this.late;
@@ -2382,18 +2465,7 @@ export class Interpreter {
         }
       } else if (on.k === "event" && EVENT_STEPS.has(name)) this.step(call, file, { does: name as "preventDefault" });
       else if (on.k === "dom" && (name === "closest" || name === "matches")) {
-        const selector = args[0]?.k === "lit" && typeof args[0].v === "string" ? args[0].v : undefined;
-        this.step(call, file, { does: "ask", method: name, on: on.from, selector });
-        if (this.scenario?.target === "page" && on.from === "target") return name === "matches" ? lit(false) : lit(null);
-        if (on.at !== undefined && selector !== undefined && this.scenario !== undefined) {
-          const hit = this.scenario.ask(on.at, name, selector);
-          if (typeof hit === "object") {
-            this.tracing?.found.push(hit.el);
-            return { k: "dom", from: "closest", selector, at: hit };
-          }
-          if (hit !== undefined) return name === "matches" ? lit(hit) : lit(null);
-        }
-        return name === "matches" ? BOOLEAN : oneOf([{ k: "dom", from: "closest", selector }, lit(null)]);
+        return this.ask(file, call, name, on, args[0]);
       }
     }
     if (name !== "addEventListener") for (const a of args) this.escape(a);
@@ -2419,6 +2491,56 @@ export class Interpreter {
     return file.types.get(call) ?? UNKNOWN;
   }
 
+  /** Keep whose `className` a call like `el.className.includes("card")` reads. */
+  private noteClassTest(file: TreeFile, call: CallNode, read: TsNode, env: Env): void {
+    const names = this.unwrap(read);
+    if (names.kind !== this.K.PropertyAccessExpression || (names as AccessNode).name.getText(file.file) !== "className") return;
+    const on = this.eval(file, (names as AccessNode).expression, env, []);
+    const before = this.classTests.get(call);
+    this.classTests.set(call, before === undefined ? on : oneOf([before, on]));
+  }
+
+  /** What `closest()` or `matches()` answers for an element the DOM gave. */
+  private ask(file: TreeFile, call: CallNode, method: "closest" | "matches", on: Extract<Value, { k: "dom" }>, wanted: Value | undefined): Value {
+    const selector = wanted?.k === "lit" && typeof wanted.v === "string" ? wanted.v : undefined;
+    this.step(call, file, { does: "ask", method, on: on.from, selector });
+    if (this.scenario?.target === "page" && on.from === "target") return method === "matches" ? lit(false) : lit(null);
+    if (on.at !== undefined && selector !== undefined && this.scenario !== undefined) {
+      const hit = this.scenario.ask(on.at, method, selector);
+      if (typeof hit === "object") {
+        this.tracing?.found.push(hit.el);
+        return { k: "dom", from: "closest", selector, at: hit };
+      }
+      if (hit !== undefined) return method === "matches" ? lit(hit) : lit(null);
+    }
+    return method === "matches" ? BOOLEAN : oneOf([{ k: "dom", from: "closest", selector }, lit(null)]);
+  }
+
+  /** Fia's `query()`, `queryAll()` or `closest()`: a `Result` with the element, or the elements. */
+  private lookUp(file: TreeFile, call: CallNode, name: string, [selector = UNKNOWN, from]: readonly Value[]): Value {
+    if (this.scenario === undefined) {
+      const known = this.lookups.get(call) ?? [];
+      if (known.length < MAX_LOOKUPS) {
+        if (!known.some((k) => this.same(k.selector, selector) && (k.from === from || (k.from !== undefined && from !== undefined && this.same(k.from, from))))) this.lookups.set(call, [...known, { selector, from }]);
+      } else if (known.length === MAX_LOOKUPS) this.lookups.set(call, [...known, { selector: UNKNOWN, from: UNKNOWN }]);
+    }
+    const result = (ok: Value, value: Value): Value => ({ k: "obj", open: true, props: new Map([["ok", { value: ok, node: call, file }], ["value", { value, node: call, file }]]) });
+    const text = selector.k === "lit" && typeof selector.v === "string" ? selector.v : undefined;
+    const found: Value = { k: "dom", from: "query", selector: text };
+    if (name === "queryAll") return result(lit(true), { k: "arr", item: found });
+    if (name === "closest" && from?.k === "dom") {
+      const answer = this.ask(file, call, "closest", from, selector);
+      return answer.k === "dom" ? result(lit(true), answer) : answer.k === "lit" ? result(lit(false), UNDEFINED) : result(BOOLEAN, { ...found, from: "closest" });
+    }
+    return result(BOOLEAN, name === "closest" ? { ...found, from: "closest" } : found);
+  }
+
+  /** The value of an expression outside any running component, as far as the source says. */
+  valueAt(file: TreeFile, node: TsNode): Value {
+    this.reset();
+    return this.eval(file, node, new Env(undefined), []);
+  }
+
   /** What a method of the JavaScript or DOM library gives, for values the source fixes. */
   private libraryValue(name: string, receiver: Value | undefined, args: readonly Value[]): Value | undefined {
     const [arg] = args;
@@ -2430,7 +2552,10 @@ export class Interpreter {
       return arg.k === "lit" ? lit(items.some((i) => i.v === arg.v)) : BOOLEAN;
     }
     if ((receiver.k === "lit" || receiver.k === "str") && (name === "toLowerCase" || name === "toUpperCase")) {
-      return receiver.k === "lit" && typeof receiver.v === "string" ? { ...receiver, v: name === "toLowerCase" ? receiver.v.toLowerCase() : receiver.v.toUpperCase() } : receiver;
+      // Without what it was made from, which the call adds again: its `raw` is the text before this
+      const from = receiver.raw ?? receiver;
+      const cased = (text: string): string => (name === "toLowerCase" ? text.toLowerCase() : text.toUpperCase());
+      return from.k === "lit" && typeof from.v === "string" ? { ...from, v: cased(from.v) } : from.k === "str" && from.form !== undefined ? { ...from, form: cased(from.form) } : from;
     }
     if (receiver.k === "lit" && typeof receiver.v === "string" && arg?.k === "lit" && typeof arg.v === "string") {
       if (name === "startsWith") return lit(receiver.v.startsWith(arg.v));

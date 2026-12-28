@@ -304,6 +304,7 @@ await time("samples", async () => {
   // with "❌ W104" must fail with that code, as @ts-expect-error must fail.
   // Samples are fragments of a component's body, so the rules about the top
   // level of a module (W101, and W103 there) don't apply to them.
+  const PROJECT_WIDE: ReadonlySet<string> = new Set(["W123", "W124"]);
   const tsApi = new API({ cwd: ROOT });
   try {
     // The samples live under node_modules/.cache, which check() skips by default
@@ -316,10 +317,24 @@ await time("samples", async () => {
       if (!sample) continue;
       const lines = readFileSync(problem.file, "utf8").split("\n");
       const line = lines[problem.line - 1] ?? "";
+      if (PROJECT_WIDE.has(problem.code)) continue; // see below
       if (line.includes(`❌ ${problem.code}`)) found.add(`${name}:${problem.line}:${problem.code}`);
       // The types reject the line already: that is the point of it
       else if (lines[problem.line - 2]?.includes("@ts-expect-error")) continue;
       else fail(where(sample.page, sample.line + problem.line), `sample fails fia-analyzer: ${problem.message} (if the mistake is the point, end the line with // ❌ ${problem.code}: why)`);
+    }
+    // These depend on everything a project renders and changes. A fragment looks up what is somewhere else, so only
+    // a sample that shows such a mistake is held to them, as a project of its own.
+    for (const [name, sample] of files) {
+      if (!readFileSync(join(dir, name), "utf8").match(/❌ W12[34]\b/)) continue;
+      const project = join(dir, `${name}.tsconfig.json`);
+      writeFileSync(project, JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { incremental: false, tsBuildInfoFile: null }, include: ["./fia-globals.d.ts", `./${name}`], exclude: [] }));
+      for (const problem of await check({ api: tsApi, SyntaxKind, project, include })) {
+        if (!PROJECT_WIDE.has(problem.code)) continue;
+        const line = readFileSync(problem.file, "utf8").split("\n")[problem.line - 1] ?? "";
+        if (line.includes(`❌ ${problem.code}`)) found.add(`${name}:${problem.line}:${problem.code}`);
+        else fail(where(sample.page, sample.line + problem.line), `sample fails fia-analyzer: ${problem.message}`);
+      }
     }
     for (const [name, sample] of files) {
       readFileSync(join(dir, name), "utf8").split("\n").forEach((text, i) => {

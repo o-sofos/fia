@@ -37,6 +37,10 @@ export type OnlyValid<T> = T extends unknown
     ? { [K in keyof T as [Exclude<T[K], undefined>] extends [never] ? never : K]: T[K] }
     : never;
 
+/** An item of a `class` array. One that isn't a string is left out. */
+type ClassItem = string | false | null | undefined;
+type ClassValue = Bindable<string> | Bindable<ClassItem[]> | Record<string, Bindable<boolean>>;
+
 /**
  * The attributes of every HTML element, also the ones that are never shown
  * (`<meta>`, `<link>`, `<template>`, …).
@@ -45,12 +49,16 @@ export interface MetadataAttributes {
     // Core
     /** Unique identifier for the element. */
     id?: Bindable<string>;
-    /** CSS class(es) for the element. Can be a string, an array of strings, or an object of { className: boolean }. */
-    class?: Bindable<string> | Bindable<string[]> | Record<string, Bindable<boolean>>;
+    /**
+     * CSS class(es) for the element: a string, an array (`["item", done && "done"]`),
+     * or an object of `{ name: boolean }`. The element's `classList` takes only
+     * these names, and switches by hand only those of an array or an object.
+     */
+    class?: ClassValue;
     /** Alias for class to support React-style className. */
-    className?: Bindable<string> | Bindable<string[]> | Record<string, Bindable<boolean>>;
+    className?: ClassValue;
     /** Array of class names to apply. */
-    classList?: Bindable<string[]>;
+    classList?: Bindable<ClassItem[]>;
     /** Advisory information for the element (tooltip). */
     title?: Bindable<string>;
     /** Language of the element's content. */

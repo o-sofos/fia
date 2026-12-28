@@ -233,6 +233,11 @@ export class TreeRules {
     return [...this.rootsOf(file).values()];
   }
 
+  /** What a file's top-level statements render, and every function they run. */
+  moduleOf(file: TreeFile): { readonly nodes: readonly RenderNode[]; readonly runs: ReadonlySet<TsNode> } {
+    return this.rootsOf(file).get(undefined)!;
+  }
+
   check(file: TreeFile): PlacedFinding[] {
     const interpreter = this.interpreter;
     const placed: PlacedFinding[] = [];
