@@ -1118,31 +1118,111 @@ export function isChildrenCallback<E extends HTMLElement>(
 // -----------------------------------------------------------------------------
 // Special elements with custom factories
 // -----------------------------------------------------------------------------
-/** Creates `<a>`: a link. Takes the href first: `a("/about", "About")`, or `a({ href }, () => …)`. */
+/**
+ * Creates `<a>`: a link. Takes the href first: `a("/about", "About")`, or `a({ href }, () => …)`.
+ *
+ * @example
+ * ```ts
+ * a("/about", "About")
+ * ```
+ *
+ * @example
+ * ```ts
+ * a("/docs", "Docs", { target: "_blank", rel: "noopener" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * a({ href: "/home" }, () => { span("Home") })
+ * ```
+ */
 export const a = /*#__PURE__*/ createAnchorElement() as AnchorElementFactory;
 /**
  * Creates `<img>`: an image. Shorthand: `img(src, alt)`. `alt` is required in
  * every form: say what the image shows or does, or pass `""` for a purely
  * decorative image.
+ *
+ * @example
+ * ```ts
+ * img("/logo.png", "Company logo")
+ * ```
+ *
+ * @example
+ * ```ts
+ * img("/divider.svg", "", { class: "divider" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * img({ src: "/hero.jpg", alt: "The team at work", class: "hero" })
+ * ```
  */
 export const img = /*#__PURE__*/ createImgElement() as ImgElementFactory;
 
 // -----------------------------------------------------------------------------
 // Interactive elements (text + handler shorthand)
 // -----------------------------------------------------------------------------
-/** Creates `<button>`: a button. A function after the text is the click handler: `button("Save", () => save())`. */
+/**
+ * Creates `<button>`: a button. A function after the text is the click handler: `button("Save", () => save())`.
+ *
+ * @example
+ * ```ts
+ * button("Save", () => console.log("saved"))
+ * ```
+ *
+ * @example
+ * ```ts
+ * button({ type: "submit", class: "primary" }, () => { span("Send") })
+ * ```
+ */
 export const button = /*#__PURE__*/ createInteractiveElement(
   "button",
 ) as InteractiveElementFactory<"button">;
-/** Creates `<summary>`: the visible heading of a `<details>` disclosure. A function after the text is the click handler. */
+/**
+ * Creates `<summary>`: the visible heading of a `<details>` disclosure. A function after the text is the click handler.
+ *
+ * @example
+ * ```ts
+ * details(() => { summary("More"); p("Hidden text") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * summary({ class: "toggle" }, () => { span("Details") })
+ * ```
+ */
 export const summary = /*#__PURE__*/ createInteractiveElement(
   "summary",
 ) as InteractiveElementFactory<"summary">;
-/** Creates `<option>`: an option of a `<select>` or `<datalist>`. */
+/**
+ * Creates `<option>`: an option of a `<select>` or `<datalist>`.
+ *
+ * @example
+ * ```ts
+ * option("Red", { value: "red" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * option("Green", { value: "green", selected: true })
+ * ```
+ */
 export const option = /*#__PURE__*/ createInteractiveElement(
   "option",
 ) as InteractiveElementFactory<"option">;
-/** Creates `<optgroup>`: a labelled group of options in a `<select>`. */
+/**
+ * Creates `<optgroup>`: a labelled group of options in a `<select>`.
+ *
+ * @example
+ * ```ts
+ * select({ ariaLabel: "Fruit" }, () => { optgroup({ label: "Fruit" }, () => { option("Apple", { value: "apple" }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * optgroup({ label: "Vegetables", disabled: true }, () => { option("Leek", { value: "leek" }) })
+ * ```
+ */
 export const optgroup = /*#__PURE__*/ createInteractiveElement(
   "optgroup",
 ) as InteractiveElementFactory<"optgroup">;
@@ -1151,237 +1231,1548 @@ export const optgroup = /*#__PURE__*/ createInteractiveElement(
 // Text-holding elements (text shorthand)
 // -----------------------------------------------------------------------------
 // Headings
-/** Creates `<h1>`: a level 1 heading. Requires text, children, or `textContent` (WCAG 2.4.6). */
+/**
+ * Creates `<h1>`: a level 1 heading. Requires text, children, or `textContent` (WCAG 2.4.6).
+ *
+ * @example
+ * ```ts
+ * h1("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * h1("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * h1({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const h1 = /*#__PURE__*/ createTextElement("h1") as HeadingElementFactory<"h1">;
-/** Creates `<h2>`: a level 2 heading. Requires text, children, or `textContent` (WCAG 2.4.6). */
+/**
+ * Creates `<h2>`: a level 2 heading. Requires text, children, or `textContent` (WCAG 2.4.6).
+ *
+ * @example
+ * ```ts
+ * h2("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * h2("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * h2({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const h2 = /*#__PURE__*/ createTextElement("h2") as HeadingElementFactory<"h2">;
-/** Creates `<h3>`: a level 3 heading. Requires text, children, or `textContent` (WCAG 2.4.6). */
+/**
+ * Creates `<h3>`: a level 3 heading. Requires text, children, or `textContent` (WCAG 2.4.6).
+ *
+ * @example
+ * ```ts
+ * h3("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * h3("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * h3({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const h3 = /*#__PURE__*/ createTextElement("h3") as HeadingElementFactory<"h3">;
-/** Creates `<h4>`: a level 4 heading. Requires text, children, or `textContent` (WCAG 2.4.6). */
+/**
+ * Creates `<h4>`: a level 4 heading. Requires text, children, or `textContent` (WCAG 2.4.6).
+ *
+ * @example
+ * ```ts
+ * h4("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * h4("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * h4({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const h4 = /*#__PURE__*/ createTextElement("h4") as HeadingElementFactory<"h4">;
-/** Creates `<h5>`: a level 5 heading. Requires text, children, or `textContent` (WCAG 2.4.6). */
+/**
+ * Creates `<h5>`: a level 5 heading. Requires text, children, or `textContent` (WCAG 2.4.6).
+ *
+ * @example
+ * ```ts
+ * h5("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * h5("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * h5({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const h5 = /*#__PURE__*/ createTextElement("h5") as HeadingElementFactory<"h5">;
-/** Creates `<h6>`: a level 6 heading. Requires text, children, or `textContent` (WCAG 2.4.6). */
+/**
+ * Creates `<h6>`: a level 6 heading. Requires text, children, or `textContent` (WCAG 2.4.6).
+ *
+ * @example
+ * ```ts
+ * h6("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * h6("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * h6({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const h6 = /*#__PURE__*/ createTextElement("h6") as HeadingElementFactory<"h6">;
 
 // Block elements
-/** Creates `<p>`: a paragraph. */
+/**
+ * Creates `<p>`: a paragraph.
+ *
+ * @example
+ * ```ts
+ * p("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * p("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * p({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const p = /*#__PURE__*/ createTextElement("p") as TextElementFactory<"p">;
-/** Creates `<div>`: a generic block container. */
+/**
+ * Creates `<div>`: a generic block container.
+ *
+ * @example
+ * ```ts
+ * div("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * div("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * div({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const div = /*#__PURE__*/ createTextElement("div") as TextElementFactory<"div">;
-/** Creates `<article>`: a self-contained composition, such as a post or a card. */
+/**
+ * Creates `<article>`: a self-contained composition, such as a post or a card.
+ *
+ * @example
+ * ```ts
+ * article("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * article("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * article({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const article = /*#__PURE__*/ createTextElement(
   "article",
 ) as TextElementFactory<"article">;
-/** Creates `<section>`: a generic section of a document, usually with a heading. */
+/**
+ * Creates `<section>`: a generic section of a document, usually with a heading.
+ *
+ * @example
+ * ```ts
+ * section("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * section("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * section({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const section = /*#__PURE__*/ createTextElement(
   "section",
 ) as TextElementFactory<"section">;
-/** Creates `<aside>`: content related to the main content, such as a sidebar. */
+/**
+ * Creates `<aside>`: content related to the main content, such as a sidebar.
+ *
+ * @example
+ * ```ts
+ * aside("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * aside("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * aside({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const aside = /*#__PURE__*/ createTextElement("aside") as TextElementFactory<"aside">;
-/** Creates `<header>`: introductory content or navigation for its section or the page. */
+/**
+ * Creates `<header>`: introductory content or navigation for its section or the page.
+ *
+ * @example
+ * ```ts
+ * header("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * header("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * header({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const header = /*#__PURE__*/ createTextElement(
   "header",
 ) as TextElementFactory<"header">;
-/** Creates `<footer>`: a footer for its section or the page. */
+/**
+ * Creates `<footer>`: a footer for its section or the page.
+ *
+ * @example
+ * ```ts
+ * footer("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * footer("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * footer({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const footer = /*#__PURE__*/ createTextElement(
   "footer",
 ) as TextElementFactory<"footer">;
-/** Creates `<main>`: the dominant content of the page. */
+/**
+ * Creates `<main>`: the dominant content of the page.
+ *
+ * @example
+ * ```ts
+ * main("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * main("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * main({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const main = /*#__PURE__*/ createTextElement("main") as TextElementFactory<"main">;
-/** Creates `<blockquote>`: an extended quotation. */
+/**
+ * Creates `<blockquote>`: an extended quotation.
+ *
+ * @example
+ * ```ts
+ * blockquote("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * blockquote("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * blockquote({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const blockquote = /*#__PURE__*/ createTextElement(
   "blockquote",
 ) as TextElementFactory<"blockquote">;
-/** Creates `<figcaption>`: the caption of a `<figure>`. */
+/**
+ * Creates `<figcaption>`: the caption of a `<figure>`.
+ *
+ * @example
+ * ```ts
+ * figure(() => { img("/chart.png", "Sales by quarter"); figcaption("Sales, 2026") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * figcaption({ class: "note" }, () => { span("Source: finance") })
+ * ```
+ */
 export const figcaption = /*#__PURE__*/ createTextElement(
   "figcaption",
 ) as TextElementFactory<"figcaption">;
-/** Creates `<pre>`: preformatted text, shown as written. */
+/**
+ * Creates `<pre>`: preformatted text, shown as written.
+ *
+ * @example
+ * ```ts
+ * pre("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * pre("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * pre({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const pre = /*#__PURE__*/ createTextElement("pre") as TextElementFactory<"pre">;
-/** Creates `<address>`: contact information. */
+/**
+ * Creates `<address>`: contact information.
+ *
+ * @example
+ * ```ts
+ * address("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * address("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * address({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const address = /*#__PURE__*/ createTextElement(
   "address",
 ) as TextElementFactory<"address">;
 
 // Inline elements
-/** Creates `<span>`: a generic inline container. */
+/**
+ * Creates `<span>`: a generic inline container.
+ *
+ * @example
+ * ```ts
+ * span("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * span("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * span({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const span = /*#__PURE__*/ createTextElement("span") as TextElementFactory<"span">;
-/** Creates `<strong>`: strongly important text. */
+/**
+ * Creates `<strong>`: strongly important text.
+ *
+ * @example
+ * ```ts
+ * strong("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * strong("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * strong({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const strong = /*#__PURE__*/ createTextElement(
   "strong",
 ) as TextElementFactory<"strong">;
-/** Creates `<em>`: stressed (emphasised) text. */
+/**
+ * Creates `<em>`: stressed (emphasised) text.
+ *
+ * @example
+ * ```ts
+ * em("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * em("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * em({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const em = /*#__PURE__*/ createTextElement("em") as TextElementFactory<"em">;
-/** Creates `<small>`: side comments and small print. */
+/**
+ * Creates `<small>`: side comments and small print.
+ *
+ * @example
+ * ```ts
+ * small("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * small("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * small({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const small = /*#__PURE__*/ createTextElement("small") as TextElementFactory<"small">;
-/** Creates `<mark>`: highlighted text. */
+/**
+ * Creates `<mark>`: highlighted text.
+ *
+ * @example
+ * ```ts
+ * mark("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * mark("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * mark({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const mark = /*#__PURE__*/ createTextElement("mark") as TextElementFactory<"mark">;
-/** Creates `<code>`: a fragment of computer code. */
+/**
+ * Creates `<code>`: a fragment of computer code.
+ *
+ * @example
+ * ```ts
+ * code("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * code("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * code({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const code = /*#__PURE__*/ createTextElement("code") as TextElementFactory<"code">;
-/** Creates `<samp>`: sample output from a program. */
+/**
+ * Creates `<samp>`: sample output from a program.
+ *
+ * @example
+ * ```ts
+ * samp("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * samp("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * samp({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const samp = /*#__PURE__*/ createTextElement("samp") as TextElementFactory<"samp">;
-/** Creates `<kbd>`: keyboard input. */
+/**
+ * Creates `<kbd>`: keyboard input.
+ *
+ * @example
+ * ```ts
+ * kbd("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * kbd("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * kbd({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const kbd = /*#__PURE__*/ createTextElement("kbd") as TextElementFactory<"kbd">;
-/** Creates `<var>`: a variable in a mathematical or programming context (`<var>`; `var` is a reserved word). */
+/**
+ * Creates `<var>`: a variable in a mathematical or programming context (`<var>`; `var` is a reserved word).
+ *
+ * @example
+ * ```ts
+ * var_("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * var_("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * var_({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const var_ = /*#__PURE__*/ createTextElement("var") as TextElementFactory<"var">; // var is reserved
-/** Creates `<i>`: text set off from its surroundings, such as a term or a phrase in another language. */
+/**
+ * Creates `<i>`: text set off from its surroundings, such as a term or a phrase in another language.
+ *
+ * @example
+ * ```ts
+ * i("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * i("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * i({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const i = /*#__PURE__*/ createTextElement("i") as TextElementFactory<"i">;
-/** Creates `<b>`: text drawn to attention without extra importance. */
+/**
+ * Creates `<b>`: text drawn to attention without extra importance.
+ *
+ * @example
+ * ```ts
+ * b("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * b("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * b({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const b = /*#__PURE__*/ createTextElement("b") as TextElementFactory<"b">;
-/** Creates `<u>`: text with a non-textual annotation, such as a spelling error. */
+/**
+ * Creates `<u>`: text with a non-textual annotation, such as a spelling error.
+ *
+ * @example
+ * ```ts
+ * u("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * u("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * u({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const u = /*#__PURE__*/ createTextElement("u") as TextElementFactory<"u">;
-/** Creates `<s>`: text that is no longer accurate or relevant. */
+/**
+ * Creates `<s>`: text that is no longer accurate or relevant.
+ *
+ * @example
+ * ```ts
+ * s("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * s("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * s({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const s = /*#__PURE__*/ createTextElement("s") as TextElementFactory<"s">;
-/** Creates `<del>`: text removed from a document. */
+/**
+ * Creates `<del>`: text removed from a document.
+ *
+ * @example
+ * ```ts
+ * del("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * del("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * del({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const del = /*#__PURE__*/ createTextElement("del") as TextElementFactory<"del">;
-/** Creates `<ins>`: text added to a document. */
+/**
+ * Creates `<ins>`: text added to a document.
+ *
+ * @example
+ * ```ts
+ * ins("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * ins("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * ins({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const ins = /*#__PURE__*/ createTextElement("ins") as TextElementFactory<"ins">;
-/** Creates `<sub>`: subscript text. */
+/**
+ * Creates `<sub>`: subscript text.
+ *
+ * @example
+ * ```ts
+ * sub("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * sub("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * sub({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const sub = /*#__PURE__*/ createTextElement("sub") as TextElementFactory<"sub">;
-/** Creates `<sup>`: superscript text. */
+/**
+ * Creates `<sup>`: superscript text.
+ *
+ * @example
+ * ```ts
+ * sup("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * sup("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * sup({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const sup = /*#__PURE__*/ createTextElement("sup") as TextElementFactory<"sup">;
-/** Creates `<abbr>`: an abbreviation or acronym. */
+/**
+ * Creates `<abbr>`: an abbreviation or acronym.
+ *
+ * @example
+ * ```ts
+ * abbr("HTML", { title: "HyperText Markup Language" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * abbr({ title: "Fia" }, () => { span("F") })
+ * ```
+ */
 export const abbr = /*#__PURE__*/ createTextElement("abbr") as TextElementFactory<"abbr">;
-/** Creates `<cite>`: the title of a creative work. */
+/**
+ * Creates `<cite>`: the title of a creative work.
+ *
+ * @example
+ * ```ts
+ * cite("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * cite("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * cite({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const cite = /*#__PURE__*/ createTextElement("cite") as TextElementFactory<"cite">;
-/** Creates `<dfn>`: the defining instance of a term. */
+/**
+ * Creates `<dfn>`: the defining instance of a term.
+ *
+ * @example
+ * ```ts
+ * dfn("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * dfn("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * dfn({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const dfn = /*#__PURE__*/ createTextElement("dfn") as TextElementFactory<"dfn">;
-/** Creates `<q>`: a short inline quotation. */
+/**
+ * Creates `<q>`: a short inline quotation.
+ *
+ * @example
+ * ```ts
+ * q("Make it so", { cite: "https://example.com/quote" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * q({ class: "pull" }, () => { span("Make it so") })
+ * ```
+ */
 export const q = /*#__PURE__*/ createTextElement("q") as TextElementFactory<"q">;
-/** Creates `<time>`: a time or date, with a machine-readable `datetime`. */
+/**
+ * Creates `<time>`: a time or date, with a machine-readable `datetime`.
+ *
+ * @example
+ * ```ts
+ * time("Dec 28", { dateTime: "2026-12-28" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * time({ dateTime: "2026-12-28" }, () => { span("Dec 28") })
+ * ```
+ */
 export const time = /*#__PURE__*/ createTextElement("time") as TextElementFactory<"time">;
-/** Creates `<data>`: content with a machine-readable `value`. */
+/**
+ * Creates `<data>`: content with a machine-readable `value`.
+ *
+ * @example
+ * ```ts
+ * data("42", { value: "42" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * data({ value: "42" }, () => { span("42 items") })
+ * ```
+ */
 export const data = /*#__PURE__*/ createTextElement("data") as TextElementFactory<"data">;
-/** Creates `<bdi>`: text isolated from its surroundings for bidirectional formatting. */
+/**
+ * Creates `<bdi>`: text isolated from its surroundings for bidirectional formatting.
+ *
+ * @example
+ * ```ts
+ * bdi("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * bdi("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * bdi({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const bdi = /*#__PURE__*/ createTextElement("bdi") as TextElementFactory<"bdi">;
-/** Creates `<bdo>`: text with an explicit direction (`dir`). */
+/**
+ * Creates `<bdo>`: text with an explicit direction (`dir`).
+ *
+ * @example
+ * ```ts
+ * bdo("Hello", { dir: "rtl" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * bdo({ dir: "ltr" }, () => { span("Hello") })
+ * ```
+ */
 export const bdo = /*#__PURE__*/ createTextElement("bdo") as TextElementFactory<"bdo">;
-/** Creates `<ruby>`: a ruby annotation, for East Asian pronunciation guides. */
+/**
+ * Creates `<ruby>`: a ruby annotation, for East Asian pronunciation guides.
+ *
+ * @example
+ * ```ts
+ * ruby(() => { span("漢"); rp("("); rt("kan"); rp(")") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * ruby({ class: "word" }, () => { span("字"); rt("ji") })
+ * ```
+ */
 export const ruby = /*#__PURE__*/ createTextElement("ruby") as TextElementFactory<"ruby">;
-/** Creates `<rp>`: fallback parentheses for browsers without ruby support. */
+/**
+ * Creates `<rp>`: fallback parentheses for browsers without ruby support.
+ *
+ * @example
+ * ```ts
+ * rp("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * rp("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * rp({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const rp = /*#__PURE__*/ createTextElement("rp") as TextElementFactory<"rp">;
-/** Creates `<rt>`: the text of a ruby annotation. */
+/**
+ * Creates `<rt>`: the text of a ruby annotation.
+ *
+ * @example
+ * ```ts
+ * rt("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * rt("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * rt({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const rt = /*#__PURE__*/ createTextElement("rt") as TextElementFactory<"rt">;
 
 // Form-adjacent
-/** Creates `<label>`: a caption for a form control. */
+/**
+ * Creates `<label>`: a caption for a form control.
+ *
+ * @example
+ * ```ts
+ * div(() => { label("Email", { for: "email" }); input({ id: "email", type: "email" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * div(() => { label({ for: "email" }, () => { span("Email") }); input({ id: "email", type: "email" }) })
+ * ```
+ */
 export const label = /*#__PURE__*/ createTextElement("label") as TextElementFactory<"label">;
-/** Creates `<legend>`: the caption of a `<fieldset>`. */
+/**
+ * Creates `<legend>`: the caption of a `<fieldset>`.
+ *
+ * @example
+ * ```ts
+ * fieldset(() => { legend("Contact details") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * legend({ class: "title" }, () => { span("Contact") })
+ * ```
+ */
 export const legend = /*#__PURE__*/ createTextElement(
   "legend",
 ) as TextElementFactory<"legend">;
-/** Creates `<output>`: the result of a calculation or user action. */
+/**
+ * Creates `<output>`: the result of a calculation or user action.
+ *
+ * @example
+ * ```ts
+ * output("42", { name: "total" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * output({ name: "total" }, () => { span("42") })
+ * ```
+ */
 export const output = /*#__PURE__*/ createTextElement(
   "output",
 ) as TextElementFactory<"output">;
 
 // Table cells
-/** Creates `<caption>`: the title of a table. */
+/**
+ * Creates `<caption>`: the title of a table.
+ *
+ * @example
+ * ```ts
+ * table(() => { caption("Ages 2026") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * caption({ class: "title" }, () => { span("Ages") })
+ * ```
+ */
 export const caption = /*#__PURE__*/ createTextElement(
   "caption",
 ) as TextElementFactory<"caption">;
-/** Creates `<td>`: a table data cell. */
+/**
+ * Creates `<td>`: a table data cell.
+ *
+ * @example
+ * ```ts
+ * tr(() => { td("Ada"); td("36") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * tr(() => { td("Grace", { colSpan: 2 }) })
+ * ```
+ */
 export const td = /*#__PURE__*/ createTextElement("td") as TextElementFactory<"td">;
-/** Creates `<th>`: a table header cell. */
+/**
+ * Creates `<th>`: a table header cell.
+ *
+ * @example
+ * ```ts
+ * tr(() => { th("Name", { scope: "col" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * th({ scope: "row" }, () => { span("Ada") })
+ * ```
+ */
 export const th = /*#__PURE__*/ createTextElement("th") as TextElementFactory<"th">;
 
 // List items
-/** Creates `<li>`: a list item. */
+/**
+ * Creates `<li>`: a list item.
+ *
+ * @example
+ * ```ts
+ * ul(() => { li("One"); li("Two") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * ol(() => { li({ class: "done" }, () => { span("Two") }) })
+ * ```
+ */
 export const li = /*#__PURE__*/ createTextElement("li") as TextElementFactory<"li">;
-/** Creates `<dd>`: the description of a term in a `<dl>`. */
+/**
+ * Creates `<dd>`: the description of a term in a `<dl>`.
+ *
+ * @example
+ * ```ts
+ * dl(() => { dt("Name"); dd("Ada Lovelace") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * dl(() => { dt("Born"); dd({ class: "value" }, () => { span("1815") }) })
+ * ```
+ */
 export const dd = /*#__PURE__*/ createTextElement("dd") as TextElementFactory<"dd">;
-/** Creates `<dt>`: a term in a description list (`<dl>`). */
+/**
+ * Creates `<dt>`: a term in a description list (`<dl>`).
+ *
+ * @example
+ * ```ts
+ * dl(() => { dt("Name"); dd("Ada Lovelace") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * dl(() => { dt({ class: "key" }, () => { span("Born") }); dd("1815") })
+ * ```
+ */
 export const dt = /*#__PURE__*/ createTextElement("dt") as TextElementFactory<"dt">;
 
 // Title
-/** Creates `<title>`: the document title shown in the tab. Text-only and requires text content (WCAG 2.4.2). */
+/**
+ * Creates `<title>`: the document title shown in the tab. Text-only and requires text content (WCAG 2.4.2).
+ *
+ * @example
+ * ```ts
+ * head(() => { title("Docs | Fia") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * head(() => { title("Docs | Fia", { id: "page-title" }) })
+ * ```
+ */
 export const title = /*#__PURE__*/ createTextElement("title") as TitleElementFactory;
 
 // -----------------------------------------------------------------------------
 // Void elements (no children, props only)
 // -----------------------------------------------------------------------------
-/** Creates `<input>`: a form input. Its props are typed by `type`, so a literal `type` is required. */
+/**
+ * Creates `<input>`: a form input. Its props are typed by `type`, so a literal `type` is required.
+ *
+ * @example
+ * ```ts
+ * input({ type: "checkbox", checked: true, "aria-label": "Accept terms" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * input({ type: "email", placeholder: "you@example.com", "aria-label": "Email" })
+ * ```
+ */
 export const input = /*#__PURE__*/ createVoidElement("input") as VoidElementFactory<"input">;
-/** Creates `<br>`: a line break. */
+/**
+ * Creates `<br>`: a line break.
+ *
+ * @example
+ * ```ts
+ * p(() => { span("Line one"); br(); span("Line two") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * br({ class: "spacer" })
+ * ```
+ */
 export const br = /*#__PURE__*/ createVoidElement("br") as VoidElementFactory<"br">;
-/** Creates `<hr>`: a thematic break between paragraphs. */
+/**
+ * Creates `<hr>`: a thematic break between paragraphs.
+ *
+ * @example
+ * ```ts
+ * hr()
+ * ```
+ *
+ * @example
+ * ```ts
+ * hr({ class: "divider" })
+ * ```
+ */
 export const hr = /*#__PURE__*/ createVoidElement("hr") as VoidElementFactory<"hr">;
-/** Creates `<meta>`: document metadata, narrowed by `charset`, `name`, `httpEquiv`, `property`, or `itemProp`. */
+/**
+ * Creates `<meta>`: document metadata, narrowed by `charset`, `name`, `httpEquiv`, `property`, or `itemProp`.
+ *
+ * @example
+ * ```ts
+ * head(() => { title("Docs | Fia"); meta({ charset: "utf-8" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * head(() => { title("Docs | Fia"); meta({ name: "description", content: "A small Fia app" }) })
+ * ```
+ */
 export const meta = /*#__PURE__*/ createVoidElement("meta") as MetaElementFactory;
-/** Creates `<link>`: a link to an external resource, narrowed by `rel`. */
+/**
+ * Creates `<link>`: a link to an external resource, narrowed by `rel`.
+ *
+ * @example
+ * ```ts
+ * head(() => { title("Docs | Fia"); link({ rel: "stylesheet", href: "/app.css" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * head(() => { title("Docs | Fia"); link({ rel: "icon", href: "/favicon.svg", type: "image/svg+xml" }) })
+ * ```
+ */
 export const link = /*#__PURE__*/ createVoidElement("link") as LinkElementFactory;
-/** Creates `<area>`: a clickable area inside an image map. */
+/**
+ * Creates `<area>`: a clickable area inside an image map.
+ *
+ * @example
+ * ```ts
+ * map({ name: "campus" }, () => { area({ shape: "rect", coords: "0,0,50,50", href: "/library", alt: "Library" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * map({ name: "gym" }, () => { area({ shape: "circle", coords: "25,25,10", href: "/gym", alt: "Gym" }) })
+ * ```
+ */
 export const area = /*#__PURE__*/ createVoidElement("area") as VoidElementFactory<"area">;
-/** Creates `<base>`: the base URL and/or default target for relative URLs. Shorthand: `base(href)`. */
+/**
+ * Creates `<base>`: the base URL and/or default target for relative URLs. Shorthand: `base(href)`.
+ *
+ * @example
+ * ```ts
+ * head(() => { title("Docs | Fia"); base({ href: "/docs/" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * head(() => { title("Docs | Fia"); base({ href: "/", target: "_self" }) })
+ * ```
+ */
 export const base = /*#__PURE__*/ createBaseElement() as BaseElementFactory;
-/** Creates `<col>`: a column within a `<colgroup>`. */
+/**
+ * Creates `<col>`: a column within a `<colgroup>`.
+ *
+ * @example
+ * ```ts
+ * colgroup(() => { col({ span: 2 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * colgroup(() => { col({ class: "name" }); col({ class: "score" }) })
+ * ```
+ */
 export const col = /*#__PURE__*/ createVoidElement("col") as VoidElementFactory<"col">;
-/** Creates `<embed>`: external content embedded at this point. */
+/**
+ * Creates `<embed>`: external content embedded at this point.
+ *
+ * @example
+ * ```ts
+ * embed({ src: "/report.pdf", type: "application/pdf" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * embed({ src: "/chart.svg", type: "image/svg+xml", class: "chart" })
+ * ```
+ */
 export const embed = /*#__PURE__*/ createVoidElement("embed") as VoidElementFactory<"embed">;
-/** Creates `<source>`: a media or image source for `<video>`, `<audio>` or `<picture>`. */
+/**
+ * Creates `<source>`: a media or image source for `<video>`, `<audio>` or `<picture>`.
+ *
+ * @example
+ * ```ts
+ * video(() => { source({ src: "/clip.mp4", type: "video/mp4" }); track({ kind: "captions", src: "/en.vtt", srclang: "en", label: "English" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * picture(() => { source({ srcset: "/hero.webp", type: "image/webp" }); img("/hero.jpg", "Hero photo") })
+ * ```
+ */
 export const source = /*#__PURE__*/ createVoidElement(
   "source",
 ) as VoidElementFactory<"source">;
-/** Creates `<track>`: a timed text track, such as subtitles, for `<video>` or `<audio>`. */
+/**
+ * Creates `<track>`: a timed text track, such as subtitles, for `<video>` or `<audio>`.
+ *
+ * @example
+ * ```ts
+ * video(() => { track({ kind: "captions", src: "/en.vtt", srclang: "en", label: "English" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * track({ kind: "subtitles", src: "/fr.vtt", srclang: "fr" })
+ * ```
+ */
 export const track = /*#__PURE__*/ createVoidElement("track") as VoidElementFactory<"track">;
-/** Creates `<wbr>`: a line break opportunity. */
+/**
+ * Creates `<wbr>`: a line break opportunity.
+ *
+ * @example
+ * ```ts
+ * p(() => { span("super"); wbr(); span("cali") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * wbr()
+ * ```
+ */
 export const wbr = /*#__PURE__*/ createVoidElement("wbr") as VoidElementFactory<"wbr">;
 
 // -----------------------------------------------------------------------------
 // Container elements (no text shorthand, props + children only)
 // -----------------------------------------------------------------------------
-/** Creates `<ul>`: an unordered list. */
+/**
+ * Creates `<ul>`: an unordered list.
+ *
+ * @example
+ * ```ts
+ * ul(() => { li("One"); li("Two") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * ul({ class: "list" }, () => { li("Ada") })
+ * ```
+ */
 export const ul = /*#__PURE__*/ createElement("ul") as ElementFactory<"ul">;
-/** Creates `<ol>`: an ordered list. */
+/**
+ * Creates `<ol>`: an ordered list.
+ *
+ * @example
+ * ```ts
+ * ol(() => { li("First"); li("Second") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * ol({ start: 3 }, () => { li("Third") })
+ * ```
+ */
 export const ol = /*#__PURE__*/ createElement("ol") as ElementFactory<"ol">;
-/** Creates `<menu>`: a list of commands, semantically an unordered list. */
+/**
+ * Creates `<menu>`: a list of commands, semantically an unordered list.
+ *
+ * @example
+ * ```ts
+ * menu(() => { li(() => { button("Open", () => console.log("open")) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * menu({ class: "toolbar" }, () => { li("Save") })
+ * ```
+ */
 export const menu = /*#__PURE__*/ createElement("menu") as ElementFactory<"menu">;
-/** Creates `<table>`: a table. */
+/**
+ * Creates `<table>`: a table.
+ *
+ * @example
+ * ```ts
+ * table(() => { thead(() => { tr(() => { th("Name", { scope: "col" }); th("Age", { scope: "col" }) }) }); tbody(() => { tr(() => { td("Ada"); td("36") }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * table({ class: "data" }, () => { caption("Ages"); thead(() => { tr(() => { th("Name", { scope: "col" }); th("Age", { scope: "col" }) }) }); tbody(() => { tr(() => { td("Grace") }) }) })
+ * ```
+ */
 export const table = /*#__PURE__*/ createElement("table") as ElementFactory<"table">;
-/** Creates `<tbody>`: the body rows of a table. */
+/**
+ * Creates `<tbody>`: the body rows of a table.
+ *
+ * @example
+ * ```ts
+ * table(() => { thead(() => { tr(() => { th("Name", { scope: "col" }); th("Age", { scope: "col" }) }) }); tbody(() => { tr(() => { td("Ada"); td("36") }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * tbody({ class: "rows" }, () => { tr(() => { td("Grace") }) })
+ * ```
+ */
 export const tbody = /*#__PURE__*/ createElement("tbody") as ElementFactory<"tbody">;
-/** Creates `<thead>`: the header rows of a table. */
+/**
+ * Creates `<thead>`: the header rows of a table.
+ *
+ * @example
+ * ```ts
+ * table(() => { thead(() => { tr(() => { th("Name", { scope: "col" }) }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * thead({ class: "head" }, () => { tr(() => { th("Score", { scope: "col" }) }) })
+ * ```
+ */
 export const thead = /*#__PURE__*/ createElement("thead") as ElementFactory<"thead">;
-/** Creates `<tfoot>`: the footer rows of a table. */
+/**
+ * Creates `<tfoot>`: the footer rows of a table.
+ *
+ * @example
+ * ```ts
+ * table(() => { thead(() => { tr(() => { th("Name", { scope: "col" }); th("Age", { scope: "col" }) }) }); tfoot(() => { tr(() => { td("Total: 2") }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * tfoot({ class: "summary" }, () => { tr(() => { td("Total") }) })
+ * ```
+ */
 export const tfoot = /*#__PURE__*/ createElement("tfoot") as ElementFactory<"tfoot">;
-/** Creates `<tr>`: a table row. */
+/**
+ * Creates `<tr>`: a table row.
+ *
+ * @example
+ * ```ts
+ * tr(() => { td("Ada"); td("36") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * tr({ class: "row" }, () => { th("Ada", { scope: "row" }) })
+ * ```
+ */
 export const tr = /*#__PURE__*/ createElement("tr") as ElementFactory<"tr">;
-/** Creates `<colgroup>`: a group of table columns. Children are disallowed when `span` is set. */
+/**
+ * Creates `<colgroup>`: a group of table columns. Children are disallowed when `span` is set.
+ *
+ * @example
+ * ```ts
+ * colgroup({ span: 2 })
+ * ```
+ *
+ * @example
+ * ```ts
+ * colgroup(() => { col({ class: "name" }) })
+ * ```
+ */
 export const colgroup = /*#__PURE__*/ createElement("colgroup") as ColgroupElementFactory;
-/** Creates `<form>`: a form. */
+/**
+ * Creates `<form>`: a form.
+ *
+ * @example
+ * ```ts
+ * form({ action: "/search" }, () => { input({ type: "search", "aria-label": "Search" }); button("Go") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * form({ class: "signup", method: "post" }, () => { input({ type: "email", "aria-label": "Email" }); button("Subscribe") })
+ * ```
+ */
 export const form = /*#__PURE__*/ createElement("form") as ElementFactory<"form">;
-/** Creates `<fieldset>`: a group of form controls. */
+/**
+ * Creates `<fieldset>`: a group of form controls.
+ *
+ * @example
+ * ```ts
+ * fieldset(() => { legend("Contact"); input({ type: "tel", "aria-label": "Phone" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * fieldset({ disabled: true }, () => { legend("Locked") })
+ * ```
+ */
 export const fieldset = /*#__PURE__*/ createElement("fieldset") as ElementFactory<"fieldset">;
-/** Creates `<details>`: a disclosure widget that opens to show its content. */
+/**
+ * Creates `<details>`: a disclosure widget that opens to show its content.
+ *
+ * @example
+ * ```ts
+ * details({ open: true }, () => { summary("More"); p("Hidden text") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * details(() => { summary("Notes"); p("Some notes") })
+ * ```
+ */
 export const details = /*#__PURE__*/ createElement("details") as ElementFactory<"details">;
-/** Creates `<dialog>`: a dialog box or modal. */
+/**
+ * Creates `<dialog>`: a dialog box or modal.
+ *
+ * @example
+ * ```ts
+ * dialog({ open: true, ariaLabel: "Saved" }, () => { p("Saved") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * dialog({ ariaLabel: "Confirm" }, () => { h2("Confirm"); button("OK", () => console.log("ok")) })
+ * ```
+ */
 export const dialog = /*#__PURE__*/ createElement("dialog") as ElementFactory<"dialog">;
-/** Creates `<nav>`: a section of navigation links. */
+/**
+ * Creates `<nav>`: a section of navigation links.
+ *
+ * @example
+ * ```ts
+ * nav({ "aria-label": "Main" }, () => { ul(() => { li(() => { a("/home", "Home") }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * nav(() => { a("/docs", "Docs") })
+ * ```
+ */
 export const nav = /*#__PURE__*/ createElement("nav") as ElementFactory<"nav">;
-/** Creates `<figure>`: self-contained content, such as an illustration, with an optional caption. */
+/**
+ * Creates `<figure>`: self-contained content, such as an illustration, with an optional caption.
+ *
+ * @example
+ * ```ts
+ * figure(() => { img("/chart.png", "Sales by quarter"); figcaption("Sales, 2026") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * figure({ class: "card" }, () => { img("/cat.jpg", "A cat asleep on a chair") })
+ * ```
+ */
 export const figure = /*#__PURE__*/ createElement("figure") as ElementFactory<"figure">;
-/** Creates `<select>`: a drop-down or list box of options. */
+/**
+ * Creates `<select>`: a drop-down or list box of options.
+ *
+ * @example
+ * ```ts
+ * select({ name: "colour", "aria-label": "Colour" }, () => { option("Red", { value: "red" }); option("Blue", { value: "blue" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * select({ "aria-label": "Size" }, () => { optgroup({ label: "Sizes" }, () => { option("Small", { value: "s" }) }) })
+ * ```
+ */
 export const select = /*#__PURE__*/ createElement("select") as ElementFactory<"select">;
-/** Creates `<datalist>`: predefined options for an `<input>`. */
+/**
+ * Creates `<datalist>`: predefined options for an `<input>`.
+ *
+ * @example
+ * ```ts
+ * datalist({ id: "fruits" }, () => { option("Apple", { value: "apple" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * div(() => { input({ list: "fruits", "aria-label": "Fruit" }); datalist({ id: "fruits" }, () => { option("Apple", { value: "apple" }) }) })
+ * ```
+ */
 export const datalist = /*#__PURE__*/ createElement("datalist") as ElementFactory<"datalist">;
-/** Creates `<dl>`: a description list of terms and descriptions. */
+/**
+ * Creates `<dl>`: a description list of terms and descriptions.
+ *
+ * @example
+ * ```ts
+ * dl(() => { dt("Name"); dd("Ada Lovelace") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * dl({ class: "meta" }, () => { dt("Born"); dd("1815") })
+ * ```
+ */
 export const dl = /*#__PURE__*/ createElement("dl") as ElementFactory<"dl">;
 
 // Media/embedded
-/** Creates `<audio>`: an audio player. */
+/**
+ * Creates `<audio>`: an audio player.
+ *
+ * @example
+ * ```ts
+ * audio({ controls: true }, () => { source({ src: "/clip.mp3", type: "audio/mpeg" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * audio({ src: "/clip.mp3", controls: true, preload: "none" })
+ * ```
+ */
 export const audio = /*#__PURE__*/ createElement("audio") as ElementFactory<"audio">;
-/** Creates `<video>`: a video player. */
+/**
+ * Creates `<video>`: a video player.
+ *
+ * @example
+ * ```ts
+ * video({ controls: true, width: 320 }, () => { source({ src: "/clip.mp4", type: "video/mp4" }); track({ kind: "captions", src: "/en.vtt", srclang: "en", label: "English" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * video({ src: "/loop.mp4", muted: true, autoplay: true, loop: true })
+ * ```
+ */
 export const video = /*#__PURE__*/ createElement("video") as ElementFactory<"video">;
-/** Creates `<picture>`: an image with alternative sources for different displays. */
+/**
+ * Creates `<picture>`: an image with alternative sources for different displays.
+ *
+ * @example
+ * ```ts
+ * picture(() => { source({ srcset: "/hero.webp", type: "image/webp" }); img("/hero.jpg", "Hero photo") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * picture({ class: "logo" }, () => { img("/logo.png", "Company logo") })
+ * ```
+ */
 export const picture = /*#__PURE__*/ createElement("picture") as ElementFactory<"picture">;
-/** Creates `<iframe>`: a nested browsing context. */
+/**
+ * Creates `<iframe>`: a nested browsing context.
+ *
+ * @example
+ * ```ts
+ * iframe({ src: "https://example.com", title: "Example site" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * iframe({ src: "/map.html", title: "Map", loading: "lazy" })
+ * ```
+ */
 export const iframe = /*#__PURE__*/ createElement("iframe") as IframeElementFactory;
-/** Creates `<object>`: an external resource, such as a plugin. */
+/**
+ * Creates `<object>`: an external resource, such as a plugin.
+ *
+ * @example
+ * ```ts
+ * object({ data: "/report.pdf", type: "application/pdf" }, () => { p("Your browser can't show the PDF") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * object({ data: "/chart.svg", type: "image/svg+xml", title: "Chart" })
+ * ```
+ */
 export const object = /*#__PURE__*/ createElement("object") as ElementFactory<"object">;
-/** Creates `<canvas>`: a canvas for scripted 2D or WebGL drawing. */
+/**
+ * Creates `<canvas>`: a canvas for scripted 2D or WebGL drawing.
+ *
+ * @example
+ * ```ts
+ * canvas({ width: 300, height: 150, "aria-label": "Sales chart" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * canvas({ width: 300, height: 150 }, () => { p("Sales chart") })
+ * ```
+ */
 export const canvas = /*#__PURE__*/ createElement("canvas") as ElementFactory<"canvas">;
-/** Creates `<map>`: an image map with clickable areas. */
+/**
+ * Creates `<map>`: an image map with clickable areas.
+ *
+ * @example
+ * ```ts
+ * map({ name: "campus" }, () => { area({ shape: "rect", coords: "0,0,50,50", href: "/library", alt: "Library" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * map({ name: "gym" }, () => { area({ shape: "circle", coords: "25,25,10", href: "/gym", alt: "Gym" }) })
+ * ```
+ */
 export const map = /*#__PURE__*/ createElement("map") as ElementFactory<"map">;
 
 // Document structure
@@ -1394,10 +2785,12 @@ export const map = /*#__PURE__*/ createElement("map") as ElementFactory<"map">;
  *
  * @example
  * ```ts
- * body({ class: "app" }, () => {
- *   h1("Hello");
- *   p("No index.html needed.");
- * });
+ * body(() => { main(() => { h1("Hello") }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * body({ class: "app" }, () => { main(() => { h1("Welcome"); p("To Fia") }) })
  * ```
  */
 export const body = /*#__PURE__*/ createBodyElement() as DocumentElementFactory<"body">;
@@ -1412,11 +2805,12 @@ export const body = /*#__PURE__*/ createBodyElement() as DocumentElementFactory<
  *
  * @example
  * ```ts
- * const unread = $(Mut(0));
- * head(() => {
- *   title($(() => `Inbox (${unread.value})`));
- *   meta({ name: "description", content: "Your messages" });
- * });
+ * head(() => { title("Docs | Fia"); meta({ charset: "utf-8" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * head({ id: "meta" }, () => { title("Docs | Fia"); link({ rel: "icon", href: "/favicon.svg" }) })
  * ```
  */
 export const head = /*#__PURE__*/ createHeadElement() as DocumentElementFactory<"head">;
@@ -1429,32 +2823,159 @@ export const head = /*#__PURE__*/ createHeadElement() as DocumentElementFactory<
  *
  * @example
  * ```ts
- * html({ lang: "en" }, () => {
- *   head(() => title("My app"));
- *   body(() => h1("Hello"));
- * });
+ * html({ lang: "en" }, () => { head(() => { title("Docs | Fia") }); body(() => { main(() => { h1("Hello") }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * html({ lang: "en", dir: "ltr" }, () => { body(() => { main(() => { h1("Hi") }) }) })
  * ```
  */
 export const html = /*#__PURE__*/ createHtmlElement() as HtmlElementFactory;
-/** Creates `<hgroup>`: a heading grouped with subtitles or taglines. */
+/**
+ * Creates `<hgroup>`: a heading grouped with subtitles or taglines.
+ *
+ * @example
+ * ```ts
+ * hgroup(() => { h1("Title"); p("Subtitle") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * hgroup({ class: "heading" }, () => { h2("Section"); p("Summary") })
+ * ```
+ */
 export const hgroup = /*#__PURE__*/ createElement("hgroup") as ElementFactory<"hgroup">;
 
 // Other container-like
-/** Creates `<template>`: inert markup rendered into `element.content`. Shadow-root props require `shadowRootMode`. */
+/**
+ * Creates `<template>`: inert markup rendered into `element.content`. Shadow-root props require `shadowRootMode`.
+ *
+ * @example
+ * ```ts
+ * template({ id: "row" }, () => { tr(() => { td("Ada") }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * template(() => { li("Item") })
+ * ```
+ */
 export const template = /*#__PURE__*/ createTemplateElement() as TemplateElementFactory;
-/** Creates `<slot>`: a placeholder in a shadow tree. */
+/**
+ * Creates `<slot>`: a placeholder in a shadow tree.
+ *
+ * @example
+ * ```ts
+ * slot({ name: "title" }, () => { span("Untitled") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * slot()
+ * ```
+ */
 export const slot = /*#__PURE__*/ createElement("slot") as ElementFactory<"slot">;
-/** Creates `<noscript>`: content shown when scripting is off (accepts text shorthand or children). */
+/**
+ * Creates `<noscript>`: content shown when scripting is off (accepts text shorthand or children).
+ *
+ * @example
+ * ```ts
+ * noscript("Text")
+ * ```
+ *
+ * @example
+ * ```ts
+ * noscript("Text", { class: "lead" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * noscript({ class: "lead" }, () => { span("More") })
+ * ```
+ */
 export const noscript = /*#__PURE__*/ createTextElement("noscript") as TextElementFactory<"noscript">;
-/** Creates `<script>`: external or inline script, import map, speculation rules, or JSON-LD data block. */
+/**
+ * Creates `<script>`: external or inline script, import map, speculation rules, or JSON-LD data block.
+ *
+ * @example
+ * ```ts
+ * script({ src: "/app.js", type: "module" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * script("console.log('ready')")
+ * ```
+ */
 export const script = /*#__PURE__*/ createScriptElement() as ScriptElementFactory;
-/** Creates `<style>`: a stylesheet from CSS text, a reactive string signal, or a typed rule object. */
+/**
+ * Creates `<style>`: a stylesheet from CSS text, a reactive string signal, or a typed rule object.
+ *
+ * @example
+ * ```ts
+ * style(".card { padding: 1rem }")
+ * ```
+ *
+ * @example
+ * ```ts
+ * style(".hidden { display: none }", { media: "print" })
+ * ```
+ */
 export const style = /*#__PURE__*/ createStyleElement() as StyleElementFactory;
-/** Creates `<textarea>`: a multi-line text input (text/props only, no child elements). */
+/**
+ * Creates `<textarea>`: a multi-line text input (text/props only, no child elements).
+ *
+ * @example
+ * ```ts
+ * textarea({ name: "bio", rows: 4, "aria-label": "Bio" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * textarea("Draft", { name: "notes", "aria-label": "Notes" })
+ * ```
+ */
 export const textarea = /*#__PURE__*/ createTextElement("textarea") as TextareaElementFactory;
-/** Creates `<meter>`: a scalar value within a known range. */
+/**
+ * Creates `<meter>`: a scalar value within a known range.
+ *
+ * @example
+ * ```ts
+ * meter({ value: 0.6, min: 0, max: 1, "aria-label": "Disk used" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * meter({ value: 3, min: 0, max: 5, low: 2, high: 4, optimum: 5, "aria-label": "Rating" })
+ * ```
+ */
 export const meter = /*#__PURE__*/ createElement("meter") as ElementFactory<"meter">;
-/** Creates `<progress>`: the progress of a task. */
+/**
+ * Creates `<progress>`: the progress of a task.
+ *
+ * @example
+ * ```ts
+ * progress({ value: 70, max: 100, "aria-label": "Upload" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * progress({ "aria-label": "Loading" })
+ * ```
+ */
 export const progress = /*#__PURE__*/ createElement("progress") as ElementFactory<"progress">;
-/** Creates `<search>`: a container for search or filtering controls. */
+/**
+ * Creates `<search>`: a container for search or filtering controls.
+ *
+ * @example
+ * ```ts
+ * search(() => { input({ type: "search", "aria-label": "Search docs" }); button("Search") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * search({ class: "site-search" }, () => { input({ type: "search", "aria-label": "Search" }) })
+ * ```
+ */
 export const search = /*#__PURE__*/ createElement("search") as ElementFactory<"search">;

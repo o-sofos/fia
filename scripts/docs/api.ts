@@ -283,7 +283,7 @@ function describe(ref: ExportRef, name: string): Omit<ApiEntry, "from" | "catego
   } else if (declKind === "const" || declKind === "let" || declKind === "var") {
     const { end } = declarationEnd(src, first.index!, "const");
     const text = src.slice(first.index, end);
-    kind = /__PURE__|ElementFactory/.test(text) ? "element" : "const";
+    kind = /\bcreate\w*Element\b|ElementFactory/.test(text) ? "element" : "const";
     const eq = text.indexOf("=");
     signature = tidy(eq > 0 && !text.slice(0, eq).includes("(") ? text.slice(0, eq) : text).replace(/;$/, "") + ";";
   } else {

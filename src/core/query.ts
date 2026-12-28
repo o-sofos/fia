@@ -17,6 +17,24 @@ export type QueryError =
  * ```ts
  * import { query } from "@fia/core";
  *
+ * // A known HTML tag name narrows the element type
+ * const first = query("button"); // Result<HTMLButtonElement, QueryError>
+ * if (first.ok) first.value.disabled = true;
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { query } from "@fia/core";
+ *
+ * // A known SVG tag name narrows to the SVG element type
+ * const dot = query("circle"); // Result<SVGCircleElement, QueryError>
+ * if (dot.ok) console.log(dot.value.cx.baseVal.value);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { query } from "@fia/core";
+ *
  * const target = query("#app");
  * if (target.ok) console.log(target.value.tagName);
  * else console.error(target.error.kind, target.error.selector);
@@ -59,6 +77,26 @@ export function query(selector: string, root: ParentNode = document): Result<Ele
  *
  * const buttons = queryAll("button");
  * if (buttons.ok) console.log(buttons.value.length);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { queryAll } from "@fia/core";
+ *
+ * const dots = queryAll("circle"); // Result<SVGCircleElement[], ...>
+ * if (dots.ok) console.log(dots.value.length);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { query, queryAll } from "@fia/core";
+ *
+ * // An explicit element type, and a root to search within
+ * const form = query("form");
+ * if (form.ok) {
+ *   const inputs = queryAll<HTMLInputElement>("input[name]", form.value);
+ *   if (inputs.ok) console.log(inputs.value.map((input) => input.name));
+ * }
  * ```
  *
  * @param selector - CSS selector string

@@ -75,6 +75,17 @@ function start(el: HTMLElement, component: () => HTMLElement): () => void {
  * ```ts
  * import { mount, div, h1 } from "@fia/core";
  *
+ * const App = () => div(() => h1("Hello, Fia!"));
+ * const root = document.createElement("main");
+ * document.body.append(root);
+ * const unmount = mount(App, root); // an HTMLElement returns the unmount function
+ * unmount();
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { mount, div, h1 } from "@fia/core";
+ *
  * const App = () => div(() => {
  *   h1("Hello, Fia!");
  * });
@@ -83,6 +94,21 @@ function start(el: HTMLElement, component: () => HTMLElement): () => void {
  * if (mounted.ok) {
  *   // later
  *   mounted.value();
+ * }
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { mount, div, h1 } from "@fia/core";
+ *
+ * const App = () => div(() => h1("Hello, Fia!"));
+ *
+ * // Takes an element or a selector: the return type is the union of both
+ * function start(target: HTMLElement | string): (() => void) | undefined {
+ *   const mounted = mount(App, target);
+ *   if (typeof mounted === "function") return mounted;
+ *   if (!mounted.ok) console.error(mounted.error.message);
+ *   return mounted.ok ? mounted.value : undefined;
  * }
  * ```
  *
@@ -126,6 +152,15 @@ export function mount(
  *
  * @example
  * ```ts
+ * import { hydrate, div, h1 } from "@fia/core";
+ *
+ * // The server sent renderToString(App) as the body's content
+ * const App = () => div(() => h1("Hello, Fia!"));
+ * const unmount = hydrate(App, document.body); // an HTMLElement returns the unmount function
+ * ```
+ *
+ * @example
+ * ```ts
  * import { hydrate, div, h1, button, $, Mut } from "@fia/core";
  *
  * // The server sent renderToString(App) inside <main id="app">
@@ -137,6 +172,19 @@ export function mount(
  *
  * const hydrated = hydrate(App, "#app");
  * if (!hydrated.ok) console.error(hydrated.error.message);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { hydrate, div, h1 } from "@fia/core";
+ *
+ * const App = () => div(() => h1("Hello, Fia!"));
+ *
+ * // Takes an element or a selector: the return type is the union of both
+ * function resume(target: HTMLElement | string): void {
+ *   const hydrated = hydrate(App, target);
+ *   if (typeof hydrated !== "function" && !hydrated.ok) console.error(hydrated.error.message);
+ * }
  * ```
  *
  * @param component - The component the server rendered

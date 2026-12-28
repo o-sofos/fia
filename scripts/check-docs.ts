@@ -207,11 +207,18 @@ await time("api", async () => {
 
   for (const e of api.entries) {
     const loc = e.source || e.from.join(", ");
-    if (e.kind === "element") continue; // listed by name; documented by the Elements and SVG guides
-    if (e.kind !== "type" && e.kind !== "interface" && e.doc.trim() && e.examples.length === 0) {
-      fail(loc, `export ${e.name} has no @example in its JSDoc. Agents and editors show it on hover; add one`);
+    if (e.kind === "type" || e.kind === "interface") continue;
+    // Agents and editors show these examples on hover. Every overload of a
+    // function gets one, and every function or element factory at least two:
+    // a second call shows what the first one leaves out. (An element's
+    // overloads are listed on its factory interface, with their own examples.)
+    // Only a function has overloads: a class's signature lists its members
+    const overloads = e.kind === "function" ? e.signature.split("\n").filter((l) => l.trim() && !l.startsWith("//")).length : 0;
+    const need = Math.max(2, overloads);
+    if (e.examples.length < need) {
+      fail(loc, `export ${e.name} has ${e.examples.length} @example(s) in its JSDoc and needs ${need}: it has ${overloads} overload(s), and each gets one, with at least two in all. Add the missing examples`);
     }
-    if (e.kind !== "type" && e.kind !== "interface" && !mentioned.has(e.name)) {
+    if (e.kind !== "element" && !mentioned.has(e.name)) {
       fail(loc, `export ${e.name} isn't mentioned in any guide (src/docs/content). Document it where it belongs, or tag it @internal`);
     }
   }
@@ -294,6 +301,19 @@ await time("samples", async () => {
           }
         }
       }
+    });
+  }
+
+  // Every @example in the API reference is a sample too: one that doesn't
+  // compile, or that fia-analyzer rejects, would teach the wrong call on hover
+  for (const e of api.entries) {
+    if (e.kind === "type" || e.kind === "interface") continue;
+    const file = e.source.split("#")[0]!;
+    e.examples.forEach((code, i) => {
+      const name = `api_${e.name.replace(/\W+/g, "_")}__${++n}.ts`;
+      writeFileSync(join(dir, name), `${code}\n`);
+      // The line in the file is the example's own line, not the source's
+      files.set(name, { page: { slug: `api-${e.name}`, file: `${file} (example ${i + 1} of ${e.name})`, blocks: [] as Block[] } as Page, line: 0 });
     });
   }
 

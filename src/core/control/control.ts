@@ -201,15 +201,22 @@ export type ShowBranches<V> =
  *
  * @example
  * // A nullable value: `u` is a Signal<User>, never null
+ * type User = { name: string };
+ * const state = $(Mut<{ user: User | null }>({ user: null }));
  * Show(() => state.user, (u) => p($(() => `Hello, ${u.value.name}`)));
  *
  * @example
  * // A type predicate narrows to what it guards
+ * type User = { readonly name: string; readonly role: "user" | "admin"; readonly permissions: readonly string[] };
+ * type Admin = User & { readonly role: "admin" };
+ * const state = $(Mut<{ user: User | null }>({ user: null }));
  * const isAdmin = (u: User | null): u is Admin => u?.role === "admin";
  * Show(() => state.user, isAdmin, (admin) => p(admin.value.permissions.join(", ")));
  *
  * @example
- * Show(() => data.loading, {
+ * const loading = $(Mut(true));
+ * const items = ["Ada", "Grace"];
+ * Show(() => loading.value, {
  *   then: () => p("Loading..."),
  *   else: () => ul(() => items.forEach((i) => li(i))),
  * });
@@ -284,11 +291,36 @@ const CATCH_FAILED = "Catch:failed";
  * the next `Catch` up; with none, it's thrown as usual.
  *
  * @example
+ * // JSON.parse throws on bad input, and Catch shows the fallback instead
+ * const Chart = (raw: string): void => {
+ *   const readings: unknown[] = JSON.parse(raw);
+ *   p(`${readings.length} readings`);
+ * };
  * Catch(
- *   () => Chart(data),
+ *   () => Chart("not json"),
  *   (error, reset) => div(() => {
  *     p(`The chart failed: ${String(error)}`);
  *     button("Try again", reset);
+ *   }),
+ * );
+ *
+ * @example
+ * // A binding that throws when a signal changes: the fallback replaces the content
+ * const json = $(Mut("[1, 2]"));
+ * Catch(
+ *   () => div(() => {
+ *     button("Break it", () => (json.value = "oops"));
+ *     p($(() => {
+ *       const items: unknown[] = JSON.parse(json.value);
+ *       return `Items: ${items.length}`;
+ *     }));
+ *   }),
+ *   (error, reset) => div(() => {
+ *     p(String(error));
+ *     button("Reset", () => {
+ *       json.value = "[1, 2]";
+ *       reset();
+ *     });
  *   }),
  * );
  */
@@ -365,9 +397,25 @@ export function Catch(render: () => void, fallback: (error: unknown, reset: () =
  * a {@link Result} (`E103` when nothing matches the selector).
  *
  * @example
+ * const state = $(Mut({ open: true }));
  * Show(() => state.open, () => {
  *   Portal(document.body, () => div({ class: "modal" }, () => p("Hello")));
  * });
+ *
+ * @example
+ * // A selector returns a Result: E103 when nothing matches it
+ * const state = $(Mut({ open: true }));
+ * Show(() => state.open, () => {
+ *   const placed = Portal("#modals", () => p("Hello"));
+ *   if (!placed.ok) console.error(placed.error.message);
+ * });
+ *
+ * @example
+ * // An Element or a selector: the return type is the union of both
+ * function modal(target: Element | string): void {
+ *   const placed = Portal(target, () => p("Hello"));
+ *   if (placed && !placed.ok) console.error(placed.error.message);
+ * }
  */
 export function Portal(target: Element, render: () => void): void;
 export function Portal(target: string, render: () => void): Result<void, FiaError<"E103">>;
@@ -482,6 +530,7 @@ function getItemKey<T>(
  *
  * @example
  * // ✅ Automatic keying - objects get unique stable IDs
+ * const todos = $({ items: [{ text: "Write docs" }, { text: "Ship it" }] });
  * Each(() => todos.items, (todo) => {
  *   li({ textContent: todo.text });
  * });
@@ -501,6 +550,7 @@ function getItemKey<T>(
  *
  * @example
  * // 🎯 Explicit key function (optional, useful for DB objects)
+ * const todos = $({ items: [{ id: 1, text: "Write docs" }] });
  * Each(() => todos.items, (todo) => {
  *   li({ textContent: todo.text });
  * }, (todo) => todo.id);
@@ -1104,7 +1154,9 @@ function caseSelector(cases: Record<string, CaseFunction>): (tag: unknown) => Ca
  *
  * @example
  * // Every status must be handled: leaving one out is a compile error
- * Match(() => status.value, {
+ * type Status = "idle" | "loading" | "error";
+ * const request = $(Mut<Status>("idle"));
+ * Match(() => request.value, {
  *   idle: () => p("Ready"),
  *   loading: () => p("Loading..."),
  *   error: () => p("Something went wrong"),
@@ -1112,6 +1164,7 @@ function caseSelector(cases: Record<string, CaseFunction>): (tag: unknown) => Ca
  *
  * @example
  * // Open types need a default; the result type is inferred
+ * const age = $(Mut(30));
  * const label = Match(age, {             // Signal<string>
  *   "<18": () => "Minor",
  *   "[18..65)": () => "Adult",
@@ -1124,8 +1177,9 @@ function caseSelector(cases: Record<string, CaseFunction>): (tag: unknown) => Ca
  *   | { status: "loading" }
  *   | { status: "ready"; items: string[] }
  *   | { status: "error"; message: string };
+ * const state = $(Mut<{ load: Load }>({ load: { status: "loading" } }));
  *
- * Match(load, "status", {
+ * Match(() => state.load, "status", {
  *   loading: () => p("Loading..."),
  *   ready: (s) => p($(() => `${s.value.items.length} items`)),
  *   error: (s) => p(s.value.message),
