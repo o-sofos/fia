@@ -352,6 +352,8 @@ export function once(ready: () => boolean): void {
   $e(() => { console.log(count.value); { const count = $(Mut(1)); count.value = 2; } });
   $e(() => { for (const n of [1, 2]) { const own = $(Mut(n)); own.value = n + 1; console.log(own.value); } });
   $e(async () => { await Promise.resolve(); console.log(count.value); count.value = 1; });
+  // Making a signal throws nothing, so the catch never runs
+  $e(() => { console.log(count.value); try { const own = $(Mut(1)); void own; return; } catch { count.value = 1; } }); // W111
 }
 export function again(ready: () => boolean, rows: readonly number[]): void {
   $e(() => { if (count.value > 10) count.value = 10; }); // W106
@@ -359,6 +361,7 @@ export function again(ready: () => boolean, rows: readonly number[]): void {
   $e(() => { for (const n of rows) { count.value = n; console.log(count.value); } }); // W106
   $e(() => { switch (step.value) { case 1: console.log(count.value); default: count.value = 1; } }); // W106
   $e(() => { try { console.log(count.value); } finally { count.value = 1; } }); // W106
+  $e(() => { console.log(count.value); try { const own = $(Mut(rows.indexOf(1))); void own; } catch { count.value = 1; } }); // W111 W106
   $e(async () => { console.log(count.value); await Promise.resolve(); count.value = 1; }); // W106
 }
 `,

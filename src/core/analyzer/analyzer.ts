@@ -1125,6 +1125,9 @@ async function checkSource(
     return edits === undefined ? [] : [{ title: "Take the write out", applicability: "needs-input", edits }];
   };
 
+  /** `$(...)`, `Mut(...)`, `Shallow(...)`: they only make a value. */
+  const makesState = (call: TsNode): boolean => fia.get(call as CallNode) === "signal" || /^(?:Mut|Shallow)$/.test(tree.helperOf.get(call as CallNode) ?? "");
+
   for (const [call, kind] of fia) {
     if (kind === "mount") continue;
     const name = text(call.expression);
@@ -1136,7 +1139,7 @@ async function checkSource(
       if (fn !== undefined && isFunction(fn)) {
         const inBody = signalsIn(fn);
         const names = new Map(inBody.map((a) => [a, signalName(interpreter, tree, a.target)]));
-        for (const a of writesAfterRead(K, fn as FnNode, isFunction, signalAt, names, (id) => interpreter.declarationOf(tree, id))) {
+        for (const a of writesAfterRead(K, fn as FnNode, isFunction, signalAt, names, (id) => interpreter.declarationOf(tree, id), makesState)) {
           report("W106", a.node, `This effect writes ${text(a.target)} after reading it in the same run, so it re-runs itself. Derive the value with $(() => ...) instead, or read it with ${text(a.target)}.peek() if the effect shouldn't depend on it.`, write.peeked(text(a.target), inBody.filter((r) => r.read && !r.write && names.get(r)?.key === names.get(a)?.key).map((r) => r.node), a.read ? a.node : undefined));
         }
       }

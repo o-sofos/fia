@@ -86,9 +86,10 @@ function join(a: State, b: State): State {
  * The writes an effect makes to a signal it has already read in the same run,
  * the first one for each signal. A write before the read, or in a branch the
  * read isn't in, doesn't run the effect again. `declarationOf` gives the
- * declaration a variable's name refers to.
+ * declaration a variable's name refers to, and `neverThrows` says which calls
+ * can't be why a `catch` runs.
  */
-export function writesAfterRead(K: TsSyntaxKind, fn: FnNode, isFunction: (n: TsNode) => boolean, accessAt: ReadonlyMap<TsNode, Access>, names: ReadonlyMap<Access, SignalName>, declarationOf: (id: TsNode) => TsNode | undefined): readonly Access[] {
+export function writesAfterRead(K: TsSyntaxKind, fn: FnNode, isFunction: (n: TsNode) => boolean, accessAt: ReadonlyMap<TsNode, Access>, names: ReadonlyMap<Access, SignalName>, declarationOf: (id: TsNode) => TsNode | undefined, neverThrows: (call: TsNode) => boolean): readonly Access[] {
   const keyOf = (a: Access): string => names.get(a)!.key;
   const through = new Map([...names.values()].map((n) => [n.key, n.variables]));
   const found = new Set<Access>();
@@ -241,7 +242,7 @@ export function writesAfterRead(K: TsSyntaxKind, fn: FnNode, isFunction: (n: TsN
       if (n.operand.kind === K.Identifier) return assign(s, declarationOf(n.operand));
     }
     const after = children(n, s);
-    if (access === undefined) return n.kind === K.CallExpression || n.kind === K.NewExpression || n.kind === K.TaggedTemplateExpression ? raise(after) : after;
+    if (access === undefined) return (n.kind === K.CallExpression && !neverThrows(n)) || n.kind === K.NewExpression || n.kind === K.TaggedTemplateExpression ? raise(after) : after;
     return access.write ? write(after, access) : read(after, access);
   }
 
