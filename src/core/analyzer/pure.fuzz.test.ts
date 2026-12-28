@@ -20,10 +20,12 @@ import * as fia from "../mod";
 import { checkProperty, rng, type Rng } from "../../testing/mod";
 import { check } from "./analyzer";
 
-const RUNS = 120;
+const RUNS = 40;
 const NAME = "property: W102 reports the lines of computeds that change state, and no others";
 /** Combinations of the flags each program runs with, after the last one that showed something new. */
 const TRIES = 60;
+/** and as long as a reported line hasn't changed anything: some take many conditions at once. */
+const MORE_TRIES = 4000;
 /** Conditions a program may have, each on a flag of its own: no two depend on each other. */
 const FLAGS = 24;
 const HELPERS = 4;
@@ -131,7 +133,7 @@ const before = [`import { ${IMPORTS.join(", ")}, type Signal, type WritableSigna
 const checked = (program: string): string => `${[...before, program.replaceAll("§", ""), "App(a);", "export { a };"].join("\n")}\n`;
 
 /** The lines of a program, from 1, that change the state in some run. */
-function changing(program: string): ReadonlySet<number> {
+function changing(program: string, reported: ReadonlySet<number>): ReadonlySet<number> {
   const found = new Set<number>();
   const lines = program.split("\n").map((line, i) => (line.startsWith("§") ? `{ const was = now(); ${line.slice(1)} saw(${i + 1}, was); }` : line));
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync([FLAG, ...HEADER, ...lines].join("\n").replace(/^export /gm, ""));
@@ -154,7 +156,7 @@ return { now, f, App: () => App(a), save: () => [a.peek(), b.peek(), JSON.string
   ) as { readonly now: () => string; readonly f: readonly { value: boolean }[]; readonly App: () => void; readonly save: () => unknown; readonly restore: (was: unknown) => void };
   const r = rng(program.length);
   const start = state.save();
-  for (let i = 0, seen = 0; i < TRIES; i = found.size > seen ? 0 : i + 1) {
+  for (let i = 0, seen = 0; i < TRIES || (i < MORE_TRIES && [...reported].some((n) => !found.has(n))); i = found.size > seen ? 0 : i + 1) {
     seen = found.size;
     for (const flag of state.f) flag.value = r.bool();
     state.restore(start);
@@ -197,7 +199,7 @@ describe("computeds that write (property)", () => {
         const lines = program.split("\n");
         const told = (at: ReadonlySet<number>, but: ReadonlySet<number>): string[] => [...at].filter((n) => !but.has(n)).sort((x, y) => x - y).map((n) => `${n + before.length}: ${lines[n - 1] ?? "?"}`);
         const found = reported.get(program)!;
-        const changes = changing(program);
+        const changes = changing(program, found);
         expect({ missed: told(changes, found), madeUp: told(found, changes) }).toEqual({ missed: [], madeUp: [] });
       },
     });

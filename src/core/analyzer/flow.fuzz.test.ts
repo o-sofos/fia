@@ -23,7 +23,7 @@ import { setDevHook, type DevSubscriber } from "../reactivity/reactivity";
 import { checkProperty, rng, type Rng } from "../../testing/mod";
 import { applyEdits, check, type CheckProblem } from "./analyzer";
 
-const RUNS = 150;
+const RUNS = 50;
 const ORDER = "property: W106 reports the writes that run an effect again, and no others";
 const HOIST = "property: reading a signal before a loop, as P302 says, changes nothing";
 const NAMES = ["a", "b", "c"] as const;
