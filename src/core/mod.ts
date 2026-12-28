@@ -45,7 +45,7 @@ export { Show, Each, Match, Catch, Portal } from "./control/control";
 
 export * from "./elements/elements";
 export * from "./mount";
-export { query, queryAll, type QueryError } from "./query";
+export { closest, query, queryAll, type QueryError } from "./query";
 
 // =============================================================================
 // SVG ELEMENTS

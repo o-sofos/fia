@@ -5,6 +5,7 @@
  */
 
 import { popExecutionContext, pushExecutionContext } from "../core/context/context";
+import type { CheckSelector, SelectedElement, SelectorText } from "../core/css/selector";
 import { createOwner, disposeOwner, runWithOwner } from "../core/reactivity/reactivity";
 
 /** What `render` returns: the container, queries over it, and `dispose()`. */
@@ -17,11 +18,20 @@ export interface RenderResult {
     text(): string;
     /** `container.innerHTML` */
     html(): string;
-    /** First match or throw — keeps tests from silently asserting on `null`. */
+    /**
+     * First match or throw — keeps tests from silently asserting on `null`.
+     * The selector decides the type: `get("form input")` is an `HTMLInputElement`.
+     */
+    get<const S extends SelectorText>(selector: CheckSelector<S>): SelectedElement<S, HTMLElement>;
+    /** First match or throw, as the type you name. Nothing checks it: prefer a tag in the selector. */
     get<E extends Element = HTMLElement>(selector: string): E;
-    /** First match or `null`. */
+    /** First match or `null`, typed by the selector. */
+    query<const S extends SelectorText>(selector: CheckSelector<S>): SelectedElement<S, HTMLElement> | null;
+    /** First match or `null`, as the type you name. */
     query<E extends Element = HTMLElement>(selector: string): E | null;
-    /** All matches. */
+    /** All matches, typed by the selector. */
+    all<const S extends SelectorText>(selector: CheckSelector<S>): SelectedElement<S, HTMLElement>[];
+    /** All matches, as the type you name. */
     all<E extends Element = HTMLElement>(selector: string): E[];
 }
 

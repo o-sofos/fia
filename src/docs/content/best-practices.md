@@ -71,7 +71,7 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 - **Return `Result<T, E>` for expected failures.** Use `ok(value)` and `err(error)` instead of `throw` (`W110`). `Result` carries both `ok: true | false` for `if (res.ok)` narrowing and `status: "ok" | "err"` for exhaustive `Match(res, "status", { ok, err })`.
 - **Wrap throwing JS and Web APIs at the boundary.** Use `tryCatch` and `tryAsync` around `JSON.parse`, `new URL`, `localStorage`, `fetch` and third-party libraries instead of `try`/`catch` (`W111`).
 - **Never discard a `Result`.** Always branch on `result.ok` or return it to the caller; `fia-analyzer` flags ignored `Result` and `Promise<Result>` values (including `void`) as `W109`.
-- **Use `query` / `queryAll` for external DOM lookups.** They turn both missing nodes (`"not-found"`) and invalid CSS selectors (`"invalid-selector"`) into a `Result` instead of `null` or a thrown `DOMException`.
+- **Look elements up with `query`, `queryAll` and `closest`,** not with `querySelector` or `getElementById` (`W125`). A missing element is a `Result` to handle instead of a `null` to forget. Name the tag, `query("button#save")`, and the result has its type; `fia-analyzer` reports a lookup for something nothing creates (`W124`).
 - **Reserve `Catch` for unexpected panics.** Keep `Catch` around risky subtrees or third-party widgets so an unexpected defect degrades locally instead of taking down the page.
 
 ## Accessibility

@@ -1,4 +1,4 @@
-import { $, Each, Mut, Show, a, dialog, div, input, kbd, p, span } from "fia";
+import { $, Each, Mut, Show, a, dialog, div, input, kbd, p, query, span } from "fia";
 import { search } from "../lib/search";
 import { Icon } from "./icons";
 import { apiState, loadApi, searchIndex } from "./site";
@@ -10,7 +10,8 @@ export function openSearch() {
   // Search covers the API reference too: fetch it now, results update when it lands
   void loadApi();
   dialogEl.showModal();
-  dialogEl.querySelector("input")?.select();
+  const field = query("input", dialogEl);
+  if (field.ok) field.value.select();
 }
 
 /** Ctrl/⌘+K opens search from anywhere */

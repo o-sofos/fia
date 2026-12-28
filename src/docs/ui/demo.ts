@@ -1,4 +1,4 @@
-import { div, p, span } from "fia";
+import { div, p, queryAll, span } from "fia";
 import { demos } from "../demos";
 import { CodeBlock } from "./code";
 import { SITE } from "./site";
@@ -15,7 +15,8 @@ export function Demo(name: string) {
     div({ class: "demo-preview" }, (el) => {
       if (component) {
         component();
-        for (const h of el.querySelectorAll("h1")) {
+        const headings = queryAll("h1", el);
+        for (const h of headings.ok ? headings.value : []) {
           h.setAttribute("role", "heading");
           h.setAttribute("aria-level", "2");
         }

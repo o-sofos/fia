@@ -552,18 +552,22 @@ export class Writer {
 
   /** Move focus between an element's items with the arrow keys. */
   arrows(el: RenderElement, role: string, next: readonly string[], previous: readonly string[]): Edits {
+    const queryAll = this.use("queryAll", this.text_(el.call.expression));
+    if (queryAll === undefined) return undefined;
     const indent = this.indent(el.call.getStart(this.file));
     const is = (keys: readonly string[]): string => keys.map((k) => `e.key === "${k}"`).join(" || ");
     const lines = [
       "(e) => {",
-      `  const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="${role}"]')];`,
+      `  const found = ${queryAll.name}('[role="${role}"]', e.currentTarget);`,
       `  const step = ${is(next)} ? 1 : ${is(previous)} ? -1 : 0;`,
-      "  if (step === 0) return;",
+      "  if (step === 0 || !found.ok) return;",
       "  e.preventDefault();",
+      "  const items = found.value.filter((item) => item instanceof HTMLElement);",
       "  items.at((items.findIndex((item) => item === document.activeElement) + step) % items.length)?.focus();",
       "}",
     ];
-    return this.prop(el, { title: "", applicability: "needs-input", add: [["onkeydown", lines.join(`\n${indent}`)]] });
+    const props = this.prop(el, { title: "", applicability: "needs-input", add: [["onkeydown", lines.join(`\n${indent}`)]] });
+    return props === undefined ? undefined : [...queryAll.edits, ...props];
   }
 
   /** Replace `el.addEventListener("click", f)` in an element's callback with `onclick: f`. */

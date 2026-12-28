@@ -1,0 +1,316 @@
+/**
+ * W123 to W125 on small projects, since what a lookup can find depends on the
+ * whole project. In each, the lines ending in `// W12x` are the ones reported,
+ * and `unchecked` is what is listed instead of reported.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { applyEdits, checkProject, formatSummary, type CheckOptions, type CheckReport } from "./analyzer";
+import { nearest, readHtml } from "./query-rules";
+import { matches, meet, parseSelector } from "./selectors";
+import { ANY_NUMBER, ANY_TEXT } from "./render-tree";
+
+let dir = "";
+let api: API | undefined;
+let count = 0;
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), "fia-lookups-"));
+  const root = resolve(import.meta.dir, "../../..");
+  writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({
+    compilerOptions: { target: "ESNext", module: "Preserve", moduleResolution: "bundler", strict: true, noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true, lib: ["ESNext", "DOM", "DOM.Iterable"], types: [], paths: { fia: [join(root, "src/core/mod.ts")] } },
+    include: ["none/*.ts"],
+  }));
+  api = new API({ cwd: dir });
+});
+afterAll(async () => {
+  await api?.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** Check a project of these files. */
+async function report(files: Readonly<Record<string, string>>, options: Partial<CheckOptions> = {}): Promise<CheckReport> {
+  const name = `p${count++}`;
+  for (const [file, source] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name, file)), { recursive: true });
+    writeFileSync(join(dir, name, file), source);
+  }
+  writeFileSync(join(dir, `${name}.tsconfig.json`), JSON.stringify({ extends: "./tsconfig.json", include: [`${name}/**/*.ts`] }));
+  return checkProject({ api: api!, SyntaxKind, project: `${name}.tsconfig.json`, accessibility: "proven", ...options });
+}
+
+/** Check a project, and hold what it reports to the marks in it. */
+async function holds(files: Readonly<Record<string, string>>, unchecked: readonly string[] = [], options: Partial<CheckOptions> = {}): Promise<CheckReport> {
+  const seen = await report(files, options);
+  const marks = Object.entries(files).flatMap(([file, source]) => source.split("\n").flatMap((line, i) => (/\/\/ ((?:W\d{3} ?)+)$/.exec(line)?.[1]?.split(" ") ?? []).map((code) => `${file}:${i + 1} ${code}`)));
+  const found = seen.problems.map((p) => `${p.file.split(/\/p\d+\//)[1]}:${p.line} ${p.code}`);
+  expect({ found: found.sort(), messages: found.length > marks.length ? seen.problems.map((p) => p.message) : [] }).toEqual({ found: marks.sort(), messages: [] });
+  expect(seen.lookups.map((l) => `${l.why} ${l.selector}`)).toEqual([...unchecked]);
+  return seen;
+}
+
+/** A page with `content` in its main element, and code after it. */
+const page = (content: string, after = "", imports = ""): string => `import { $, Each, Match, Mut, Portal, Show, body, button, closest, dialog, div, form, h1, input, label, li, main, mount, p, query, queryAll, section, span, svg, svgCircle, ul } from "fia";
+${imports}
+declare const n: number; declare const text: string; declare const shown: boolean;
+declare const rows: readonly { readonly id: string; readonly kind: "a" | "b" }[];
+export const open = $(Mut(false));
+body(() => { main((el) => {
+h1("Page"); void el;
+${content}
+}); });
+${after}
+`;
+const find = (...lines: readonly string[]): string => `export function find() { return [\n${lines.join("\n")}\n]; }`;
+
+describe("W124: a lookup nothing in the project matches", () => {
+  test("tags, ids and classes that are never created", async () => {
+    const seen = await holds({ "app.ts": page(`
+section({ id: "settings", class: "card big" }, () => { button("Save", { type: "button", onclick: () => {} }); });
+`, find(
+      `query("button"),`, `query("dialog"), // W124`, `queryAll("dialog"), // W124`,
+      `query("#settings"),`, `query("#setings"), // W124`, `query("#nothing-like-it"), // W124`,
+      `query(".card"),`, `query("section.big"),`, `query(".crad"), // W124`,
+      `query("section > button"),`, `query("main button"),`, `query("body > main"),`, `query("html main"),`, `query("p > button"), // W124`, `query("button > section"), // W124`, `query("button.card"), // W124`,
+      `query("button[type=button]"),`, `query("button[type=submit]"), // W124`, `query("[data-row]"), // W124`,
+      `query("dialog, button"),`, `query("dialog, table"), // W124`, `query("button:focus"),`, `query("dialog:modal"), // W124`,
+      `query("*"),`, `query(":root"),`, `query("body"),`, `query("title"),`, `query("script[src]"),`,
+    )) });
+    const said = (selector: string) => seen.problems.find((p) => p.message.includes(`(${JSON.stringify(selector)})`));
+    expect(said("dialog")?.message).toStartWith("[Fia W124] Nothing in this project creates <dialog>, so query(\"dialog\") always gives a \"not-found\" error.");
+    expect(said("#setings")?.message).toContain("Nothing in this project has the id \"setings\"");
+    expect(said("#setings")?.message).toContain("Did you mean \"#settings\"?");
+    expect(said("#setings")?.fixes?.map((f) => f.edits[0]?.text)).toEqual(["#settings"]);
+    expect(said(".crad")?.fixes).toBeUndefined();
+    expect(said("p > button")?.related?.map((r) => r.message)).toEqual(["<button> is rendered here"]);
+  });
+
+  test("what may not be there now is still created", async () => {
+    await holds({
+      "app.ts": page(`
+Show(open, () => { dialog({ ariaLabel: "Settings", id: "settings" }, () => {}); });
+Each(() => rows, (row) => { Row(row.id, row.kind); });
+Match(() => (open.value ? "yes" : "no"), { yes: () => p("Yes", { id: "yes" }), no: () => p("No", { id: "no" }) });
+if (shown) form({ class: "login", onsubmit: () => {} }, () => { label("Name", () => { input(); }); });
+Portal(() => { div({ class: "toast" }, () => {}); });
+button("Add", { type: "button", onclick: () => { const more = mount(() => { span("New", { class: "fresh" }); }, "#settings"); if (!more.ok) return; } });
+svg({ viewBox: "0 0 24 24" }, () => { svgCircle({ class: "dot", r: 2 }); });
+`, find(
+        `query("dialog"),`, `query("#settings"),`, `query("li"),`, `query(".row-a"),`, `query(".row-c"), // W124`, `query("#yes"),`, `query("#maybe"),`, `query("form.login input"),`,
+        `query(".toast"),`, `query(".fresh"),`, `query("circle.dot"),`, `query("ellipse"), // W124`,
+      ), `import { Row } from "./row";`),
+      "row.ts": `import { li, ul } from "fia";\nexport function Row(id: string, kind: "a" | "b") { ul(() => { li(id, { id, class: \`row-\${kind}\` }); }); }\n`,
+    });
+  });
+
+  test("ids and classes with a part known at run time", async () => {
+    await holds({ "app.ts": page(`
+for (let i = 0; i < n; i++) div({ id: \`item-\${i}\`, class: ["cell", \`col-\${i}\`] }, () => {});
+div({ class: { on: open, [\`x-\${text}\`]: true } }, () => {});
+`, `${find(
+      `query("#item-1"),`, `query("#item-x"), // W124`, "query(`#item-${n}`),", "query(`#tab-${n}`), // W124", "query(`#${text}`),",
+      `query(".cell.col-3"),`, `query("div#item-2.cell"),`, `query("p#item-2"), // W124`, "query(`.row-${n}`),", `query(".on"),`,
+    )}
+export const go = (selector: string) => query(selector);
+const NAME = "tab"; export const tab = () => query(\`#\${NAME}\`); // W124`) }, ["selector `#${text}`", "selector selector"].slice(1));
+  });
+
+  test("ids and classes made from a value read once: W104 for the read, and the pattern still counts", async () => {
+    await holds({ "app.ts": page(`
+p("a", { id: \`row-\${count.value}\` }); // W104
+p("b", { id: "cell-" + count.value + "-b" }); // W104
+p("c", { class: $(() => \`tab-\${count.value}\`) });
+const name = $(\`Big-\${count.value}\`.toLowerCase()); // W104
+p("d", { id: name.value });
+const now = query(\`#row-\${count.value}\`); // W104
+if (now.ok) p("found");
+`, find(
+      `query("#row-1"), query("#cell-2-b"), query(".tab-3"), query("#big-1"),`,
+      `query("#row-x"), // W124`, `query("#cell-2-c"), // W124`, `query(".tab-x"), // W124`, `query("#Big-1"), // W124`,
+    ), `const count = $(Mut(1));`) });
+  });
+
+  test("ids and classes that code sets later", async () => {
+    await holds({ "app.ts": page(`
+div({ class: "card", id: "a" }, (card) => { card.classList.add("big"); });
+`, `export function later(card: HTMLElement) {
+  card.classList.toggle(open.value ? "wide" : "narrow");
+  card.setAttribute("data-state", text);
+  card.dataset["rowId"] = "1";
+  card.title = "x";
+}
+${find(`query(".big"),`, `query(".wide"),`, `query(".narrow"),`, `query(".tall"), // W124`, `query("[data-state=on]"),`, `query("[data-row-id]"),`, `query("[data-other]"), // W124`, `query("[title]"),`, `query("[lang]"), // W124`)}`) });
+    await holds({ "app.ts": page(`div({ class: "card" }, () => {});`, `export function set(el: HTMLElement, name: string) { el.className = name; el.id = "made"; }
+${find(`query(".anything"),`, `query("#made"),`, `query("#other"), // W124`, `query("dialog"), // W124`)}`) });
+  });
+
+  test("elements made and moved with the DOM", async () => {
+    await holds({ "app.ts": page(`ul({ class: "list" }, () => { li("One"); });`, `export function add(list: HTMLElement) { const made = document.createElement("canvas"); made.className = "chart"; list.append(made); }
+${find(`query("canvas"),`, `query("canvas.chart"),`, `query("video"), // W124`, `query("canvas#big"), // W124`, `query("p > li"),`)}`) });
+  });
+
+  test("a component inside itself, with other arguments at each level", async () => {
+    await holds({ "app.ts": page(`
+Card("one", () => { Card("two", () => { Card("three", () => { Card("four", () => {
+  button("More", { type: "button", onclick: () => { mount(() => span("New", { class: "fresh" })); } });
+}); }); }); });
+div({ class: ["cell", shown && "wide"] }, (el) => { keep(el); });
+`, `function Card(id: string, children: () => void) { section({ id }, () => { children(); }); }
+let kept: HTMLElement | undefined;
+function keep(el: HTMLElement) { kept = el; }
+export const last = () => kept;
+${find(`query("#one"),`, `query("#two"),`, `query("#three"),`, `query("#four"),`, `query("#five"), // W124`, `query(".fresh"),`, `query(".wide"),`, `query(".tall"), // W124`)}`) });
+  });
+
+  test("an element function used as a value", async () => {
+    await holds({ "app.ts": page(`
+Heading("h3", "a"); [em, strong].forEach((make) => { make("x", { class: "word" }); });
+const Tag = shown ? b : i; Tag("x"); wrap(code);
+`, `const tags = { h2, h3 };
+function Heading(level: "h2" | "h3", t: string) { return tags[level]({ class: "title" }, () => { span(t); }); }
+function wrap(make: (t: string) => HTMLElement) { make("x"); }
+${find(`query("h3.title"),`, `query("h2"),`, `query("em.word"),`, `query("i"),`, `query("code"),`, `query("h4"), // W124`, `query("dialog"), // W124`)}`, `import { b, code, em, h2, h3, i, strong } from "fia";`) });
+  });
+
+  test("what a table's own methods create", async () => {
+    await holds({ "app.ts": page(`table({ class: "sums" }, (t) => { t.insertRow().insertCell(); t.createTHead(); t.createCaption(); void t.toString(); });`,
+      find(`query("table td"),`, `query("tr"),`, `query("tbody"),`, `query("thead"),`, `query("caption"),`, `query("tfoot"), // W124`, `query("th"), // W124`), `import { table } from "fia";`) });
+  });
+
+  test("classes, ids and data set in ways that aren't el.name = value", async () => {
+    const ways: readonly (readonly [string, string])[] = [
+      [`const { classList } = el; classList.add("open");`, ".open"],
+      [`const list = el.classList; list.add("open");`, ".open"],
+      [`el["classList"].add("open");`, ".open"],
+      [`el.classList.value = "open";`, ".open"],
+      [`Object.assign(el.dataset, { state: "on" });`, "[data-state]"],
+      [`const { dataset } = el; dataset["state"] = "on";`, "[data-state]"],
+      [`({ id: el.id } = { id: "x" });`, "#x"],
+      [`[el.id] = ["x"];`, "#x"],
+      [`for (el.id of ["x"]) break;`, "#x"],
+      [`Reflect.set(el, "id", "x");`, "#x"],
+    ];
+    for (const [code, selector] of ways) {
+      const seen = await report({ "app.ts": page("", `export function change(el: HTMLElement) { ${code} }\n${find(`query("${selector}"),`, `query("dialog"),`)}`) });
+      expect([code, seen.problems.map((p) => /\((".*?")\)/.exec(p.message)?.[1])]).toEqual([code, ['"dialog"']]);
+    }
+    // W123 has to know of them too
+    await holds({ "app.ts": page(`div({ class: "main" }, (el) => { if (el.className.includes("open")) return; });`, `export function change(el: HTMLElement) { const [, { classList }] = [0, el] as const; classList.add("open"); }`) });
+  });
+
+  test("an escaped name in a selector", async () => {
+    await holds({ "app.ts": page(`div({ id: "1st", class: "a:b" }, () => {});`, find(String.raw`query("#\\31 st"),`, String.raw`query(".a\\:b"),`, String.raw`query("#\\32 nd"), // W124`)) });
+  });
+
+  test("inside an element", async () => {
+    await holds({ "app.ts": page(`
+section({ class: "one" }, (one) => { p("In one"); const found = query("p", one); if (!found.ok) return; });
+section({ class: "two" }, (two) => { span("In two"); const found = query("p", two); if (!found.ok) return; }); // W124
+ul({ onclick: (e) => { const row = closest("li", e.target); if (row.ok) { const name = query("span", row.value); if (name.ok) name.value.textContent = "x"; } } }, () => { li(() => { button("Row", { type: "button" }); }); });
+ul({ onclick: (e) => { const row = closest("tr", e.target); if (row.ok) row.value.remove(); } }, () => { li(() => { button("Row", { type: "button" }); }); }); // W124
+`, `export const inside = (root: HTMLElement) => query("dialog", root);`) }, ["root \"dialog\""]);
+  });
+
+  test("what may come from somewhere the source doesn't show isn't reported", async () => {
+    const lookup = `query("dialog"),`;
+    const found = `query("main"),`;
+    await holds({ "app.ts": page("", `export const set = (el: HTMLElement) => { el.innerHTML = text; };\n${find(lookup, found)}`) }, ["html \"dialog\""]);
+    await holds({ "app.ts": page("", `export const make = () => document.createElement(text);\n${find(lookup)}`) }, ["element \"dialog\""]);
+    await holds({ "kit.d.ts": "export declare function confetti(): void; export declare const total: () => number;", "app.ts": page("", `export const run = () => { confetti(); };\n${find(lookup)}`, `import { confetti } from "./kit";`) }, ["external \"dialog\""]);
+    await holds({ "kit.d.ts": "export declare class Chart { constructor(el: Element) }", "app.ts": page("", `export const run = (el: Element) => new Chart(el);\n${find(lookup)}`, `import { Chart } from "./kit";`) }, ["external \"dialog\""]);
+    // A package's function that gives a number draws nothing
+    await holds({ "kit.d.ts": "export declare function total(): number;", "app.ts": page("", `export const run = () => total();\n${find(`${lookup} // W124`)}`, `import { total } from "./kit";`) });
+    // A library of components has no page
+    await holds({ "card.ts": `import { p, query } from "fia";\nexport const Card = () => p("x");\nexport const all = () => query("dialog");\n` }, ["no-page \"dialog\""]);
+  });
+
+  test("an app mounted into an HTML file", async () => {
+    const files = { "app.ts": `import { mount, p, query } from "fia";
+const app = mount(() => { p("Hello"); }, "#app"); if (!app.ok) console.error(app.error.message);
+export function find() { return [
+query("p"),
+query("#app > p"),
+query("header p"), // W124
+query("noscript.banner"),
+query("dialog"), // W124
+]; }
+` };
+    const unmarked = { "app.ts": files["app.ts"].replaceAll(" // W124", "") };
+    const seen = await holds(unmarked, ["html-file \"noscript.banner\"", "html-file \"dialog\""]);
+    expect(formatSummary(seen, dir)).toContain("not checked: 2 lookups for something nothing here renders, so it must be in the HTML file the app is mounted into (pass its text as `pages`): \"noscript.banner\", \"dialog\" (first at ");
+    await holds(files, [], { pages: ["<!doctype html><html lang=en><body><noscript class='banner top'>On</noscript><main><div id=\"app\"></div></main><script>'<dialog>'</script></body></html>"] });
+  });
+
+  test("a fix looks for what was meant, and settles it", async () => {
+    const source = page(`div({ id: "main-panel" }, () => {});`, `export const panel = () => query("#main-pannel"); // W124`);
+    const seen = await holds({ "app.ts": source });
+    const fixed = applyEdits(source, seen.problems[0]!.fixes![0]!.edits).replace(" // W124", "");
+    expect(fixed).toContain("query(\"#main-panel\")");
+    await holds({ "app.ts": fixed });
+  });
+});
+
+describe("W125: the DOM's own lookups", () => {
+  test("each is reported, matches() isn't, and strictErrors: false allows them", async () => {
+    const lines = ["querySelector(\"main\")", "querySelectorAll(\"main\")", "getElementById(\"x\")", "getElementsByClassName(\"x\")", "getElementsByTagName(\"p\")", "getElementsByName(\"x\")"];
+    const source = page("", `${find(...lines.map((l) => `document.${l}, // W125`), `document.body.closest("html"), // W125`, `document.body.matches("body"),`)}`);
+    const seen = await holds({ "app.ts": source });
+    expect(seen.problems[0]?.message).toContain("querySelector() gives null when it finds nothing");
+    expect(seen.problems[0]?.message).toContain("Use query(selector)");
+    await holds({ "app.ts": source.replaceAll(" // W125", "") }, [], { strictErrors: false });
+  });
+});
+
+describe("W123: a class looked for in the text of className", () => {
+  test("a text no class has, and one that is part of another class", async () => {
+    const source = page(`
+div({ class: "main" }, (main) => { if (main.className.includes("aasd")) return; }); // W123
+div({ class: "main domain" }, (el) => { if (el.className.includes("main")) return; }); // W123
+div({ class: ["main", shown && "wide"] }, (el) => { if (el.className.indexOf("tall") !== -1) return; }); // W123
+div({ class: { main: true, open } }, (el) => { if (el.className.match(/closed/)) return; }); // W123
+div({ class: \`item-\${n}\` }, (el) => { if (el.className.includes("row")) return; }); // W123
+div(() => {}, );
+div({ class: "main wide" }, (el) => { if (el.className.includes("main")) return; });
+div({ class: \`item-\${n}\` }, (el) => { if (el.className.includes("item-")) return; });
+div({ class: text }, (el) => { if (el.className.includes("main")) return; });
+div({ class: "main" }, (el) => { el.className = text; if (el.className.includes("other")) return; });
+`).replace("div(() => {}, );\n", "");
+    // The last one's class is set by code, which makes every other one open too
+    const [own, last] = [source.split("\n").filter((l) => !l.includes("el.className = text")).join("\n"), source.replaceAll(" // W123", "")];
+    const seen = await holds({ "app.ts": own });
+    const said = (part: string) => seen.problems.find((p) => p.message.includes(part));
+    expect(said("aasd")?.message).toContain("is always false: \"aasd\" is in none of the classes this element is given: \"main\"");
+    const fix = said("domain")?.fixes?.[0];
+    expect(fix?.applicability).toBe("safe");
+    expect(applyEdits(own, fix!.edits)).toContain("if (el.classList.contains(\"main\")) return;");
+    await holds({ "app.ts": last });
+  });
+});
+
+describe("the parts", () => {
+  test("meet(): whether one text can have both forms", () => {
+    const item = `item-${ANY_NUMBER}`;
+    for (const [a, b, both] of [[item, "item-12", true], [item, "item-x", false], [item, `${ANY_TEXT}-3`, true], [item, `tab-${ANY_TEXT}`, false], [`a${ANY_TEXT}`, `${ANY_TEXT}b`, true], ["a", "a", true], ["a", "b", false]] as const) {
+      expect([a, b, meet(a, b)]).toEqual([a, b, both]);
+      expect([b, a, meet(b, a)]).toEqual([b, a, both]);
+    }
+  });
+  test("readHtml(): the elements of a file, as the browser finds them", () => {
+    const html = `<!doctype html><!-- <dialog> --><html lang="en"><head><title>A &lt;b></title><meta charset=utf-8></head><body class='one two'><img src="a>b.png"><p id=x>Hi<br/><span data-a="1 &amp; 2">y</span></p><script>if (a < b) "<ul>"</script></body></html>`;
+    const doc = new DOMParser().parseFromString(html.replace("a>b.png", "a.png"), "text/html");
+    const elements = readHtml(html);
+    expect(elements.map((e) => e.el.tag.slice(5))).toEqual([...doc.querySelectorAll("*")].map((e) => e.localName));
+    const has = (text: string) => elements.some((e) => matches(e.el, e.ancestors, parseSelector(text)!, true) === true);
+    for (const text of ["body.two > p#x > span", "[data-a='1 & 2']", "html[lang=en]", "p br"]) expect([text, has(text)]).toEqual([text, true]);
+    for (const text of ["dialog", "ul", "b", "br span", "img p"]) expect([text, has(text)]).toEqual([text, false]);
+  });
+  test("nearest(): what a name was meant to be", () => {
+    expect(nearest("mainPanel", ["main", "main-panel"])).toBe("main-panel");
+    expect(nearest("setings", ["settings", "other"])).toBe("settings");
+    expect(nearest("dialog", ["main"])).toBeUndefined();
+  });
+});
