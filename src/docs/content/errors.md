@@ -864,7 +864,7 @@ body(() => {
 
 Reported is only what can never be found. An element behind `Show`, `Match` or `Each`, in a component, or created by a handler counts as created: whether it is on the page *now* is what the `Result` is for. Ids and classes known only at run time keep their pattern, so with `` id: `item-${i}` `` the check accepts `#item-3` and reports `#item-x`. It looks at the whole project, not at one page of it: an id that exists only on another page isn't reported.
 
-Some elements come from where the source doesn't show: the HTML file you `mount()` into, content set as `innerHTML`, a library. A lookup that only those could answer isn't reported but listed after the check, as `not checked`. For an app mounted into an HTML file, pass the file's text as `pages`, and it is checked too:
+Some elements come from where the source doesn't show: the HTML file you `mount()` into, content set as `innerHTML`, a library. A lookup that only those could answer isn't reported but listed after the check, as `not checked`. A library's function counts only in files the page loads: what your build scripts and test setup call can't put anything on it. For an app mounted into an HTML file, pass the file's text as `pages`, and it is checked too:
 
 ```ts nocheck
 await checkProject({ api, SyntaxKind, pages: [await readFile("index.html", "utf8")] });
