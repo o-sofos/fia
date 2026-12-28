@@ -22,7 +22,7 @@ beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "fia-lookups-"));
   const root = resolve(import.meta.dir, "../../..");
   writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({
-    compilerOptions: { target: "ESNext", module: "Preserve", moduleResolution: "bundler", strict: true, noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true, lib: ["ESNext", "DOM", "DOM.Iterable"], types: [], paths: { fia: [join(root, "src/core/mod.ts")] } },
+    compilerOptions: { target: "ESNext", module: "Preserve", moduleResolution: "bundler", strict: true, noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true, lib: ["ESNext", "DOM", "DOM.Iterable"], types: [], paths: { fia: [join(root, "src/core/mod.ts")], "fia/analyzer": [join(root, "src/core/analyzer/analyzer.ts")] } },
     include: ["none/*.ts"],
   }));
   api = new API({ cwd: dir });
@@ -227,6 +227,57 @@ ul({ onclick: (e) => { const row = closest("tr", e.target); if (row.ok) row.valu
     // A library of components has no page
     await holds({ "card.ts": `import { p, query } from "fia";\nexport const Card = () => p("x");\nexport const all = () => query("dialog");\n` }, ["no-page \"dialog\""]);
   });
+
+  test("a package's function counts only where the page can load it", async () => {
+    const lookup = find(`query("dialog"),`);
+    const missed = find(`query("dialog"), // W124`);
+    const kit = { "kit.d.ts": "export declare function start(): void;" };
+    const script = `import { start } from "../kit";\nstart();\n`;
+    const app = (after: string, imports = "") => page("", after, imports);
+    const external = ["external \"dialog\""];
+    // A test's setup file and a build script, as in a new app
+    await holds({ ...kit, "app.ts": app(missed), "test/setup.ts": script, "scripts/build.ts": script });
+    // A test loads the app, not the other way round
+    await holds({ ...kit, "app.ts": app(missed), "test/app.test.ts": `import { find } from "../app";\n${script}find();\n` });
+    // Loaded with the app: by name, through another file, for later, and as a file that exports nothing
+    await holds({ ...kit, "app.ts": app(lookup, `import "./src/widget";`), "src/widget.ts": script }, external);
+    await holds({ ...kit, "app.ts": app(lookup, `import { x } from "./x"; void x;`), "x.ts": `export * from "./src/widget";\nexport const x = 1;\n`, "src/widget.ts": script }, external);
+    await holds({ ...kit, "app.ts": app(`export const later = () => import("./src/widget");\n${lookup}`), "src/widget.ts": script }, external);
+    await holds({ "kit.d.ts": "declare function start(): void;", "app.ts": app(lookup, `import "./widget";`), "widget.ts": "start();\n" }, external);
+    // By a name nobody can read here, or by a script tag
+    await holds({ ...kit, "app.ts": app(`export const later = (name: string) => import(\`./src/\${name}.ts\`);\n${lookup}`), "src/widget.ts": script }, external);
+    await holds({ ...kit, "app.ts": app(`export const load = () => document.createElement("script");\n${lookup}`), "src/widget.ts": script }, external);
+    const tag = (src: string, after: string) => app(after, `import { head, script, title } from "fia";\nhead(() => { title("Page"); script({ src: ${src} }); });`);
+    await holds({ ...kit, "app.ts": tag(`"/src/widget.js"`, lookup), "src/widget.ts": script }, external);
+    await holds({ ...kit, "app.ts": tag("text", lookup), "src/widget.ts": script }, external);
+    await holds({ ...kit, "app.ts": tag(`"https://example.com/count.js"`, missed), "src/widget.ts": script });
+    // A lookup outside the page may look at what its own file started
+    await holds({ ...kit, "app.ts": app(""), "scripts/build.ts": `import { query } from "fia";\n${script}export const found = () => query("dialog");\n` }, external);
+  });
+
+  test("what an HTML file loads", async () => {
+    const files = (mark: string) => ({ "kit.d.ts": "export declare function start(): void;", "scripts/check.ts": `import { start } from "../kit";\nstart();\n`, "src/app.ts": `import { mount, p, query } from "fia";
+const app = mount(() => { p("Hello"); }, "#app"); if (!app.ok) console.error(app.error.message);
+export const found = () => query("dialog");${mark}
+` });
+    const html = (scripts: string) => ({ pages: [`<!doctype html><html lang="en"><body><div id="app"></div>${scripts}</body></html>`] });
+    const external = ["external \"dialog\""];
+    await holds(files(" // W124"), [], html(`<script type="module" src="/src/app.ts"></script>`));
+    await holds(files(" // W124"), [], html(`<script>document.documentElement.dataset.theme = "dark"</script><script type="module" src="./src/app.js?v=2"></script>`));
+    await holds(files(""), external, html(`<script type="module" src="/src/app.ts"></script><script type="module" src="/scripts/check.ts"></script>`));
+    await holds(files(""), external, html(`<script type="module" src="/src/app.ts"></script><script type="module">import "/scripts/check.ts"</script>`));
+    // A bundle, or a script the server adds: what is in it isn't known
+    await holds(files(""), external, html(`<script src="/dist/bundle.js"></script>`));
+    await holds(files(""), external, html(""));
+  });
+
+  test("Fia linked as source isn't gone through", async () => {
+    const files = { "app.ts": page("", find(`query("dialog"), // W124`)), "scripts/check.ts": `import { checkProject } from "fia/analyzer";\nvoid checkProject;\nexport const check = (options: Parameters<typeof checkProject>[0]) => checkProject(options);\n` };
+    const start = performance.now();
+    await holds(files);
+    // It took minutes: every function of the analyzer was run. Now about a second
+    expect(performance.now() - start).toBeLessThan(15_000);
+  }, 60_000);
 
   test("an app mounted into an HTML file", async () => {
     const files = { "app.ts": `import { mount, p, query } from "fia";

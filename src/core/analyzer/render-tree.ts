@@ -475,6 +475,18 @@ export interface TreeFile {
   readonly setsTitle: boolean;
   /** The file's functions and variables, by {@link declKey}. */
   readonly decls: ReadonlyMap<string, TsNode>;
+  /** What its imports load. */
+  readonly loads: Loads;
+}
+
+/** The files a file's imports load with it. */
+export interface Loads {
+  /** The files its imports name, those imported for their types too. */
+  readonly files: readonly string[];
+  /** Relative imports the compiler has no module for: a stylesheet, or a file that imports and exports nothing. */
+  readonly unresolved: readonly string[];
+  /** Whether it also imports by a name worked out at run time. */
+  readonly computed: boolean;
 }
 
 /** A declaration's position in its file, as a key. */

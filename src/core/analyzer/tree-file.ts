@@ -7,7 +7,7 @@
 
 import type { TsChecker, TsNode, TsProject, TsSourceFile, TsSymbol, TsSyntaxKind, TsType } from "./analyzer";
 import type { QualTag } from "./nesting";
-import { UNKNOWN, declKey, lit, oneOf, type CallNode, type DeclRef, type FiaCall, type GlobalListener, type TreeFile, type Value } from "./render-tree";
+import { UNKNOWN, declKey, lit, oneOf, type CallNode, type DeclRef, type FiaCall, type GlobalListener, type Loads, type TreeFile, type Value } from "./render-tree";
 
 /**
  * Fia's files that declare the types check() looks for, wherever the package
@@ -89,6 +89,9 @@ export class TypeFacts {
     this.K = K;
   }
 
+  /** Whether a file is Fia's own, installed or linked. */
+  private isFia(path: string): boolean { return this.fiaRoots.some((root) => path.startsWith(root)); }
+
   symbolOf(type: TsType): Promise<TsSymbol | undefined> {
     let known = this.symbols.get(type.id);
     if (known === undefined) this.symbols.set(type.id, (known = type.getSymbol()));
@@ -127,7 +130,9 @@ export class TypeFacts {
     if (kind !== undefined) return { ...NOTHING, kind };
     if (LIB_FILE.test(decl.path) || TYPED_DOM_FILE.test(decl.path) || (TIMERS.has(symbol.name) && TIMER_FILE.test(decl.path))) return { ...NOTHING, lib: symbol.name };
     if (FIA_HELPER_FILE.test(decl.path)) return { ...NOTHING, helper: symbol.name };
-    if (!defaultInclude(decl.path)) return RUNTIME_FILE.test(decl.path) || this.fiaRoots.some((root) => decl.path.startsWith(root)) ? NOTHING : EXTERNAL;
+    // Fia linked as source is like an installed one: what the analyzer knows about it is above, and running its code takes minutes
+    if (this.isFia(decl.path)) return NOTHING;
+    if (!defaultInclude(decl.path)) return RUNTIME_FILE.test(decl.path) ? NOTHING : EXTERNAL;
     return { ...NOTHING, target: await this.refOf(symbol) };
   }
 
@@ -146,7 +151,7 @@ export class TypeFacts {
   async refOf(symbol: TsSymbol): Promise<DeclRef | undefined> {
     const K = this.K;
     const decl = symbol.declarations[0];
-    if (decl === undefined || !defaultInclude(decl.path)) return undefined;
+    if (decl === undefined || !defaultInclude(decl.path) || this.isFia(decl.path)) return undefined;
     const wanted = new Set([K.FunctionDeclaration, K.ArrowFunction, K.FunctionExpression, K.VariableDeclaration, K.ExportAssignment, K.MethodDeclaration]);
     if (!wanted.has(decl.kind)) return undefined;
     const node = await decl.resolve();
@@ -231,6 +236,19 @@ function specifiersIn(file: TsSourceFile, K: TsSyntaxKind): TsNode[] {
 }
 
 const filesOf = (modules: readonly (TsSymbol | undefined)[]): string[] => [...new Set(modules.flatMap((s) => s?.declarations.map((d) => d.path) ?? []))];
+
+/** What a file's imports load, by its text and the modules they name. */
+function loadsOf(calls: readonly CallNode[], file: TsSourceFile, specifiers: readonly TsNode[], modules: readonly (TsSymbol | undefined)[]): Loads {
+  const named = new Set(specifiers);
+  // import(`./pages/${name}.ts`), import.meta.glob("./pages/*.ts"): which files that loads isn't known
+  const computed = calls.some((c) => {
+    const callee = c.expression.getText(file);
+    return ((callee === "import" || callee === "require") && !named.has(c.arguments[0]!)) || callee.startsWith("import.meta.glob");
+  });
+  // A file without imports and exports of its own is no module, so its name stands for no symbol
+  const unresolved = specifiers.filter((_, i) => modules[i] === undefined).map((n) => n.getText(file).slice(1, -1)).filter((name) => name.startsWith("."));
+  return { files: filesOf(modules), unresolved, computed };
+}
 
 /** The files a file imports, types included. */
 export async function importsOf(file: TsSourceFile, project: TsProject, K: TsSyntaxKind): Promise<readonly string[]> {
@@ -388,5 +406,5 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     (plainCalls.length > 0 ? checker.getTypeAtLocation(plainCalls) : Promise.resolve([])).then((of) => Promise.all(plainCalls.map(async (c, i) => { types.set(c, await facts.valueOf(of[i])); }))),
   ]);
 
-  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, external, passed, setsTitle, decls }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
+  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, external, passed, setsTitle, decls, loads: loadsOf(calls, file, specifiers, moduleSymbols) }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
 }

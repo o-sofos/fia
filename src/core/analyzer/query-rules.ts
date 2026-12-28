@@ -37,8 +37,10 @@ interface Spot {
 /** Everything a lookup may find. */
 interface World {
   readonly spots: readonly Spot[];
-  /** Why there may be more; undefined when there isn't. */
+  /** Why there may be more than what is rendered; undefined when there isn't. */
   readonly more: Unchecked | undefined;
+  /** The files the pages load; undefined when that isn't known. */
+  readonly loaded: ReadonlySet<TreeFile> | undefined;
   readonly changed: Changed;
   /** Whether code moves elements, so that what is around one isn't known. */
   readonly moves: boolean;
@@ -78,6 +80,7 @@ const dataName = (prop: string): string => `data-${prop.replace(/[A-Z]/g, (c) =>
 
 /** What the code of one file does to elements besides rendering them. */
 interface Changes {
+  readonly file: TreeFile;
   /** Forms of the classes and ids it sets, and the attributes. */
   readonly classes: readonly string[];
   readonly ids: readonly string[];
@@ -212,7 +215,7 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
     n.forEachChild(visit);
   };
   file.file.forEachChild(visit);
-  return { classes, ids, attributes, made, moves, more };
+  return { file, classes, ids, attributes, made, moves, more };
 }
 
 /** Whether what a function outside the project returns lets it have put something on the page, as `unfollowed` has it. */
@@ -273,6 +276,16 @@ export function nearest(wanted: string, names: Iterable<string>): string | undef
   return best?.name;
 }
 
+/** A script written in an HTML file that imports: `<script type="module">import "./main.ts"</script>`. */
+const IMPORTS_INLINE = /<script\b(?![^>]*\ssrc\s*=)[^>]*>(?:(?!<\/script)[\s\S])*?\bimport\b/i;
+
+/** Whether what a file's top level renders is a page, or goes into one. */
+function makesPage(nodes: readonly RenderNode[]): boolean {
+  let found = layOut(nodes).some((p) => p.el.tag === "html:html" || p.el.tag === "html:body");
+  mountsIn(nodes, () => { found = true; });
+  return found;
+}
+
 /** What {@link Lookups.check} found out about a file's lookups. */
 export interface CheckedLookups {
   readonly findings: readonly PlacedFinding[];
@@ -324,10 +337,12 @@ export class Lookups {
     const { interpreter } = this;
     const before = new Map(interpreter.unfollowed);
     const trees: (readonly RenderNode[])[] = [];
+    const entries: TreeFile[] = [];
     const ran = new Set<TsNode>();
     for (const file of interpreter.files.values()) {
       const root = this.rules.moduleOf(file);
       trees.push(root.nodes);
+      if (makesPage(root.nodes)) entries.push(file);
       for (const fn of root.runs) ran.add(fn);
     }
     let endless = false;
@@ -353,8 +368,8 @@ export class Lookups {
 
     const changes = this.changed;
     const moves = changes.some((c) => c.moves);
-    let more = changes.find((c) => c.more !== undefined)?.more;
-    if ([...interpreter.unfollowed.values()].some((u) => u.why === "limit") || endless) more ??= "limit";
+    let more: Unchecked | undefined;
+    if ([...interpreter.unfollowed.values()].some((u) => u.why === "limit") || endless) more = "limit";
     // The handlers were run only for the elements they create: the summary is about what is rendered
     for (const call of interpreter.unfollowed.keys()) if (!before.has(call)) interpreter.unfollowed.delete(call);
 
@@ -398,7 +413,54 @@ export class Lookups {
       if (is === undefined) known.set(key, (is = of[what].some((form) => meet(form, name)) || (what === "attribute" && (name === "class" || name === "id") && of[name].length > 0)));
       return is;
     };
-    return { spots, more, changed, moves };
+    return { spots, more, loaded: this.loadedBy(entries, spots), changed, moves };
+  }
+
+  /**
+   * The files the pages load: those that render one, what a `<script>` names,
+   * and all they import. Undefined when something else may be loaded too.
+   */
+  private loadedBy(entries: readonly TreeFile[], spots: readonly Spot[]): ReadonlySet<TreeFile> | undefined {
+    const { files } = this.interpreter;
+    if (entries.length === 0) return undefined;
+    const project = [...files.values()];
+    const withoutEnding = (name: string): string => name.replace(/\.[cm]?[jt]sx?$/, "");
+    const next = [...entries];
+    let started = false;
+    for (const { el } of spots) {
+      if (el.tag !== "html:script") continue;
+      const src = el.attrs.get("src")?.value;
+      // Code in the page itself: what an HTML file has is read below, what Fia writes is seldom more than data
+      if (src === undefined) { if (el.open) return undefined; continue; }
+      for (const form of formsOf(src)) {
+        if (/^(?:https?:)?\/\//.test(form)) continue; // another site's
+        const path = withoutEnding(form.replace(/[?#].*$/, "").replace(/^(?:\.{0,2}\/)+/, ""));
+        const named = project.filter((f) => withoutEnding(f.file.fileName).endsWith(`/${path}`));
+        if (named.length === 0) return undefined;
+        started = true;
+        next.push(...named);
+      }
+    }
+    if (this.pages !== undefined && (!started || this.pages.some((html) => IMPORTS_INLINE.test(html)))) return undefined;
+    const loaded = new Set<TreeFile>();
+    for (let file = next.pop(); file !== undefined; file = next.pop()) {
+      if (loaded.has(file)) continue;
+      loaded.add(file);
+      const { files: named, unresolved, computed } = file.loads;
+      if (computed) return undefined;
+      const from = file.file.fileName;
+      const paths = unresolved.map((name) => withoutEnding(new URL(name, `file://${from}`).pathname));
+      next.push(...named.flatMap((name) => files.get(name) ?? []), ...project.filter((f) => paths.includes(withoutEnding(new URL(`file://${f.file.fileName}`).pathname))));
+    }
+    // document.createElement("script") may load any file
+    return this.changed.some((c) => loaded.has(c.file) && c.made.includes("html:script")) ? undefined : loaded;
+  }
+
+  /** Why there may be more than the lookups in `file` can be compared with; undefined when there isn't. */
+  private moreFor(world: World, file: TreeFile): Unchecked | undefined {
+    // A build script or a test's setup file calls packages too, but not in the page. In such a file, everything counts
+    const loaded = world.loaded?.has(file) === true ? world.loaded : undefined;
+    return this.changed.find((c) => c.more !== undefined && loaded?.has(c.file) !== false)?.more ?? world.more;
   }
 
   /** What is around a place in the document, the parts Fia doesn't render included. */
@@ -458,7 +520,8 @@ export class Lookups {
       if (selectors.some(meansPage)) continue;
       if (!selectors.every((s) => this.never(world, s, name === "closest" ? undefined : root === "page" || root === "unknown" ? undefined : root))) continue;
       if (root === "unknown") { skip("root"); continue; }
-      if (world.more !== undefined) { skip(world.more); continue; }
+      const more = this.moreFor(world, file);
+      if (more !== undefined) { skip(more); continue; }
       const { says, instead, related } = this.explain(world, selectors[0]!, root === "page" ? undefined : root);
       const literal = arg.kind === K.StringLiteral || arg.kind === K.NoSubstitutionTemplateLiteral;
       const fixes: CheckFix[] = instead !== undefined && literal && selectors.length === 1 && !selectors[0]!.text.includes("\\")
