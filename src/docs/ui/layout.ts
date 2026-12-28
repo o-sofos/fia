@@ -1,10 +1,10 @@
-import { $, $e, Each, Match, Mut, a, article, aside, button, div, footer, header, img, kbd, li, main, nav, onCleanup, p, span, ul } from "fia";
+import { $, $e, Each, Match, Mut, a, article, aside, button, div, footer, header, img, kbd, li, main, nav, onCleanup, p, query, span, ul } from "fia";
 import type { WritableSignal } from "fia";
 import { SECTIONS } from "../content/pages";
 import type { Page } from "../lib/site-model";
 import { Icon } from "./icons";
 import { MarkdownView } from "./markdown-view";
-import { route } from "./router";
+import { route, scrollToAnchor } from "./router";
 import { openSearch } from "./search";
 import { API_SLUG, REPO, VERSION, apiState, loadApi, pageBySlug } from "./site";
 import { theme, toggleTheme } from "./theme";
@@ -126,8 +126,8 @@ function Outline(page: Page) {
   const onScroll = () => {
     let id = first.id;
     for (const h of headings) {
-      const el = document.getElementById(h.id);
-      if (el && el.getBoundingClientRect().top < window.innerHeight * 0.25) id = h.id;
+      const el = query(`#${CSS.escape(h.id)}`);
+      if (el.ok && el.value.getBoundingClientRect().top < window.innerHeight * 0.25) id = h.id;
     }
     current.value = id;
   };
@@ -257,18 +257,17 @@ export function startPageEffects(navSignal: WritableSignal<boolean> = navOpen) {
     navSignal.value = false;
     const page = pageBySlug.get(slug);
     document.title = slug === "" ? "Fia · Reactive UI in plain TypeScript" : `${page?.title ?? "Not found"} · Fia`;
-    requestAnimationFrame(() => {
-      const target = anchor ? document.getElementById(anchor) : null;
-      if (target) target.scrollIntoView();
-      else window.scrollTo(0, 0);
-    });
+    requestAnimationFrame(() => scrollToAnchor(anchor));
   });
   // A link into the API reference (#/api#mount) reaches its section once the reference has loaded
   $e(() => {
     if (apiState.value !== "ready") return;
     const { slug, anchor } = route.peek();
     if (slug !== API_SLUG || !anchor) return;
-    requestAnimationFrame(() => document.getElementById(anchor)?.scrollIntoView());
+    requestAnimationFrame(() => {
+      const target = query(`#${CSS.escape(anchor)}`);
+      if (target.ok) target.value.scrollIntoView();
+    });
   });
   $e(() => {
     document.body.classList.toggle("nav-open", navSignal.value);

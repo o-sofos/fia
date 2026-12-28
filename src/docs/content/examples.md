@@ -156,7 +156,8 @@ function onArrow(e: KeyboardEvent) {
   const next = tabs.at((tabs.indexOf(active.value) + step) % tabs.length);
   if (step === 0 || next === undefined) return;
   active.value = next;
-  document.getElementById(`tab-${next}`)?.focus();
+  const tab = query(`button#tab-${next}`);
+  if (tab.ok) tab.value.focus();
 }
 
 div(() => {

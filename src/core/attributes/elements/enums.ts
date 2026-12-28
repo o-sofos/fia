@@ -34,11 +34,11 @@ export type Wrap = "soft" | "hard";
 
 export type ThScope = "row" | "col" | "rowgroup" | "colgroup";
 
-export type Autocomplete =
-    | "off" | "on"
+/** What a field is for, so a browser can fill it in: the last word of an `autocomplete`, before `webauthn`. */
+export type AutofillField =
     // Name
     | "name" | "honorific-prefix" | "given-name" | "additional-name" | "family-name" | "honorific-suffix" | "nickname"
-    | "username" | "new-password" | "current-password" | "one-time-code" | "webauthn"
+    | "username" | "new-password" | "current-password" | "one-time-code"
     | "organization-title" | "organization" | "street-address"
     // Address
     | "address-line1" | "address-line2" | "address-line3" | "address-level4" | "address-level3" | "address-level2" | "address-level1"
@@ -49,8 +49,15 @@ export type Autocomplete =
     // Contact
     | "language" | "bday" | "bday-day" | "bday-month" | "bday-year" | "sex" | "url" | "photo"
     | "tel" | "tel-country-code" | "tel-national" | "tel-area-code" | "tel-local" | "tel-local-prefix" | "tel-local-suffix" | "tel-extension"
-    | "email" | "impp"
-    // Scoped (common)
+    | "email" | "impp";
+
+/**
+ * An `autocomplete`: `"off"`, `"on"`, or an {@link AutofillField}, which a
+ * section, `shipping` or `billing`, and `home`, `work`, `mobile`, `fax` or
+ * `pager` may come before. The words of a literal are checked.
+ */
+export type Autocomplete =
+    | "off" | "on" | AutofillField | "username webauthn" | "current-password webauthn"
     | "shipping street-address" | "billing street-address" | "shipping postal-code" | "billing postal-code"
     | (string & {});
 
@@ -92,23 +99,20 @@ export type FormRelToken =
 /** The `rel` of `<form>`: {@link FormRelToken} words separated by spaces. Each word of a literal is checked. */
 export type FormRel = FormRelToken | (string & {});
 
-type ControlsListToken = "nodownload" | "nofullscreen" | "noremoteplayback";
+export type ControlsListToken = "nodownload" | "nofullscreen" | "noplaybackrate" | "noremoteplayback";
 
-/**
- * Space-separated controlslist tokens. The first token is validated and
- * autocompleted; additional tokens may follow.
- */
+/** Space-separated controlslist tokens. Each word of a literal is checked. */
 export type ControlsList = ControlsListToken | `${ControlsListToken} ${string}`;
 
-type SandboxToken =
+export type SandboxToken =
     | "allow-downloads" | "allow-forms" | "allow-modals" | "allow-orientation-lock"
     | "allow-pointer-lock" | "allow-popups" | "allow-popups-to-escape-sandbox"
-    | "allow-presentation" | "allow-same-origin" | "allow-scripts"
+    | "allow-presentation" | "allow-same-origin" | "allow-scripts" | "allow-storage-access-by-user-activation"
     | "allow-top-navigation" | "allow-top-navigation-by-user-activation"
     | "allow-top-navigation-to-custom-protocols";
 
 /**
- * Space-separated sandbox tokens. "" applies all restrictions; the first
- * token is validated and autocompleted; additional tokens may follow.
+ * Space-separated sandbox tokens. "" applies all restrictions. Each word of a
+ * literal is checked.
  */
 export type Sandbox = "" | SandboxToken | `${SandboxToken} ${string}`;

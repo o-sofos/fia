@@ -25,7 +25,8 @@ import { accessibility } from "./a11y";
 import { fixesAtCall, fixesFor, writerOf, type CheckFix, type Hint } from "./fixes";
 import { events, layOut, leaks, listenersOf } from "./event-rules";
 import { singleKeys } from "./keyboard";
-import { alternatives, declKey, truthy, type FnNode, type Frame, type Interpreter, type RenderDetached, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
+import { stale } from "./stale";
+import { alternatives, declKey, truthy, type CallNode, type FnNode, type Frame, type Interpreter, type Mode, type RenderDetached, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 
 /** A place in a file. */
 export interface Spot {
@@ -44,6 +45,12 @@ export interface Finding {
   readonly with: RenderElement | undefined;
   /** The code to change, when it is narrower than the element: a handler, a selector. */
   readonly spot?: Spot | undefined;
+  /** The same, when it depends on the function it is reported in: the first of these that is in it. */
+  readonly spots?: readonly Spot[];
+  /** Which one it is, when an element can have several. */
+  readonly part?: string;
+  /** Its fixes, given the file and the code it is reported at. */
+  readonly fix?: (file: TreeFile, spot: TsNode) => readonly CheckFix[];
   /** Whether the source leaves it open, rather than proving it wrong. */
   readonly unproven?: boolean;
   /** Whether what calls the component could still settle it. */
@@ -74,7 +81,7 @@ export interface PlacedFinding {
 // =============================================================================
 
 const elementKey = (el: RenderElement | undefined): string => (el === undefined ? "-" : `${el.file.file.fileName}:${declKey(el.file.file, el.call)}`);
-const findingKey = (f: Finding): string => `${f.code}|${elementKey(f.at)}|${elementKey(f.with)}`;
+const findingKey = (f: Finding): string => `${f.code}|${elementKey(f.at)}|${elementKey(f.with)}|${f.part ?? ""}`;
 
 const frames = (el: RenderElement): Frame[] => {
   const list: Frame[] = [];
@@ -140,11 +147,11 @@ export class TreeRules {
     return undefined;
   }
 
-  private run(file: TreeFile, fn: FnNode | undefined): Root {
+  private run(file: TreeFile, fn: FnNode | undefined, mode: Mode = "render"): Root {
     const { interpreter } = this;
     const before = new Set(interpreter.executed);
     interpreter.executed.clear();
-    const nodes = fn === undefined ? interpreter.renderModule(file) : interpreter.renderFunction(file, fn);
+    const nodes = fn === undefined ? interpreter.renderModule(file) : interpreter.renderFunction(file, fn, mode);
     const runs = new Set(interpreter.executed);
     for (const f of before) interpreter.executed.add(f);
     const found = findings(nodes, fn === undefined, interpreter).filter((f) => this.options.strict || f.unproven !== true);
@@ -170,9 +177,17 @@ export class TreeRules {
       if (kind === "effect" || kind === "signal" || kind === "mount" || interpreter.visited.has(call)) continue;
       let start: FnNode | undefined;
       for (let fn = this.enclosingFunction(call); fn !== undefined; fn = this.enclosingFunction(fn)) if (!interpreter.executed.has(fn)) start = fn;
-      if (start !== undefined) roots.set(start, this.run(file, start));
+      // What an event handler reads is right for the moment it runs
+      if (start !== undefined) roots.set(start, this.run(file, start, this.isHandler(file, start) ? "quiet" : "render"));
     }
     return roots;
+  }
+
+  /** Whether a function is written as an event handler: `onclick: () => ...`, `button("Save", () => ...)`. */
+  private isHandler(file: TreeFile, fn: FnNode): boolean {
+    const p = fn.parent;
+    const name = (p as (TsNode & { readonly name?: TsNode }) | undefined)?.name?.getText(file.file) ?? "";
+    return /^on[a-z]/.test(name) || (this.interpreter.isArgument(fn) && file.fia.get(p as CallNode) === "element");
   }
 
   /** The other roots that run `fn`. */
@@ -204,6 +219,8 @@ export class TreeRules {
     const callers = this.callersOf(root);
     if (callers.length === 0) return true;
     const next = new Set([...seen, root]);
+    // An effect runs the component again, untrack() reads once on purpose: wrong when some use does neither
+    if (found[0]!.code === "W104") return callers.some((c) => !next.has(c) && this.reports(c, key, next));
     // A caller settles it when even one of its uses is right
     const element = elementKey(found[0]!.at);
     return callers.every((c) => (c.keys.get(key)?.length ?? 0) >= (c.times.get(element) ?? 0) && this.reports(c, key, next));
@@ -216,10 +233,15 @@ export class TreeRules {
     return [...this.rootsOf(file).values()];
   }
 
+  /** What a file's top-level statements render, and every function they run. */
+  moduleOf(file: TreeFile): { readonly nodes: readonly RenderNode[]; readonly runs: ReadonlySet<TsNode> } {
+    return this.rootsOf(file).get(undefined)!;
+  }
+
   check(file: TreeFile): PlacedFinding[] {
     const interpreter = this.interpreter;
     const placed: PlacedFinding[] = [];
-    const done = new Set<string>();
+    const done = new Map<string, { readonly spot: Spot; readonly says: string }[]>();
     const roots = this.rootsOf(file);
 
     const ownerOf = (n: TsNode): FnNode | undefined => {
@@ -251,21 +273,26 @@ export class TreeRules {
           const inner = this.enclosingFunction(f.fn) === undefined && f.fn !== fn ? this.rootOf(f.fnFile, f.fn) : undefined;
           return inner !== undefined && this.reports(inner, key);
         })) continue;
-        const spot = finding.spot !== undefined && (finding.spot.inHandler === true ? finding.spot.file.file.fileName === file.file.fileName : inRoot(finding.spot.file, finding.spot.node)) ? finding.spot.node : undefined;
+        const spot = finding.spots !== undefined ? finding.spots.find((s) => inRoot(s.file, s.node))?.node : finding.spot !== undefined && (finding.spot.inHandler === true ? finding.spot.file.file.fileName === file.file.fileName : inRoot(finding.spot.file, finding.spot.node)) ? finding.spot.node : undefined;
         const node = spot ?? (direct ? at.call : path[from]!.call);
         const group = finding.code === "W223" ? "W114" : finding.code;
         const place = `${group}:${declKey(file.file, node)}`;
-        if (done.has(place)) continue;
-        done.add(place);
+        const told = done.get(place);
+        if (told !== undefined) {
+          // Status() may read two signals: one problem there, about both
+          if (finding.spots !== undefined) for (const r of finding.related ?? []) if (r.spot.node !== node && !told.some((t) => t.spot.node === r.spot.node)) told.push(r);
+          continue;
+        }
         const related = [
           ...(direct || node === at.call ? [] : [{ spot: { node: at.call.expression, file: at.file }, says: `${formatTag(at.tag)} is rendered here` }]),
           ...(finding.with !== undefined && finding.with !== at && finding.with.call !== node ? [{ spot: { node: finding.with.call.expression, file: finding.with.file }, says: `${formatTag(finding.with.tag)} is rendered here` }] : []),
           ...(finding.related ?? []).filter((r) => r.spot.node !== node),
         ];
+        done.set(place, related);
         placed.push({
           code: finding.code, node, related,
           // Reported where a component is used, its element is someone else's to change
-          fixes: direct ? fixesFor(finding, interpreter.K) : spot === undefined ? fixesAtCall(finding, path[from]!.call, file, interpreter.K) : [],
+          fixes: finding.fix !== undefined ? finding.fix(file, node) : direct ? fixesFor(finding, interpreter.K) : spot === undefined ? fixesAtCall(finding, path[from]!.call, file, interpreter.K) : [],
           message: finding.message((el) => {
             // Named from the place reported, or from the first call in this function that leads to it
             const list = frames(el);
@@ -347,6 +374,7 @@ export function findings(nodes: readonly RenderNode[], atTop: boolean, interpret
   }
   events(places, interpreter, found);
   accessibility(places, interpreter, found);
+  stale(nodes, interpreter.K, found);
   return found;
 }
 

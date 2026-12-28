@@ -247,9 +247,9 @@ describe("audit: page-level rules", () => {
   });
 
   test("W208: invalid lang on an element", () => {
-    expect(codes(() => p("Bonjour", { lang: "fr_FR" }))).toEqual(["W208"]);
+    expect(codes(() => p("Bonjour", { lang: "fr_FR" as string }))).toEqual(["W208"]);
     expect(codes(() => p("Bonjour", { lang: "fr-FR" }))).toEqual([]);
-    expect(codes(() => p("Bonjour", { lang: "fr_FR" }), { level: "A" })).toEqual([]);
+    expect(codes(() => p("Bonjour", { lang: "fr_FR" as string }), { level: "A" })).toEqual([]);
   });
 
   test("W209: no <title>", () => {

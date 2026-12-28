@@ -14,7 +14,7 @@ import { startLanguageServer, type Json, type LanguageServer } from "./lsp-serve
 const ROOT = resolve(import.meta.dir, "../..");
 // Only ever an unsaved document: nothing is written there
 const FILE = join(ROOT, "src/completions-probe.ts");
-const IMPORT = `import { a, area, button, div, form, h1, head, html, iframe, img, input, link, meta, p, script, source, svgCircle, track } from "./core/mod"; import * as el from "./core/elements-entry";\n`;
+const IMPORT = `import { a, area, button, div, form, h1, head, html, iframe, img, input, link, meta, p, query, script, source, svgCircle, track } from "./core/mod"; import * as el from "./core/elements-entry";\n`;
 
 let server: LanguageServer;
 beforeAll(async () => {
@@ -117,4 +117,14 @@ describe("values", () => {
   offers('script({ src: "/a.js", | })', { has: ["defer", "async"], not: ["textContent"] });
   offers('script({ type: "importmap", | })', { not: ["defer", "async"] });
   offers('p({ dir: "|" })', { has: ["ltr", "rtl", "auto"] });
+});
+
+describe("what an element was created with", () => {
+  offersOnly('div({ class: "card big" }, (el) => { el.classList.contains("|"); })', ["big", "card"]);
+  offersOnly('div({ class: { card: true, open: false } }, (el) => { el.classList.add("|"); })', ["card", "open"]);
+  offersOnly('div({ class: ["card", "open"] }).classList.toggle("|")', ["card", "open"]);
+  offersOnly('el.main({ id: "a", class: "card", tabIndex: -1, ariaLabel: "x", "data-row": 5 }).getAttribute("|")', ["aria-label", "class", "data-row", "id", "tabindex"]);
+  offersOnly('svgCircle({ id: "dot", class: "dot big", strokeWidth: 2 }).getAttribute("|")', ["class", "id", "stroke-width"]);
+  offers("div({ \"data-row-id\": 5 }).dataset.|", { has: ["rowId"] });
+  offers('query("|")', { has: ["button", "dialog", "li"], not: ["buton"] });
 });

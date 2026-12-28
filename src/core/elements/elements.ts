@@ -31,6 +31,7 @@ import type { AriaCheck, Reject, UnlockedAria } from "../attributes/aria-props";
 import type { OnlyValid } from "../attributes/elements/common";
 import type { AnchorRelToken, FormRelToken } from "../attributes/elements/enums";
 import type { TokenList } from "../attributes/elements/head";
+import type { GrammarCheck } from "../attributes/grammar";
 import type { ReactiveCSSProperties } from "../css/css-types";
 import type { IsValidStyleValue } from "../css/grammar";
 import type { CheckMediaQuery } from "../css/media-query";
@@ -103,7 +104,7 @@ export type ContextualValidateProps<P, Target, K = never> = IsOffered<P> extends
  */
 type Requirements<K, P, Target> = PassedOn<P> extends true
   ? unknown
-  : AriaRoleRequirements<K, P> & RelRequirements<K, P> & MediaRequirements<K, P> & AriaCheck<K, P, Target> & UnlockedAria<K, P, Target> & VariantCheck<K, P, VariantsOf<K, Target>>;
+  : AriaRoleRequirements<K, P> & RelRequirements<K, P> & MediaRequirements<K, P> & GrammarCheck<K, P> & AriaCheck<K, P, Target> & UnlockedAria<K, P, Target> & VariantCheck<K, P, VariantsOf<K, Target>>;
 
 /**
  * `Keys` is a parameter of its own so that this doesn't distribute over a union

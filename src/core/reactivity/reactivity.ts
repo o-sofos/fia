@@ -1897,6 +1897,14 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
  *
  * @example
  * ```ts
+ * // Computed text keeps its pattern: this is a Signal<`row-${number}`>
+ * const row = $(Mut(1));
+ * const id = $(() => `row-${row.value}`);
+ * p("Selected", { id });
+ * ```
+ *
+ * @example
+ * ```ts
  * // A writable array: a store whose array methods update it
  * const todos = $(Mut(["write docs"]));
  * todos.push("ship it");
@@ -1940,7 +1948,9 @@ function createStore<T extends object>(initial: T, mutability: Set<PropertyKey> 
  * p($(() => colors.join(", ")));
  * ```
  */
-// Overload 1: Computed (function)
+// Overload 1: Computed text: `row-${i}` keeps its pattern, for the ids and classes made of it
+export function $<T extends string | null | undefined>(compute: () => T): Signal<T>;
+// Overload 1b: Computed (function)
 export function $<T>(compute: () => T): Signal<T>;
 // Overload 2: Shallow writable signal (no deep Proxy wrapping)
 export function $<T>(initial: ShallowValue<T>): WritableSignal<T>;

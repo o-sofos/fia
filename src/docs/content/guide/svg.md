@@ -41,6 +41,8 @@ svg({ width: 200, height: 20, viewBox: "0 0 200 20", role: "img", ariaLabel: $((
 });
 ```
 
+The `id` and `class` you give an SVG element are part of its type, as on [HTML elements](type-safety.md#dom), and so is a `viewBox` written in the source: `viewBox: "0 0 24"` doesn't compile.
+
 ## Say what a drawing shows {#accessibility}
 
 A screen reader can't tell an icon from a chart, so every `svg()` says which it is. Give one that shows something `role: "img"` and an `ariaLabel`, and one that only decorates `ariaHidden: true`. Inside a button or link, neither is needed: the control's own name is what's read. [`fia-analyzer`](type-safety.md#names) reports a drawing that says nothing ([W201](../errors.md#w201)).

@@ -23,6 +23,7 @@ import {
   type Signal,
 } from "../reactivity/reactivity";
 import { diagnoseHook, fiaError, fiaMessage, type FiaError } from "../errors";
+import type { CheckSelector, SelectorText } from "../css/selector";
 import { query } from "../query";
 import { err, ok, type Result } from "../result/result";
 import {
@@ -418,8 +419,8 @@ export function Catch(render: () => void, fallback: (error: unknown, reset: () =
  * }
  */
 export function Portal(target: Element, render: () => void): void;
-export function Portal(target: string, render: () => void): Result<void, FiaError<"E103">>;
-export function Portal(target: Element | string, render: () => void): void | Result<void, FiaError<"E103">>;
+export function Portal<const S extends SelectorText>(target: CheckSelector<S>, render: () => void): Result<void, FiaError<"E103">>;
+export function Portal<const S extends SelectorText>(target: Element | CheckSelector<S>, render: () => void): void | Result<void, FiaError<"E103">>;
 export function Portal(target: Element | string, render: () => void): void | Result<void, FiaError<"E103">> {
   const isSelector = typeof target === "string";
   let host: Element | null;
