@@ -110,6 +110,8 @@ export class TypeFacts {
     }
     if (kind !== undefined) return { ...NOTHING, kind };
     if (LIB_FILE.test(decl.path) || (TIMERS.has(symbol.name) && TIMER_FILE.test(decl.path))) return { ...NOTHING, lib: symbol.name };
+    // Calling a signal reads or writes it; its type says that it is one
+    if (symbol.name === "Signal" || symbol.name === "WritableSignal") return NOTHING;
     if (FIA_HELPER_FILE.test(decl.path)) return { ...NOTHING, helper: symbol.name };
     if (!defaultInclude(decl.path)) return NOTHING;
     return { ...NOTHING, target: await this.refOf(symbol) };

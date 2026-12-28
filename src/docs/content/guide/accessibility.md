@@ -188,6 +188,7 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W250](../errors.md#w250) | `landmark-content` | 1.3.1, best practice | Content is in a landmark |
 | [W251](../errors.md#w251) | `alt-repeats-text` | 1.1.1, best practice | Alt text doesn't repeat the text next to it |
 | [W252](../errors.md#w252) | `scroll-focus` | 2.1.1 A | A keyboard can scroll what scrolls |
+| [W254](../errors.md#w254) | `aria-conflict` | 4.1.2 A | ARIA doesn't contradict the element |
 
 These depend on what a handler does, which the rendered page doesn't show. `fia-analyzer` reads it from the source:
 
@@ -198,6 +199,12 @@ These depend on what a handler does, which the rendered page doesn't show. `fia-
 | [W246](../errors.md#w246) | 2.1.4 A | One-character shortcuts for the whole page can be turned off |
 | [W247](../errors.md#w247) | 2.5.7 AA | What dragging does, a button or key does too |
 | [W248](../errors.md#w248) | 2.1.1, best practice | Custom widgets have the keys their role promises |
+| [W253](../errors.md#w253) | 4.1.2 A | A control that turns something on and off says which it is |
+| [W254](../errors.md#w254) | 4.1.2 A | A control that says it is disabled doesn't act |
+| [W255](../errors.md#w255) | 2.4.3 A | A button that is gone once pressed hands focus on |
+| [W256](../errors.md#w256) | 2.4.3 A | Dialogs take focus and close on Escape |
+| [W257](../errors.md#w257) | 3.3.1 A | A field says when it is wrong, and points at its error |
+| [W258](../errors.md#w258) | 4.1.3 AA | Messages that come up are read out |
 
 It also reports the words a quick fix left for you to replace, which on the page look like any other text:
 

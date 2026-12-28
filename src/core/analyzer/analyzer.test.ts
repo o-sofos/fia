@@ -917,6 +917,68 @@ export function Never(props: { label?: string }) { button({ ariaLabel: props.lab
 export function NoOne() { input({ type: "text" }); } // W205
 export function Both() { NoOne(); }
 `,
+  "state.ts": `
+import { $, $e, Each, Match, Mut, Show, a, button, batch, details, dialog, div, form, h2, input, label, li, nav, output, p, span, summary, svg, svgPath, ul, type WritableSignal } from "fia";
+declare function save(): Promise<string>;
+declare function track(name: string): void;
+const open = $(Mut(false));
+// What a click changes, and nothing says
+export function LooseError() { label("Email", { htmlFor: "l" }); input({ id: "l", type: "email", autocomplete: "email", ariaInvalid: open }); Show(open, () => { p("Enter a valid email", { role: "alert" }); }); } // W257
+export function LooseText() { const err = $(Mut<string | null>(null)); label("Email", { htmlFor: "m" }); input({ id: "m", type: "email", autocomplete: "email", ariaInvalid: $(() => err.value !== null) }); Show(err, (m) => { p(m, { role: "alert" }); }); button("x", () => { err.value = "bad"; }); } // W257
+export function StoreToggle() { const state = $({ open: false }, "open"); button("Menu", { onclick: () => { state.open = !state.open; } }); Show(() => state.open, () => { p("Panel"); }); } // W253
+export function HiddenToggle() { const toggle = () => { open.value = !open.value; }; button("Menu", toggle); div({ hidden: $(() => !open.value) }, () => { p("x"); }); } // W253
+export function IfToggle() { button("Menu", () => { if (open.value) open.value = false; else open.value = true; }); Show(open, () => { p("x"); }); } // W253
+function BareToggle(p: { on: WritableSignal<boolean>; name: string }) { return button(p.name, { onclick: () => { p.on.value = !p.on.value; } }); }
+export function PassedToggle() { const more = $(Mut(false)); BareToggle({ on: more, name: "More" }); Show(more, () => { p("More text"); }); } // W253
+export function WrongWay() { const shut = $(() => !open.value); button("Menu", { ariaExpanded: shut, onclick: () => { open.value = !open.value; } }); Show(open, () => { p("x"); }); } // W253
+export function RowToggle() { ul(() => { Each(() => [{ id: 1, name: "a" }], (row) => { const more = $(Mut(false)); li(() => { button(row.name, { onclick: () => { more.value = !more.value; } }); Show(more, () => { p("d"); }); }); }); }); } // W253
+export function IconToggle() { button({ ariaLabel: "Mute", onclick: () => { open.value = !open.value; } }, () => { svg({ ariaHidden: true }, () => { Show(open, { then: () => { svgPath({ d: "M0 0" }); }, else: () => { svgPath({ d: "M1 1" }); } }); }); }); } // W253
+export function CallToggle() { button("Menu", () => open(!open())); Show(open, () => { p("x"); }); } // W253
+export function Wizard() { const step = $(Mut<"one" | "two">("one")); Match(step, { one: () => { button("Next", () => { step.value = "two"; }); }, two: () => { p("Done"); } }); } // W255
+export function Dismiss() { Show(open, () => { p("Hello"); button("Dismiss", () => { open.value = false; }); }); } // W255
+export function AwaitedText() { const msg = $(Mut("")); button("Save", async () => { msg.value = await save(); }); Show(msg, (m) => { p(m); }); } // W258
+export function FilledText() { const msg = $(Mut("")); form({ onsubmit: (e) => { e.preventDefault(); msg.value = "Name is required"; } }, () => { button("Send", { type: "submit" }); }); p(msg); } // W258
+export function Copied() { button("Copy", () => { setTimeout(() => { open.value = true; }, 100); }); Show(open, () => { span("Copied"); }); } // W258
+export function NoFocusNoEscape() { Show(open, () => { div({ role: "alertdialog", ariaModal: "true", ariaLabel: "Sure?" }, () => { button("Yes", () => { track("yes"); }); }); }); } // W256
+export function IgnoresDisabled() { const ok = $(Mut(false)); const n = $(Mut(0)); button("Pay", { ariaDisabled: $(() => !ok.value), onclick: () => { n.value = 1; } }); button("ok", () => { ok.value = true; }); p($(() => \`\${n.value}\`), { role: "status" }); } // W254
+export function LateStatus() { Show(open, () => { output("Saved"); }); } // W258
+export function AlwaysDisabled() { button("Pay", { ariaDisabled: true, onclick: save }); } // W254
+export function NeverSaysSwitch() { button("Dark", { role: "switch", ariaChecked: false, onclick: () => { open.value = !open.value; } }); } // W253
+export function OpenAttribute() { button("Open", () => { open.value = true; }); dialog({ open, ariaLabel: "Sure?" }, () => { p("Sure?"); }); } // W256
+export function NeverInvalid() { label("Email", { htmlFor: "ni" }); input({ id: "ni", type: "email", autocomplete: "email", ariaDescribedBy: "nie" }); p($(() => (open.value ? "Enter a valid email" : "")), { id: "nie", role: "alert" }); } // W257
+export function Contradicts() { label("Name", { htmlFor: "co" }); input({ id: "co", type: "text", autocomplete: "name", required: true, ariaRequired: "false" }); } // W254
+export function PastMaximum() { div({ role: "progressbar", ariaLabel: "Upload", ariaValueNow: 150 }); } // W215
+export function EmptyRange() { div({ role: "meter", ariaLabel: "Disk", ariaValueNow: 5, ariaValueMin: 10, ariaValueMax: 0 }); } // W215
+// Correct code
+export function NamedByState() { button($(() => (open.value ? "Hide" : "Show")), () => { open.value = !open.value; }); Show(open, () => { p("Panel"); }); }
+export function NamedByShow() { button({ onclick: () => { open.value = !open.value; } }, () => { Show(open, { then: () => { span("Hide filters"); }, else: () => { span("Show filters"); } }); }); Show(open, () => { p("Panel"); }); }
+export function SaysExpanded() { button({ ariaExpanded: $(() => (open.value ? "true" : "false")), onclick: () => { open.value = !open.value; } }, () => { span("Menu"); }); nav({ ariaLabel: "Main", hidden: $(() => !open.value) }, () => { a("/a", "A"); }); }
+export function StoreExpanded() { const state = $({ open: false }, "open"); button("Menu", { ariaExpanded: $(() => state.open), onclick: () => { state.open = !state.open; } }); Show(() => state.open, () => { p("Panel"); }); }
+export function SaysPressed() { button("Menu", { ariaPressed: open, onclick: () => open.value = !open.peek() }); Show(open, () => { p("Panel"); }); }
+export function IconAndName() { const label = $(() => open.value ? "Close" : "Open"); button({ ariaLabel: label, onclick: () => { open.value = !open.value; } }, () => { svg({ ariaHidden: true }, () => { Show(open, { then: () => { svgPath({ d: "M0 0" }); }, else: () => { svgPath({ d: "M1 1" }); } }); }); }); Show(open, () => { p("Panel"); }); }
+export function DarkMode() { const dark = $(Mut(false)); $e(() => { document.documentElement.classList.toggle("dark", dark.value); }); button("Dark mode", { ariaPressed: dark, class: $(() => dark.value ? "on" : ""), onclick: () => { dark.value = !dark.value; } }); }
+export function OnlyOpens() { button("Delete", () => { open.value = true; }); Show(open, () => { p("Sure?"); button("Yes", { onclick: () => { track("x"); } }); }); }
+export function NamedHandler() { const toggle = () => { open.value = !open.value; }; button({ ariaExpanded: open, ariaControls: "p9", onclick: toggle }, () => { span("Menu"); }); div({ id: "p9", style: { display: $(() => open.value ? "block" : "none") } }, () => { p("x"); }); }
+function Toggle(p: { on: WritableSignal<boolean>; name: string }) { return button(p.name, { ariaExpanded: p.on, onclick: () => { p.on.value = !p.on.value; } }); }
+export function ThroughProps() { const more = $(Mut(false)); Toggle({ on: more, name: "More" }); Show(more, () => { p("More text"); }); }
+export function FocusMoves() { const editing = $(Mut(false)); Show(editing, { then: () => { const f = input({ ariaLabel: "Name", type: "text", autocomplete: "name" }); queueMicrotask(() => f.focus()); }, else: () => { button("Edit", () => { editing.value = true; }); } }); }
+export function Steps() { const step = $(Mut(0)); button("Next", { disabled: $(() => step.value === 3), onclick: () => { step.value++; } }); p($(() => \`Step \${step.value}\`), { role: "status" }); }
+export function ModalDialog() { const d = dialog({ ariaLabelledBy: "c1" }, () => { h2("T", { id: "c1" }); button("Close", () => { d.close(); open.value = false; }); }); $e(() => { if (open.value) d.showModal(); else d.close(); }); button("Open", () => { open.value = true; }); }
+export function AlwaysOpenDialog() { dialog({ open: true, ariaLabel: "News" }, () => { p("Hello"); }); }
+export function SaysSaved() { const sending = $(Mut(false)); const msg = $(Mut("")); form({ onsubmit: async (e) => { e.preventDefault(); sending.value = true; msg.value = await save(); sending.value = false; } }, () => { label("Name", { htmlFor: "d1" }); input({ id: "d1", type: "text", autocomplete: "name" }); button("Send", { type: "submit", disabled: sending }); }); p(msg, { role: "status" }); }
+export function SaysError() { const error = $(Mut<string | null>(null)); form({ onsubmit: (e) => { e.preventDefault(); error.value = "Required"; } }, () => { label("Name", { htmlFor: "d2" }); input({ id: "d2", type: "text", autocomplete: "name", ariaInvalid: $(() => error.value !== null), ariaDescribedBy: "d2e" }); button("Send", { type: "submit" }); div({ id: "d2e", role: "alert" }, () => { Show(error, (m) => { p(m); }); }); }); }
+export function LoadsList() { const data = $({ list: [] as readonly string[] }, "list"); button("Load", async () => { const r = await fetch("/x"); data.list = await r.json() as string[]; }); ul(() => { Each(() => data.list, (x) => { li(x); }); }); }
+export function LoadsAtStart() { const loading = $(Mut(true)); void fetch("/x").then(() => { loading.value = false; }); Show(loading, () => { p("Loading"); }); }
+export function ReturnsEarly() { const ok = $(Mut(false)); button("Pay", { ariaDisabled: $(() => !ok.value), onclick: () => { if (!ok.value) return; track("pay"); } }); button("ok", () => { ok.value = true; }); }
+export function SaysWhyNot() { const ok = $(Mut(false)); const hint = $(Mut("")); button("Pay", { ariaDisabled: $(() => !ok.value), onclick: () => { if (!ok.value) { hint.value = "Fill in the form"; return; } track("pay"); } }); p(hint, { role: "status" }); button("ok", () => { ok.value = true; }); }
+export function InRange() { div({ role: "progressbar", ariaLabel: "x", ariaValueNow: 5, ariaValueMax: 10 }); div({ role: "slider", tabIndex: 0, ariaLabel: "t", ariaValueNow: -5, ariaValueMin: -10, ariaValueMax: 10, onkeydown: (e) => { if (e.key === "ArrowUp" || e.key === "ArrowRight") track("+"); if (e.key === "ArrowDown" || e.key === "ArrowLeft") track("-"); } }); }
+export function Native() { details(() => { summary("More"); p("x"); }); }
+export function ExpandedRows() { ul(() => { Each(() => [{ id: 1, name: "a" }], (row) => { const more = $(Mut(false)); li(() => { button(\`\${row.name} details\`, { ariaExpanded: more, onclick: () => { more.value = !more.value; } }); Show(more, () => { p("d"); }); }); }); }); }
+export function ViewSwitch() { const view = $(Mut<"list" | "grid">("list")); button("List", { ariaPressed: $(() => view.value === "list"), onclick: () => { view.value = "list"; } }); button("Grid", { ariaPressed: $(() => view.value === "grid"), onclick: () => { view.value = "grid"; } }); Match(view, { list: () => { p("L"); }, grid: () => { p("G"); } }); }
+export function SaysPlaying() { button("Play", { class: $(() => open.value ? "on" : ""), onclick: () => { open.value = !open.value; } }); p($(() => open.value ? "Playing" : "Paused"), { role: "status" }); }
+export function HomemadeModal(props: { children: () => void; onClose: () => void }) { const el = div({ role: "dialog", ariaModal: "true", ariaLabel: "x", tabIndex: -1, onkeydown: (e) => { if (e.key === "Escape") props.onClose(); } }, () => { props.children(); }); queueMicrotask(() => el.focus()); return el; }
+export function Counts() { const n = $(Mut(0)); button("More", () => { batch(() => { n.value++; }); }); Show(() => n.value > 3, () => { p("Many"); }); }
+`,
   "structure.ts": `
 import {
   img, script, search,
@@ -1489,7 +1551,7 @@ export function Custom() {
   span("Save", { role: "button", onclick: () => act("160") }); // W219
   span("Save", { role: "button" }); // W221
   span("Docs", { role: "link", tabIndex: 0, onclick: () => act("161"), onkeydown: (e) => { if (e.key === "Enter") act("161"); } });
-  div({ role: "switch", tabIndex: 0, ariaLabel: "Dark", ariaChecked: "true", onclick: () => { open.value = !open.value; }, onkeydown: (e) => { if (e.key === " ") open.value = !open.value; } });
+  div({ role: "switch", tabIndex: 0, ariaLabel: "Dark", ariaChecked: open, onclick: () => { open.value = !open.value; }, onkeydown: (e) => { if (e.key === " ") open.value = !open.value; } });
   div({ role: "switch", tabIndex: 0, ariaLabel: "Dark", ariaChecked: "true", onclick: () => { current.value = "s"; }, onkeydown: (e) => { if (e.key === "Enter") current.value = "s"; } }); // W219
 }
 
@@ -2242,10 +2304,17 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W250: content outside every landmark of a page", () => expect(found("W250")).toEqual(expected("W250")));
   test("W251: alt text that repeats the text next to it", () => expect(found("W251")).toEqual(expected("W251")));
   test("W252: a box only a pointer can scroll", () => expect(found("W252")).toEqual(expected("W252")));
+  test("W215: a value outside its range", () => expect(found("W215")).toEqual(expected("W215")));
+  test("W253: a control that doesn't say whether it is on", () => expect(found("W253")).toEqual(expected("W253")));
+  test("W254: ARIA that says the opposite of what the element does", () => expect(found("W254")).toEqual(expected("W254")));
+  test("W255: a control that is gone once it is pressed", () => expect(found("W255")).toEqual(expected("W255")));
+  test("W256: a dialog without what showModal() does", () => expect(found("W256")).toEqual(expected("W256")));
+  test("W257: a field and its error that don't know of each other", () => expect(found("W257")).toEqual(expected("W257")));
+  test("W258: a message nothing reads out", () => expect(found("W258")).toEqual(expected("W258")));
   test("W249: the words of a quick fix, left in place", () => expect(found("W249")).toEqual(expected("W249")));
   test("nothing else is reported: correct code passes", () => {
     const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
-      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250", "W251", "W252"];
+      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250", "W251", "W252", "W215", "W253", "W254", "W255", "W256", "W257", "W258"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);
@@ -2354,7 +2423,7 @@ describe("fia-analyzer on TypeScript 7.1, and checkFile() for editors", () => {
 });
 
 /** The codes with a fix: for at least one shape of the mistake, the source shows what to write. */
-const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248", "W250", "W251", "W252"];
+const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248", "W250", "W251", "W252", "W253", "W254"];
 const SECOND_FIXES: readonly CheckProblem["code"][] = ["W114", "W115", "W201", "W202", "W205", "W219", "W225", "W230", "W250"];
 
 describe("the changes fia-analyzer offers", () => {

@@ -60,7 +60,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W212](#w212) | Audit | `fia-analyzer` reports the same mistakes as W114. |
 | [W213](#w213) | `fia-analyzer` | Including rows that components and lists render. |
 | [W214](#w214) | `fia-analyzer` | Including an id a list repeats. |
-| [W215](#w215) | Compiler | Values from outside the program are checked by the audit. |
+| [W215](#w215) | Compiler | Values from outside the program are checked by the audit. `fia-analyzer` compares a value with its range. |
 | [W216](#w216) | Compiler | When the role is written in the element's props. |
 | [W217](#w217) | `fia-analyzer` | Follows ids through components, lists and portals. |
 | [W218](#w218) | `fia-analyzer` | Including a region that is hidden only at times. |
@@ -98,6 +98,12 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W250](#w250) | `fia-analyzer` | When the source has a `body()` with a `main()` in it, for content that is certainly outside. The audit reports the rest. |
 | [W251](#w251) | `fia-analyzer` | In a link, a button or a figure. |
 | [W252](#w252) | `fia-analyzer` | For a height and an `overflow` in the element's own `style`. The audit measures the page, whatever its CSS. |
+| [W253](#w253) | `fia-analyzer` | For a click that turns one signal or store property on and off. A name that changes with it counts as saying so. |
+| [W254](#w254) | `fia-analyzer` | The audit reports `required`, `disabled` and `readOnly` with an ARIA twin that says no. |
+| [W255](#w255) | `fia-analyzer` | For a control in a `Show` or `Match`, or with `hidden`, when nothing in its component moves focus. |
+| [W256](#w256) | `fia-analyzer` | For a modal `role: "dialog"`, and a `dialog` opened with `open`, when nothing in the component moves focus or handles Escape. |
+| [W257](#w257) | `fia-analyzer` | When the field and its error follow the same signal, or the field points at an `alert`. |
+| [W258](#w258) | `fia-analyzer` | For messages that are only text, after a submit, a timer or something awaited. |
 | [P301](#p301) | `fia-analyzer` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -933,6 +939,12 @@ setTimeout(() => {
 
 **A role or ARIA attribute doesn't exist, or has a value it doesn't accept** (WCAG 4.1.2): `role="buton"`, `aria-labeledby` (the attribute is `aria-labelledby`), `aria-pressed="yes"`. Fia's ARIA types reject these at compile time; the warning catches markup that crossed the type checker. Prefer the native element to an ARIA role wherever one exists.
 
+A value outside its range is reported too: `ariaValueNow` must be between `ariaValueMin` and `ariaValueMax`, which are 0 and 100 when a progress bar, meter or slider doesn't set them.
+
+```ts
+div({ role: "progressbar", ariaLabel: "Upload", ariaValueNow: 150, ariaValueMax: 200 });
+```
+
 ### W216
 
 **A role is missing a state it requires** (WCAG 4.1.2), such as `role="checkbox"` without `aria-checked`, `role="slider"` without `aria-valuenow`, or `role="heading"` without `aria-level`. Add the state and keep it in sync, or use the native element, which manages it for you:
@@ -1409,3 +1421,93 @@ div({ tabIndex: 0, role: "group", ariaLabel: "Terms", style: { overflow: "auto",
 ```
 
 A box with a link, a button or a field in it passes: focus moves into it, and it scrolls. `fia-analyzer` reports a box whose own `style` has both a height and an `overflow` of `auto` or `scroll`. The audit measures the page and reports only boxes with something to scroll, so what it finds can depend on the size of the window.
+
+### W253
+
+**A control turns something on and off, and doesn't say which it is** (WCAG 4.1.2). People who see the page see the panel open or the button change colour. A screen reader says only what the button tells it. Pass the same signal to the attribute that fits:
+
+- `ariaExpanded` when the button shows and hides something
+- `ariaPressed` when it is a setting that is on or off
+- `ariaChecked` for `role: "switch"`
+
+```ts
+const open = $(Mut(false));
+button("Filters", () => { open.value = !open.value; }); // ❌ W253: open or closed?
+Show(open, () => p("Filters"));
+```
+
+```ts
+const open = $(Mut(false));
+button("Filters", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
+Show(open, () => p("Filters"));
+```
+
+It is also reported when the attribute is there but never changes, or says the opposite of what is shown. A button whose name says what it does next ("Show filters", then "Hide filters") needs no attribute.
+
+### W254
+
+**ARIA says the opposite of what the element does** (WCAG 4.1.2). ARIA changes what screen readers say and nothing else. A button with `ariaDisabled: true` is announced as disabled and still works when it is pressed, so its handler must return early. And `required: true` with `ariaRequired: "false"` says two things at once: leave the ARIA attribute out, because the native one says it already.
+
+```ts
+declare function pay(): void; // @hide
+const ready = $(Mut(false));
+button("Pay", { disabled: $(() => !ready.value), onclick: pay }); // can't be pressed, or reached with Tab
+button("Pay", { // can be reached, so people can find out why it doesn't work yet
+  ariaDisabled: $(() => !ready.value),
+  onclick: () => { if (ready.value) pay(); },
+});
+```
+
+### W255
+
+**A button is gone once it is pressed, and focus with it** (WCAG 2.4.3). When the element that has focus leaves the page, focus goes back to the page itself. People who use a keyboard or a screen reader lose their place and may have to start from the top. Move focus to what takes the button's place:
+
+```ts
+const editing = $(Mut(false));
+Show(editing, {
+  then: () => {
+    label("Name", { htmlFor: "name" });
+    const field = input({ id: "name", type: "text", autocomplete: "name" });
+    queueMicrotask(() => field.focus());
+  },
+  else: () => { button("Edit", () => { editing.value = true; }); },
+});
+```
+
+When something closes, focus belongs on what opened it. A `dialog()` opened with `showModal()` does that by itself.
+
+### W256
+
+**A dialog opens without what `showModal()` does** (WCAG 2.4.3). `role: "dialog"` with `ariaModal: "true"` only says that it is a modal dialog. Focus stays on the page behind it, and Escape does nothing, until you write both. The `open` attribute of a `dialog()` has the same gap. `showModal()` moves focus in, keeps it there, closes on Escape, and gives focus back:
+
+```ts
+const sure = dialog({ ariaLabelledBy: "sure" }, () => {
+  h2("Delete the file?", { id: "sure" });
+  button("Cancel", () => { sure.close(); });
+});
+button("Delete", () => { sure.showModal(); });
+```
+
+### W257
+
+**A field and its error don't know of each other** (WCAG 3.3.1). Someone who tabs back to a field hears its label and whether it is wrong, and nothing else on the page. Two attributes tell them the rest: `ariaInvalid` says that it is wrong, and `ariaDescribedBy` reads the error out with the field.
+
+```ts
+const failed = $(Mut(false));
+label("Email", { htmlFor: "email" });
+input({ id: "email", type: "email", autocomplete: "email", ariaInvalid: failed, ariaDescribedBy: $(() => (failed.value ? "email-error" : undefined)) });
+Show(failed, () => p("Enter an email like ana@example.org", { id: "email-error", role: "alert" }));
+```
+
+### W258
+
+**A message comes up and nothing reads it out** (WCAG 4.1.3). "Saved", "12 results" and "Name is required" are for people to notice without going to look for them. Screen readers read out changes inside an element with `role: "status"`, or `role: "alert"` for something urgent, and it must be on the page before its text is. So render it always, and put the `Show` inside:
+
+```ts
+declare function save(): Promise<void>; // @hide
+const saved = $(Mut(false));
+button("Save", async () => { await save(); saved.value = true; });
+div({ role: "status" }, () => { Show(saved, () => p("Saved")); });
+```
+
+It is reported for a message that is only text and comes up after a form is sent, or after something was waited for, and for a `status` that is added together with its text. It isn't reported when the component moves focus, because people then hear what focus lands on.

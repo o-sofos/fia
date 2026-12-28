@@ -160,11 +160,11 @@ export function Flashes() { style("@keyframes f { 50% { background: #fff } } .x 
 export function SkipToNothing() { html({ lang: "en" }, () => { head(() => { title("Shop"); }); body(() => { a("#content", "Skip to content"); main(() => { h1("Shop"); }); }); }); }
 /** 2.4.2 A title every page could have · gap: review */
 export function VagueTitle() { html({ lang: "en" }, () => { head(() => { title("Home"); }); body(() => { main(() => { h1("Shop"); }); }); }); }
-/** 2.4.3 A pressed button takes itself away, and focus with it · gap: state */
+/** 2.4.3 A pressed button takes itself away, and focus with it · W255 */
 export function LostFocus() { Show(() => !open.value, { then: () => { button("Edit", () => { open.value = true; }); }, else: () => { p("Editing"); } }); }
-/** 2.4.3 A dialog that never takes focus, and Escape doesn't close · gap: state */
+/** 2.4.3 A dialog that never takes focus, and Escape doesn't close · W256 */
 export function HomemadeDialog() { button("Open", () => { open.value = true; }); Show(open, () => { div({ role: "dialog", ariaModal: "true", ariaLabel: "Confirm" }, () => { p("Sure?"); button("Yes", () => { open.value = false; }); }); }); }
-/** 2.4.3 A dialog opened with its attribute, so it isn't modal · gap: state */
+/** 2.4.3 A dialog opened with its attribute, so it isn't modal · W256 */
 export function DialogByAttribute() { button("Open", () => { open.value = true; }); dialog({ open, ariaLabel: "Confirm" }, () => { p("Sure?"); button("Yes", () => { open.value = false; }); }); }
 /** 2.4.3 Another view, and nothing says so · gap: state */
 export function SilentRoute() { nav(() => { button("Home", () => { index.value = 0; }); button("About", () => { index.value = 1; }); }); Match(() => index.value, { 0: () => { h1("Home"); }, _: () => { h1("About"); } }); }
@@ -199,9 +199,9 @@ export function FocusLeaves() { label("City", { htmlFor: "leave" }); input({ id:
 export function ChoiceLeaves() { label("Country", { htmlFor: "go" }); select({ id: "go", onchange: (e) => { location.href = `/${e.currentTarget.value}`; } }, () => { option("Greece", { value: "gr" }); option("France", { value: "fr" }); }); }
 /** 3.2.2 A tick sends the form · gap: handlers */
 export function TickSends() { form({ onsubmit: (e) => { e.preventDefault(); save(); } }, () => { label(() => { input({ type: "checkbox", onchange: (e) => { e.currentTarget.form?.requestSubmit(); } }); span("I agree"); }); }); }
-/** 3.3.1 An error its field doesn't point at · gap: state */
+/** 3.3.1 An error its field doesn't point at · W257 */
 export function LooseError() { label("Email", { htmlFor: "loose" }); input({ id: "loose", type: "email", autocomplete: "email", ariaInvalid: open }); Show(open, () => { p("Enter a valid email", { role: "alert" }); }); }
-/** 3.3.1 An error, and a field that never says it is wrong · gap: state */
+/** 3.3.1 An error, and a field that never says it is wrong · W257 */
 export function NeverInvalid() { label("Email", { htmlFor: "never" }); input({ id: "never", type: "email", autocomplete: "email", ariaDescribedBy: "never-err" }); p($(() => (open.value ? "Enter a valid email" : "")), { id: "never-err", role: "alert" }); }
 /** 3.3.2 A star says it is required, the field doesn't · gap: review */
 export function StarOnly() { label("Name *", { htmlFor: "star" }); input({ id: "star", type: "text", autocomplete: "name" }); }
@@ -212,21 +212,21 @@ export function NoPasswordManager() { label("Password", { htmlFor: "manager" });
 
 // ── 4.1: what assistive technology is told ───────────────────────────────────
 
-/** 4.1.2 A button opens a panel and doesn't say so · gap: state */
+/** 4.1.2 A button opens a panel and doesn't say so · W253 */
 export function NoExpanded() { button("Filters", () => { open.value = !open.value; }); Show(open, () => { p("Filter panel"); }); }
-/** 4.1.2 ariaExpanded never changes · gap: state */
+/** 4.1.2 ariaExpanded never changes · W253 */
 export function ExpandedNeverChanges() { button("Filters", { ariaExpanded: "false", onclick: () => { open.value = !open.value; } }); Show(open, () => { p("Filter panel"); }); }
-/** 4.1.2 ariaExpanded the wrong way round · gap: state */
+/** 4.1.2 ariaExpanded the wrong way round · W253 */
 export function ExpandedInverted() { button("Filters", { ariaExpanded: $(() => !open.value), onclick: () => { open.value = !open.value; } }); Show(open, () => { p("Filter panel"); }); }
-/** 4.1.2 Only a class says it is on · gap: state */
+/** 4.1.2 Only a class says it is on · W253 */
 export function PressedByClass() { button("Bold", { class: $(() => (open.value ? "on" : "")), onclick: () => { open.value = !open.value; } }); }
-/** 4.1.2 A switch that is always off · gap: state */
+/** 4.1.2 A switch that is always off · W253 */
 export function SwitchNeverChanges() { button("Dark mode", { role: "switch", ariaChecked: "false", onclick: () => { open.value = !open.value; } }); }
-/** 4.1.2 ariaDisabled, and it still acts · gap: state */
+/** 4.1.2 ariaDisabled, and it still acts · W254 */
 export function DisabledStillActs() { button("Pay", { ariaDisabled: "true", onclick: save }); }
-/** 4.1.2 A native attribute and ARIA disagree · gap: state */
+/** 4.1.2 A native attribute and ARIA disagree · W254 */
 export function RequiredOrNot() { label("Name", { htmlFor: "req" }); input({ id: "req", type: "text", autocomplete: "name", required: true, ariaRequired: "false" }); }
-/** 4.1.2 A value past its maximum · gap: state */
+/** 4.1.2 A value past its maximum · W215 */
 export function PastItsMaximum() { div({ role: "progressbar", ariaLabel: "Upload", ariaValueNow: 150, ariaValueMin: 0, ariaValueMax: 100 }); }
 /** 4.1.2 A role ARIA has withdrawn · W236 */
 export function OldRole() { ul({ role: "directory" }, () => { li("a"); }); }
@@ -236,11 +236,11 @@ export function NoneWithFocus() { ul({ role: "none", tabIndex: 0 }, () => { li("
 export function EmptySummary() { details(() => { summary(() => { svg({ ariaHidden: true }); }); p("Hidden text"); }); }
 /** 4.1.2 Two frames with one title · gap: review */
 export function SameFrames() { iframe({ src: "/a", title: "Map" }); iframe({ src: "/b", title: "Map" }); }
-/** 4.1.3 A status added together with its text · gap: state */
+/** 4.1.3 A status added together with its text · W258 */
 export function LateStatus() { Show(open, () => { p("Saved", { role: "status" }); }); }
-/** 4.1.3 Results nobody announces · gap: state */
+/** 4.1.3 Results nobody announces · W258 */
 export function SilentResults() { button("Search", () => { void fetch("/s").then(() => { open.value = true; }); }); Show(open, () => { p("12 results"); }); }
-/** 4.1.3 An error nobody announces · gap: state */
+/** 4.1.3 An error nobody announces · W258 */
 export function SilentError() { form({ onsubmit: (e) => { e.preventDefault(); open.value = true; } }, () => { label("Name", { htmlFor: "silent" }); input({ id: "silent", type: "text", autocomplete: "name" }); button("Send", { type: "submit" }); }); Show(open, () => { p("Name is required"); }); }
 /** 1.1.1 Markup in a string · gap: unseen */
 export function InnerHtml() { const box = div(); box.innerHTML = "<img src=x>"; }

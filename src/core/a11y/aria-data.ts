@@ -357,3 +357,17 @@ export function validAutofill(autocomplete: string): boolean {
   const field = tokens.pop();
   return field !== undefined && AUTOFILL.has(field) && tokens.every((t) => t.startsWith("section-") || AUTOFILL_PREFIX.has(t));
 }
+
+/** Ranges ARIA gives a role when the element doesn't. */
+const RANGES: Readonly<Record<string, readonly [number, number]>> = { slider: [0, 100], scrollbar: [0, 100], progressbar: [0, 100], meter: [0, 100] };
+
+/** What is wrong with an element's `aria-valuenow`, for a message; undefined when nothing is. */
+export function outOfRange(read: (name: string) => string | undefined, role: string): string | undefined {
+  const number = (name: string): number | undefined => { const t = read(name)?.trim(); return t === undefined || t === "" || Number.isNaN(Number(t)) ? undefined : Number(t); };
+  const [now, min = RANGES[role]?.[0], max = RANGES[role]?.[1]] = [number("aria-valuenow"), number("aria-valuemin"), number("aria-valuemax")];
+  if (min !== undefined && max !== undefined && min > max) return `a range from ${min} to ${max}, which has nothing in it: ariaValueMin must be the smaller one`;
+  if (now === undefined) return undefined;
+  if (max !== undefined && now > max) return `ariaValueNow ${now}, which is more than its maximum, ${max}. Set ariaValueMax, or scale the value`;
+  if (min !== undefined && now < min) return `ariaValueNow ${now}, which is less than its minimum, ${min}. Set ariaValueMin, or scale the value`;
+  return undefined;
+}

@@ -763,4 +763,16 @@ describe("audit: gaps axe-core covers", () => {
     expect(box("", '<a href="/a">Order 1</a>')).toEqual([]);
     expect(box("", "<p>Short</p>", 100)).toEqual([]);
   });
+
+  test("W215: a value outside its range", () => {
+    expect(page('<div role="progressbar" aria-label="Upload" aria-valuenow="150"></div>')).toEqual(["W215"]);
+    expect(page('<div role="meter" aria-label="Disk" aria-valuenow="-1" aria-valuemin="0" aria-valuemax="10"></div>')).toEqual(["W215"]);
+    expect(page('<div role="progressbar" aria-label="Upload" aria-valuenow="150" aria-valuemax="200"></div>')).toEqual([]);
+  });
+
+  test("W254: ARIA that contradicts the element", () => {
+    expect(page('<label>Name <input required aria-required="false"></label>')).toEqual(["W254"]);
+    expect(page('<label>Name <input readonly aria-readonly="false"></label>')).toEqual(["W254"]);
+    expect(page('<label>Name <input required aria-required="true"></label><label>City <input aria-required="false"></label>')).toEqual([]);
+  });
 });

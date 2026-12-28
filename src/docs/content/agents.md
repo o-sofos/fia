@@ -125,7 +125,14 @@ is the click handler — use `button(props, () => ...)` for child elements.
   them (`W238`), `ariaLabel` only on elements that can be named, so not a plain
   `div` or `span` (`W237`), and every id you point at exists (`W217`) and is
   unique, also in lists (`W214`). Links go somewhere: no `href: "#"` (`W242`).
-- A page has one `main`, one `h1` and a `title` (`W231`, `W234`, `W209`), and its content is in `main`, `header`, `nav`, `aside` or `footer` (`W250`). Use `role: "status"` for live updates.
+- A page has one `main`, one `h1` and a `title` (`W231`, `W234`, `W209`), and its content is in `main`, `header`, `nav`, `aside` or `footer` (`W250`).
+- Tell screen readers what a click changes. A button that shows and hides
+  something has `ariaExpanded: open` and an on/off setting `ariaPressed`
+  (`W253`). Use `dialog()` with `showModal()` (`W256`). When a pressed button
+  goes away, focus what replaces it (`W255`). A wrong field has `ariaInvalid`,
+  and `ariaDescribedBy` pointing at its error (`W257`). Put messages in a
+  `role: "status"` (or `"alert"`) element that is always rendered, with the
+  `Show` inside it (`W258`).
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).

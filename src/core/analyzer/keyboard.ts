@@ -163,7 +163,7 @@ export class Handlers {
 }
 
 /** The event a handler is run with. */
-function scenario(type: string, start: Place | "page", at: Place | undefined, key: string | undefined): Scenario {
+export function scenario(type: string, start: Place | "page", at: Place | undefined, key: string | undefined): Scenario {
   const spotted = (p: Place): Spotted => ({ el: p.el, ancestors: p.ancestors });
   const outermost = start !== "page" ? start.ancestors[start.ancestors.length - 1] ?? start.el : undefined;
   const whole = outermost !== undefined && isTag(outermost, "body", "html");
@@ -218,9 +218,8 @@ function pressable(el: RenderElement): RenderElement | undefined {
 }
 
 /** Check the pointer handlers and widgets of one tree. */
-export function keyboard(places: readonly Place[], names: Names, interpreter: Interpreter, found: Finding[]): void {
+export function keyboard(places: readonly Place[], names: Names, interpreter: Interpreter, found: Finding[], handlers = new Handlers(places, interpreter)): void {
   const page = [...interpreter.pageListeners];
-  const handlers = new Handlers(places, interpreter);
   const { listeners } = handlers;
   const veiled = (p: Place): boolean => [p.el, ...p.ancestors].some((e) => hidden(e) === true || present(e, "inert") === true || e.tag === "html:template");
   const live = places.filter((p) => !veiled(p));
@@ -594,7 +593,8 @@ function elsewhere(interpreter: Interpreter): readonly Trace[] {
   return known;
 }
 
-function globalKeys(interpreter: Interpreter, of?: TreeFile): { readonly type: string; readonly handler: Closure; readonly call: TsNode }[] {
+/** The key handlers on `document` and `window`, in one file or in the project. */
+export function globalKeys(interpreter: Interpreter, of?: TreeFile): { readonly type: string; readonly handler: Closure; readonly call: TsNode }[] {
   return [...(of !== undefined ? [of] : interpreter.files.values())].flatMap((file) => file.globalListeners.flatMap((g) => {
     const [, arg] = g.call.arguments;
     return g.does === "add" && g.type !== undefined && KEYS.has(g.type) && arg !== undefined ? interpreter.handlerAt(file, arg).map((handler) => ({ type: g.type!, handler, call: g.call })) : [];

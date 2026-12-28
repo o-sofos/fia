@@ -45,6 +45,7 @@ const active = $(Mut(false));
 button({
   textContent: "Toggle",
   class: { btn: true, active },
+  ariaPressed: active,
   onclick: () => (active.value = !active.value),
 });
 ```

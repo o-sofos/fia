@@ -45,6 +45,7 @@ import {
   isCaptions,
   isSkipLink,
   isTransparent,
+  outOfRange,
   ownsOf,
   poorAlt,
   refreshDelay,
@@ -787,6 +788,8 @@ const RULES: readonly RuleDef[] = [
             ctx.report(el, `has ${name}="${q(v)}", which must be a number.`);
           }
         }
+        const out = outOfRange((name) => attr(el, name) ?? undefined, roleOf(el));
+        if (out !== undefined) ctx.report(el, `has ${out}.`);
       }
     },
   },
@@ -1256,6 +1259,17 @@ const RULES: readonly RuleDef[] = [
         if ([...el.querySelectorAll("*")].some((c) => tabbable(c) && ctx.exposed(c))) return;
         ctx.report(el, 'scrolls, but nothing in it takes focus, and not every browser lets people get to it with a keyboard. Let it take focus and give it a name: tabIndex: 0, role: "group", ariaLabel: "Order history".');
       });
+    },
+  },
+  {
+    code: "W254", id: "aria-conflict", wcag: "4.1.2", level: "A",
+    title: "ARIA doesn't contradict the element",
+    check(ctx) {
+      for (const name of ["required", "disabled", "readonly"]) {
+        each(ctx, (el) => has(el, name) && attr(el, `aria-${name}`)?.trim().toLowerCase() === "false" && ["input", "select", "textarea", "button", "fieldset"].includes(tag(el)), (el) => {
+          ctx.report(el, `has ${name} and aria-${name}="false", which say the opposite, so screen readers disagree about it. Remove aria-${name}: ${name} says it already.`);
+        });
+      }
     },
   },
 ];

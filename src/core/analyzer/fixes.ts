@@ -61,6 +61,8 @@ export type Hint =
   | { readonly kind: "after" | "before"; readonly el: RenderElement }
   /** Give a prop another value; `value` is source text. */
   | { readonly kind: "set"; readonly attr: string; readonly value: string; readonly placeholder?: string; readonly title?: string }
+  /** Tell a state with a prop the element doesn't have yet; `value` is source text. */
+  | { readonly kind: "tell"; readonly attr: string; readonly value: string }
   /** Take a prop away; `why` it does nothing. */
   | { readonly kind: "drop"; readonly attr: string; readonly why?: string }
   /** Give another event the handler of `attr`. */
@@ -224,6 +226,7 @@ function hinted(f: Finding, h: Hint, w: Writer): readonly CheckFix[] {
     case "gone": return fix(`Remove it: ${h.why}`, "needs-input", w.without(at.call));
     case "arrows": return fix("Move focus with the arrow keys", "needs-input", w.arrows(at, h.role, h.next, h.previous));
     case "set": return fix(h.title ?? `Use ${propOf(h.attr)}: ${h.value}`, "needs-input", w.set(at, h.attr, h.value, h.placeholder));
+    case "tell": return fix(`Add ${propOf(h.attr)}: ${h.value}`, "needs-input", w.prop(at, { title: "", applicability: "needs-input", add: [[propOf(h.attr), h.value]] }));
     case "drop": return fix(`Remove ${propOf(h.attr)}${h.why !== undefined ? `, ${h.why}` : ""}`, "needs-input", w.prop(at, drop(h.attr, "needs-input")));
     case "also": return fix(`Do the same in ${h.on}`, "needs-input", w.also(at, h.attr, h.on));
     case "event": return fix(`Use ${h.to}, which a keyboard fires too`, "needs-input", w.prop(at, { title: "", applicability: "needs-input", rename: h.attr, to: h.to }));

@@ -84,8 +84,8 @@ export type Value =
   | { readonly k: "obj"; readonly props: ReadonlyMap<string, PropValue>; readonly open: boolean }
   /** An array; each item is one of `items`' values. `single`: it has one item at most. */
   | { readonly k: "arr"; readonly item: Value; readonly single?: boolean }
-  /** A signal of a value. */
-  | { readonly k: "sig"; readonly of: Value; readonly writable: boolean }
+  /** A signal of a value. `by`: the function that computes it, and its `$()` call. */
+  | { readonly k: "sig"; readonly of: Value; readonly writable: boolean; readonly by?: { readonly fn: Closure; readonly call: CallNode } }
   /** An element the page renders. */
   | { readonly k: "el"; readonly el: RenderElement }
   /** The event a handler is running with. */
@@ -248,6 +248,29 @@ export interface Act {
   readonly optional: boolean;
 }
 
+/** A signal, or a property of a store: what a handler's `write` changes. */
+export type Changed = Pick<Act, "on" | "prop" | "key">;
+
+/** A value to take a signal to have, while an expression or a handler runs. */
+export interface Given extends Changed {
+  readonly value: Value;
+}
+
+/** What {@link Interpreter.valueWhen} gives. */
+export interface ValueWhen {
+  readonly value: Value;
+  /** Whether it reads the signal. */
+  readonly used: boolean;
+}
+
+/** What decides which branch of a `Show` or `Match` is there. */
+export interface When {
+  readonly value: Value;
+  readonly frame: Frame | undefined;
+  /** For each branch: whether the value is truthy, or which one it is; `"_"` for any other. */
+  readonly is: readonly (boolean | string)[];
+}
+
 /** What a handler does in a {@link Scenario}. */
 export interface Trace {
   readonly steps: HandlerStep[];
@@ -268,9 +291,9 @@ export interface Trace {
 }
 
 /** Exactly one of several branches: `if`/`else`, `Match`, `Show` with `else`. */
-export interface RenderBranches { readonly kind: "alt"; readonly branches: readonly (readonly RenderNode[])[] }
+export interface RenderBranches { readonly kind: "alt"; readonly branches: readonly (readonly RenderNode[])[]; readonly when?: When }
 /** Content that may not be there: an `if` without `else`, `Show` with one branch. */
-export interface RenderOptional { readonly kind: "opt"; readonly body: readonly RenderNode[] }
+export interface RenderOptional { readonly kind: "opt"; readonly body: readonly RenderNode[]; readonly when?: When }
 /** Content rendered any number of times: `Each`, `.map()`, a loop. */
 export interface RenderRepeat { readonly kind: "repeat"; readonly body: readonly RenderNode[]; /** Whether it is once at most: its list has one item. */ readonly single?: boolean }
 /**
@@ -488,6 +511,8 @@ export class Interpreter {
   /** What the handler being run does, and the event it runs with. */
   private tracing: Trace | undefined;
   private scenario: Scenario | undefined;
+  /** What a signal is taken to be, and whether it was read. */
+  private given: { readonly state: Changed; value: Value; used: boolean } | undefined;
   /** Functions the handler being run went through: their variables are its own. */
   private own = new Set<TsNode>();
   /** How often a true-or-false state of the app was read. */
@@ -540,8 +565,29 @@ export class Interpreter {
     return this.play(handler, undefined, undefined).steps;
   }
 
-  /** Run a handler with the event a scenario describes, or with any. `frame`: the component run its element is in. */
-  play(handler: Closure, scenario: Scenario | undefined, frame: Frame | undefined): Trace {
+  /** Run a handler with the event a scenario describes, or with any. `frame`: the component run its element is in. `given`: what a signal is before it. */
+  play(handler: Closure, scenario: Scenario | undefined, frame: Frame | undefined, given?: Given): Trace {
+    return this.aside(scenario, frame, given, () => {
+      this.run(handler, [{ k: "event" }], []);
+      if (handler.node.body === undefined) this.declared(handler, handler.node, handler.file, undefined, undefined);
+    }).trace;
+  }
+
+  /** What a value is when a signal has the value `given` says. `at`: where it is written, when it may be the signal itself. */
+  valueWhen(value: Value, at: { readonly node: TsNode; readonly file: TreeFile } | undefined, frame: Frame | undefined, given: Given): ValueWhen {
+    let result = value;
+    const { used } = this.aside({ type: "", ask: () => undefined }, frame, given, () => {
+      if (value.k === "sig") result = this.assumed(value, "value", at?.file, at?.node) ?? value.of;
+      else if (value.k === "fn") result = this.run(value.fn, [], []);
+    });
+    return { value: result, used };
+  }
+
+  /** The type of a place a handler writes to, as a value. */
+  typeAt(file: TreeFile, node: TsNode): Value { return file.types.get(node) ?? UNKNOWN; }
+
+  /** Run something apart from rendering, and note what it does. */
+  private aside(scenario: Scenario | undefined, frame: Frame | undefined, given: Given | undefined, body: () => void): { readonly trace: Trace; readonly used: boolean } {
     const visited = new Set(this.visited);
     const executed = new Set(this.executed);
     const trace: Trace = { steps: [], acts: [], keys: new Set(), found: [], listens: [], target: false, raw: false, coordinates: false, lost: false };
@@ -550,8 +596,10 @@ export class Interpreter {
     this.scenario = scenario;
     this.own = new Set();
     this.frame = frame;
-    this.run(handler, [{ k: "event" }], []);
-    if (handler.node.body === undefined) this.declared(handler, handler.node, handler.file, undefined, undefined);
+    const assumed = given !== undefined ? { state: given, value: given.value, used: false } : undefined;
+    this.given = assumed;
+    body();
+    this.given = undefined;
     this.frame = undefined;
     this.tracing = undefined;
     this.scenario = undefined;
@@ -559,7 +607,20 @@ export class Interpreter {
     for (const v of visited) this.visited.add(v);
     this.executed.clear();
     for (const v of executed) this.executed.add(v);
-    return trace;
+    return { trace, used: assumed?.used === true };
+  }
+
+  /** What reading `object.prop` gives while a signal is taken to have a value: that value, or what is computed from it. */
+  private assumed(object: Value, prop: string, file: TreeFile | undefined, node: TsNode | undefined): Value | undefined {
+    const { given } = this;
+    if (given === undefined) return undefined;
+    const { state } = given;
+    if (object.k === "sig" && prop !== "value") return undefined;
+    if ((object.k === "sig" && object === state.on) || (state.key !== "" && file !== undefined && node !== undefined && (object.k === "sig" || prop === state.prop) && this.origin(file, node, this.frame).key === state.key)) {
+      given.used = true;
+      return given.value;
+    }
+    return object.k === "sig" && object.by !== undefined ? this.guarded(object.by.fn, [], object.by.call, object.by.fn.file, [], undefined) : undefined;
   }
 
   /** The function an expression outside any running component is, if it is one. */
@@ -810,11 +871,12 @@ export class Interpreter {
     out.push(node);
   }
 
-  private pushBranches(out: RenderNode[], branches: readonly (readonly RenderNode[])[]): void {
+  /** `when`: what decides between them, given the one branch that renders something, or undefined when several do. */
+  private pushBranches(out: RenderNode[], branches: readonly (readonly RenderNode[])[], when?: (only: number | undefined) => When): void {
     const full = branches.filter((b) => b.length > 0);
     if (full.length === 0) return;
-    if (full.length === 1 && branches.length === 2) out.push({ kind: "opt", body: full[0]! });
-    else out.push({ kind: "alt", branches });
+    if (full.length === 1 && branches.length === 2) out.push({ kind: "opt", body: full[0]!, ...(when !== undefined ? { when: when(branches.indexOf(full[0]!)) } : {}) });
+    else out.push({ kind: "alt", branches, ...(when !== undefined ? { when: when(undefined) } : {}) });
   }
 
   // ── Names ──────────────────────────────────────────────────────────────────
@@ -982,11 +1044,13 @@ export class Interpreter {
     const d = decl as BindingNode;
     let value: Value = UNKNOWN;
     if (decl.kind === this.K.VariableDeclaration && d.initializer !== undefined && decl.parent !== undefined && this.isConst(file, decl.parent)) {
-      const { frame, tracing } = this;
+      const { frame, tracing, given } = this;
       this.tracing = undefined;
+      this.given = undefined;
       value = this.eval(file, d.initializer, new Env(undefined), []);
       this.frame = frame;
       this.tracing = tracing;
+      this.given = given;
     }
     if (value.k === "?" && d.name !== undefined) value = this.refine(file, d.name, value);
     this.statics.set(decl, value);
@@ -1045,7 +1109,7 @@ export class Interpreter {
         const a = node as AccessNode;
         const object = this.eval(file, a.expression, env, out);
         const name = a.name.getText(file.file);
-        const v = this.refine(file, node, this.property(object, name));
+        const v = this.assumed(object, name, file, node) ?? this.refine(file, node, this.property(object, name));
         if (this.tracing !== undefined && object.k !== "event" && object.k !== "dom" && object.k !== "el" && isSwitch(v) && !DOM_STATE.has(name)) this.switches++;
         return v;
       }
@@ -1236,6 +1300,7 @@ export class Interpreter {
 
   private act(kind: Act["kind"], node: TsNode, file: TreeFile, target: Origin, on: Value | undefined, prop: string, value: Value | undefined, from?: TsNode): void {
     if (this.tracing === undefined) return;
+    if (kind === "write" && this.given !== undefined && value !== undefined && this.sure && !this.optional && target.key !== "" && target.key === this.given.state.key) this.given.value = value;
     const made = value?.k === "str" ? value.made : undefined;
     const source = made !== undefined ? this.origin(made.file, made.node, made.frame).key : from !== undefined && from.kind !== this.K.SpreadElement ? this.origin(file, from, this.frame).key : undefined;
     this.tracing.acts.push({ kind, key: target.key, on, prop, value, source, node, file, fromCaller: target.fromCaller, optional: this.optional });
@@ -1682,6 +1747,7 @@ export class Interpreter {
     const receiver = callee.kind === K.PropertyAccessExpression ? this.eval(file, (callee as AccessNode).expression, env, out) : undefined;
     const lib = file.libOf.get(call);
     if (lib !== undefined) return this.library(file, call, lib, receiver, args(), out, env);
+    if (receiver?.k === "sig" && (callee as AccessNode).name.getText(file.file) === "peek") return this.assumed(receiver, "value", file, (callee as AccessNode).expression) ?? receiver.of;
     const target = receiver !== undefined ? this.property(receiver, (callee as AccessNode).name.getText(file.file)) : this.eval(file, callee, env, out);
     if (target.k === "host") {
       const before = this.late;
@@ -1693,7 +1759,7 @@ export class Interpreter {
     if (target.k === "?" && target.unmounts !== undefined) this.remove(target.unmounts);
     // Calling a signal reads it
     if (target.k === "sig") {
-      if (call.arguments.length === 0) return target.of;
+      if (call.arguments.length === 0) return this.assumed(target, "value", file, callee) ?? target.of;
       const [value] = args();
       this.act("write", call, file, this.origin(file, callee, this.frame), target, "value", value, call.arguments[0]);
       return UNDEFINED;
@@ -1941,7 +2007,7 @@ export class Interpreter {
     if (first?.k === "fn") {
       // A computed: run it for its value; it renders nothing
       const of = this.guarded(first.fn, [], call, file, [], undefined);
-      return { k: "sig", of: of.k === "?" && typed?.k === "sig" ? typed.of : of, writable: false };
+      return { k: "sig", of: of.k === "?" && typed?.k === "sig" ? typed.of : of, writable: false, by: { fn: first.fn, call } };
     }
     // A signal is its own value, even when others have its type
     if (typed?.k === "sig") return typed.writable || first === undefined ? { ...typed } : { ...typed, of: first };
@@ -2116,7 +2182,8 @@ export class Interpreter {
         this.callback(last.props.get("then")?.value, [passed], call, file, then);
         this.callback(last.props.get("else")?.value, [when], call, file, otherwise);
       } else this.callback(last, [passed], call, file, then);
-      this.pushBranches(out, [then, otherwise]);
+      const value = args[0];
+      this.pushBranches(out, [then, otherwise], value !== undefined ? (branch) => ({ value, frame: this.frame, is: branch === undefined ? [true, false] : [branch === 0] }) : undefined);
       return UNDEFINED;
     }
     // Match: one case, always (its types make it exhaustive)
@@ -2129,7 +2196,7 @@ export class Interpreter {
         branches.push(branch);
       }
     }
-    if (branches.some((b) => b.length > 0)) out.push({ kind: "alt", branches });
+    if (branches.some((b) => b.length > 0)) out.push({ kind: "alt", branches, ...(args[0] !== undefined && last?.k === "obj" ? { when: { value: args[0], frame: this.frame, is: [...last.props.keys()] } } : {}) });
     return { k: "sig", of: oneOf(values), writable: false };
   }
 
