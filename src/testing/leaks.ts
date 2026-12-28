@@ -61,10 +61,26 @@ function userStack(): string {
  *
  * @example
  * ```ts
+ * import { trackLeaks, render } from "@fia/core/testing";
+ * import { button } from "fia";
+ *
  * const tracker = trackLeaks();
- * const view = render(() => Counter());
+ * const view = render(() => button("Save", () => {}));
  * view.dispose();
  * tracker.expectNone(); // throws, with creation stacks, if anything leaked
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { trackLeaks, render } from "@fia/core/testing";
+ * import { $, Mut, p } from "fia";
+ *
+ * const count = $(Mut(0)); // long-lived state is created before tracking starts
+ * const leaks = trackLeaks({ stacks: false }); // no creation stacks: faster
+ * const view = render(() => p($(() => `Count: ${count.value}`)));
+ * view.dispose();
+ * console.log(`${leaks.created} nodes recorded, ${leaks.leaked().length} still subscribed`);
+ * leaks.stop();
  * ```
  */
 export function trackLeaks(options: { stacks?: boolean } = {}): LeakTracker {
@@ -116,8 +132,26 @@ export function trackLeaks(options: { stacks?: boolean } = {}): LeakTracker {
  *
  * @example
  * ```ts
+ * import { expectNoLeaks, render, fire, nextFrame } from "@fia/core/testing";
+ * import { $, Mut, button } from "fia";
+ *
+ * await expectNoLeaks(async () => {
+ *   const count = $(Mut(0));
+ *   const view = render(() => button($(() => `Clicked ${count.value}`), () => count.value++));
+ *   fire.click(view.get("button"));
+ *   await nextFrame();
+ *   view.dispose(); // expectNoLeaks checks after the awaited function has torn down
+ * });
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { expectNoLeaks, render, fire } from "@fia/core/testing";
+ * import { $, Mut, button } from "fia";
+ *
  * expectNoLeaks(() => {
- *   const view = render(() => Counter());
+ *   const count = $(Mut(0));
+ *   const view = render(() => button($(() => `Clicked ${count.value}`), () => count.value++));
  *   fire.click(view.get("button"));
  *   view.dispose();
  * });

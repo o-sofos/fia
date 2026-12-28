@@ -1182,141 +1182,997 @@ function createSVGTextElement<K extends keyof SVGElementPropsMap>(
 // =============================================================================
 
 // Root & Container Elements
-/** SVG Root definition. */
+/**
+ * SVG Root definition.
+ *
+ * @example
+ * ```ts
+ * import { path, svg } from "fia/svg";
+ * svg({ ariaHidden: true, viewBox: "0 0 24 24", width: 24, height: 24 }, () => { path({ d: "M4 12h16" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { circle, svg } from "fia/svg";
+ * svg({ ariaHidden: true, viewBox: "0 0 100 100", role: "img", ariaLabel: "Dot" }, () => { circle({ cx: 50, cy: 50, r: 40 }) })
+ * ```
+ */
 export const svg: SVGElementFactory<"svg"> = /*#__PURE__*/ createSVGElement<"svg">("svg");
-/** Group container definition. */
+/**
+ * Group container definition.
+ *
+ * @example
+ * ```ts
+ * import { g, rect, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { g({ transform: "translate(10 10)" }, () => { rect({ width: 10, height: 10 }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { g, line, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { g({ fill: "none", stroke: "black", strokeWidth: 2 }, () => { line({ x1: 0, y1: 0, x2: 50, y2: 50 }) }) })
+ * ```
+ */
 export const g: SVGElementFactory<"g"> = /*#__PURE__*/ createSVGElement<"g">("g");
-/** Definitions container. */
+/**
+ * Definitions container.
+ *
+ * @example
+ * ```ts
+ * import { defs, linearGradient, stop, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { defs(() => { linearGradient({ id: "fade" }, () => { stop({ offset: "0%", stopColor: "white" }); stop({ offset: "100%", stopColor: "black" }) }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { circle, defs, svg, symbol } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { defs({ id: "shapes" }, () => { symbol({ id: "dot" }, () => { circle({ cx: 5, cy: 5, r: 5 }) }) }) })
+ * ```
+ */
 export const defs: SVGElementFactory<"defs"> = /*#__PURE__*/ createSVGElement<"defs">("defs");
-/** Symbol definition. */
+/**
+ * Symbol definition.
+ *
+ * @example
+ * ```ts
+ * import { circle, defs, symbol } from "fia/svg";
+ * defs(() => { symbol({ id: "dot", viewBox: "0 0 10 10" }, () => { circle({ cx: 5, cy: 5, r: 5 }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { path, symbol } from "fia/svg";
+ * symbol({ id: "star" }, () => { path({ d: "M0 0 L10 10" }) })
+ * ```
+ */
 export const symbol: SVGElementFactory<"symbol"> = /*#__PURE__*/ createSVGElement<"symbol">("symbol");
-/** Use element (instantiation). */
+/**
+ * Use element (instantiation).
+ *
+ * @example
+ * ```ts
+ * import { svg, use } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { use({ href: "#dot", x: 10, y: 10 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { use } from "fia/svg";
+ * use({ href: "#star", width: 24, height: 24 })
+ * ```
+ */
 export const use: SVGVoidElementFactory<"use"> = /*#__PURE__*/ createSVGVoidElement<"use">("use");
-/** Image element. */
+/**
+ * Image element.
+ *
+ * @example
+ * ```ts
+ * import { image } from "fia/svg";
+ * image({ href: "/logo.png", width: 100, height: 50 })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { image, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { image({ href: "/photo.jpg", x: 0, y: 0, width: 200, height: 120, preserveAspectRatio: "xMidYMid slice" }) })
+ * ```
+ */
 export const image: SVGVoidElementFactory<"image"> = /*#__PURE__*/ createSVGVoidElement<"image">("image");
-/** Switch conditional container. */
+/**
+ * Switch conditional container.
+ *
+ * @example
+ * ```ts
+ * import { rect, svgSwitch } from "fia/svg";
+ * svgSwitch(() => { rect({ width: 10, height: 10 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { circle, svgSwitch } from "fia/svg";
+ * svgSwitch({ class: "branch" }, () => { circle({ cx: 5, cy: 5, r: 5 }) })
+ * ```
+ */
 export const svgSwitch: SVGElementFactory<"switch"> = /*#__PURE__*/ createSVGElement<"switch">("switch");
-/** Foreign object container. */
+/**
+ * Foreign object container.
+ *
+ * @example
+ * ```ts
+ * import { div } from "fia";
+ * import { foreignObject, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { foreignObject({ x: 0, y: 0, width: 100, height: 40 }, () => { div("Inside SVG") }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { p, span } from "fia";
+ * import { foreignObject } from "fia/svg";
+ * foreignObject({ width: 120, height: 60 }, () => { p({ class: "note" }, () => { span("HTML") }) })
+ * ```
+ */
 export const foreignObject: SVGElementFactory<"foreignObject"> = /*#__PURE__*/ createSVGElement<"foreignObject">("foreignObject");
-/** Anchor link. */
+/**
+ * Anchor link.
+ *
+ * @example
+ * ```ts
+ * import { a, svg, text } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { a({ href: "/docs" }, () => { text({ x: 0, y: 14 }, "Docs") }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { a, rect } from "fia/svg";
+ * a({ href: "https://example.com", target: "_blank", ariaLabel: "Example" }, () => { rect({ width: 10, height: 10 }) })
+ * ```
+ */
 export const a: SVGElementFactory<"a"> = /*#__PURE__*/ createSVGElement<"a">("a");
-/** View definition. */
+/**
+ * View definition.
+ *
+ * @example
+ * ```ts
+ * import { view } from "fia/svg";
+ * view({ id: "zoomed", viewBox: "0 0 100 50" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { svg, view } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { view({ id: "start", viewBox: "0 0 10 10" }) })
+ * ```
+ */
 export const view: SVGVoidElementFactory<"view"> = /*#__PURE__*/ createSVGVoidElement<"view">("view");
 
 // Basic Shapes
-/** Rectangle shape. */
+/**
+ * Rectangle shape.
+ *
+ * @example
+ * ```ts
+ * import { rect } from "fia/svg";
+ * rect({ x: 10, y: 10, width: 80, height: 40, rx: 4, fill: "tomato" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { rect, svg } from "fia/svg";
+ * svg({ ariaHidden: true, viewBox: "0 0 100 100" }, () => { rect({ width: 100, height: 100, fill: "#eee" }) })
+ * ```
+ */
 export const rect: SVGVoidElementFactory<"rect"> = /*#__PURE__*/ createSVGVoidElement<"rect">("rect");
-/** Circle shape. */
+/**
+ * Circle shape.
+ *
+ * @example
+ * ```ts
+ * import { circle } from "fia/svg";
+ * circle({ cx: 50, cy: 50, r: 40, fill: "tomato" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { circle, svg } from "fia/svg";
+ * svg({ ariaHidden: true, viewBox: "0 0 100 100" }, () => { circle({ cx: 50, cy: 50, r: 40 }) })
+ * ```
+ */
 export const circle: SVGVoidElementFactory<"circle"> = /*#__PURE__*/ createSVGVoidElement<"circle">("circle");
-/** Ellipse shape. */
+/**
+ * Ellipse shape.
+ *
+ * @example
+ * ```ts
+ * import { ellipse } from "fia/svg";
+ * ellipse({ cx: 50, cy: 25, rx: 40, ry: 20 })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { ellipse, svg } from "fia/svg";
+ * svg({ ariaHidden: true, viewBox: "0 0 100 50" }, () => { ellipse({ cx: 50, cy: 25, rx: 40, ry: 20, fill: "none", stroke: "black" }) })
+ * ```
+ */
 export const ellipse: SVGVoidElementFactory<"ellipse"> = /*#__PURE__*/ createSVGVoidElement<"ellipse">("ellipse");
-/** Line shape. */
+/**
+ * Line shape.
+ *
+ * @example
+ * ```ts
+ * import { line } from "fia/svg";
+ * line({ x1: 0, y1: 0, x2: 100, y2: 100, stroke: "black" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { line, svg } from "fia/svg";
+ * svg({ ariaHidden: true, viewBox: "0 0 100 100" }, () => { line({ x1: 0, y1: 50, x2: 100, y2: 50, strokeWidth: 2, strokeDasharray: "4 2" }) })
+ * ```
+ */
 export const line: SVGVoidElementFactory<"line"> = /*#__PURE__*/ createSVGVoidElement<"line">("line");
-/** Polyline shape. */
+/**
+ * Polyline shape.
+ *
+ * @example
+ * ```ts
+ * import { polyline } from "fia/svg";
+ * polyline({ points: "0,20 20,0 40,20 60,0", fill: "none", stroke: "black" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { polyline, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { polyline({ points: "0,0 50,50 100,0" }) })
+ * ```
+ */
 export const polyline: SVGVoidElementFactory<"polyline"> = /*#__PURE__*/ createSVGVoidElement<"polyline">("polyline");
-/** Polygon shape. */
+/**
+ * Polygon shape.
+ *
+ * @example
+ * ```ts
+ * import { polygon } from "fia/svg";
+ * polygon({ points: "50,0 100,100 0,100", fill: "gold" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { polygon, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { polygon({ points: "10,10 90,10 50,90" }) })
+ * ```
+ */
 export const polygon: SVGVoidElementFactory<"polygon"> = /*#__PURE__*/ createSVGVoidElement<"polygon">("polygon");
-/** Path shape. */
+/**
+ * Path shape.
+ *
+ * @example
+ * ```ts
+ * import { path } from "fia/svg";
+ * path({ d: "M10 80 Q 52.5 10, 95 80", fill: "none", stroke: "black" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { path, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { path({ d: "M0 0 H100" }) })
+ * ```
+ */
 export const path: SVGVoidElementFactory<"path"> = /*#__PURE__*/ createSVGVoidElement<"path">("path");
 
 // Text Elements
-/** Text element. */
+/**
+ * Text element.
+ *
+ * @example
+ * ```ts
+ * import { svg, text } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { text({ x: 10, y: 20 }, "Hello") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { text } from "fia/svg";
+ * text({ x: 0, y: 14, fontSize: 12 }, "Score: 42")
+ * ```
+ */
 export const text: SVGTextElementFactory<"text"> = /*#__PURE__*/ createSVGTextElement<"text">("text");
-/** Text span element. */
+/**
+ * Text span element.
+ *
+ * @example
+ * ```ts
+ * import { text, tspan } from "fia/svg";
+ * text({ x: 0, y: 20 }, () => { tspan({ dy: "1em" }, "Second line") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { text, tspan } from "fia/svg";
+ * text({ x: 0, y: 20 }, () => { tspan({ fontWeight: "bold" }, "Bold") })
+ * ```
+ */
 export const tspan: SVGTextElementFactory<"tspan"> = /*#__PURE__*/ createSVGTextElement<"tspan">("tspan");
-/** Text path element. */
+/**
+ * Text path element.
+ *
+ * @example
+ * ```ts
+ * import { text, textPath } from "fia/svg";
+ * text({ x: 0, y: 20 }, () => { textPath({ href: "#curve" }, "Along the curve") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { textPath } from "fia/svg";
+ * textPath({ href: "#curve", startOffset: "50%" }, "Middle")
+ * ```
+ */
 export const textPath: SVGTextElementFactory<"textPath"> = /*#__PURE__*/ createSVGTextElement<"textPath">("textPath");
 
 // Gradient Elements
-/** Linear gradient definition. */
+/**
+ * Linear gradient definition.
+ *
+ * @example
+ * ```ts
+ * import { defs, linearGradient, stop } from "fia/svg";
+ * defs(() => { linearGradient({ id: "fade", x1: "0%", x2: "100%" }, () => { stop({ offset: "0%", stopColor: "white" }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { linearGradient, stop, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { linearGradient({ id: "vertical", x1: 0, y1: 0, x2: 0, y2: 1 }, () => { stop({ offset: "50%", stopColor: "red" }) }) })
+ * ```
+ */
 export const linearGradient: SVGElementFactory<"linearGradient"> = /*#__PURE__*/ createSVGElement<"linearGradient">("linearGradient");
-/** Radial gradient definition. */
+/**
+ * Radial gradient definition.
+ *
+ * @example
+ * ```ts
+ * import { defs, radialGradient, stop } from "fia/svg";
+ * defs(() => { radialGradient({ id: "glow" }, () => { stop({ offset: "0%", stopColor: "white", stopOpacity: 1 }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { radialGradient, stop, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { radialGradient({ id: "spot", cx: "50%", cy: "50%", r: "50%" }, () => { stop({ offset: "100%", stopColor: "black" }) }) })
+ * ```
+ */
 export const radialGradient: SVGElementFactory<"radialGradient"> = /*#__PURE__*/ createSVGElement<"radialGradient">("radialGradient");
-/** Gradient stop definition. */
+/**
+ * Gradient stop definition.
+ *
+ * @example
+ * ```ts
+ * import { linearGradient, stop } from "fia/svg";
+ * linearGradient({ id: "fade" }, () => { stop({ offset: "0%", stopColor: "white" }); stop({ offset: "100%", stopColor: "black" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { radialGradient, stop } from "fia/svg";
+ * radialGradient({ id: "glow" }, () => { stop({ offset: "50%", stopColor: "gold", stopOpacity: 0.5 }) })
+ * ```
+ */
 export const stop: SVGVoidElementFactory<"stop"> = /*#__PURE__*/ createSVGVoidElement<"stop">("stop");
-/** Pattern definition. */
+/**
+ * Pattern definition.
+ *
+ * @example
+ * ```ts
+ * import { circle, defs, pattern } from "fia/svg";
+ * defs(() => { pattern({ id: "dots", width: 10, height: 10, patternUnits: "userSpaceOnUse" }, () => { circle({ cx: 5, cy: 5, r: 2 }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { rect, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { rect({ width: 100, height: 100, fill: "url(#dots)" }) })
+ * ```
+ */
 export const pattern: SVGElementFactory<"pattern"> = /*#__PURE__*/ createSVGElement<"pattern">("pattern");
 
 // Clipping & Masking
-/** Clip path definition. */
+/**
+ * Clip path definition.
+ *
+ * @example
+ * ```ts
+ * import { circle, clipPath, defs } from "fia/svg";
+ * defs(() => { clipPath({ id: "round" }, () => { circle({ cx: 50, cy: 50, r: 40 }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { g, rect, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { g({ clipPath: "url(#round)" }, () => { rect({ width: 100, height: 100 }) }) })
+ * ```
+ */
 export const clipPath: SVGElementFactory<"clipPath"> = /*#__PURE__*/ createSVGElement<"clipPath">("clipPath");
-/** Mask definition. */
+/**
+ * Mask definition.
+ *
+ * @example
+ * ```ts
+ * import { rect, svg, svgMask } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { svgMask({ id: "hole" }, () => { rect({ width: 100, height: 100, fill: "white" }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { circle, svgMask } from "fia/svg";
+ * svgMask(() => { circle({ cx: 50, cy: 50, r: 20, fill: "black" }) })
+ * ```
+ */
 export const svgMask: SVGElementFactory<"mask"> = /*#__PURE__*/ createSVGElement<"mask">("mask");
-/** Marker definition. */
+/**
+ * Marker definition.
+ *
+ * @example
+ * ```ts
+ * import { defs, marker, path } from "fia/svg";
+ * defs(() => { marker({ id: "arrow", markerWidth: 10, markerHeight: 10, refX: 5, refY: 5 }, () => { path({ d: "M0 0 L10 5 L0 10 z" }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { line, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { line({ x1: 0, y1: 0, x2: 50, y2: 0, markerEnd: "url(#arrow)" }) })
+ * ```
+ */
 export const marker: SVGElementFactory<"marker"> = /*#__PURE__*/ createSVGElement<"marker">("marker");
 
 // Filter Elements
-/** Filter definition. */
+/**
+ * Filter definition.
+ *
+ * @example
+ * ```ts
+ * import { defs, feGaussianBlur, svgFilter } from "fia/svg";
+ * defs(() => { svgFilter({ id: "soft" }, () => { feGaussianBlur({ stdDeviation: 2 }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { defs, feDropShadow, svgFilter } from "fia/svg";
+ * defs(() => { svgFilter({ id: "shadow" }, () => { feDropShadow({ dx: 2, dy: 2, stdDeviation: 1 }) }) })
+ * ```
+ */
 export const svgFilter: SVGElementFactory<"filter"> = /*#__PURE__*/ createSVGElement<"filter">("filter");
-/** Blend filter. */
+/**
+ * Blend filter.
+ *
+ * @example
+ * ```ts
+ * import { feBlend, svgFilter } from "fia/svg";
+ * svgFilter(() => { feBlend({ in: "SourceGraphic", in2: "BackgroundImage", mode: "multiply" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feBlend, svgFilter } from "fia/svg";
+ * svgFilter(() => { feBlend({ in: "blur", in2: "SourceGraphic" }) })
+ * ```
+ */
 export const feBlend: SVGVoidElementFactory<"feBlend"> = /*#__PURE__*/ createSVGVoidElement<"feBlend">("feBlend");
-/** Color matrix filter. */
+/**
+ * Color matrix filter.
+ *
+ * @example
+ * ```ts
+ * import { feColorMatrix, svgFilter } from "fia/svg";
+ * svgFilter(() => { feColorMatrix({ type: "saturate", values: "0.5" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feColorMatrix, svgFilter } from "fia/svg";
+ * svgFilter(() => { feColorMatrix({ type: "hueRotate", values: "90" }) })
+ * ```
+ */
 export const feColorMatrix: SVGVoidElementFactory<"feColorMatrix"> = /*#__PURE__*/ createSVGVoidElement<"feColorMatrix">("feColorMatrix");
-/** Component transfer filter. */
+/**
+ * Component transfer filter.
+ *
+ * @example
+ * ```ts
+ * import { feComponentTransfer, feFuncA, svgFilter } from "fia/svg";
+ * svgFilter({ id: "fade" }, () => { feComponentTransfer(() => { feFuncA({ type: "linear", slope: 0.5 }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feComponentTransfer, feFuncR, svgFilter } from "fia/svg";
+ * svgFilter({ id: "contrast" }, () => { feComponentTransfer(() => { feFuncR({ type: "table", tableValues: "0 1" }) }) })
+ * ```
+ */
 export const feComponentTransfer: SVGElementFactory<"feComponentTransfer"> = /*#__PURE__*/ createSVGElement<"feComponentTransfer">("feComponentTransfer");
-/** Function R filter. */
+/**
+ * Function R filter.
+ *
+ * @example
+ * ```ts
+ * import { feComponentTransfer, feFuncR } from "fia/svg";
+ * feComponentTransfer(() => { feFuncR({ type: "linear", slope: 0.5 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feComponentTransfer, feFuncR } from "fia/svg";
+ * feComponentTransfer(() => { feFuncR({ type: "gamma", amplitude: 1, exponent: 2, offset: 0 }) })
+ * ```
+ */
 export const feFuncR: SVGVoidElementFactory<"feFuncR"> = /*#__PURE__*/ createSVGVoidElement<"feFuncR">("feFuncR");
-/** Function G filter. */
+/**
+ * Function G filter.
+ *
+ * @example
+ * ```ts
+ * import { feComponentTransfer, feFuncG } from "fia/svg";
+ * feComponentTransfer(() => { feFuncG({ type: "linear", slope: 0.5 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feComponentTransfer, feFuncG } from "fia/svg";
+ * feComponentTransfer(() => { feFuncG({ type: "discrete", tableValues: "0 1" }) })
+ * ```
+ */
 export const feFuncG: SVGVoidElementFactory<"feFuncG"> = /*#__PURE__*/ createSVGVoidElement<"feFuncG">("feFuncG");
-/** Function B filter. */
+/**
+ * Function B filter.
+ *
+ * @example
+ * ```ts
+ * import { feComponentTransfer, feFuncB } from "fia/svg";
+ * feComponentTransfer(() => { feFuncB({ type: "linear", slope: 0.5 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feComponentTransfer, feFuncB } from "fia/svg";
+ * feComponentTransfer(() => { feFuncB({ type: "gamma", amplitude: 1, exponent: 2, offset: 0 }) })
+ * ```
+ */
 export const feFuncB: SVGVoidElementFactory<"feFuncB"> = /*#__PURE__*/ createSVGVoidElement<"feFuncB">("feFuncB");
-/** Function A filter. */
+/**
+ * Function A filter.
+ *
+ * @example
+ * ```ts
+ * import { feComponentTransfer, feFuncA } from "fia/svg";
+ * feComponentTransfer(() => { feFuncA({ type: "linear", slope: 0.5 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feComponentTransfer, feFuncA } from "fia/svg";
+ * feComponentTransfer(() => { feFuncA({ type: "table", tableValues: "0 1" }) })
+ * ```
+ */
 export const feFuncA: SVGVoidElementFactory<"feFuncA"> = /*#__PURE__*/ createSVGVoidElement<"feFuncA">("feFuncA");
-/** Composite filter. */
+/**
+ * Composite filter.
+ *
+ * @example
+ * ```ts
+ * import { feComposite, svgFilter } from "fia/svg";
+ * svgFilter(() => { feComposite({ in: "SourceGraphic", in2: "blur", operator: "in" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feComposite, svgFilter } from "fia/svg";
+ * svgFilter(() => { feComposite({ in: "A", in2: "B", operator: "arithmetic", k2: 1, k3: 1 }) })
+ * ```
+ */
 export const feComposite: SVGVoidElementFactory<"feComposite"> = /*#__PURE__*/ createSVGVoidElement<"feComposite">("feComposite");
-/** Convolve matrix filter. */
+/**
+ * Convolve matrix filter.
+ *
+ * @example
+ * ```ts
+ * import { feConvolveMatrix, svgFilter } from "fia/svg";
+ * svgFilter(() => { feConvolveMatrix({ order: "3", kernelMatrix: "0 1 0 1 1 1 0 1 0" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feConvolveMatrix, svgFilter } from "fia/svg";
+ * svgFilter(() => { feConvolveMatrix({ order: "2", kernelMatrix: "1 0 0 -1" }) })
+ * ```
+ */
 export const feConvolveMatrix: SVGVoidElementFactory<"feConvolveMatrix"> = /*#__PURE__*/ createSVGVoidElement<"feConvolveMatrix">("feConvolveMatrix");
-/** Diffuse lighting filter. */
+/**
+ * Diffuse lighting filter.
+ *
+ * @example
+ * ```ts
+ * import { feDiffuseLighting, fePointLight, svgFilter } from "fia/svg";
+ * svgFilter({ id: "relief" }, () => { feDiffuseLighting({ surfaceScale: 2, lightingColor: "white" }, () => { fePointLight({ x: 10, y: 10, z: 20 }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feDiffuseLighting, feDistantLight, svgFilter } from "fia/svg";
+ * svgFilter(() => { feDiffuseLighting({ surfaceScale: 1 }, () => { feDistantLight({ azimuth: 45, elevation: 60 }) }) })
+ * ```
+ */
 export const feDiffuseLighting: SVGElementFactory<"feDiffuseLighting"> = /*#__PURE__*/ createSVGElement<"feDiffuseLighting">("feDiffuseLighting");
-/** Displacement map filter. */
+/**
+ * Displacement map filter.
+ *
+ * @example
+ * ```ts
+ * import { feDisplacementMap, svgFilter } from "fia/svg";
+ * svgFilter(() => { feDisplacementMap({ in: "SourceGraphic", in2: "noise", scale: 10 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feDisplacementMap, svgFilter } from "fia/svg";
+ * svgFilter(() => { feDisplacementMap({ in: "blur", in2: "turbulence", scale: 5, xChannelSelector: "R" }) })
+ * ```
+ */
 export const feDisplacementMap: SVGVoidElementFactory<"feDisplacementMap"> = /*#__PURE__*/ createSVGVoidElement<"feDisplacementMap">("feDisplacementMap");
-/** Drop shadow filter. */
+/**
+ * Drop shadow filter.
+ *
+ * @example
+ * ```ts
+ * import { feDropShadow, svgFilter } from "fia/svg";
+ * svgFilter(() => { feDropShadow({ dx: 2, dy: 2, stdDeviation: 1, floodColor: "black" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feDropShadow, svgFilter } from "fia/svg";
+ * svgFilter(() => { feDropShadow({ dx: 0, dy: 4, stdDeviation: 3, floodOpacity: 0.4 }) })
+ * ```
+ */
 export const feDropShadow: SVGVoidElementFactory<"feDropShadow"> = /*#__PURE__*/ createSVGVoidElement<"feDropShadow">("feDropShadow");
-/** Flood filter. */
+/**
+ * Flood filter.
+ *
+ * @example
+ * ```ts
+ * import { feFlood, svgFilter } from "fia/svg";
+ * svgFilter(() => { feFlood({ floodColor: "tomato", floodOpacity: 0.5 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feFlood, svgFilter } from "fia/svg";
+ * svgFilter(() => { feFlood({ floodColor: "#0af", result: "tint" }) })
+ * ```
+ */
 export const feFlood: SVGVoidElementFactory<"feFlood"> = /*#__PURE__*/ createSVGVoidElement<"feFlood">("feFlood");
-/** Gaussian blur filter. */
+/**
+ * Gaussian blur filter.
+ *
+ * @example
+ * ```ts
+ * import { feGaussianBlur, svgFilter } from "fia/svg";
+ * svgFilter(() => { feGaussianBlur({ in: "SourceGraphic", stdDeviation: 4 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feGaussianBlur, svgFilter } from "fia/svg";
+ * svgFilter(() => { feGaussianBlur({ stdDeviation: "2 4" }) })
+ * ```
+ */
 export const feGaussianBlur: SVGVoidElementFactory<"feGaussianBlur"> = /*#__PURE__*/ createSVGVoidElement<"feGaussianBlur">("feGaussianBlur");
-/** Image filter. */
+/**
+ * Image filter.
+ *
+ * @example
+ * ```ts
+ * import { feImage, svgFilter } from "fia/svg";
+ * svgFilter(() => { feImage({ href: "/texture.png" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feImage, svgFilter } from "fia/svg";
+ * svgFilter(() => { feImage({ href: "#dot", result: "dot" }) })
+ * ```
+ */
 export const feImage: SVGVoidElementFactory<"feImage"> = /*#__PURE__*/ createSVGVoidElement<"feImage">("feImage");
-/** Merge filter. */
+/**
+ * Merge filter.
+ *
+ * @example
+ * ```ts
+ * import { feMerge, feMergeNode, svgFilter } from "fia/svg";
+ * svgFilter(() => { feMerge(() => { feMergeNode({ in: "blur" }); feMergeNode({ in: "SourceGraphic" }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feMerge, feMergeNode } from "fia/svg";
+ * feMerge({ class: "stack" }, () => { feMergeNode({ in: "shadow" }) })
+ * ```
+ */
 export const feMerge: SVGElementFactory<"feMerge"> = /*#__PURE__*/ createSVGElement<"feMerge">("feMerge");
-/** Merge node filter. */
+/**
+ * Merge node filter.
+ *
+ * @example
+ * ```ts
+ * import { feMerge, feMergeNode } from "fia/svg";
+ * feMerge(() => { feMergeNode({ in: "blur" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feMerge, feMergeNode } from "fia/svg";
+ * feMerge(() => { feMergeNode({ in: "SourceGraphic" }) })
+ * ```
+ */
 export const feMergeNode: SVGVoidElementFactory<"feMergeNode"> = /*#__PURE__*/ createSVGVoidElement<"feMergeNode">("feMergeNode");
-/** Morphology filter. */
+/**
+ * Morphology filter.
+ *
+ * @example
+ * ```ts
+ * import { feMorphology, svgFilter } from "fia/svg";
+ * svgFilter(() => { feMorphology({ operator: "dilate", radius: 2 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feMorphology, svgFilter } from "fia/svg";
+ * svgFilter(() => { feMorphology({ operator: "erode", radius: "1 2" }) })
+ * ```
+ */
 export const feMorphology: SVGVoidElementFactory<"feMorphology"> = /*#__PURE__*/ createSVGVoidElement<"feMorphology">("feMorphology");
-/** Offset filter. */
+/**
+ * Offset filter.
+ *
+ * @example
+ * ```ts
+ * import { feOffset, svgFilter } from "fia/svg";
+ * svgFilter(() => { feOffset({ dx: 5, dy: 5 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feOffset, svgFilter } from "fia/svg";
+ * svgFilter(() => { feOffset({ in: "blur", dx: -2, dy: 0 }) })
+ * ```
+ */
 export const feOffset: SVGVoidElementFactory<"feOffset"> = /*#__PURE__*/ createSVGVoidElement<"feOffset">("feOffset");
-/** Specular lighting filter. */
+/**
+ * Specular lighting filter.
+ *
+ * @example
+ * ```ts
+ * import { fePointLight, feSpecularLighting, svgFilter } from "fia/svg";
+ * svgFilter({ id: "shine" }, () => { feSpecularLighting({ surfaceScale: 3, specularExponent: 20 }, () => { fePointLight({ x: 20, y: 20, z: 30 }) }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feDistantLight, feSpecularLighting, svgFilter } from "fia/svg";
+ * svgFilter(() => { feSpecularLighting({ specularExponent: 10 }, () => { feDistantLight({ azimuth: 0, elevation: 45 }) }) })
+ * ```
+ */
 export const feSpecularLighting: SVGElementFactory<"feSpecularLighting"> = /*#__PURE__*/ createSVGElement<"feSpecularLighting">("feSpecularLighting");
-/** Tile filter. */
+/**
+ * Tile filter.
+ *
+ * @example
+ * ```ts
+ * import { feTile, svgFilter } from "fia/svg";
+ * svgFilter(() => { feTile({ in: "pattern" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feTile, svgFilter } from "fia/svg";
+ * svgFilter(() => { feTile({ in: "flood", result: "tiled" }) })
+ * ```
+ */
 export const feTile: SVGVoidElementFactory<"feTile"> = /*#__PURE__*/ createSVGVoidElement<"feTile">("feTile");
-/** Turbulence filter. */
+/**
+ * Turbulence filter.
+ *
+ * @example
+ * ```ts
+ * import { feTurbulence, svgFilter } from "fia/svg";
+ * svgFilter(() => { feTurbulence({ type: "fractalNoise", baseFrequency: 0.05, numOctaves: 2 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feTurbulence, svgFilter } from "fia/svg";
+ * svgFilter(() => { feTurbulence({ type: "turbulence", baseFrequency: "0.02 0.04", seed: 3 }) })
+ * ```
+ */
 export const feTurbulence: SVGVoidElementFactory<"feTurbulence"> = /*#__PURE__*/ createSVGVoidElement<"feTurbulence">("feTurbulence");
-/** Distant light. */
+/**
+ * Distant light.
+ *
+ * @example
+ * ```ts
+ * import { feDiffuseLighting, feDistantLight } from "fia/svg";
+ * feDiffuseLighting(() => { feDistantLight({ azimuth: 45, elevation: 60 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feDistantLight, feSpecularLighting } from "fia/svg";
+ * feSpecularLighting(() => { feDistantLight({ azimuth: 0, elevation: 30 }) })
+ * ```
+ */
 export const feDistantLight: SVGVoidElementFactory<"feDistantLight"> = /*#__PURE__*/ createSVGVoidElement<"feDistantLight">("feDistantLight");
-/** Point light. */
+/**
+ * Point light.
+ *
+ * @example
+ * ```ts
+ * import { feDiffuseLighting, fePointLight } from "fia/svg";
+ * feDiffuseLighting(() => { fePointLight({ x: 50, y: 50, z: 20 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { fePointLight, feSpecularLighting } from "fia/svg";
+ * feSpecularLighting(() => { fePointLight({ x: 0, y: 0, z: 40 }) })
+ * ```
+ */
 export const fePointLight: SVGVoidElementFactory<"fePointLight"> = /*#__PURE__*/ createSVGVoidElement<"fePointLight">("fePointLight");
-/** Spot light. */
+/**
+ * Spot light.
+ *
+ * @example
+ * ```ts
+ * import { feSpecularLighting, feSpotLight } from "fia/svg";
+ * feSpecularLighting(() => { feSpotLight({ x: 0, y: 0, z: 10, pointsAtX: 5, pointsAtY: 5, pointsAtZ: 0 }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { feSpotLight } from "fia/svg";
+ * feSpotLight({ x: 50, y: 50, z: 30, pointsAtX: 50, pointsAtY: 50, pointsAtZ: 0 })
+ * ```
+ */
 export const feSpotLight: SVGElementFactory<"feSpotLight"> = /*#__PURE__*/ createSVGElement<"feSpotLight">("feSpotLight");
 
 // Animation Elements
-/** Animate definition. */
+/**
+ * Animate definition.
+ *
+ * @example
+ * ```ts
+ * import { animate } from "fia/svg";
+ * animate({ attributeName: "opacity", from: "0", to: "1", dur: "1s" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { animate } from "fia/svg";
+ * animate({ attributeName: "r", values: "10;40;10", dur: "2s", repeatCount: "indefinite" })
+ * ```
+ */
 export const animate: SVGVoidElementFactory<"animate"> = /*#__PURE__*/ createSVGVoidElement<"animate">("animate");
-/** Animate motion definition. */
+/**
+ * Animate motion definition.
+ *
+ * @example
+ * ```ts
+ * import { animateMotion, mpath } from "fia/svg";
+ * animateMotion({ dur: "2s", repeatCount: "indefinite" }, () => { mpath({ href: "#track" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { animateMotion } from "fia/svg";
+ * animateMotion({ dur: "5s", path: "M0 0 H100" })
+ * ```
+ */
 export const animateMotion: SVGElementFactory<"animateMotion"> = /*#__PURE__*/ createSVGElement<"animateMotion">("animateMotion");
-/** Animate transform definition. */
+/**
+ * Animate transform definition.
+ *
+ * @example
+ * ```ts
+ * import { animateTransform } from "fia/svg";
+ * animateTransform({ attributeName: "transform", type: "rotate", from: "0 50 50", to: "360 50 50", dur: "2s", repeatCount: "indefinite" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { animateTransform } from "fia/svg";
+ * animateTransform({ attributeName: "transform", type: "scale", values: "1;1.2;1", dur: "1s" })
+ * ```
+ */
 export const animateTransform: SVGVoidElementFactory<"animateTransform"> = /*#__PURE__*/ createSVGVoidElement<"animateTransform">("animateTransform");
-/** Multi-path animation definition. */
+/**
+ * Multi-path animation definition.
+ *
+ * @example
+ * ```ts
+ * import { animateMotion, mpath } from "fia/svg";
+ * animateMotion({ dur: "2s" }, () => { mpath({ href: "#track" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { animateMotion, mpath } from "fia/svg";
+ * animateMotion({ dur: "4s" }, () => { mpath({ href: "#route" }) })
+ * ```
+ */
 export const mpath: SVGVoidElementFactory<"mpath"> = /*#__PURE__*/ createSVGVoidElement<"mpath">("mpath");
-/** Set definition. */
+/**
+ * Set definition.
+ *
+ * @example
+ * ```ts
+ * import { svgSet } from "fia/svg";
+ * svgSet({ attributeName: "visibility", to: "visible", begin: "1s" })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { svgSet } from "fia/svg";
+ * svgSet({ attributeName: "fill", to: "red", dur: "0.5s" })
+ * ```
+ */
 export const svgSet: SVGVoidElementFactory<"set"> = /*#__PURE__*/ createSVGVoidElement<"set">("set");
 
 // Descriptive Elements
-/** Description definition. */
+/**
+ * Description definition.
+ *
+ * @example
+ * ```ts
+ * import { desc, svg } from "fia/svg";
+ * svg({ role: "img", ariaLabel: "Bar chart" }, () => { desc("Bar chart of 2026 sales") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { desc, svg } from "fia/svg";
+ * svg({ role: "img", ariaLabel: "Sales" }, () => { desc({ id: "summary" }, "Sales") })
+ * ```
+ */
 export const desc: SVGTextElementFactory<"desc"> = /*#__PURE__*/ createSVGTextElement<"desc">("desc");
-/** Title definition. */
+/**
+ * Title definition.
+ *
+ * @example
+ * ```ts
+ * import { svg, svgTitle } from "fia/svg";
+ * svg(() => { svgTitle("Sales 2026") })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { svg, svgTitle } from "fia/svg";
+ * svg({ role: "img" }, () => { svgTitle({ id: "t" }, "Sales") })
+ * ```
+ */
 export const svgTitle: SVGTextElementFactory<"title"> = /*#__PURE__*/ createSVGTextElement<"title">("title");
-/** Metadata definition. */
+/**
+ * Metadata definition.
+ *
+ * @example
+ * ```ts
+ * import { metadata, svg } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { metadata({ id: "info" }) })
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { metadata, svg, svgTitle } from "fia/svg";
+ * svg({ ariaHidden: true }, () => { metadata(() => { svgTitle("Chart") }) })
+ * ```
+ */
 export const metadata: SVGElementFactory<"metadata"> = /*#__PURE__*/ createSVGElement<"metadata">("metadata");
 
 // =============================================================================

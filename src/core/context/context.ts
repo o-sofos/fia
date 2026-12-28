@@ -147,6 +147,13 @@ export function hasExecutionContext(): boolean {
  *   debugContext(); // logs the stack: the div, then whatever encloses it
  * });
  * ```
+ *
+ * @example
+ * ```ts
+ * div(() => {
+ *   button("Inspect the context", () => debugContext());
+ * });
+ * ```
  */
 export function debugContext(): void {
   console.group("Fia Execution Context");
@@ -170,12 +177,25 @@ export function debugContext(): void {
  * 
  * @example
  * ```typescript
+ * const items = Array.from({ length: 100 }, (_, i) => `Item ${i + 1}`);
  * ul(() => {
  *   fragment(() => {
  *     // These 100 items are batched into one DOM insertion
- *     items.forEach(item => li(item.name));
+ *     items.forEach((item) => li(item));
  *   });
  * });
+ * ```
+ *
+ * @example
+ * ```typescript
+ * // A helper that adds two siblings: its caller gets both, in one insertion
+ * function Stats(): void {
+ *   fragment(() => {
+ *     dt("Users");
+ *     dd("42");
+ *   });
+ * }
+ * dl(() => Stats());
  * ```
  */
 export function fragment(children: () => void): DocumentFragment {
