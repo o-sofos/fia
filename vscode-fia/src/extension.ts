@@ -6,8 +6,10 @@
  * problem as a diagnostic whose code links to the errors page.
  */
 import * as vscode from "vscode";
+import { configFor, reported, type FileConfig } from "./config";
 import { DEFAULT_SEVERITIES, readSeverity, safeEdits, toActions, toDiagnosticData, type Severity, type SeveritySettings, type Span } from "./diagnostics";
 import type { CheckProblem } from "../../src/core/analyzer/analyzer";
+import { levelOf } from "../../src/core/analyzer/config";
 import { COPY_COMMAND, exampleFor, fixedCode, toMarkdown } from "./examples";
 import { createSession, type FiaSession, type SessionCheckOptions } from "./session";
 import { TS7_EXTENSION_ID, isApiModule, isAstModule, isTs7ExtensionApi, isTs7Sdk, type Ts7Sdk } from "./ts7";
@@ -25,8 +27,8 @@ const LANGUAGES = new Set(["typescript", "typescriptreact", "javascript", "javas
 const SELECTOR = [...LANGUAGES].map((language) => ({ scheme: "file", language }));
 /** For `editor.codeActionsOnSave`: every fix that needs nobody's judgement. */
 const FIX_ALL = vscode.CodeActionKind.SourceFixAll.append("fia");
-/** Saving one of these can add or remove Fia from a project. */
-const PROJECT_FILE = /(?:^|[\\/])(?:package\.json|jsr\.json|deno\.jsonc?|[tj]sconfig[^\\/]*\.json)$/;
+/** Saving one of these can add or remove Fia from a project, or change what is checked. */
+const PROJECT_FILE = /(?:^|[\\/])(?:package\.json|fia-analyzer\.json|jsr\.json|deno\.jsonc?|[tj]sconfig[^\\/]*\.json)$/;
 
 const SEVERITY: Readonly<Record<Severity, vscode.DiagnosticSeverity>> = {
   error: vscode.DiagnosticSeverity.Error,
@@ -56,20 +58,36 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const config = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration("fia.check");
   const enabled = (): boolean => config().get<boolean>("enable", true);
-  const options = (): SessionCheckOptions => ({
-    strictErrors: config().get<boolean>("strictErrors", true),
-    accessibility: config().get<string>("accessibility", "strict") === "proven" ? "proven" : "strict",
+  /** The project's fia-analyzer.json wins over the settings, so that the editor shows what the command reports. */
+  const options = ({ config: project }: FileConfig): SessionCheckOptions => ({
+    strictErrors: project.strictErrors ?? config().get<boolean>("strictErrors", true),
+    accessibility: project.accessibility ?? (config().get<string>("accessibility", "strict") === "proven" ? "proven" : "strict"),
   });
+  const projectConfig = async (file: string): Promise<FileConfig> => {
+    const found = await configFor(file, async (path) => {
+      try {
+        return new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(path)));
+      } catch {
+        return undefined; // there is none in this folder
+      }
+    });
+    if (found.mistake !== undefined) {
+      log.error(found.mistake);
+      void notify(found.mistake, `${found.mistake} Until it is fixed, Fia checks with the extension's settings.`);
+    }
+    return found;
+  };
   const severities = (): SeveritySettings => ({
     accessibility: readSeverity(config().get<unknown>("severity.accessibility"), DEFAULT_SEVERITIES.accessibility),
     mistakes: readSeverity(config().get<unknown>("severity.mistakes"), DEFAULT_SEVERITIES.mistakes),
     performance: readSeverity(config().get<unknown>("severity.performance"), DEFAULT_SEVERITIES.performance),
   });
-  const toDiagnostics = (problems: readonly CheckProblem[]): vscode.Diagnostic[] => {
+  const toDiagnostics = (problems: readonly CheckProblem[], { config: project }: FileConfig): vscode.Diagnostic[] => {
     const chosen = severities();
     return problems.map((problem) => {
       const data = toDiagnosticData(problem, chosen);
-      const diagnostic = new vscode.Diagnostic(rangeOf(data), data.message, SEVERITY[data.severity]);
+      const severity = data.severity === "error" && levelOf(project, problem.code) === "warning" ? "warning" : data.severity;
+      const diagnostic = new vscode.Diagnostic(rangeOf(data), data.message, SEVERITY[severity]);
       diagnostic.relatedInformation = data.related.map((r) => new vscode.DiagnosticRelatedInformation(new vscode.Location(vscode.Uri.file(r.file), rangeOf(r)), r.message));
       diagnostic.source = "fia";
       diagnostic.code = { value: data.code, target: vscode.Uri.parse(data.href) };
@@ -106,10 +124,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const current = session;
     if (current === undefined || doc.isClosed) return;
     const key = doc.uri.toString();
+    const project = await projectConfig(doc.uri.fsPath);
     const text = doc.getText();
     let result;
     try {
-      result = await current.checkFile(doc.uri.fsPath, { ...options(), expect: text });
+      result = await current.checkFile(doc.uri.fsPath, { ...options(project), expect: text });
     } catch (error) {
       log.warn(`Checking ${vscode.workspace.asRelativePath(doc.uri)} failed: ${String(error)}`);
       return;
@@ -131,8 +150,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
     retries.delete(key);
     fiaDocuments.add(key);
-    const diagnostics = toDiagnostics(result.problems);
-    checked.set(key, { text: result.text, problems: result.problems, diagnostics });
+    const problems = reported(result.problems, project);
+    const diagnostics = toDiagnostics(problems, project);
+    checked.set(key, { text: result.text, problems, diagnostics });
     collection.set(doc.uri, diagnostics);
   }
 
@@ -314,17 +334,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       const byFile = await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: "Fia: checking open projects" },
-        () => current.checkOpenProjects(options()),
+        () => current.checkOpenProjects(async (file) => options(await projectConfig(file))),
       );
       let count = 0;
-      for (const [file, problems] of byFile) {
+      for (const [file, all] of byFile) {
         const uri = vscode.Uri.file(file);
+        const project = await projectConfig(file);
+        const problems = reported(all, project);
         if (problems.length === 0) {
           if (!fiaDocuments.has(uri.toString())) collection.delete(uri);
           continue;
         }
         count += problems.length;
-        collection.set(uri, toDiagnostics(problems));
+        collection.set(uri, toDiagnostics(problems, project));
       }
       void vscode.window.showInformationMessage(count === 0 ? "Fia: no problems in the open projects." : `Fia: ${count} problem(s); see the Problems panel.`);
     }),

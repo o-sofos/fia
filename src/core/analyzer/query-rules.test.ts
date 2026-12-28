@@ -292,7 +292,7 @@ query("dialog"), // W124
 ` };
     const unmarked = { "app.ts": files["app.ts"].replaceAll(" // W124", "") };
     const seen = await holds(unmarked, ["html-file \"noscript.banner\"", "html-file \"dialog\""]);
-    expect(formatSummary(seen, dir)).toContain("not checked: 2 lookups for something nothing here renders, so it must be in the HTML file the app is mounted into (pass its text as `pages`): \"noscript.banner\", \"dialog\" (first at ");
+    expect(formatSummary(seen, dir)).toContain("not checked: 2 lookups for something nothing here renders, so it must be in the HTML file the app is mounted into (give that file in `pages`): \"noscript.banner\", \"dialog\" (first at ");
     await holds(files, [], { pages: ["<!doctype html><html lang=en><body><noscript class='banner top'>On</noscript><main><div id=\"app\"></div></main><script>'<dialog>'</script></body></html>"] });
   });
 

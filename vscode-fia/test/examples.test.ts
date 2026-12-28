@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
 import type { CheckProblem } from "../../src/core/analyzer/analyzer";
+import { TITLES, isCode } from "../../src/core/analyzer/codes";
 import { exampleFor, exampleIn, fixedCode, toMarkdown } from "../src/examples";
 
-/** Every code fia-analyzer can report, from its type. */
-const source = await Bun.file(resolve(import.meta.dir, "../../src/core/analyzer/analyzer.ts")).text();
-const CODES = [...(/readonly code: ("W101"[^;]*);/.exec(source)?.[1] ?? "").matchAll(/"([WP]\d{3})"/g)].map((m) => m[1] as CheckProblem["code"]);
+/** Every code fia-analyzer can report. */
+const CODES = Object.keys(TITLES).filter(isCode);
 
 const w205: CheckProblem = {
   code: "W205", file: "/app/main.ts", line: 3, column: 3, endLine: 3, endColumn: 8, message: "[Fia W205] input() has no label.",

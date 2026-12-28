@@ -190,7 +190,7 @@ if (mounted.ok) {
 | `fia/dev` | `enableDiagnostics` ([dev diagnostics](errors.md#dev-diagnostics), including the live accessibility audit) | Development builds only |
 | `fia/a11y` | `audit`, `accessibleName`, `contrastRatio`, `A11Y_RULES` ([accessibility](guide/accessibility.md)) | Tests, CI scripts, development tools |
 | `fia/server` | `renderToString`, `renderToStringAsync` ([server rendering](guide/server-rendering.md)) | Rendering HTML on the server |
-| `fia/analyzer` | `check`, `checkProject`, `formatProblem`, `formatSummary`, `applyEdits`; for editors `checkFile`, `explain`, `CheckCache` ([what types can't see](guide/type-safety.md#fia-check)) | fia-analyzer, a build step after `tsc`: fails on mistakes that type-check but misbehave, and on what it can't prove accessible |
+| `fia/analyzer` | `run` (the [`fia-analyzer` command](guide/type-safety.md#fia-check-command)), `check`, `checkProject`, `formatProblem`, `formatSummary`, `applyEdits`; for editors `checkFile`, `explain`, `CheckCache` ([what types can't see](guide/type-safety.md#fia-check)) | fia-analyzer, a build step after `tsc`: fails on mistakes that type-check but misbehave, and on what it can't prove accessible |
 | `fia/build` | `dev`, `build`, `run` ([dev server and build](guide/dev-and-build.md)) | Serving and building an app with no HTML file, in Bun |
 | `fia/devtools` | `startInspector` (the reactive graph and owner tree as JSON, see [Debugging](guide/debugging.md)) | Development builds only |
 
@@ -2409,7 +2409,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
-The error-first rules (`W109`, `W110`, `W111`, `W125`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw`, `try`/`catch` and the DOM's own lookups.
+The error-first rules (`W109`, `W110`, `W111`, `W125`) are on by default. Set `"strictErrors": false` in [`fia-analyzer.json`](#fia-check-config) to allow `throw`, `try`/`catch` and the DOM's own lookups.
 
 ```text
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
@@ -2535,45 +2535,133 @@ Colours and focus outlines mostly live in CSS files, which the check doesn't rea
 
 Each rule is there because the slowdown was measured, in V8 (Chrome, Edge, Node) and JavaScriptCore (Safari, Bun), not because a style guide says so; the errors page gives the numbers. Most engine slowdowns depend on values the source can't show (whether a number stays a small integer, how many object shapes reach one call), so `fia-analyzer` doesn't guess at those.
 
-Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the tests, from `scripts/fia-analyzer.ts`. To add it to another project, save that script:
+### The `fia-analyzer` command {#fia-check-command}
+
+Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the tests, and on its own with `bun run analyze`. To add it to another project, save this script:
 
 ```ts
 // scripts/fia-analyzer.ts: run with `bun scripts/fia-analyzer.ts` after `tsc --noEmit`
+import * as fs from "node:fs/promises";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { checkProject, formatProblem, formatSummary } from "@fia/core/analyzer";
+import { run } from "@fia/core/analyzer";
 
-const api = new API({ cwd: process.cwd() });
-const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json" });
+process.exitCode = await run({ API, SyntaxKind, fs, cwd: process.cwd(), argv: process.argv.slice(2) });
+```
+
+| Option | What it does |
+|---|---|
+| `--fix` | Makes every change that is safe without a second look (the ones printed as `fix:`), then checks again |
+| `--project <tsconfig>` | Checks this project instead of `tsconfig.json`; repeat it for several |
+| `--config <file>` | Reads the [settings](#fia-check-config) from another file |
+| `--format text\|json\|sarif` | Prints the problems for people, for a program, or for [code scanning](#fia-check-ci) |
+| `--output <file>` | Writes that format to a file, and prints text |
+| `--update-baseline` | Accepts today's problems, so that [only new ones fail](#fia-check-baseline) |
+| `--no-baseline` | Reports the accepted ones too |
+
+It ends with `0` when there are no errors, `1` when there are, and `2` when it couldn't check, as for an unknown option or a mistake in the settings.
+
+`--fix` leaves a `possible fix:` alone, because it takes your judgement: what an image shows, or which of two changes you meant. Two safe fixes that touch the same code are made one after the other, never half of each.
+
+### Settings {#fia-check-config}
+
+Without settings, every rule is an error. To change that, put a `fia-analyzer.json` next to your `tsconfig.json`. Its paths are relative to the folder it is in.
+
+```json
+{
+  "projects": ["tsconfig.json", "admin/tsconfig.json"],
+  "exclude": ["src/generated", "**/*.stories.ts"],
+  "pages": ["index.html"],
+  "rules": { "P302": "warning", "W110": "off" }
+}
+```
+
+| Setting | Default | |
+|---|---|---|
+| `projects` | `["tsconfig.json"]` | The projects to check |
+| `exclude` | `[]` | Files, folders and patterns to leave out. `*` stands for part of a name, `**` for any folders |
+| `accessibility` | `"strict"` | `"proven"` reports only the accessibility mistakes the source proves |
+| `strictErrors` | `true` | `false` allows `throw`, `try`/`catch` and the DOM's own lookups |
+| `pages` | `[]` | The HTML files your app is mounted into, so that `query()` may find their elements ([W124](../errors.md#w124)) |
+| `rules` | `{}` | `"error"`, `"warning"` or `"off"` for single codes. A warning is printed and doesn't fail the check |
+
+A misspelt setting or code is an error, not something that is skipped. And the summary of every run names what is off or left out, so a check that passes says what it passed:
+
+```text
+fia-analyzer: no problems in 14 files
+  off: W110
+  excluded: 3 files
+```
+
+To allow one accessibility problem in one place, use a [`@fia-allow` comment](../errors.md#w122) rather than turning the rule off.
+
+### An app that already has problems {#fia-check-baseline}
+
+Turn the check on today and fix the old problems later: `--update-baseline` writes the present ones to `fia-analyzer.baseline.json`. Commit that file. From then on only new problems fail, and the summary counts the known ones:
+
+```text
+fia-analyzer: no problems in 212 files
+  known: 48 more problems in fia-analyzer.baseline.json
+```
+
+A problem is known by its file, its code and the source it is about, so it stays known when lines move above it. If a file gets a second problem just like a known one, both are reported, because nothing says which is new. When you have fixed some, the summary says how many are gone: run `--update-baseline` again to take them out, so that they can't come back unnoticed.
+
+### In CI {#fia-check-ci}
+
+`bun run check` is enough to stop a mistake. To see the problems on the lines of a pull request, upload them to GitHub's code scanning as [SARIF](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support):
+
+```yaml
+- run: bun run analyze --format sarif --output fia.sarif
+- uses: github/codeql-action/upload-sarif@v4
+  if: ${{ !cancelled() }}
+  with:
+    sarif_file: fia.sarif
+```
+
+The job needs the `security-events: write` permission. Run the command at the root of the repository, with `--config app/fia-analyzer.json` for an app in a folder, so that GitHub finds the files. Known problems are in the file too, marked as suppressed.
+
+`--format json` is for your own tools. It has every problem with its level, place, message and fixes, and the calls the check couldn't follow. Its `version` changes only when a field changes its meaning or goes away.
+
+### From your own code {#fia-check-api}
+
+`checkProject()` gives you the problems themselves, for a tool the command doesn't cover:
+
+```ts
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { checkProject, formatProblem, formatSummary, type CheckCode } from "@fia/core/analyzer";
+
+const stale: CheckCode = "W104";
+const api = new API({ cwd: "." });
+const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json", exclude: (file) => file.includes("/legacy/") });
 await api.close();
 
-for (const problem of report.problems) console.error(formatProblem(problem, process.cwd()));
-console.log(formatSummary(report, process.cwd()));
-if (report.problems.length > 0) process.exit(1);
+for (const problem of report.problems) if (problem.code === stale) console.error(formatProblem(problem));
+console.log(formatSummary(report));
 ```
 
 ### What it didn't see {#fia-check-coverage}
 
-No problems means none in the code it could follow, so `formatSummary()` says how much that was:
+No problems means none in the code it could follow, so the summary says how much that was:
 
 ```text
 fia-analyzer: no problems in 14 files
   not seen: the content of 2 calls the project's source doesn't show: Icon, Chart (first at src/App.ts:12:5)
 ```
 
-Lookups that only an HTML file, content set as `innerHTML` or a package could answer are listed too, as `not checked` ([W124](../errors.md#w124)). `report.lookups` has every one as a `CheckLookup`, and the `pages` option takes the HTML files your app is mounted into, so those are checked as well.
+Lookups that only an HTML file, content set as `innerHTML` or a package could answer are listed too, as `not checked` ([W124](../errors.md#w124)). `report.lookups` has every one as a `CheckLookup`, and [`pages`](#fia-check-config) takes the HTML files your app is mounted into, so those are checked as well.
 
 A call is listed when it may render something and its source isn't in the project, such as a component from a package, or when the components around it nest more than about sixty deep or render many thousands of elements. A mistake behind such a call isn't reported, so check that part in the running page with the [accessibility audit](accessibility.md). `report.unfollowed` has every one, with its place. `check()` returns the problems alone.
 
-A `tsconfig.json` with no files of its own, only `references`, is an error rather than a pass. Check each project it refers to: `project: "./app/tsconfig.json"`. A project that has files *and* references is checked for its own files only; the summary's file count shows it.
+A `tsconfig.json` with no files of its own, only `references`, is an error rather than a pass. List the projects it refers to in [`projects`](#fia-check-config) instead. A project that has files *and* references is checked for its own files only; the summary's file count shows it.
 
 Before 0.15 the import was `@fia/core/check`. That name still works, with the same exports, but new code should use `@fia/core/analyzer`.
 
-Fia doesn't depend on TypeScript: you pass in the compiler's API, which your project already has. `check()` takes TypeScript 7.0's API (`typescript/unstable/async` and `typescript/unstable/ast`, as above) or 7.1's, which moved to `typescript/async` and `typescript/ast`: on 7.1, change the two import paths and nothing else. The [errors page](../errors.md#caught-by) lists, for every code, whether the compiler, `fia-analyzer` or only the running app catches it.
+Fia doesn't depend on TypeScript: you pass in the compiler's API, which your project already has. `run()` and `check()` take TypeScript 7.0's API (`typescript/unstable/async` and `typescript/unstable/ast`, as above) or 7.1's, which moved to `typescript/async` and `typescript/ast`: on 7.1, change the two import paths and nothing else. The [errors page](../errors.md#caught-by) lists, for every code, whether the compiler, `fia-analyzer` or only the running app catches it.
 
 ### In your editor {#fia-check-editor}
 
-The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information; settings change each.
+The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information; settings change each. The project's [`fia-analyzer.json`](#fia-check-config) applies here too, so what is off for the command is off in the editor. Problems the baseline knows still show, since the file you have open is a good place to fix them.
 
 - **Copy the answer**: the hover of a problem shows your own line with the fix in it, and the example from the code's entry on the [errors page](../errors.md), each with a **Copy** link.
 - **Quick fixes** write the change for you: pass the signal instead of its value, put an `li()` in a `ul()`, remove a listener with its component, move focus between tabs with the arrow keys. Where a fix needs your words, such as alt text, it puts the cursor on them, and the words it wrote are an error ([W249](../errors.md#w249)) until you replace them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
@@ -3336,7 +3424,9 @@ package directly instead of guessing from docs examples:
   mistakes that type-check but misbehave, like `p(count.value)`, as `W2xx`
   errors what isn't proven accessible, and as `P3xx` errors code that works but is slow, like a signal read inside a `.map()`
   callback in a computed: read it once before the loop. A `fix:` line under
-  an error is a change that is right as it stands: make it.
+  an error is a change that is right as it stands: the `--fix` option
+  makes them all. Never turn a rule off in `fia-analyzer.json`, or add to its
+  baseline, to make an error go away.
 - The tests pass: `npm test`.
 ```
 
@@ -5179,7 +5269,7 @@ function fixSafely(source: string, problems: readonly CheckProblem[]): string {
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L854)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L860)
 
 
 ### `audit` {#audit}
@@ -5344,7 +5434,7 @@ await api.close();
 console.log(`${proven.length} problems the source proves`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L481)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L486)
 
 
 ### `CheckCache` {#CheckCache}
@@ -5474,7 +5564,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L634)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L639)
 
 
 ### `checkProject` {#checkProject}
@@ -5522,7 +5612,7 @@ await api.close();
 for (const { selector, why } of report.lookups) console.log(`not checked: ${selector} (${why})`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L524)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L529)
 
 
 ### `closest` {#closest}
@@ -5682,13 +5772,13 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L702)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L707)
 
 
 ### `formatProblem` {#formatProblem}
 
 ```ts
-function formatProblem(problem: CheckProblem, cwd?: string): string;
+function formatProblem(problem: CheckProblem, cwd?: string, level: "error" | "warning" = "error"): string;
 ```
 
 Format a problem the way compilers do, `file:line:column - error W104: message`,
@@ -5699,6 +5789,7 @@ the other code it is about and the changes that settle it.
 
 - `problem`: A problem from {@link check}
 - `cwd`: Print paths relative to this directory (default: absolute)
+- `level`: What to call it: `"warning"` for one that doesn't fail the check (default: `"error"`)
 
 **Returns** One line of text, then one for each related place and each fix
 
@@ -5731,7 +5822,7 @@ console.error(formatProblem(problem, "/project"));
 //   fix: Pass the signal itself: count
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L756)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L762)
 
 
 ### `formatSummary` {#formatSummary}
@@ -5770,7 +5861,7 @@ const report = { problems: [], files: ["/project/src/App.ts"], unfollowed: [], l
 console.log(formatSummary(report, "/project")); // fia-analyzer: no problems in 1 file
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L796)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L802)
 
 
 ### `isErr` {#isErr}
@@ -5989,6 +6080,59 @@ if (form.ok) {
 ```
 
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/query.ts#L102)
+
+
+### `run` {#run}
+
+```ts
+async function run(options: RunOptions): Promise<number>;
+```
+
+The `fia-analyzer` command. It reads `fia-analyzer.json` if there is one,
+checks the project, prints each problem and a summary, and returns the exit
+code: `0` when there are no errors, `1` when there are, and `2` when it
+couldn't check, such as for an unknown option or a mistake in the config.
+
+| Option | |
+|---|---|
+| `--project <tsconfig>` | Check this project; repeat it for several |
+| `--config <file>` | Read the settings from another file |
+| `--fix` | Make every change that is safe without a second look, then check again |
+| `--format text\|json\|sarif` | How to print the problems |
+| `--output <file>` | Write that format to a file, and print text |
+| `--update-baseline` | Accept today's problems, so that only new ones fail |
+| `--no-baseline` | Report the problems the baseline knows too |
+
+**Parameters**
+
+- `options`: The TypeScript compiler's API, `node:fs/promises`, and the arguments
+
+**Returns** The exit code
+
+```ts
+// scripts/fia-analyzer.ts, run with `bun scripts/fia-analyzer.ts --fix`
+import * as fs from "node:fs/promises";
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { run } from "@fia/core/analyzer";
+
+process.exitCode = await run({ API, SyntaxKind, fs, cwd: process.cwd(), argv: process.argv.slice(2) });
+```
+
+```ts
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { run, type CheckerFiles } from "fia/analyzer";
+
+// The problems as JSON, for a program to read
+async function report(fs: CheckerFiles, cwd: string): Promise<string> {
+  const lines: string[] = [];
+  await run({ API, SyntaxKind, fs, cwd, argv: ["--format", "json"], log: (line) => lines.push(line) });
+  return lines.join("\n");
+}
+```
+
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/command.ts#L169)
 
 
 ### `tryAsync` {#tryAsync}
@@ -7162,6 +7306,23 @@ else, so what `UnlockedAria` and `VariantCheck` add comes too late for it.
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L780)
 
 
+### `CheckCode` {#CheckCode}
+
+```ts
+type CheckCode =
+  | "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119"
+  | "W120" | "W121" | "W122" | "W123" | "W124" | "W125"
+  | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219"
+  | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239"
+  | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250"
+  | "P301" | "P302";
+```
+
+The code of a mistake `fia-analyzer` finds; see the errors page.
+
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/codes.ts#L8)
+
+
 ### `CheckEdit` {#CheckEdit}
 
 ```ts
@@ -7184,6 +7345,36 @@ interface CheckEdit {
 A piece of a source file to replace; `line` and `column` are 1-based, and the end is just past the last character.
 
 Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/fixes.ts#L18)
+
+
+### `CheckerApi` {#CheckerApi}
+
+```ts
+type CheckerApi = new (options: { cwd: string }) => TsApi & {
+  /** End the compiler's process. */
+  close(): Promise<void>;
+};
+```
+
+The `API` class of TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`), as {@link run} uses it.
+
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/command.ts#L18)
+
+
+### `CheckerFiles` {#CheckerFiles}
+
+```ts
+interface CheckerFiles {
+  /** Read a text file; it rejects when there is none. */
+  readFile(path: string, encoding: "utf8"): Promise<string>;
+  /** Write a text file. */
+  writeFile(path: string, text: string): Promise<void>;
+}
+```
+
+The two functions of `node:fs/promises` that {@link run} uses.
+
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/command.ts#L24)
 
 
 ### `CheckFileOptions` {#CheckFileOptions}
@@ -7217,7 +7408,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L565)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L570)
 
 
 ### `CheckFix` {#CheckFix}
@@ -7260,7 +7451,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L648)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L653)
 
 
 ### `CheckLookup` {#CheckLookup}
@@ -7289,7 +7480,7 @@ interface CheckLookup {
 
 A `query()`, `queryAll()` or `closest()` that {@link checkProject} couldn't check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L310)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L315)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -7307,6 +7498,8 @@ interface CheckOptions {
    * declaration files, `node_modules` and Fia's own source.
    */
   readonly include?: (fileName: string) => boolean;
+  /** Which of those files to leave out: `(file) => file.includes("/legacy/")`. */
+  readonly exclude?: (fileName: string) => boolean;
   /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
    * and `try`/`catch` statements (W111) in app code. A `throw` the types
@@ -7336,7 +7529,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L216)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L219)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -7349,7 +7542,7 @@ interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W123" | "W124" | "W125" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "P301" | "P302";
+  readonly code: CheckCode;
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -7371,7 +7564,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L255)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L260)
 
 
 ### `CheckRelated` {#CheckRelated}
@@ -7395,7 +7588,7 @@ interface CheckRelated {
 
 Code a {@link CheckProblem} is about, besides the place it is reported at.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L282)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L287)
 
 
 ### `CheckReport` {#CheckReport}
@@ -7415,7 +7608,7 @@ interface CheckReport {
 
 What {@link checkProject} found, and how much of the project it saw.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L298)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L303)
 
 
 ### `CheckUnfollowed` {#CheckUnfollowed}
@@ -7441,7 +7634,7 @@ interface CheckUnfollowed {
 
 A call {@link checkProject} couldn't follow to what it renders.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L331)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L336)
 
 
 ### `Child` {#Child}
@@ -8396,6 +8589,32 @@ Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blo
 ### `RunOptions` {#RunOptions}
 
 ```ts
+interface RunOptions {
+  /** `API` from `typescript/unstable/async` (7.0) or `typescript/async` (7.1). */
+  readonly API: CheckerApi;
+  /** `SyntaxKind` from `typescript/unstable/ast` (7.0) or `typescript/ast` (7.1). */
+  readonly SyntaxKind: TsSyntaxKind;
+  /** `node:fs/promises`. */
+  readonly fs: CheckerFiles;
+  /** The folder to run in, `process.cwd()`: paths in the arguments and the output are relative to it. */
+  readonly cwd: string;
+  /** The arguments after the script: `["--fix"]`, `["--format", "sarif", "--output", "fia.sarif"]`. */
+  readonly argv: readonly string[];
+  /** Where to print the summary, and a report in another format. Default `console.log`. */
+  readonly log?: (line: string) => void;
+  /** Where to print problems, and what kept the check from running. Default `console.error`. */
+  readonly error?: (line: string) => void;
+}
+```
+
+What {@link run} needs: the TypeScript compiler, the file system, and the command's arguments.
+
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/command.ts#L32)
+
+
+### `RunOptions` {#RunOptions}
+
+```ts
 interface RunOptions extends BuildOptions {
   /** The arguments after the script: `["dev"]`, `["build", "src/main.ts", "--outdir", "out"]`. */
   readonly argv: readonly string[];
@@ -8995,7 +9214,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L184)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L187)
 
 
 ### `TsApi70` {#TsApi70}
@@ -9009,7 +9228,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L172)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L175)
 
 
 ### `TsApi71` {#TsApi71}
@@ -9023,7 +9242,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L178)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L181)
 
 
 ### `TsChecker` {#TsChecker}
@@ -9047,7 +9266,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L135)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L138)
 
 
 ### `TsIntersectionType` {#TsIntersectionType}
@@ -9061,7 +9280,7 @@ interface TsIntersectionType extends TsType {
 
 An intersection type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L129)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L132)
 
 
 ### `TsNode` {#TsNode}
@@ -9085,7 +9304,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L55)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L58)
 
 
 ### `TsProject` {#TsProject}
@@ -9106,7 +9325,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L151)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L154)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -9122,7 +9341,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L164)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L167)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -9142,7 +9361,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L71)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L74)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -9160,7 +9379,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L83)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L86)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -9197,7 +9416,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L187)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L190)
 
 
 ### `TsType` {#TsType}
@@ -9235,7 +9454,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L93)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L96)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -9249,7 +9468,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L123)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L126)
 
 
 ### `TypedEvent` {#TypedEvent}

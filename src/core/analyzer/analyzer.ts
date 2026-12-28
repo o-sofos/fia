@@ -32,6 +32,7 @@
 
 import { fiaMessage } from "../errors";
 import type { CheckCache } from "./cache";
+import type { CheckCode } from "./codes";
 import { FILLER, editAt, writerOf, type CheckEdit, type CheckFix } from "./fixes";
 import { explainAt } from "./explain";
 import { mayWriteSignals, reactivityQuestions, type Reactivity } from "./flow";
@@ -43,6 +44,8 @@ import { Lookups } from "./query-rules";
 import { classTests } from "./class-rules";
 
 export { CheckCache } from "./cache";
+export type { CheckCode } from "./codes";
+export { run, type CheckerApi, type CheckerFiles, type RunOptions } from "./command";
 export type { CheckEdit, CheckFix } from "./fixes";
 
 // =============================================================================
@@ -225,6 +228,8 @@ export interface CheckOptions {
    * declaration files, `node_modules` and Fia's own source.
    */
   readonly include?: (fileName: string) => boolean;
+  /** Which of those files to leave out: `(file) => file.includes("/legacy/")`. */
+  readonly exclude?: (fileName: string) => boolean;
   /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
    * and `try`/`catch` statements (W111) in app code. A `throw` the types
@@ -259,7 +264,7 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W123" | "W124" | "W125" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "P301" | "P302";
+  readonly code: CheckCode;
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -535,9 +540,9 @@ export async function checkProject(options: CheckOptions): Promise<CheckReport> 
       .sort((a, b) => a.configFileName!.length - b.configFileName!.length)[0];
     if (project === undefined) throw new Error(`fia-analyzer: TypeScript opened no project for ${config}`);
     const K = options.SyntaxKind;
-    const { sources, files } = await readProject(project, K, options.include);
+    const { sources, files } = await readProject(project, K, options);
     if (sources.length === 0) {
-      throw new Error(`fia-analyzer: ${config} has no files to check${options.include !== undefined ? " that `include` lets through" : ""}, so nothing was checked. If it only lists \`references\`, check each project it refers to instead: project: "./app/tsconfig.json".`);
+      throw new Error(`fia-analyzer: ${config} has no files to check${options.include !== undefined || options.exclude !== undefined ? " that `include` and `exclude` let through" : ""}, so nothing was checked. If it only lists \`references\`, check each project it refers to instead: project: "./app/tsconfig.json".`);
     }
     const interpreter = new Interpreter(K, files);
     const rules = new TreeRules(interpreter, { strict: options.accessibility !== "proven" });
@@ -636,7 +641,7 @@ export async function checkFile(options: CheckFileOptions): Promise<CheckProblem
   const file = await options.project.program.getSourceFile(options.file);
   if (file === undefined || file.isDeclarationFile) return [];
   const { project, SyntaxKind: K } = options;
-  const { files } = await readProject(project, K, undefined, options.cache !== undefined ? { cache: options.cache, file: file.fileName } : undefined);
+  const { files } = await readProject(project, K, {}, options.cache !== undefined ? { cache: options.cache, file: file.fileName } : undefined);
   const tree = files.get(file.fileName);
   if (tree === undefined) return [];
   const interpreter = new Interpreter(K, files);
@@ -701,7 +706,7 @@ export interface CheckHover {
  */
 export async function explain(options: CheckFileOptions & { readonly line: number; readonly column: number }): Promise<CheckHover | undefined> {
   const { project, SyntaxKind: K } = options;
-  const { files } = await readProject(project, K, undefined, options.cache !== undefined ? { cache: options.cache, file: undefined } : undefined);
+  const { files } = await readProject(project, K, {}, options.cache !== undefined ? { cache: options.cache, file: undefined } : undefined);
   const tree = [...files.values()].find((f) => f.file.fileName === options.file);
   if (tree === undefined) return undefined;
   const lines = tree.source.split("\n");
@@ -721,6 +726,7 @@ export async function explain(options: CheckFileOptions & { readonly line: numbe
  *
  * @param problem - A problem from {@link check}
  * @param cwd - Print paths relative to this directory (default: absolute)
+ * @param level - What to call it: `"warning"` for one that doesn't fail the check (default: `"error"`)
  * @returns One line of text, then one for each related place and each fix
  *
  * @example
@@ -753,11 +759,11 @@ export async function explain(options: CheckFileOptions & { readonly line: numbe
  * //   fix: Pass the signal itself: count
  * ```
  */
-export function formatProblem(problem: CheckProblem, cwd?: string): string {
+export function formatProblem(problem: CheckProblem, cwd?: string, level: "error" | "warning" = "error"): string {
   const at = (p: { readonly file: string; readonly line: number; readonly column: number }): string =>
     `${cwd !== undefined && p.file.startsWith(cwd + "/") ? p.file.slice(cwd.length + 1) : p.file}:${p.line}:${p.column}`;
   return [
-    `${at(problem)} - error ${problem.code}: ${problem.message}`,
+    `${at(problem)} - ${level} ${problem.code}: ${problem.message}`,
     ...(problem.related ?? []).map((r) => `  ${at(r)} - ${r.message}`),
     ...(problem.fixes ?? []).map((f) => `  ${f.applicability === "safe" ? "fix" : "possible fix"}: ${f.title}`),
   ].join("\n");
@@ -868,7 +874,7 @@ export function applyEdits(source: string, edits: readonly CheckEdit[]): string 
 }
 
 const WHY_UNCHECKED: Readonly<Record<CheckLookup["why"], string>> = {
-  "html-file": "for something nothing here renders, so it must be in the HTML file the app is mounted into (pass its text as `pages`)",
+  "html-file": "for something nothing here renders, so it must be in the HTML file the app is mounted into (give that file in `pages`)",
   "no-page": "for something nothing here renders, as this project has no page of its own",
   html: "for something nothing here renders, which may be in content set as HTML",
   element: "for something nothing here renders, which may be an element whose tag isn't fixed",
@@ -917,14 +923,14 @@ interface ConditionalNode extends TsNode { readonly condition: TsNode }
  * All of them come first, because whether a component is right can depend on
  * what calls it.
  */
-async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileName: string) => boolean) | undefined, cached?: { readonly cache: CheckCache; readonly file: string | undefined }): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile> }> {
+async function readProject(project: TsProject, K: TsSyntaxKind, { include, exclude }: Pick<CheckOptions, "include" | "exclude">, cached?: { readonly cache: CheckCache; readonly file: string | undefined }): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile> }> {
   const fileNames = await project.program.getSourceFileNames();
   // Fia's own source (core/ and testing/) is wherever its reactivity module is (a checkout mapped with `paths` included)
   const fiaRoots = fileNames.flatMap((f) => {
     const base = /^(.*\/)core\/reactivity\/reactivity(?:\.d)?\.ts$/.exec(f)?.[1];
     return base !== undefined ? [`${base}core/`, `${base}testing/`] : [];
   });
-  const wanted = fileNames.filter(include ?? ((f: string) => defaultInclude(f) && !fiaRoots.some((root) => f.startsWith(root))));
+  const wanted = fileNames.filter(include ?? ((f: string) => defaultInclude(f) && !fiaRoots.some((root) => f.startsWith(root)))).filter((f) => exclude?.(f) !== true);
   const facts = new TypeFacts(project, K, fiaRoots);
   // The file to check, if any, is always read again: the compiler takes questions about its own snapshot's nodes only
   const known = await cached?.cache.refresh(project, K, fileNames);

@@ -13,7 +13,7 @@ The app comes with:
 
 - strict TypeScript (`bun run typecheck`);
 - a component (`src/App.ts`) and its tests using `@fia/core/testing`, including a leak check (`bun run test`);
-- `bun run check`, which runs both: the gate before every commit;
+- `bun run check`, which runs both and `fia-analyzer`: the gate before every commit. `bun run analyze --fix` makes the changes that are safe to make;
 - dev diagnostics, loaded only on localhost;
 - `AGENTS.md`: the rules coding agents follow when they write Fia code.
 

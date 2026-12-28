@@ -5,16 +5,15 @@
 // fix and a link: https://o-sofos.github.io/fia/#/errors
 // The last lines say how many files it checked and what it couldn't see.
 //
+// `bun run analyze --fix` makes the changes that are safe to make, and
+// `bun run analyze --help` lists the rest. Settings go in fia-analyzer.json:
+// https://o-sofos.github.io/fia/#/guide/type-safety#fia-check-config
+//
 // It uses TypeScript 7's compiler API, which is still marked unstable: keep
 // typescript on the 7.0 line (package.json pins ~7.0) until Fia moves.
+import * as fs from "node:fs/promises";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { checkProject, formatProblem, formatSummary } from "@fia/core/analyzer";
+import { run } from "@fia/core/analyzer";
 
-const api = new API({ cwd: process.cwd() });
-const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json" });
-await api.close();
-
-for (const problem of report.problems) console.error(formatProblem(problem, process.cwd()));
-console.log(formatSummary(report, process.cwd()));
-if (report.problems.length > 0) process.exit(1);
+process.exitCode = await run({ API, SyntaxKind, fs, cwd: process.cwd(), argv: process.argv.slice(2) });

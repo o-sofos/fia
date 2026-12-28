@@ -53,6 +53,8 @@ Fia checks a file only if its project uses Fia (`@fia/core`, whether installed f
 | `fia.check.severity.mistakes` | `warning` | How W1xx problems show: `error`, `warning`, `information` or `hint` |
 | `fia.check.severity.performance` | `information` | How P3xx problems show |
 
+A project's [`fia-analyzer.json`](https://o-sofos.github.io/fia/#/guide/type-safety#fia-check-config) comes before these settings: files it excludes and codes it turns off show nothing, and a code it makes a warning is never an error. Known problems from `fia-analyzer.baseline.json` still show.
+
 ## Commands
 
 **Fia: Check Open Projects** checks every file of every project the language server has open, not just the open files, and lists the problems in the Problems panel.
