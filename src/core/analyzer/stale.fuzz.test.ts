@@ -12,7 +12,9 @@
  * - nothing is made up: for each read that is reported there are values for
  *   the others with which the page depends on what it gave. Each time a read
  *   runs, in a loop too, it has a value of its own: the check doesn't know
- *   that two reads of one signal give the same
+ *   that two reads of one signal give the same. Nor does it know that a
+ *   `const` it asks a second time answers the same, `if (on) { if (on) ... }`,
+ *   so no program does that
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -76,29 +78,52 @@ class Writer {
   private ids = 0;
   private names = 0;
   private left = SHOWS;
+  /** Whether a `break` here leaves a loop: not in a callback. */
+  private looping = false;
+  /** The conditions in variables that each variable's value depends on, */
+  private readonly asks = new Map<string, readonly string[]>([["on", ["on"]]]);
+  /** those a condition around this place has asked, */
+  private asked: readonly string[] = [];
+  /** and those that decided whether to go on. */
+  private readonly passed: string[] = [];
   constructor(r: Rng) { this.r = r; }
 
   private put(line: string): void { this.lines.push(line); }
   private read(from: Readonly<Record<string, unknown>>): string { return `⟦${this.ids++}|${this.r.pick(Object.keys(from))}⟧`; }
   /** A literal no other place has, so that taking another branch shows. */
   private word(): string { return `"w${this.names++}"`; }
+  private asksIn(code: string): readonly string[] { return (code.match(/\b(v\d+|on)\b/g) ?? []).flatMap((v) => this.asks.get(v) ?? []); }
+  /** Writes what runs, or matters, only for some answers of `cond`. */
+  private under<T>(cond: string, write: () => T): T {
+    const { asked } = this;
+    this.asked = [...asked, ...this.asksIn(cond)];
+    const out = write();
+    this.asked = asked;
+    return out;
+  }
+  /** The variables whose answer isn't known here. */
+  private open(names: readonly string[]): readonly string[] {
+    return names.filter((v) => !this.asksIn(v).some((a) => this.asked.includes(a) || this.passed.includes(a)));
+  }
   private num(): string { return this.r.weighted([[4, this.read(NUMBERS)], [1, "count.peek()"]] as const); }
 
-  private cond(flags: readonly string[]): string {
+  private cond(all: readonly string[]): string {
     const { r } = this;
+    const flags = this.open(all);
     return r.weighted<() => string>([
       [4, () => this.read(FLAGS)], [3, () => `${this.num()} > ${r.int(2)}`], [2, () => `!${this.read(FLAGS)}`],
       [flags.length > 0 ? 3 : 0, () => r.pick(flags)], [1, () => "untrack(() => open.value)"],
     ])();
   }
-  private str(strings: readonly string[], flags: readonly string[], depth = 0): string {
+  private str(all: readonly string[], flags: readonly string[], depth = 0): string {
     const { r } = this;
+    const strings = this.open(all);
     const inner = (): string => this.str(strings, flags, depth + 1);
     if (depth > 2) return this.word();
     return r.weighted<() => string>([
       [4, () => this.read(STRINGS)], [2, () => `String(${this.num()})`], [2, () => `\`t\${${this.num()}} \${${inner()}}\``], [2, () => this.word()],
       [strings.length > 0 ? 5 : 0, () => r.pick(strings)],
-      [2, () => `(${this.cond(flags)} ? ${inner()} : ${this.word()})`], [2, () => `Label(${inner()})`], [2, () => "Status()"], [1, () => `${inner()}.toUpperCase()`],
+      [2, () => { const cond = this.cond(flags); return `(${cond} ? ${this.under(cond, inner)} : ${this.word()})`; }], [2, () => `Label(${inner()})`], [2, () => "Status()"], [1, () => `${inner()}.toUpperCase()`],
       [1, () => `Pick({ a: ${inner()}, b: ${this.word()} })`], [1, () => `untrack(() => name.value)`], [1, () => "store.fixed"], [1, () => "view.value.fixed"],
       [1, () => "store.rows.map((row) => `<${row}>`).join()".replace("store.rows.", `⟦${this.ids++}|store.rows.⟧`)],
     ])();
@@ -111,37 +136,66 @@ class Writer {
   private statement(depth: number, strings: string[], flags: string[]): void {
     const { r } = this;
     this.left--;
-    const body = (open: string, close: string, more: readonly string[] = []): void => { this.put(open); this.block(depth + 1, [...strings, ...more], flags); this.put(close); };
+    const body = (open: string, close: string, more: readonly string[] = []): void => {
+      const { looping } = this;
+      if (open.startsWith("for (")) this.looping = true;
+      else if (open.includes("=>")) this.looping = false;
+      this.put(open);
+      this.block(depth + 1, [...strings, ...more], flags);
+      this.put(close);
+      this.looping = looping;
+    };
     const str = (): string => this.str(strings, flags);
     const leaf = depth > 3 ? 0 : 1;
     r.weighted<() => void>([
       [5, () => this.put(`p(${str()});`)], [2, () => this.put(`p({ title: ${str()} });`)], [1, () => this.put(`p("x", { class: ["k", ${str()}] });`)],
       [1, () => this.put("p(name);")], [1, () => this.put("p(total);")],
       [2, () => this.put(`p($(() => ${str()}));`)],
-      [2, () => { const v = `v${this.names++}`; this.put(`const ${v} = ${str()};`); strings.push(v); }],
-      [1, () => { const v = `v${this.names++}`; this.put(`const ${v} = ${this.cond(flags)};`); flags.push(v); }],
+      [2, () => { const v = `v${this.names++}`; const value = str(); this.put(`const ${v} = ${value};`); this.asks.set(v, this.asksIn(value)); strings.push(v); }],
+      [1, () => { const v = `v${this.names++}`; const value = this.cond(flags); this.put(`const ${v} = ${value};`); this.asks.set(v, [v, ...this.asksIn(value)]); flags.push(v); }],
       [1, () => { const v = `v${this.names++}`; this.put(`const { s: ${v} } = store;#const ${v} = ⟦${this.ids++}|store.s⟧;`); strings.push(v); }],
       [2, () => {
         const v = `v${this.names++}`;
-        this.put(`let ${v}: string = ${str()};`);
-        this.put(`if (${this.cond(flags)}) { ${v} = ${this.word()} + ${str()}; }${r.bool() ? ` else { ${v} = ${this.word()} + ${str()}; }` : ""}`);
-        if (r.bool()) this.put(`${v} ${r.pick(["=", "+="])} ${str()};`);
+        const first = str();
+        const cond = this.under(first, () => this.cond(flags));
+        const set = (): string => `{ ${v} = ${this.word()} + ${this.under(first + cond, str)}; }`;
+        const then = `if (${cond}) ${set()}${r.bool() ? ` else ${set()}` : ""}`;
+        const last = r.bool() ? `${v} ${r.pick(["=", "+="])} ${str()};` : "";
+        for (const line of [`let ${v}: string = ${first};`, then, last]) if (line !== "") this.put(line);
+        this.asks.set(v, this.asksIn(first + then + last));
         strings.push(v);
       }],
-      [2, () => this.put(`Row(${str()}, ${this.cond(flags)});`)],
+      [2, () => { const text = str(); this.put(`Row(${text}, ${this.under(text, () => this.cond(flags))});`); }],
       [leaf, () => this.put(`Box(() => { p(${str()}); });`)],
-      [3 * leaf, () => { body(`if (${this.cond(flags)}) {`, r.bool() ? "}" : "} else { p(" + this.word() + "); }"); }],
-      [leaf, () => { this.put(`if (${this.cond(flags)}) {`); this.block(depth + 1, strings, flags); this.put("return; }"); }],
-      [leaf, () => this.put(`${this.cond(flags)} && p(${str()});`)],
-      [leaf, () => this.put(`${this.cond(flags)} ? p(${str()}) : p(${this.word()});`)],
-      [leaf, () => { this.put(`switch (Number(${this.num()})) { case 0: p(${this.word()}); break; case 1: {`); this.block(depth + 1, strings, flags); this.put(`break; } default: p(${this.word()}); }`); }],
+      [3 * leaf, () => { const cond = this.cond(flags); this.under(cond, () => body(`if (${cond}) {`, r.bool() ? "}" : "} else { p(" + this.word() + "); }")); }],
+      [leaf, () => { const cond = this.cond(flags); this.passed.push(...this.asksIn(cond)); this.put(`if (${cond}) {`); this.block(depth + 1, strings, flags); this.put("return; }"); }],
+      [this.looping ? 2 : 0, () => { const cond = this.cond(flags); this.passed.push(...this.asksIn(cond)); this.put(`if (${cond}) ${r.pick(["break", "continue"])};`); }],
+      [leaf, () => { const cond = this.cond(flags); this.put(`${cond} && p(${this.under(cond, str)});`); }],
+      [leaf, () => { const cond = this.cond(flags); this.put(`${cond} ? p(${this.under(cond, str)}) : p(${this.word()});`); }],
+      [leaf, () => {
+        const { looping } = this;
+        this.looping = false;
+        this.put(`switch (Number(${this.num()})) { case 0: p(${this.word()}); break; case 1: {`);
+        this.block(depth + 1, strings, flags);
+        this.put(`break; } default: p(${this.word()}); }`);
+        this.looping = looping;
+      }],
       [leaf, () => { const row = `v${this.names++}`; body(`⟦${this.ids++}|store.rows.⟧forEach((${row}) => {`, "});", [row]); }],
       [leaf, () => { const row = `v${this.names++}`; body(`for (const ${row} of ⟦${this.ids++}|store.rows⟧) {`, "}", [row]); }],
       [leaf, () => body(`for (let i = 0; i < ${this.num()}; i++) {`, "}")],
       [leaf, () => { const row = `v${this.names++}`; body(`Each(() => store.rows, (${row}) => {`, "});", [row]); }],
       [leaf, () => { const row = `v${this.names++}`; body(`Each(store.rows, (${row}) => {`, "});", [row]); }],
-      [2 * leaf, () => { this.put(`Show(on${this.left}, { then: () => {`); this.block(depth + 1, strings, flags); this.put("}, else: () => {"); this.block(depth + 1, strings, flags); this.put("} });"); }],
-      [leaf, () => body(`Show(() => ${r.pick([`on${this.left}.value`, `!on${this.left}.value`, ...flags])}, () => {`, "});")],
+      [2 * leaf, () => {
+        const { looping } = this;
+        this.looping = false;
+        this.put(`Show(on${this.left}, { then: () => {`);
+        this.block(depth + 1, strings, flags);
+        this.put("}, else: () => {");
+        this.block(depth + 1, strings, flags);
+        this.put("} });");
+        this.looping = looping;
+      }],
+      [leaf, () => { const cond = r.pick([`on${this.left}.value`, `!on${this.left}.value`, ...this.open(flags)]); this.under(cond, () => body(`Show(() => ${cond}, () => {`, "});")); }],
       [2 * leaf, () => body("div(() => {", "});")],
     ])();
   }

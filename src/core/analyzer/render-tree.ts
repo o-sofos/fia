@@ -598,19 +598,33 @@ export interface Origin {
 interface Scope { readonly names: ReadonlyMap<string, TsNode> }
 /** The parts of a {@link RenderElement} that later code adds to. */
 interface Growing extends RenderElement { readonly native: NativeListener[]; escaped: boolean }
+/** How a path leaves the statements it is in. */
+type Way = "return" | "throw" | "break" | "continue" | "label";
+/** The ways that end the function, */
+const RETURNS: readonly Way[] = ["return", "throw", "label"];
+/** and those that end the loop around them: not `continue`, which is what the end of its body does too. */
+const EXITS: readonly Way[] = [...RETURNS, "break"];
+
+/** What running some statements came to. */
 interface Completion {
   readonly returns: Value[];
   ends: boolean;
   mayEnd: boolean;
-  /** How it ends, when it does; `return` when not said. */
-  by?: "return" | "break" | "continue";
-  /** What was read once to decide whether it ends. */
-  when?: readonly Use[];
-  /** The same, for a `return`, which ends every loop around it, */
-  stops?: readonly Use[];
-  /** and for a `break`, which ends one. */
-  breaks?: readonly Use[];
+  /** Every way some path in it leaves the statements around it. */
+  ways: ReadonlySet<Way>;
+  /** What was read once to decide whether what follows it runs, */
+  when: readonly Use[];
+  /** whether the function ends, */
+  stops: readonly Use[];
+  /** and whether the loop around it does. */
+  exits: readonly Use[];
 }
+const FALLS: Completion = { returns: [], ends: false, mayEnd: false, ways: new Set(), when: [], stops: [], exits: [] };
+const leavesBy = (c: Completion, ways: readonly Way[]): boolean => ways.some((w) => c.ways.has(w));
+/** Whether every path leaves the same way. */
+const alike = (ways: ReadonlySet<Way>): boolean => ways.size === 1 && !ways.has("label");
+/** Whether every path ends the loop, and nothing else. */
+const allExit = (ways: ReadonlySet<Way>): boolean => alike(ways) ? !ways.has("continue") : [...ways].every((w) => w === "return" || w === "break");
 
 /**
  * What runs code that reads a signal. `render`: nothing runs it again.
@@ -936,30 +950,39 @@ export class Interpreter {
 
   private runStatements(file: TreeFile, statements: readonly TsNode[], env: Env, out: RenderNode[]): Completion {
     const K = this.K;
-    const done: Completion = { returns: [], ends: false, mayEnd: false };
+    const ways = new Set<Way>();
+    const done: Completion = { ...FALLS, returns: [], ways };
     let into = out;
     const sure = this.sure;
+    /** Some paths leave here in these ways; whether they get here is decided by what came before. */
+    const leave = (by: Iterable<Way>): void => {
+      const all = [...by];
+      if (all.some((w) => RETURNS.includes(w))) done.stops = [...done.stops, ...done.when];
+      if (all.some((w) => EXITS.includes(w))) done.exits = [...done.exits, ...done.when];
+      for (const w of all) ways.add(w);
+    };
     const absorb = (inner: Completion): void => {
-      done.stops = [...(done.stops ?? []), ...(inner.stops ?? [])];
-      done.breaks = [...(done.breaks ?? []), ...(inner.breaks ?? [])];
+      leave(inner.ways);
+      done.stops = [...done.stops, ...inner.stops];
+      done.exits = [...done.exits, ...inner.exits];
       done.returns.push(...inner.returns);
-      if (inner.ends) {
-        done.ends = true;
-        done.by = inner.by ?? "return";
-      }
+      if (inner.ends) done.ends = true;
       else if (inner.mayEnd) {
         // An inner branch may have returned: what follows may not run
         done.mayEnd = true;
-        done.when = [...(done.when ?? []), ...(inner.when ?? [])];
+        done.when = [...done.when, ...inner.when];
         this.sure = false;
         const rest: RenderNode[] = [];
-        into.push({ kind: "opt", body: rest, on: inner.when ?? [] });
+        into.push({ kind: "opt", body: rest, on: inner.when });
         into = rest;
-        this.under = readsAnd(this.under, (inner.when ?? []).map((u) => u.read));
+        this.under = readsAnd(this.under, inner.when.map((u) => u.read));
       }
     };
     const { gone, under } = this;
     const finish = (): Completion => {
+      // if (many.value) return; return; : both ways it goes the same
+      if (done.ends && alike(ways)) done.stops = [];
+      if (done.ends && allExit(ways)) done.exits = [];
       this.sure = sure;
       this.under = under;
       if (done.mayEnd) this.gone = gone;
@@ -974,7 +997,7 @@ export class Interpreter {
         const on = this.uses(asked, "condition", n.expression, file);
         const branch = (stmt: TsNode | undefined): { nodes: RenderNode[]; done: Completion } => {
           const nodes: RenderNode[] = [];
-          return { nodes, done: stmt === undefined ? { returns: [], ends: false, mayEnd: false } : this.apart(() => this.when(asked, () => { const before = this.sure; this.sure = false; const ran = this.runStatements(file, [stmt], env, nodes); this.sure = before; return ran; })) };
+          return { nodes, done: stmt === undefined ? FALLS : this.apart(() => this.when(asked, () => { const before = this.sure; this.sure = false; const ran = this.runStatements(file, [stmt], env, nodes); this.sure = before; return ran; })) };
         };
         if (test !== undefined) {
           const taken = test ? n.thenStatement : n.elseStatement;
@@ -987,35 +1010,59 @@ export class Interpreter {
         this.lets = lets;
         const b = branch(n.elseStatement);
         this.lets = a.done.ends ? this.lets : b.done.ends ? afterA : this.either(afterA, this.lets);
-        const ending = (by: "return" | "break", inner: readonly Use[]): readonly Use[] => (inner.length > 0 || [a, b].some((x) => x.done.ends && (x.done.by ?? "return") === by) ? [...on, ...inner] : []);
-        const stops = ending("return", [...(a.done.stops ?? []), ...(b.done.stops ?? [])]);
-        const breaks = ending("break", [...(a.done.breaks ?? []), ...(b.done.breaks ?? [])]);
-        done.returns.push(...a.done.returns, ...b.done.returns);
+        /** What `on` decides, when these are what its two sides come to. */
+        const decided = (x: Completion, y: Completion): Pick<Completion, "stops" | "exits"> => {
+          const both = new Set([...x.ways, ...y.ways]);
+          const end = x.ends && y.ends;
+          const matters = (ways: readonly Way[]): boolean => leavesBy(x, ways) || leavesBy(y, ways);
+          return {
+            stops: [...(matters(RETURNS) && !(end && alike(both)) ? on : []), ...x.stops, ...y.stops],
+            exits: [...(matters(EXITS) && !(end && allExit(both)) ? on : []), ...x.exits, ...y.exits],
+          };
+        };
         if (a.done.ends !== b.done.ends) {
           // One side returned: the rest of the function belongs to the other
-          const rest = this.maybe(() => this.when(asked, () => this.runStatements(file, statements.slice(i + 1), env, a.done.ends ? b.nodes : a.nodes)));
+          const [ended, other] = a.done.ends ? [a, b] : [b, a];
+          let nodes = other.nodes;
+          if (other.done.mayEnd) {
+            nodes = [];
+            other.nodes.push({ kind: "opt", body: nodes, on: other.done.when });
+          }
+          const reached = other.done.when.map((u) => u.read);
+          const rest = this.maybe(() => this.when(readsAnd(asked, reached), () => this.runStatements(file, statements.slice(i + 1), env, nodes)));
           this.pushBranches(into, [a.nodes, b.nodes], on);
-          done.returns.push(...rest.returns);
+          done.returns.push(...a.done.returns, ...b.done.returns, ...rest.returns);
+          const through: Completion = {
+            ...rest,
+            ways: new Set([...other.done.ways, ...rest.ways]),
+            stops: [...other.done.stops, ...(leavesBy(rest, RETURNS) ? other.done.when : []), ...rest.stops],
+            exits: [...other.done.exits, ...(leavesBy(rest, EXITS) ? other.done.when : []), ...rest.exits],
+          };
+          const { stops, exits } = decided(ended.done, through);
+          leave([...ended.done.ways, ...through.ways]);
+          done.stops = [...done.stops, ...stops];
+          done.exits = [...done.exits, ...exits];
           done.ends = rest.ends;
           done.mayEnd = true;
-          done.when = [...(done.when ?? []), ...on, ...(rest.when ?? [])];
-          done.stops = [...(done.stops ?? []), ...stops, ...(rest.stops ?? [])];
-          done.breaks = [...(done.breaks ?? []), ...breaks, ...(rest.breaks ?? [])];
-          done.by = rest.by ?? "return";
+          done.when = [...done.when, ...on, ...other.done.when, ...rest.when];
           return finish();
         }
         this.pushBranches(into, [a.nodes, b.nodes], on);
-        absorb({ returns: [], ends: a.done.ends && b.done.ends, mayEnd: a.done.mayEnd || b.done.mayEnd, when: [...on, ...(a.done.when ?? []), ...(b.done.when ?? [])], stops, breaks, by: a.done.by === b.done.by ? a.done.by ?? "return" : "return" });
+        absorb({
+          returns: [...a.done.returns, ...b.done.returns], ends: a.done.ends && b.done.ends, mayEnd: a.done.mayEnd || b.done.mayEnd, ways: new Set([...a.done.ways, ...b.done.ways]),
+          when: [...on, ...a.done.when, ...b.done.when], ...decided(a.done, b.done),
+        });
       } else if (s.kind === K.Block) {
         absorb(this.runStatements(file, (s as BlockNode).statements, env, into));
       } else if (s.kind === K.ReturnStatement) {
         const value = (s as Partial<ExpressionHolder>).expression;
         done.returns.push(madeFrom(value !== undefined ? this.eval(file, value, env, into) : UNDEFINED, this.under));
         done.ends = true;
+        leave(["return"]);
       } else if (s.kind === K.ThrowStatement || s.kind === K.BreakStatement || s.kind === K.ContinueStatement) {
         if (s.kind === K.ThrowStatement) this.eval(file, (s as ExpressionHolder).expression, env, into);
         done.ends = true;
-        done.by = s.kind === K.BreakStatement ? "break" : s.kind === K.ContinueStatement ? "continue" : "return";
+        leave([s.kind === K.ThrowStatement ? "throw" : (s as TsNode & { readonly label?: TsNode }).label !== undefined ? "label" : s.kind === K.BreakStatement ? "break" : "continue"]);
       } else if (s.kind === K.VariableStatement) {
         this.declare(file, (s as VariablesNode).declarationList, env, into);
       } else if (s.kind === K.SwitchStatement) {
@@ -1030,7 +1077,10 @@ export class Interpreter {
           const from = hit !== -1 ? hit : cases.indexOf(undefined);
           if (from !== -1) {
             const inner = this.runStatements(file, clauses.slice(from).flatMap((c) => c.statements), env, into);
-            absorb({ returns: inner.returns, ends: inner.returns.length > 0 && inner.ends, mayEnd: inner.mayEnd });
+            // A break ends the switch only
+            const out = new Set([...inner.ways].filter((w) => w !== "break"));
+            const ends = inner.ends && !inner.ways.has("break");
+            absorb({ returns: inner.returns, ends, mayEnd: !ends && out.size > 0, ways: out, when: inner.stops, stops: inner.stops, exits: inner.stops });
           }
           if (done.ends) return finish();
           continue;
@@ -1043,6 +1093,7 @@ export class Interpreter {
         let after = start;
         let returns = false;
         const stops: Use[] = [];
+        const left = new Set<Way>();
         for (const clause of clauses) {
           if (clause.expression === undefined) hasDefault = true;
           const nodes: RenderNode[] = [];
@@ -1050,7 +1101,8 @@ export class Interpreter {
           const inner = this.maybe(() => this.when(asked, () => this.runStatements(file, clause.statements, env, nodes)));
           after = this.either(after, this.lets);
           done.returns.push(...inner.returns);
-          stops.push(...(inner.stops ?? []));
+          for (const w of inner.ways) if (w !== "break") left.add(w);
+          stops.push(...inner.stops);
           if (inner.returns.length > 0) returns = true;
           branches.push(nodes);
         }
@@ -1058,14 +1110,21 @@ export class Interpreter {
         if (!hasDefault) branches.push([]);
         this.pushBranches(into, branches, on);
         // A case may have returned: what follows runs in the others
-        if (returns) absorb({ returns: [], ends: false, mayEnd: true, when: [...on, ...stops], stops: [...on, ...stops] });
+        if (returns) {
+          const decide = [...on, ...stops];
+          absorb({ returns: [], ends: false, mayEnd: true, ways: left, when: decide, stops: decide, exits: decide });
+        } else leave(left);
       } else if (s.kind === K.TryStatement) {
         const n = s as TryNode;
         absorb(this.apart(() => this.runStatements(file, [n.tryBlock], env, into)));
         if (n.catchClause !== undefined) {
           const nodes: RenderNode[] = [];
           const caught = n.catchClause.block;
-          done.returns.push(...this.maybe(() => this.runStatements(file, [caught], env, nodes)).returns);
+          const inner = this.maybe(() => this.runStatements(file, [caught], env, nodes));
+          done.returns.push(...inner.returns);
+          leave(inner.ways);
+          done.stops = [...done.stops, ...inner.stops];
+          done.exits = [...done.exits, ...inner.exits];
           this.push(into, { kind: "opt", body: nodes });
           done.ends = false;
         }
@@ -1094,8 +1153,12 @@ export class Interpreter {
         const inner = this.maybe(() => this.when(on.map((u) => u.read), () => this.runStatements(file, [n.statement], env, nodes)));
         done.returns.push(...inner.returns);
         // for (...) { p("x"); if (full.value) break; }
-        this.push(into, { kind: "repeat", body: nodes, single, on: [...on, ...(inner.stops ?? []), ...(inner.breaks ?? [])] });
-        if (inner.returns.length > 0) absorb({ returns: [], ends: false, mayEnd: true, when: [...on, ...(inner.when ?? [])], stops: [...on, ...(inner.stops ?? [])] });
+        this.push(into, { kind: "repeat", body: nodes, single, on: [...on, ...inner.exits] });
+        const left = new Set([...inner.ways].filter((w) => w !== "break" && w !== "continue"));
+        // Whether what follows the loop runs is up to what returns in it, not to what goes on with it
+        const decide = [...on, ...inner.stops];
+        if (inner.returns.length > 0) absorb({ returns: [], ends: false, mayEnd: true, ways: left, when: decide, stops: decide, exits: decide });
+        else leave(left);
       } else if (this.isFunction(s) || s.kind === K.ClassDeclaration) {
         // Runs only when called
       } else if (s.kind === K.ExpressionStatement || s.kind === K.ExportAssignment) {

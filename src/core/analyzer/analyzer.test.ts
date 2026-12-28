@@ -270,6 +270,17 @@ export function Early() {
   if (open.value) return; // W104
   p("closed");
 }
+export function LeavesLoop() {
+  for (const name of ["a", "b"]) { p(name); if (open.value) return; } // W104
+  for (const name of ["a", "b"]) { p(name); if (open.value) break; } // W104
+  ul(() => { for (const name of ["a", "b"]) { li(name); if (open.value) break; return; } li("after"); }); // W104
+}
+// Every path leaves the same way, so what is read decides nothing
+export function LeavesAnyway() {
+  ul(() => { for (const name of ["a", "b"]) { li(name); if (open.value) return; return; } li("none"); });
+  ul(() => { for (const name of ["a", "b"]) { li(name); if (open.value) break; break; } li("after"); });
+  ul(() => { for (const name of ["a", "b"]) { li(name); if (open.value) continue; } li("after"); });
+}
 export function InBranches() {
   Show(open, () => { p(store.name); }); // W104
   $e(() => { Show(open, () => { p(store.name); }); }); // W104

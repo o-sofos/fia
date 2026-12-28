@@ -145,12 +145,14 @@ function reach(nodes: readonly RenderNode[], els: readonly Element[], from: Read
       case "alt": for (const b of n.branches) for (const i of reach(b, els, at)) next.add(i); break;
       case "opt": for (const i of [...at, ...reach(n.body, els, at)]) next.add(i); break;
       case "repeat": {
-        let seen = new Set(at);
-        for (let size = -1; size !== seen.size;) { size = seen.size; seen = new Set([...seen, ...reach(n.body, els, seen)]); }
-        for (const i of seen) next.add(i);
+        // Again only from the places the last round added: the others have been tried
+        for (let fresh = at; fresh.size > 0;) {
+          for (const i of fresh) next.add(i);
+          fresh = new Set([...reach(n.body, els, fresh)].filter((i) => !next.has(i)));
+        }
         break;
       }
-      case "opaque": for (const i of at) for (let j = i; j <= els.length; j++) next.add(j); break;
+      case "opaque": for (let j = Math.min(...at); j <= els.length; j++) next.add(j); break;
       case "detached": for (const i of at) next.add(i); break;
     }
     at = next;
