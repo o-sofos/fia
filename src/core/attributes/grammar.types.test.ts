@@ -148,6 +148,10 @@ describe("values with a grammar (types)", () => {
     same<Told<"input", "accept", "pdf, image/*">, ".pdf, image/*">();
     same<Told<"input", "accept", "image/*, *.png">, "image/*, .png">();
     same<Told<"input", "accept", "image">, "image/*">();
+    same<Told<"input", "accept", "*">, `leave accept out to take any file${string}`>();
+    same<Told<"input", "accept", "*/*">, `leave accept out to take any file${string}`>();
+    // @ts-expect-error - no extension, though it starts like one
+    void (() => el.input({ type: "file", accept: ".*" }));
     same<Told<"script", "integrity", "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=">, "ok">();
     same<Told<"script", "integrity", "sha256-47DEQpj8HBSa">, `a sha256 hash has 44 characters of base64${string}`>();
     same<Told<"script", "integrity", "md5-abc">, `${"sha256" | "sha384" | "sha512"}-${string}`>();

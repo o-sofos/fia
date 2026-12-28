@@ -99,7 +99,7 @@ export type FormRelToken =
 /** The `rel` of `<form>`: {@link FormRelToken} words separated by spaces. Each word of a literal is checked. */
 export type FormRel = FormRelToken | (string & {});
 
-export type ControlsListToken = "nodownload" | "nofullscreen" | "noremoteplayback";
+export type ControlsListToken = "nodownload" | "nofullscreen" | "noplaybackrate" | "noremoteplayback";
 
 /** Space-separated controlslist tokens. Each word of a literal is checked. */
 export type ControlsList = ControlsListToken | `${ControlsListToken} ${string}`;

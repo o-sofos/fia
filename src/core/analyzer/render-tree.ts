@@ -366,6 +366,8 @@ export interface TreeFile {
   readonly globalListeners: readonly GlobalListener[];
   /** Calls, constructors and template tags from outside the project, such as a package's: what they put on the page isn't known. */
   readonly external: ReadonlySet<TsNode>;
+  /** Tags of the element functions used as a value (`[h2, h3]`, `wrap(span)`) or called by a name that stands for several (`tags[level]()`): what calls them isn't known. */
+  readonly passed: ReadonlySet<QualTag>;
   /** Whether it sets `document.title`. */
   readonly setsTitle: boolean;
   /** The file's functions and variables, by {@link declKey}. */

@@ -348,16 +348,16 @@ const RESULT_FILE = /(?:^|\/)core\/result\/result(?:\.d)?\.ts$/i;
 const RESULT_ALIAS = new Set(["Result"]);
 const RESULT_VARIANTS = new Set(["Ok", "Err"]);
 /** The DOM's lookups, and Fia's function for each. `list`: it gives a list, empty when nothing matches. */
-const NATIVE_LOOKUPS: Readonly<Record<string, { readonly list?: boolean; readonly use: string }>> = {
-  querySelector: { use: "query(selector)" },
-  querySelectorAll: { list: true, use: "queryAll(selector)" },
-  closest: { use: "Fia's closest(selector, element)" },
-  getElementById: { use: "query(\"#id\")" },
-  getElementsByClassName: { list: true, use: "queryAll(\".name\")" },
-  getElementsByTagName: { list: true, use: "queryAll(\"tag\")" },
-  getElementsByTagNameNS: { list: true, use: "queryAll(\"tag\")" },
-  getElementsByName: { list: true, use: "queryAll(\"[name=...]\")" },
-};
+const NATIVE_LOOKUPS: ReadonlyMap<string, { readonly list?: boolean; readonly use: string }> = new Map([
+  ["querySelector", { use: "query(selector)" }],
+  ["querySelectorAll", { list: true, use: "queryAll(selector)" }],
+  ["closest", { use: "Fia's closest(selector, element)" }],
+  ["getElementById", { use: "query(\"#id\")" }],
+  ["getElementsByClassName", { list: true, use: "queryAll(\".name\")" }],
+  ["getElementsByTagName", { list: true, use: "queryAll(\"tag\")" }],
+  ["getElementsByTagNameNS", { list: true, use: "queryAll(\"tag\")" }],
+  ["getElementsByName", { list: true, use: "queryAll(\"[name=...]\")" }],
+]);
 const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
 
 // =============================================================================
@@ -979,7 +979,7 @@ async function checkSource(
   // W125 (strictErrors): the DOM's own lookups
   if (strictErrors) {
     for (const [call, name] of tree.libOf) {
-      const instead = NATIVE_LOOKUPS[name];
+      const instead = NATIVE_LOOKUPS.get(name);
       if (instead === undefined) continue;
       report("W125", call, instead.list === true
         ? `${name}() gives an empty list for an element that is never created, and nothing says so. Use ${instead.use}: its selector decides the type of what it finds, and is checked against what this project renders.`

@@ -37,7 +37,7 @@ type AttributeName<K> =
 type SpelledBoolean = `aria-${string}` | "draggable" | "spellcheck";
 
 /** The text of an attribute; `null` when there is none. */
-type AttributeText<Name, V> =
+export type AttributeText<Name, V> =
   V extends Signal<infer U> ? AttributeText<Name, U>
   // The browser takes it off when a search finds the element
   : V extends "until-found" ? string | null
@@ -46,8 +46,14 @@ type AttributeText<Name, V> =
   : V extends boolean ? (Name extends SpelledBoolean ? `${V}` : V extends true ? "" : null)
   : null;
 
-/** The attributes the props P give an HTML element, by name. */
-export type AttributesOf<P> = { [K in keyof P as AttributeName<K>]: AttributeText<AttributeName<K>, P[K]> };
+/**
+ * The attributes the props P give the element El, by name. `Kept` has the
+ * properties that keep what the props gave them: writing any other one
+ * (`img.src = "/b.png"`) writes its attribute too, which may then be anything.
+ */
+export type AttributesOf<P, El, Kept> = {
+  [K in keyof P as AttributeName<K>]: K extends Exclude<keyof El, keyof Kept> ? string | null : AttributeText<AttributeName<K>, P[K]>;
+};
 
 /** `null` in an attribute's type, or any text, means it may also be taken off. */
 type Removable<A, N> = N extends keyof A ? (null extends A[N] ? N : string extends A[N] ? N : never) : N;

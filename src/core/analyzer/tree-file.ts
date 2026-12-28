@@ -63,6 +63,8 @@ interface Callee {
   readonly target: DeclRef | undefined;
   /** Whether it is declared outside the project, or has no type. */
   readonly external: boolean;
+  /** What it creates when it may be one of several element functions. */
+  readonly tags?: readonly QualTag[];
 }
 
 const NOTHING: Callee = { kind: undefined, factory: undefined, tag: undefined, helper: undefined, lib: undefined, target: undefined, external: false };
@@ -104,7 +106,9 @@ export class TypeFacts {
     if (type.isUnionType()) {
       // e.dataTransfer?.getData: the method, or undefined
       const members = (await type.getTypes()).filter((m) => !(m.isIntrinsicType() && (m.intrinsicName === "undefined" || m.intrinsicName === "null")));
-      return members.length === 1 ? this.calleeOf(members[0]) : NOTHING;
+      if (members.length === 1) return this.calleeOf(members[0]);
+      const each = await Promise.all(members.map((m) => this.calleeOf(m)));
+      return { ...NOTHING, external: each.some((c) => c.external), tags: each.flatMap((c) => (c.tag !== undefined ? [c.tag] : c.tags ?? [])) };
     }
     if (type.isIntersectionType()) {
       // window.addEventListener: Window's and globalThis's, one function
@@ -243,6 +247,8 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
   const typed: TsNode[] = [];
   /** What `new` and a tagged template call. */
   const others: { readonly node: TsNode; readonly callee: TsNode }[] = [];
+  /** Names used as a value and not called. */
+  const uncalled = new Set<string>();
   const importNames: TsNode[] = [];
   const decls = new Map<string, TsNode>();
   const add = (n: TsNode): void => { decls.set(declKey(file, n), n); };
@@ -258,6 +264,14 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
       case K.CallExpression:
         calls.push(n as CallNode);
         break;
+      case K.Identifier: {
+        const p = n.parent;
+        const called = p?.kind === K.CallExpression && (p as CallNode).expression === n;
+        // (`el.p`, `import { p }` and `export { p }` don't use the variable p; `{ p }` does)
+        const named = p?.kind === K.PropertyAccessExpression ? (p as Named).name === n : p?.kind === K.ImportSpecifier || p?.kind === K.ExportSpecifier || p?.kind === K.ImportClause;
+        if (!called && !named) uncalled.add(n.getText(file));
+        break;
+      }
       case K.TaggedTemplateExpression:
         others.push({ node: n, callee: (n as TsNode & { readonly tag: TsNode }).tag });
         break;
@@ -317,16 +331,20 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
   };
 
   // Every request about this file at once: the server answers in order
-  const [calleeTypes, importSymbols, nodeTypes, moduleSymbols, otherTypes] = await Promise.all([
+  const passedNames = importNames.filter((n) => uncalled.has(n.getText(file)));
+  const [calleeTypes, importSymbols, nodeTypes, moduleSymbols, otherTypes, passedTypes] = await Promise.all([
     calls.length > 0 ? checker.getTypeAtLocation(calls.map((c) => c.expression)) : [],
     importNames.length > 0 ? checker.getSymbolAtLocation(importNames) : [],
     typed.length > 0 ? checker.getTypeAtLocation(typed) : [],
     specifiers.length > 0 ? checker.getSymbolAtLocation(specifiers) : [],
     others.length > 0 ? checker.getTypeAtLocation(others.map((o) => o.callee)) : [],
+    passedNames.length > 0 ? checker.getTypeAtLocation(passedNames) : [],
   ]);
 
   const callees = await Promise.all(calls.map((_, i) => facts.calleeOf(calleeTypes[i])));
   const external = new Set<TsNode>();
+  const passedCallees = await Promise.all(passedNames.map((_, i) => facts.calleeOf(passedTypes[i])));
+  const passed = new Set<QualTag>([...callees.flatMap((c) => c.tags ?? []), ...passedCallees.flatMap((c) => (c.tag !== undefined ? [c.tag] : []))]);
   const otherCallees = await Promise.all(others.map((_, i) => facts.calleeOf(otherTypes[i])));
   others.forEach(({ node }, i) => { if (otherCallees[i]!.external) external.add(node); });
   calls.forEach((call, i) => {
@@ -370,5 +388,5 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     (plainCalls.length > 0 ? checker.getTypeAtLocation(plainCalls) : Promise.resolve([])).then((of) => Promise.all(plainCalls.map(async (c, i) => { types.set(c, await facts.valueOf(of[i])); }))),
   ]);
 
-  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, external, setsTitle, decls }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
+  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, external, passed, setsTitle, decls }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
 }

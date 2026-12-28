@@ -54,7 +54,8 @@ interface Complex { readonly compounds: readonly { readonly compound: Compound; 
 /** A parsed selector list. */
 export interface Selector { readonly text: string; readonly list: readonly Complex[] }
 
-const IDENT = "(?:[\\w-]|[^\\x00-\\x7f]|\\\\.)+";
+/** A name; the space after `\31 ` ends the escape and belongs to it. */
+const IDENT = "(?:[\\w-]|[^\\x00-\\x7f]|\\\\[0-9a-fA-F]{1,6}\\s?|\\\\.)+";
 const PART = new RegExp(`^(?:(\\*)|(${IDENT})|#(${IDENT})|\\.(${IDENT})|\\[\\s*([\\w:-]+)\\s*(?:([~|^$*]?=)\\s*(?:"([^"]*)"|'([^']*)'|([^\\]\\s]+))\\s*(?:[is]\\s*)?)?\\]|(::?[\\w-]+(?:\\([^()]*(?:\\([^()]*\\)[^()]*)*\\))?))`);
 
 /** Parse a selector, or undefined when it isn't one this reads. */

@@ -32,12 +32,14 @@ type NamesOf<V> =
 
 type HasSignal<V> = true extends { [K in keyof V]: V[K] extends Signal<unknown> ? true : false }[keyof V] ? true : false;
 
-/** The names that code may add and remove: those of an array or object no signal decides. */
+/** The names that code may add and remove: those of an array or object no signal decides. Otherwise text that says what to do instead. */
 type SwitchableOf<V> =
-  V extends string | Signal<unknown> ? never
+  V extends Signal<unknown> ? BySignal
+  : V extends string ? `to switch classes, pass class as an array or an object${string}`
   : V extends readonly (infer Item)[] ? Words<Item>
-  : V extends object ? (HasSignal<V> extends true ? never : Words<keyof V>)
+  : V extends object ? (HasSignal<V> extends true ? BySignal : Words<keyof V>)
   : never;
+type BySignal = `a signal decides these classes: change the signal${string}`;
 
 /** What `className` reads. */
 type TextOf<V> =

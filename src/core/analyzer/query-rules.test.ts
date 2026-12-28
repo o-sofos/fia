@@ -151,6 +151,46 @@ export const last = () => kept;
 ${find(`query("#one"),`, `query("#two"),`, `query("#three"),`, `query("#four"),`, `query("#five"), // W124`, `query(".fresh"),`, `query(".wide"),`, `query(".tall"), // W124`)}`) });
   });
 
+  test("an element function used as a value", async () => {
+    await holds({ "app.ts": page(`
+Heading("h3", "a"); [em, strong].forEach((make) => { make("x", { class: "word" }); });
+const Tag = shown ? b : i; Tag("x"); wrap(code);
+`, `const tags = { h2, h3 };
+function Heading(level: "h2" | "h3", t: string) { return tags[level]({ class: "title" }, () => { span(t); }); }
+function wrap(make: (t: string) => HTMLElement) { make("x"); }
+${find(`query("h3.title"),`, `query("h2"),`, `query("em.word"),`, `query("i"),`, `query("code"),`, `query("h4"), // W124`, `query("dialog"), // W124`)}`, `import { b, code, em, h2, h3, i, strong } from "fia";`) });
+  });
+
+  test("what a table's own methods create", async () => {
+    await holds({ "app.ts": page(`table({ class: "sums" }, (t) => { t.insertRow().insertCell(); t.createTHead(); t.createCaption(); void t.toString(); });`,
+      find(`query("table td"),`, `query("tr"),`, `query("tbody"),`, `query("thead"),`, `query("caption"),`, `query("tfoot"), // W124`, `query("th"), // W124`), `import { table } from "fia";`) });
+  });
+
+  test("classes, ids and data set in ways that aren't el.name = value", async () => {
+    const ways: readonly (readonly [string, string])[] = [
+      [`const { classList } = el; classList.add("open");`, ".open"],
+      [`const list = el.classList; list.add("open");`, ".open"],
+      [`el["classList"].add("open");`, ".open"],
+      [`el.classList.value = "open";`, ".open"],
+      [`Object.assign(el.dataset, { state: "on" });`, "[data-state]"],
+      [`const { dataset } = el; dataset["state"] = "on";`, "[data-state]"],
+      [`({ id: el.id } = { id: "x" });`, "#x"],
+      [`[el.id] = ["x"];`, "#x"],
+      [`for (el.id of ["x"]) break;`, "#x"],
+      [`Reflect.set(el, "id", "x");`, "#x"],
+    ];
+    for (const [code, selector] of ways) {
+      const seen = await report({ "app.ts": page("", `export function change(el: HTMLElement) { ${code} }\n${find(`query("${selector}"),`, `query("dialog"),`)}`) });
+      expect([code, seen.problems.map((p) => /\((".*?")\)/.exec(p.message)?.[1])]).toEqual([code, ['"dialog"']]);
+    }
+    // W123 has to know of them too
+    await holds({ "app.ts": page(`div({ class: "main" }, (el) => { if (el.className.includes("open")) return; });`, `export function change(el: HTMLElement) { const [, { classList }] = [0, el] as const; classList.add("open"); }`) });
+  });
+
+  test("an escaped name in a selector", async () => {
+    await holds({ "app.ts": page(`div({ id: "1st", class: "a:b" }, () => {});`, find(String.raw`query("#\\31 st"),`, String.raw`query(".a\\:b"),`, String.raw`query("#\\32 nd"), // W124`)) });
+  });
+
   test("inside an element", async () => {
     await holds({ "app.ts": page(`
 section({ class: "one" }, (one) => { p("In one"); const found = query("p", one); if (!found.ok) return; });

@@ -38,6 +38,8 @@ describe("classes", () => {
     assertType<Equal<typeof el.className, "card  big">>(true);
     expect(el.className).toBe("card  big");
     expect(el.classList.contains("big")).toBe(true);
+    // The error for add("open") says what to write
+    assertType<Equal<Switchable<typeof el>, `to switch classes, pass class as an array or an object${string}`>>(true);
   });
 
   test("a pattern takes every name that fits it", () => {
@@ -97,7 +99,7 @@ describe("classes", () => {
     const open = $(Mut(false));
     const bound = div({ class: { card: true, open } });
     assertType<Equal<Names<typeof bound>, "card" | "open">>(true);
-    assertType<Equal<Switchable<typeof bound>, never>>(true);
+    assertType<Equal<Switchable<typeof bound>, `a signal decides these classes: change the signal${string}`>>(true);
     open.value = true;
     expect(bound.classList.contains("open")).toBe(true);
     // @ts-expect-error - the signal would write over it
@@ -109,7 +111,7 @@ describe("classes", () => {
     const el = li({ class: $(() => (on.value ? "row on" : "row")) });
     assertType<Equal<Names<typeof el>, "row" | "on">>(true);
     assertType<Equal<typeof el.className, "row on" | "row">>(true);
-    assertType<Equal<Switchable<typeof el>, never>>(true);
+    assertType<Equal<Switchable<typeof el>, `a signal decides these classes: change the signal${string}`>>(true);
     on.value = true;
     expect(el.className).toBe("row on");
   });
@@ -278,7 +280,7 @@ describe("attributes", () => {
       el.getAttribute("hidden") satisfies "", el.getAttribute("inert") satisfies null, el.getAttribute("draggable") satisfies "false",
       el.getAttribute("aria-busy") satisfies "true" | "false", el.getAttribute("aria-label") satisfies "Files",
       el.getAttribute("aria-live") satisfies "polite", el.getAttribute("data-row") satisfies `r-${number}`,
-      el.getAttribute("title") satisfies "a" | "b" | null, el.getAttribute("contenteditable") satisfies "true",
+      el.getAttribute("title") satisfies string | null, el.getAttribute("contenteditable") satisfies "true",
     ];
     expect(read).toEqual(["maain", "main", "-1", "", null, "false", "true", "Files", "polite", "r-3", null, "true"]);
     busy.value = false;
@@ -296,8 +298,10 @@ describe("attributes", () => {
     const l = label({ htmlFor: "email", textContent: "Email" });
     expect(l.getAttribute("for") satisfies "email").toBe("email");
     const link = a({ href: "/x", textContent: "X" });
-    // The attribute keeps the text; the property resolves it
-    expect(link.getAttribute("href") satisfies "/x").toBe("/x");
+    // The attribute has the text; the property resolves it, and writing that writes the attribute
+    assertType<Equal<ReturnType<typeof href>, string | null>>(true);
+    function href() { return link.getAttribute("href"); }
+    expect(href()).toBe("/x");
     const cell = input({ type: "text", readOnly: true, maxLength: 5, value: "x", ariaLabel: "Name" });
     expect([cell.getAttribute("readonly") satisfies "", cell.getAttribute("maxlength") satisfies "5"]).toEqual(["", "5"]);
     // Set as a property, so the attribute isn't known
@@ -313,6 +317,22 @@ describe("attributes", () => {
     assertType<Equal<ReturnType<typeof classes>, string | null>>(true);
     function classes() { return set.getAttribute("class"); }
     expect(classes()).toBe("a b");
+  });
+
+  test("an attribute whose property can be written over isn't claimed to stay", () => {
+    const pic = img({ src: "/a.png", alt: "", width: 100 });
+    const read = () => [pic.getAttribute("src"), pic.getAttribute("width")] as const;
+    assertType<Equal<ReturnType<typeof read>, readonly [string | null, string | null]>>(true);
+    pic.src = "/b.png";
+    pic.width = 200;
+    expect(read()).toEqual(["/b.png", "200"]);
+    // What the property keeps, the attribute keeps
+    pic.getAttribute("alt") satisfies "";
+    const area = main({ ariaBusy: false });
+    area.getAttribute("aria-busy") satisfies "false";
+    assertType<Equal<typeof area.ariaBusy, "false">>(true);
+    // @ts-expect-error - the props say it isn't busy
+    if (false) area.ariaBusy = "true";
   });
 
   test("setAttribute doesn't contradict the props", () => {

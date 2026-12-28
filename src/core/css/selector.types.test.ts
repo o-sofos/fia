@@ -36,6 +36,10 @@ describe("a selector's type is the element it finds", () => {
     found<"linearGradient", SVGLinearGradientElement>("linearGradient", true),
     // <a> inside <svg> is SVG's
     found<"svg a", SVGAElement>("svg a", true),
+    // and beside it, HTML's
+    found<"svg + a", HTMLAnchorElement>("svg + a", true),
+    found<"svg ~ a", HTMLAnchorElement>("svg ~ a", true),
+    found<"svg > circle + a", SVGAElement>("svg > circle + a", true),
     found<"div a", HTMLAnchorElement>("div a", true),
     found<"li\nspan", HTMLSpanElement>("li\nspan", true),
   ];

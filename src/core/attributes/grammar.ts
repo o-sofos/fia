@@ -118,9 +118,10 @@ type CheckAccepted<T extends string[], S extends string, Done extends string = "
       : `${Done}${AcceptedFix<H>}${R extends [] ? "" : `, ${Join<R, ", ">}`}`
     : S;
 type IsAccepted<S extends string> = S extends "image/*" | "audio/*" | "video/*" ? true
-  : S extends `.${infer Name}` ? Name extends "" | `${string}${Space}${string}` ? false : true
+  : S extends `.${infer Name}` ? Name extends "" | `${string}${Space | "*"}${string}` ? false : true
   : IsMime<S>;
 type AcceptedFix<S extends string> =
+  S extends "*" | "*/*" | ".*" | "*.*" ? `leave accept out to take any file${string}` :
   S extends "" | `${string}${"/" | Space | Invalid}${string}` ? "image/*" | ".pdf"
   : S extends `*.${infer Name}` ? `.${Name}`
   : S extends "image" | "audio" | "video" ? `${S}/*`

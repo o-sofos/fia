@@ -1,7 +1,7 @@
 import type { Signal } from "../reactivity/reactivity";
 import type { AssignableString } from "./elements";
 import type { ClassText, WithClasses } from "./class-names";
-import type { AttributeMethods, AttributesOf, DatasetOf, TypedAttributes } from "./element-attributes";
+import type { AttributeMethods, AttributeText, AttributesOf, DatasetOf, TypedAttributes } from "./element-attributes";
 
 /**
  * The element type a factory returns: the real DOM element, narrowed by the
@@ -14,7 +14,8 @@ import type { AttributeMethods, AttributesOf, DatasetOf, TypedAttributes } from 
  *   holds after creation: the key exists on the element, it is not an event
  *   handler, and its (signal-unwrapped) value fits the DOM property type.
  *   `input({ min: 1 }).min` stays `string`, because the DOM returns `"1"`.
- *   Attribute-only keys such as `class` or `aria-*` do not become properties.
+ *   Attribute-only keys such as `class` or `aria-*` do not become properties,
+ *   and `ariaBusy: false` reads `"false"`, as the DOM has it.
  * - What people or the browser change isn't narrowed ({@link Changing}): an
  *   input's `value`, whether a `<details>` is `open`, an `href` that reads back
  *   as an absolute URL.
@@ -26,7 +27,7 @@ import type { AttributeMethods, AttributesOf, DatasetOf, TypedAttributes } from 
  *   Narrowed style properties stay writable with any string.
  */
 export type SmartElement<K extends keyof HTMLElementTagNameMap, P> = Omit<WithClasses<HTMLElementTagNameMap[K], P>, AttributeMethods> &
-  TypedAttributes<AttributesOf<P> & ClassText<P>> &
+  TypedAttributes<AttributesOf<P, HTMLElementTagNameMap[K], NarrowedProps<HTMLElementTagNameMap[K], P, K>> & ClassText<P>> &
   DatasetOf<P> &
   NarrowedProps<HTMLElementTagNameMap[K], P, K> &
   StyleNarrowing<P>;
@@ -65,6 +66,9 @@ type Replaced<K, V> = K extends "crossOrigin" | "preload" ? ("" extends V ? true
   : K extends "hidden" ? ("until-found" extends V ? true : false)
   : false;
 
+/** What a prop's property reads: an ARIA one gives its attribute's text, `"false"` for `ariaBusy: false`. */
+type ReadsAs<K, V> = K extends `aria${string}` ? AttributeText<"aria-", V> : V;
+
 /** A prop narrows its DOM property only if the key exists there and the value fits it. */
 type NarrowsProperty<El, K, V> = K extends "style"
   ? false
@@ -79,7 +83,7 @@ type NarrowsProperty<El, K, V> = K extends "style"
     : false;
 
 export type NarrowedProps<El, P, Tag = never> = {
-  -readonly [K in keyof P as K extends Changing<Tag> ? never : NarrowsProperty<El, K, Unwrap<P[K]>> extends true ? K : never]: Unwrap<P[K]>;
+  -readonly [K in keyof P as K extends Changing<Tag> ? never : NarrowsProperty<El, K, ReadsAs<K, Unwrap<P[K]>>> extends true ? K : never]: ReadsAs<K, Unwrap<P[K]>>;
 };
 
 /**

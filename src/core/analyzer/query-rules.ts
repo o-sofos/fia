@@ -57,7 +57,11 @@ const MOVES: ReadonlySet<string> = new Set(["append", "appendChild", "prepend", 
 /** Methods that read HTML from text, and properties that do. */
 const PARSES: ReadonlySet<string> = new Set(["insertAdjacentHTML", "setHTML", "setHTMLUnsafe", "parseHTMLUnsafe", "parseHTML", "createContextualFragment", "parseFromString", "write", "writeln", "execCommand", "importNode", "adoptNode"]);
 const HTML_PROPS: ReadonlySet<string> = new Set(["innerHTML", "outerHTML", "designMode"]);
-const CONSTRUCTED: Readonly<Record<string, string>> = { Image: "img", Option: "option", Audio: "audio" };
+/** A table's own methods, and what they create. */
+const TABLE_PARTS: ReadonlyMap<string, readonly string[]> = new Map([["insertRow", ["tr", "tbody"]], ["insertCell", ["td"]], ["createTHead", ["thead"]], ["createTFoot", ["tfoot"]], ["createTBody", ["tbody"]], ["createCaption", ["caption"]]]);
+/** Lists of words that are an attribute, besides `classList`. */
+const TOKEN_LISTS: ReadonlyMap<string, string> = new Map([["relList", "rel"], ["sandbox", "sandbox"], ["part", "part"], ["htmlFor", "for"], ["controlsList", "controlslist"]]);
+const CONSTRUCTED: ReadonlyMap<string, string> = new Map([["Image", "img"], ["Option", "option"], ["Audio", "audio"]]);
 
 const element = (tag: string, attrs: ReadonlyMap<string, { readonly value: Value }> = new Map(), open = false): Described => ({ tag, attrs, open, escaped: false });
 const HTML = element("html:html", new Map(), true);
@@ -104,36 +108,72 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
       else set(form.toLowerCase(), valueOf(value));
     }
   };
+  /** `x.name`, or `x["name"]`: what is asked for, and of what. */
+  const member = (n: TsNode): { readonly of: TsNode; readonly name: string } | undefined => {
+    if (n.kind === K.PropertyAccessExpression) return { of: (n as AccessNode).expression, name: text((n as AccessNode).name) };
+    if (n.kind !== K.ElementAccessExpression) return undefined;
+    const { expression, argumentExpression } = n as TsNode & { readonly expression: TsNode; readonly argumentExpression: TsNode };
+    return argumentExpression.kind === K.StringLiteral ? { of: expression, name: text(argumentExpression).slice(1, -1) } : undefined;
+  };
+  /** A list handed on: `const { classList } = el`, `Object.assign(el.dataset, …)`. What is done with it isn't followed. */
+  const handedOn = (name: string): void => {
+    if (name === "classList") classes.push(ANY_TEXT);
+    else if (name === "dataset") attributes.push(dataName(ANY_TEXT));
+    else attributes.push(...[TOKEN_LISTS.get(name)].filter((a) => a !== undefined));
+  };
+  /** `el.id = …`. `right`: undefined when it isn't known what is written. */
+  const write = (left: TsNode, right: TsNode | undefined): void => {
+    if (left.kind === K.ObjectLiteralExpression || left.kind === K.ArrayLiteralExpression) {
+      // ({ id: el.id } = saved), [el.id] = ids
+      const into = (n: TsNode): void => { if (member(n) !== undefined) write(n, undefined); else n.forEachChild(into); };
+      into(left);
+      return;
+    }
+    const to = member(left);
+    if (to !== undefined) {
+      const { name } = to;
+      const from = member(to.of)?.name;
+      if (HTML_PROPS.has(name)) more ??= "html";
+      else if (from === "dataset") attributes.push(dataName(name));
+      else if (from === "classList" || name === "classList") classes.push(ANY_TEXT);
+      else set(attrName(name), right === undefined ? { k: "str" } : valueOf(right));
+    } else if (left.kind === K.ElementAccessExpression) {
+      // el[name] = value, and el.dataset[key] = value
+      const { expression, argumentExpression } = left as TsNode & { readonly expression: TsNode; readonly argumentExpression: TsNode };
+      if (/\bdataset$/.test(text(expression))) attributes.push(...formsOf(valueOf(argumentExpression)).map(dataName));
+      else setNamed(argumentExpression, right);
+    }
+  };
   const visit = (n: TsNode): void => {
     if (file.external.has(n) && mayRender(file, n)) more ??= "external";
     switch (n.kind) {
       case K.BinaryExpression: {
         const { left, operatorToken, right } = n as AssignNode;
         if (operatorToken.kind !== K.EqualsToken && !(operatorToken.kind >= K.FirstCompoundAssignment && operatorToken.kind <= K.LastCompoundAssignment)) break;
-        if (left.kind === K.PropertyAccessExpression) {
-          const { expression, name } = left as AccessNode;
-          const prop = text(name);
-          if (HTML_PROPS.has(prop)) more ??= "html";
-          else if (/\.dataset$/.test(text(expression))) attributes.push(dataName(prop));
-          else if (prop === "classList") classes.push(ANY_TEXT);
-          else set(attrName(prop), operatorToken.kind === K.EqualsToken ? valueOf(right) : { k: "str" });
-        } else if (left.kind === K.ElementAccessExpression) {
-          // el[name] = value, and el.dataset[key] = value
-          const { expression, argumentExpression } = left as TsNode & { readonly expression: TsNode; readonly argumentExpression: TsNode };
-          if (/\bdataset$/.test(text(expression))) attributes.push(...formsOf(valueOf(argumentExpression)).map(dataName));
-          else setNamed(argumentExpression, right);
-        }
+        write(left, operatorToken.kind === K.EqualsToken ? right : undefined);
         break;
       }
       case K.NewExpression: {
-        const tag = CONSTRUCTED[text((n as NewNode).expression)];
+        const tag = CONSTRUCTED.get(text((n as NewNode).expression));
         if (tag !== undefined) made.push(`html:${tag}`);
         break;
       }
-      case K.PropertyAccessExpression:
-        // const classes = el.classList: what is done with it isn't followed
-        if (text((n as AccessNode).name) === "classList" && n.parent?.kind !== K.PropertyAccessExpression) classes.push(ANY_TEXT);
+      case K.ForOfStatement: case K.ForInStatement:
+        write((n as TsNode & { readonly initializer: TsNode }).initializer, undefined); // for (el.id of ids)
         break;
+      case K.BindingElement: {
+        const { propertyName, name } = n as TsNode & { readonly propertyName?: TsNode; readonly name?: TsNode };
+        const from = propertyName ?? name; // none for the first of `const [, second] = pair`
+        if (from !== undefined) handedOn(text(from));
+        break;
+      }
+      case K.PropertyAccessExpression: case K.ElementAccessExpression: {
+        const p = n.parent;
+        const name = member(n)?.name;
+        const read = p !== undefined && (p.kind === K.PropertyAccessExpression || p.kind === K.ElementAccessExpression) && (p as AccessNode).expression === n;
+        if (name !== undefined && (!read || p.kind === K.ElementAccessExpression && name === "classList")) handedOn(name);
+        break;
+      }
       case K.CallExpression: {
         const call = n as CallNode;
         const name = file.libOf.get(call);
@@ -141,7 +181,13 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
         if (file.fia.has(call) && file.fia.get(call) === "element" && !file.tagOf.has(call)) more ??= "element";
         if (name === undefined) break;
         const spread = call.arguments.some((a) => a.kind === K.SpreadElement);
-        if (/\.classList\??\.\w+$/.test(text(call.expression)) && /^(?:add|remove|toggle|replace)$/.test(name)) {
+        const list = member(call.expression);
+        const on = list === undefined ? undefined : member(list.of)?.name;
+        const words = on === undefined ? undefined : TOKEN_LISTS.get(on);
+        if (words !== undefined) attributes.push(words);
+        made.push(...(TABLE_PARTS.get(name) ?? []).map((tag) => `html:${tag}`));
+        if (/^set(?:NamedItem|AttributeNode)/.test(name) || (name === "set" && text(call.expression) === "Reflect.set")) setNamed(undefined, undefined);
+        if (on === "classList" && /^(?:add|remove|toggle|replace)$/.test(name)) {
           for (const arg of call.arguments) classes.push(...(spread ? [ANY_TEXT] : formsOf(valueOf(arg))));
         } else if (/^(?:set|toggle)Attribute$/.test(name)) setNamed(first, second);
         else if (name === "removeAttribute") setNamed(first, undefined);
@@ -340,6 +386,7 @@ export class Lookups {
     for (const file of interpreter.files.values()) {
       for (const [call, tag] of file.tagOf) if (!seen.has(call)) spots.push({ el: element(tag, new Map(), true), ancestors: [], whole: false, call, inside: new Set() });
     }
+    for (const tag of new Set([...interpreter.files.values()].flatMap((f) => [...f.passed]))) spots.push({ el: element(tag, new Map(), true), ancestors: [], whole: false, call: undefined, inside: new Set() });
     for (const tag of new Set(changes.flatMap((c) => c.made))) spots.push({ el: element(tag), ancestors: [], whole: false, call: undefined, inside: new Set() });
 
     const of = { class: changes.flatMap((c) => c.classes.flatMap((f) => f.split(/\s+/))), id: changes.flatMap((c) => c.ids), attribute: changes.flatMap((c) => c.attributes) };

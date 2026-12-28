@@ -1144,7 +1144,9 @@ How you write \`class\` says who may change it:
 
 Use the array for a dynamic name. As the key of an object, \`\` { [\`item-\${i}\`]: true } \`\`, TypeScript only knows it is a string, and the element's classes are unchecked.
 
-What the browser or a person changes isn't narrowed: an input's \`value\`, a checkbox's \`checked\`, a \`dialog\`'s \`open\`. And \`href\` or \`src\` read from an element is a full address, not the text you wrote, so its type is \`string\`; \`getAttribute("href")\` gives the text.
+What the browser or a person changes isn't narrowed: an input's \`value\`, a checkbox's \`checked\`, a \`dialog\`'s \`open\`. And \`href\` or \`src\` read from an element is a full address, not the text you wrote, so its type is \`string\`. Anything you can write to an element this way, \`img.src = "/b.png"\`, may change its attribute as well, so \`getAttribute("src")\` is \`string | null\`.
+
+Elements with different classes have different types. A list or a \`let\` that holds several kinds needs the plain one: \`const tabs: HTMLElement[] = [...]\`, whose \`classList\` takes any name.
 
 ### Looking something up {#query}
 

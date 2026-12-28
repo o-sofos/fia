@@ -92,19 +92,20 @@ type ByTag<T extends string> =
 /**
  * One selector of a list: every compound is checked, and the last one is what
  * it finds. `Joined`: a combinator is waiting for its right side. Inside
- * `<svg>`, `a` and `title` are the SVG ones.
+ * `<svg>`, `a` and `title` are the SVG ones: `InSvg` is whether the next
+ * compound is there, and `Beside` whether the last one was, for `+` and `~`.
  */
-type Complex<S extends string, Last = never, Joined = true, InSvg = false> =
-  S extends ` ${infer Rest}` ? Complex<Rest, Last, Joined, InSvg>
+type Complex<S extends string, Last = never, Joined = true, InSvg = false, Beside = false> =
+  S extends ` ${infer Rest}` ? Complex<Rest, Last, Joined, InSvg, Beside>
   : S extends "" ? (Joined extends true ? Broken : Last)
-  : S extends `${infer Head} ${infer Rest}` ? Step<Head, Rest, Last, Joined, InSvg>
-  : Step<S, "", Last, Joined, InSvg>;
-type Step<Head extends string, Rest extends string, Last, Joined, InSvg> =
+  : S extends `${infer Head} ${infer Rest}` ? Step<Head, Rest, Last, Joined, InSvg, Beside>
+  : Step<S, "", Last, Joined, InSvg, Beside>;
+type Step<Head extends string, Rest extends string, Last, Joined, InSvg, Beside> =
   Head extends Combinator
-    ? (Joined extends true ? Broken : Complex<Rest, Last, true, InSvg>)
+    ? (Joined extends true ? Broken : Complex<Rest, Last, true, Head extends "+" | "~" ? Beside : InSvg, Beside>)
     : Compound<Head, InSvg> extends infer Found
       ? Found extends Broken | string ? Found
-        : Complex<Rest, Found, false, TagOf<Head> extends "svg" ? true : TagOf<Head> extends "foreignObject" ? false : InSvg>
+        : Complex<Rest, Found, false, TagOf<Head> extends "svg" ? true : TagOf<Head> extends "foreignObject" ? false : InSvg, InSvg>
       : never;
 
 /** Every selector of a list. */
