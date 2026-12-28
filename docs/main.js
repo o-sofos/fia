@@ -1181,7 +1181,7 @@ Use \`"strict": true\`: Fia's guarantees about \`null\`, read-only state and nar
 Fia's own types are tested under the same flags. A store holding an array is typed as an array, so its reads are \`T | undefined\` too:
 
 \`\`\`ts
-const tags = $(Mut(["fia", "signals"]));
+const tags = $(["fia", "signals"]);
 const first = tags[0]; // string | undefined
 p(first ?? "no tags");
 \`\`\`
@@ -1195,7 +1195,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W101](../errors.md#w101) | \`$e()\` at the top level of a module, where nothing owns or disposes it |
 | [W102](../errors.md#w102) | a computed \`$(() => ...)\` that writes a signal |
 | [W103](../errors.md#w103) | an element, \`Show\`, \`Each\`, \`Match\` or \`Portal\` with no parent: at the top level of a module, or an element created in the callback of a timer or a promise |
-| [W104](../errors.md#w104) | a writable signal read in the arguments of an element or control-flow call: \`p(count.value)\`, \`div({ class: open.value ? ... })\` |
+| [W104](../errors.md#w104) | a signal, computed or store property read once while rendering, where the page shows it or depends on it: \`p(count.value)\`, \`const { name } = store; p(name)\`, \`if (open.value) p(...)\`, \`store.items.forEach(...)\` |
 | [W106](../errors.md#w106) | an effect that writes a signal it has read in the same run |
 | [W109](../errors.md#w109) | a \`Result\` or \`Promise<Result>\` discarded without handling (including \`void\`) |
 | [W110](../errors.md#w110) | a \`throw\` statement (return \`err(...)\` as a \`Result\` instead), unless the types prove it can't run |
@@ -1233,7 +1233,7 @@ All three error-first rules (\`W109\`, \`W110\`, \`W111\`) are on by default. Pa
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
 \`\`\`
 
-The \`W1xx\` and \`P3xx\` rules only report what they can prove from the source, so correct code never fails them. The accessibility rules are [stricter](#names). Reads inside functions (handlers, \`$(() => ...)\`, \`Show\`'s condition, \`untrack\`) aren't reported, because those run later or are tracked. All \`fia-analyzer\` rules run strictly at compile time with **zero runtime overhead** in production bundles; \`enableDiagnostics()\` from \`fia/dev\` still catches the cases the source alone can't show.
+The \`W1xx\` and \`P3xx\` rules only report what they can prove from the source, so correct code never fails them. The accessibility rules are [stricter](#names). A read in a handler, a computed, an effect, \`Show\`'s condition or \`untrack\` isn't reported, because those run later or again, or read once on purpose; a function is judged by where it is called. All \`fia-analyzer\` rules run strictly at compile time with **zero runtime overhead** in production bundles; \`enableDiagnostics()\` from \`fia/dev\` still catches the cases the source alone can't show.
 
 ### Valid DOM nesting & implicit scopes {#dom-nesting}
 
@@ -1822,7 +1822,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W101](#w101) | \`fia-analyzer\` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
 | [W102](#w102) | \`fia-analyzer\` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
 | [W103](#w103) | \`fia-analyzer\` | At the top level of a module, except \`html()\`, \`head()\` and \`body()\`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
-| [W104](#w104) | \`fia-analyzer\` | In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev. |
+| [W104](#w104) | \`fia-analyzer\` | Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
 | [W106](#w106) | \`fia-analyzer\` | For a signal written after it is read, in the effect's own body. A store key, or a read or write in a function it calls, is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
@@ -2124,7 +2124,7 @@ For data you load, [\`resource\`](guide/reactivity.md#async-data) keeps that sig
 
 ### W104
 
-**A writable signal was read once while rendering**, so the DOM shows its first value and never updates. Pass the signal itself, read it in a function Fia re-runs, or wrap a deliberate one-time read in \`untrack()\`:
+**A signal, a computed or a store property was read once while rendering**, so the DOM shows its first value and never updates. Pass the signal itself, read it in a function Fia re-runs, or wrap a deliberate one-time read in \`untrack()\`:
 
 \`\`\`ts
 const count = $(Mut(0));
@@ -2136,7 +2136,23 @@ Show(() => count.value > 0, () => p("positive")); // ✅ read inside a function
 const initial = untrack(() => count.value); // ✅ a one-time read on purpose
 \`\`\`
 
-Read-only signals (\`$(value)\` without \`Mut\`) never change, so reading them while rendering is fine and isn't reported. Neither are the signals \`Show\` and \`Match\` pass to their branches.
+\`fia-analyzer\` follows the value from the read to the page, so it finds the read wherever it is: before the element, in a helper function, in another component, or in what decides whether an element is there:
+
+\`\`\`ts
+const store = $({ name: "Ada", todos: ["Write", "Test"] }, "name", "todos");
+const open = $(Mut(false));
+
+const { name } = store;                        // ❌ W104: name is what it was here
+p(\`Hello \${name}\`);
+if (open.value) p("Details");                  // ❌ W104: decided once; use Show(open, ...)
+store.todos.forEach((todo) => p(todo));        // ❌ W104: rendered once; use Each
+
+p($(() => \`Hello \${store.name}\`));             // ✅
+Show(open, () => p("Details"));                // ✅
+Each(() => store.todos, (todo) => p(todo));    // ✅
+\`\`\`
+
+What never changes can be read anywhere, and isn't reported: a read-only signal (\`$(value)\` without \`Mut\`), a store key that isn't writable, and \`$raw\`. Neither are the signals \`Show\` and \`Match\` pass to their branches, nor what an event handler reads. At run time, \`fia/dev\` warns about writable signals only, not computeds or stores.
 
 ### W105
 

@@ -51,7 +51,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   W101: { by: "check", note: "At the top level of a module. An effect created outside an owner some other way is reported by fia/dev." },
   W102: { by: "check", note: "In the computed's own body. A write in a function it calls is reported by fia/dev." },
   W103: { by: "check", note: "At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev." },
-  W104: { by: "check", note: "In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev." },
+  W104: { by: "check", note: "Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev." },
   W105: { by: "compiler", note: "Code that bypasses the types still gets the old behaviour, with this warning." },
   W106: { by: "check", note: "For a signal written after it is read, in the effect's own body. A store key, or a read or write in a function it calls, is reported by fia/dev." },
   W107: { by: "runtime", note: "Whether a function reads signals shows only when it runs." },

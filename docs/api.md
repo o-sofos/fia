@@ -1016,7 +1016,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L652)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L654)
 
 
 ### `audit` {#audit}
@@ -1071,8 +1071,10 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
   or an element created in the callback of `setTimeout`, `setInterval`,
   `requestAnimationFrame`, `queueMicrotask` or a promise's `then`, `catch`
   or `finally`, directly or through helper functions: rendering has ended by then.
-- **W104**: a writable signal read in the arguments of an element or
-  control-flow call (`p(count.value)`), which shows its first value forever.
+- **W104**: a signal, computed or store property read once while rendering,
+  where the page shows it or depends on it, directly (`p(count.value)`) or
+  through variables, conditions, loops and functions
+  (`const { name } = store; p(name)`, `if (open.value) p("open")`).
 - **W106**: an effect that writes a signal it has read in the same run.
 - **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
   called outside `head()`, directly or through helper functions (including
@@ -1150,7 +1152,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L410)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L412)
 
 
 ### `CheckCache` {#CheckCache}
@@ -1248,7 +1250,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L516)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L518)
 
 
 ### `checkProject` {#checkProject}
@@ -1279,7 +1281,7 @@ console.log(formatSummary(report, process.cwd()));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L433)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L435)
 
 
 ### `contrastRatio` {#contrastRatio}
@@ -1353,7 +1355,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L561)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L563)
 
 
 ### `formatProblem` {#formatProblem}
@@ -1381,7 +1383,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L592)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L594)
 
 
 ### `formatSummary` {#formatSummary}
@@ -1408,7 +1410,7 @@ console.log(formatSummary(await checkProject(options), process.cwd()));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L617)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L619)
 
 
 ### `isErr` {#isErr}
@@ -2549,7 +2551,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L469)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L471)
 
 
 ### `CheckFix` {#CheckFix}
@@ -2592,7 +2594,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L530)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L532)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -4452,7 +4454,7 @@ type TsSyntaxKind = Readonly<
     | "FalseKeyword" | "ImportDeclaration" | "InterfaceDeclaration" | "LabeledStatement" | "MinusToken"
     | "NewExpression" | "NoSubstitutionTemplateLiteral" | "NonNullExpression" | "NullKeyword" | "NumericLiteral"
     | "ObjectBindingPattern" | "PlusToken" | "SatisfiesExpression" | "ShorthandPropertyAssignment" | "SpreadAssignment"
-    | "SpreadElement" | "TaggedTemplateExpression" | "TemplateExpression" | "TrueKeyword" | "TypeAliasDeclaration" | "VariableDeclarationList"
+    | "SpreadElement" | "TaggedTemplateExpression" | "TemplateExpression" | "TrueKeyword" | "TypeAliasDeclaration" | "TypeOfExpression" | "VariableDeclarationList"
     | "VariableStatement"
     | "Identifier" | "PropertyAccessExpression" | "CallExpression" | "BinaryExpression"
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"

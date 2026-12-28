@@ -189,7 +189,7 @@ export type TsSyntaxKind = Readonly<
     | "FalseKeyword" | "ImportDeclaration" | "InterfaceDeclaration" | "LabeledStatement" | "MinusToken"
     | "NewExpression" | "NoSubstitutionTemplateLiteral" | "NonNullExpression" | "NullKeyword" | "NumericLiteral"
     | "ObjectBindingPattern" | "PlusToken" | "SatisfiesExpression" | "ShorthandPropertyAssignment" | "SpreadAssignment"
-    | "SpreadElement" | "TaggedTemplateExpression" | "TemplateExpression" | "TrueKeyword" | "TypeAliasDeclaration" | "VariableDeclarationList"
+    | "SpreadElement" | "TaggedTemplateExpression" | "TemplateExpression" | "TrueKeyword" | "TypeAliasDeclaration" | "TypeOfExpression" | "VariableDeclarationList"
     | "VariableStatement"
     | "Identifier" | "PropertyAccessExpression" | "CallExpression" | "BinaryExpression"
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
@@ -332,8 +332,10 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *   or an element created in the callback of `setTimeout`, `setInterval`,
  *   `requestAnimationFrame`, `queueMicrotask` or a promise's `then`, `catch`
  *   or `finally`, directly or through helper functions: rendering has ended by then.
- * - **W104**: a writable signal read in the arguments of an element or
- *   control-flow call (`p(count.value)`), which shows its first value forever.
+ * - **W104**: a signal, computed or store property read once while rendering,
+ *   where the page shows it or depends on it, directly (`p(count.value)`) or
+ *   through variables, conditions, loops and functions
+ *   (`const { name } = store; p(name)`, `if (open.value) p("open")`).
  * - **W106**: an effect that writes a signal it has read in the same run.
  * - **W113**: a `<head>`-only element (`title()`, `base()`, `meta()`, `link()`)
  *   called outside `head()`, directly or through helper functions (including
@@ -1023,26 +1025,10 @@ async function checkSource(
     else walk(node);
     return found;
   };
-  const reported = new Set<TsNode>();
   /** W102's fix: the write goes, when it is a statement of its own. */
   const removable = (a: Access): readonly CheckFix[] => {
     const edits = write.without(isCall(a.node) ? a.node : a.node.parent ?? a.node);
     return edits === undefined ? [] : [{ title: "Take the write out", applicability: "needs-input", edits }];
-  };
-  /** W104's fix: `p(count.value)` becomes `p(count)`, and `p(count.value + 1)` becomes `p($(() => count.value + 1))`. */
-  const passed = (arg: TsNode, a: Access): readonly CheckFix[] => {
-    // The argument, or the prop in it, that has the read
-    let whole = arg;
-    while (whole.kind === K.ObjectLiteralExpression) {
-      const property = whole.forEachChild((p) => (p.getStart(file) <= a.node.getStart(file) && a.node.end <= p.end ? p : undefined));
-      if (property?.kind !== K.PropertyAssignment) return [];
-      whole = (property as TsNode & { readonly initializer: TsNode }).initializer;
-    }
-    const start = whole.getStart(file);
-    const signal = text(a.target);
-    if (whole === a.node) return [{ title: `Pass the signal itself: ${signal}`, applicability: "safe", edits: [editAt(file, start, whole.end, signal)] }];
-    const computed = write.use("$");
-    return computed !== undefined ? [{ title: "Derive it with $(() => ...), so it updates", applicability: "safe", edits: [...computed.edits, editAt(file, start, whole.end, `${computed.name}(() => ${text(whole)})`)] }] : [];
   };
 
   for (const [call, kind] of fia) {
@@ -1069,15 +1055,6 @@ async function checkSource(
     } else {
       if (kind !== "document" && kind !== "headOnly" && atModuleScope(call)) {
         report("W103", call, `${name}() runs at the top level of the module, with no parent element, so it is appended to document.body. Create it inside a component passed to mount(), or inside a parent element's children callback.`, write.component(call));
-      }
-      for (const arg of call.arguments) {
-        if (isFunction(arg)) continue; // children, handlers and conditions run later, tracked
-        for (const a of signalsIn(arg)) {
-          if (!a.read || reported.has(a.node)) continue;
-          reported.add(a.node);
-          const signal = text(a.target);
-          report("W104", a.node, `${text(a.node)} is read once while rendering, so ${name}() shows its first value and never updates. Pass the signal itself (${signal}), or derive the value: $(() => ...${text(a.node)}...).`, passed(arg, a));
-        }
       }
     }
   }

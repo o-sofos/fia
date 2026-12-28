@@ -27,7 +27,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W101](#w101) | `fia-analyzer` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
 | [W102](#w102) | `fia-analyzer` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
 | [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
-| [W104](#w104) | `fia-analyzer` | In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev. |
+| [W104](#w104) | `fia-analyzer` | Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
 | [W106](#w106) | `fia-analyzer` | For a signal written after it is read, in the effect's own body. A store key, or a read or write in a function it calls, is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
@@ -329,7 +329,7 @@ For data you load, [`resource`](guide/reactivity.md#async-data) keeps that signa
 
 ### W104
 
-**A writable signal was read once while rendering**, so the DOM shows its first value and never updates. Pass the signal itself, read it in a function Fia re-runs, or wrap a deliberate one-time read in `untrack()`:
+**A signal, a computed or a store property was read once while rendering**, so the DOM shows its first value and never updates. Pass the signal itself, read it in a function Fia re-runs, or wrap a deliberate one-time read in `untrack()`:
 
 ```ts
 const count = $(Mut(0));
@@ -341,7 +341,23 @@ Show(() => count.value > 0, () => p("positive")); // ✅ read inside a function
 const initial = untrack(() => count.value); // ✅ a one-time read on purpose
 ```
 
-Read-only signals (`$(value)` without `Mut`) never change, so reading them while rendering is fine and isn't reported. Neither are the signals `Show` and `Match` pass to their branches.
+`fia-analyzer` follows the value from the read to the page, so it finds the read wherever it is: before the element, in a helper function, in another component, or in what decides whether an element is there:
+
+```ts
+const store = $({ name: "Ada", todos: ["Write", "Test"] }, "name", "todos");
+const open = $(Mut(false));
+
+const { name } = store;                        // ❌ W104: name is what it was here
+p(`Hello ${name}`);
+if (open.value) p("Details");                  // ❌ W104: decided once; use Show(open, ...)
+store.todos.forEach((todo) => p(todo));        // ❌ W104: rendered once; use Each
+
+p($(() => `Hello ${store.name}`));             // ✅
+Show(open, () => p("Details"));                // ✅
+Each(() => store.todos, (todo) => p(todo));    // ✅
+```
+
+What never changes can be read anywhere, and isn't reported: a read-only signal (`$(value)` without `Mut`), a store key that isn't writable, and `$raw`. Neither are the signals `Show` and `Match` pass to their branches, nor what an event handler reads. At run time, `fia/dev` warns about writable signals only, not computeds or stores.
 
 ### W105
 

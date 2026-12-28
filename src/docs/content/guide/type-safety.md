@@ -185,7 +185,7 @@ Use `"strict": true`: Fia's guarantees about `null`, read-only state and narrowi
 Fia's own types are tested under the same flags. A store holding an array is typed as an array, so its reads are `T | undefined` too:
 
 ```ts
-const tags = $(Mut(["fia", "signals"]));
+const tags = $(["fia", "signals"]);
 const first = tags[0]; // string | undefined
 p(first ?? "no tags");
 ```
@@ -199,7 +199,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W101](../errors.md#w101) | `$e()` at the top level of a module, where nothing owns or disposes it |
 | [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal |
 | [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` with no parent: at the top level of a module, or an element created in the callback of a timer or a promise |
-| [W104](../errors.md#w104) | a writable signal read in the arguments of an element or control-flow call: `p(count.value)`, `div({ class: open.value ? ... })` |
+| [W104](../errors.md#w104) | a signal, computed or store property read once while rendering, where the page shows it or depends on it: `p(count.value)`, `const { name } = store; p(name)`, `if (open.value) p(...)`, `store.items.forEach(...)` |
 | [W106](../errors.md#w106) | an effect that writes a signal it has read in the same run |
 | [W109](../errors.md#w109) | a `Result` or `Promise<Result>` discarded without handling (including `void`) |
 | [W110](../errors.md#w110) | a `throw` statement (return `err(...)` as a `Result` instead), unless the types prove it can't run |
@@ -237,7 +237,7 @@ All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `st
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
 ```
 
-The `W1xx` and `P3xx` rules only report what they can prove from the source, so correct code never fails them. The accessibility rules are [stricter](#names). Reads inside functions (handlers, `$(() => ...)`, `Show`'s condition, `untrack`) aren't reported, because those run later or are tracked. All `fia-analyzer` rules run strictly at compile time with **zero runtime overhead** in production bundles; `enableDiagnostics()` from `fia/dev` still catches the cases the source alone can't show.
+The `W1xx` and `P3xx` rules only report what they can prove from the source, so correct code never fails them. The accessibility rules are [stricter](#names). A read in a handler, a computed, an effect, `Show`'s condition or `untrack` isn't reported, because those run later or again, or read once on purpose; a function is judged by where it is called. All `fia-analyzer` rules run strictly at compile time with **zero runtime overhead** in production bundles; `enableDiagnostics()` from `fia/dev` still catches the cases the source alone can't show.
 
 ### Valid DOM nesting & implicit scopes {#dom-nesting}
 

@@ -190,13 +190,143 @@ export function App() {
     svg(() => svgText(name.value)); // W104
     p(count);
     p($(() => \`Count: \${count.value}\`));
-    p(total.value); // a computed: Show and Match pass them to branches, like the runtime W104
+    p(total.value); // W104
     button("+", () => count.value++);
     Show(() => count.value > 0, () => p("positive"));
     p(untrack(() => String(count.value)));
     div({ onclick: () => { name.value = "Grace"; } }); // W219
   });
 }
+`,
+  "stale.ts": `
+import { $, $e, Mut, Shallow, batch, button, div, Each, fragment, li, Match, p, Show, span, ul, untrack, type Signal, type WritableSignal } from "fia";
+interface Row { id: number; name: string }
+const count = $(Mut(0));
+const open = $(Mut(false));
+const total = $(() => count.value * 2);
+const store = $({ name: "Ada", title: "Dr", rows: [] as Row[], user: { name: "Ada" }, settings: Mut({ dense: false }), size: Mut(1) }, "name", "rows", "user");
+const all = $(Mut({ a: 1, b: "x" }));
+const list = $(Mut(["a", "b"]));
+const loaded = $(Shallow<Row[]>([]));
+const atStart = count.value;
+const label = () => \`n \${count.value}\`;
+const plural = (n: number) => { if (n === 1) return "one"; return "many"; };
+const status = () => { if (open.value) return "open"; return "closed"; };
+const view = $(() => ({ text: \`n \${count.value}\`, fixed: "x" }));
+
+export function Values() {
+  p(store.name); // W104
+  p(store.user.name); // W104
+  p(all.b); // W104
+  p(String(store.size)); // W104
+  p(String(store.settings.dense)); // W104
+  p(String(total.value)); // W104
+  p(total().toFixed(2)); // W104
+  p(view.value.text); // W104
+  p({ title: store.name, textContent: "x" }); // W104
+  p("x", { class: ["a", open.value ? "b" : "c"] }); // W104
+  p(list[0] ?? ""); // W104
+  p(String(list.length)); // W104
+  p(list.join(", ")); // W104
+}
+export function Through() {
+  const now = count.value; // W104
+  p("n " + now);
+  const { name } = store; // W104
+  p(name);
+  const { user: { name: inner } } = store; // W104
+  p(inner);
+  const [first] = store.rows; // W104
+  p(first?.name ?? "");
+  p(label()); // W104
+  p(status()); // W104
+  p(plural(count.value)); // W104
+  let text = "none";
+  if (open.value) text = "open"; // W104
+  p(text);
+  let sum = 0;
+  for (const row of store.rows) sum += row.id; // W104
+  p(String(sum));
+  p(String(atStart)); // W104
+  Line(store.title);
+  Line(store.name); // W104
+  p($(() => \`from \${now}\`));
+}
+function Line(text: string) { p(text); }
+export function Structure() {
+  if (open.value) p("open"); // W104
+  if (!open.value) { p("closed"); } else { span("open"); } // W104
+  open.value && span("x"); // W104
+  open.value ? span("x") : p("y"); // W104
+  switch (count.value) { case 0: p("none"); break; default: p("some"); } // W104
+  ul(() => { store.rows.forEach((row) => li(row.name)); }); // W104
+  ul(() => { store.rows.filter((row) => row.id > 1).map((row) => li(row.name)); }); // W104
+  ul(() => { for (const row of store.rows) li(row.name); }); // W104
+  ul(() => { for (let i = 0; i < count.value; i++) li("x"); }); // W104
+  Each(store.rows.filter((row) => row.id > 1), (row) => p(row.name)); // W104
+  Each(loaded.value, (row) => p(row.name)); // W104
+}
+export function Early() {
+  if (open.value) return; // W104
+  p("closed");
+}
+export function InBranches() {
+  Show(open, () => { p(store.name); }); // W104
+  $e(() => { Show(open, () => { p(store.name); }); }); // W104
+  Each(() => store.rows, (row) => { p(row.name); p(store.name); }); // W104
+}
+// Correct code
+export function Follows({ given, id }: { given: Signal<number>; id: number }) {
+  const untouched = store.title;
+  p(untouched);
+  p(count);
+  p(total);
+  p($(() => store.name));
+  p($(() => { if (open.value) return "open"; return "closed"; }));
+  p(view.value.fixed ? $(() => view.value.text) : "x");
+  p(untrack(() => store.name));
+  p(untrack(label));
+  p(String(count.peek()));
+  p(store.$raw.name);
+  p(store.title);
+  p(String(given.value));
+  p(typeof count.value);
+  p(String(id));
+  Each(store.rows, (row) => p(row.name));
+  Each(() => store.rows, (row) => p(row.name));
+  Each(list, (item) => p(item));
+  Show(() => store.rows.length > 0, () => p("some"));
+  Show(count, (n) => { p(String(n.value)); p($(() => \`n \${n.value}\`)); });
+  const mode = $(Mut<"a" | "b">("a"));
+  Match(mode, { a: () => p("a"), b: () => p("b") });
+  const rows = store.rows;
+  p($(() => String(rows.length)));
+  let last = store.name;
+  last = "fixed";
+  p(last);
+  const [, second] = [count.value, "second"];
+  p(String(second));
+  if (open.value) console.log("open");
+  const flag = open.value;
+  void flag;
+  const setLater: WritableSignal<number> = $(Mut(count.value));
+  p(setLater);
+  batch(() => { count.value = 1; });
+  fragment(() => { p("x"); });
+}
+export function Redraws() {
+  div((el) => {
+    $e(() => {
+      el.textContent = "";
+      const n = count.value;
+      if (n > 1) Bar(n);
+      InEffect();
+    });
+  });
+  button("Copy", () => { const now = count.value; if (now > 1) navigator.clipboard.writeText(\`\${now} \${store.name}\`); });
+}
+function Bar(n: number) { p(String(n)); }
+function InEffect() { p(String(count.value)); }
 `,
   "writes.ts": `
 import { $, $e, Mut } from "fia";
@@ -2093,8 +2223,26 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
     ]);
     expect(problems.find((p) => p.message.includes("p() is created in a .then() callback"))).toBeDefined();
   });
-  test("W104: a writable signal read in the arguments of an element or control-flow call", () => {
+  test("W104: what is read once while rendering and shown, or decides what is", () => {
     expect(found("W104")).toEqual(expected("W104"));
+  });
+  test("W104 says what is read and what it does to the page, and fixes what one change can", () => {
+    const of = (source: string): CheckProblem => {
+      const line = FIXTURES["stale.ts"]!.split("\n").findIndex((l) => l.includes(source)) + 1;
+      return problems.find((p) => p.file.endsWith("/stale.ts") && p.line === line)!;
+    };
+    const says = (source: string): string => of(source).message.replace(/^\[Fia W104\] | See https:.*$/g, "");
+    expect(says("const { user: { name: inner } } = store;")).toStartWith("store.user is read once while rendering, so p() shows its first value and never updates. Derive the value:");
+    expect(says("const [first] = store.rows;")).toStartWith("store.rows[0] is read once while rendering");
+    expect(says('if (open.value) p("open");')).toBe("open.value is read once while rendering, so whether p() is there is decided once and never updates. Decide it with Show(() => ..., ...) or Match(), which read open.value again when it changes.");
+    expect(says("store.rows.forEach(")).toBe("store.rows is read once while rendering, so the list that renders li() never updates. Render it with Each(() => ..., ...), which reads store.rows again when it changes.");
+    expect(says("Line(store.name);")).toContain("so Line() → p() shows its first value");
+    // Both reads of a helper, at the one call to change
+    expect(of("p(status());").related!.map((r) => r.message)).toContain("open.value is read here");
+    expect(of("p(label());").fixes!.map((f) => f.edits.at(-1)!.text)).toEqual(["$(() => label())"]);
+    expect(of("p(store.name);").fixes!.map((f) => f.edits.at(-1)!.text)).toEqual(["$(() => store.name)"]);
+    // Wrapping what shows it wouldn't make a value read earlier follow
+    expect(of("const now = count.value;").fixes ?? []).toEqual([]);
   });
   test("W106: an effect that writes a signal it reads", () => {
     expect(found("W106")).toEqual(expected("W106"));
