@@ -6,7 +6,7 @@ A Fia app needs no HTML file. `html()`, `head()` and `body()` at the top level o
 import { body, h1, head, html, main, title } from "fia";
 
 html({ lang: "en" }, () => {
-  head(() => title("My app"));
+  head(() => title("Hello | Acme"));
   body(() => main(() => h1("Hello, Fia!")));
 });
 ```

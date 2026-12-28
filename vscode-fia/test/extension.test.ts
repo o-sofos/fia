@@ -156,6 +156,23 @@ describe("the extension in a (fake) editor on TypeScript 7.1's language server",
     await until(() => diagnosticsOf(doc)?.length === 0 ? true : undefined, "the diagnostic to clear");
   }, 30_000);
 
+  test("a question for a person shows as information, and fia.check.review turns it off", async () => {
+    const source = 'import { a, button } from "fia";\nexport function Links() { a("/r", "Click here"); button("", () => {}); }\n';
+    for (const [review, shown] of [[undefined, [["W276", 2], ["W203", 0]]], [false, [["W203", 0]]]] as const) {
+      state = freshState();
+      if (review !== undefined) state.settings.set("fia.check.review", review);
+      const restart = installTs7();
+      const doc = new TextDocument(app, source);
+      state.documents.push(doc);
+      server!.change(app, source);
+      await start();
+      restart(sdk());
+      const found = await until(() => diagnosticsOf(doc)?.length ? diagnosticsOf(doc) : undefined, "the diagnostics");
+      expect(found.map((d) => [d.code?.value, d.severity])).toEqual(shown.map((s) => [...s]));
+      for (const s of subscriptions) s.dispose();
+    }
+  }, 30_000);
+
   test("the severity settings apply, and closing the file removes its diagnostics", async () => {
     state = freshState();
     state.settings.set("fia.check.severity.mistakes", "error");

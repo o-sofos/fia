@@ -122,10 +122,24 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W273](#w273) | `fia-analyzer` | For `flex-direction: *-reverse` and `order`, when two or more children have controls. |
 | [W274](#w274) | `fia-analyzer` | For a `header`, a `footer`, or a bar as wide as the page, when nothing in the project sets `scroll-padding` or `scroll-margin`. |
 | [W275](#w275) | `fia-analyzer` | For a `width` or `height` in fixed units, without the margin or gap that makes up for it. The audit measures the page. |
+| [W276](#w276) | `fia-analyzer`, to review | A list of common phrases, in English and a few other languages. |
+| [W277](#w277) | `fia-analyzer`, to review | For buttons, links and fields in a list, and links and frames with one name and different addresses written in the source. |
+| [W278](#w278) | `fia-analyzer`, to review | For names of symbols or emoji only, words such as "button", and the icon names of Material Icons. |
+| [W279](#w279) | `fia-analyzer`, to review | For words in another script than the page's language uses, such as Greek on an English page. Two languages in one script aren't told apart. |
+| [W280](#w280) | `fia-analyzer`, to review | For alt text written in the source. |
+| [W281](#w281) | `fia-analyzer`, to review | For what the component shows. A transcript on another page isn't known. |
+| [W282](#w282) | `fia-analyzer`, to review | For large bold text, lines that start with a bullet or a number, and `br()` twice in a row. |
+| [W283](#w283) | `fia-analyzer`, to review | For radio buttons with one `name`, and a `fieldset()` with nothing that names it. |
+| [W284](#w284) | `fia-analyzer`, to review | For labels and `ariaLabel`s written in the source. |
+| [W285](#w285) | `fia-analyzer`, to review | For the types `email` and `tel`, and common names of fields. |
+| [W286](#w286) | `fia-analyzer`, to review | English only. |
+| [W287](#w287) | `fia-analyzer`, to review | For elements that only hold text, with no handler, role or scrolling. |
+| [W288](#w288) | `fia-analyzer`, to review | For a timer under five seconds that nothing stops. |
+| [W289](#w289) | `fia-analyzer`, to review | A list of common titles. |
 | [P301](#p301) | `fia-analyzer` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
-**Compiler** means `tsc` rejects the code. **`fia-analyzer`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)). **Audit** means the [accessibility audit](guide/accessibility.md) finds it in the rendered page, while you develop and in tests.
+**Compiler** means `tsc` rejects the code. **`fia-analyzer`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. Those marked **to review** are [questions](#review): it shows them, and never fails on them. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)). **Audit** means the [accessibility audit](guide/accessibility.md) finds it in the rendered page, while you develop and in tests.
 
 Fia's tests hold this table to the truth: each Compiler row has a test whose failing line the type checker must reject and the runtime must reject with the same code, each `fia-analyzer` row has a test that runs the TypeScript compiler on code with that mistake, and each Audit row has a test on a page with that mistake.
 
@@ -645,7 +659,7 @@ body(() => {
         if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
       },
     }, () => {
-      for (const id of items) li(() => button("Delete", { class: "remove", "data-id": id }));
+      for (const id of items) li(() => button("Delete", { class: "remove", ariaLabel: `Delete ${id}`, "data-id": id }));
     });
   });
 });
@@ -663,7 +677,7 @@ ul({
     if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
   },
 }, () => {
-  for (const id of files) li(() => button("Delete", { class: "remove", "data-id": id }));
+  for (const id of files) li(() => button("Delete", { class: "remove", ariaLabel: `Delete ${id}`, "data-id": id }));
 });
 ```
 
@@ -886,12 +900,12 @@ p("Bonjour tout le monde", { lang: "fr" });
 
 ### W209
 
-**The page has no `<title>`** (WCAG 2.4.2). The title is the first thing a screen reader says and what tabs and history show. Add one with `head(() => title("My app"))` in `main.ts`, or in `index.html`. In a single-page app, keep it current as the view changes: `title()` takes a signal.
+**The page has no `<title>`** (WCAG 2.4.2). The title is the first thing a screen reader says and what tabs and history show. Add one with `head(() => title("Prices | Acme"))` in `main.ts`, or in `index.html`. In a single-page app, keep it current as the view changes: `title()` takes a signal.
 
 ```ts
 html({ lang: "en" }, () => {
-  head(() => title("My app"));
-  body(() => main(() => h1("My app")));
+  head(() => title("Prices | Acme"));
+  body(() => main(() => h1("Prices")));
 });
 ```
 
@@ -994,7 +1008,7 @@ The `headers` of a table cell are checked too: each must be the id of another ce
 
 ```ts
 label("Email", { htmlFor: "contact-email" });
-input({ id: "contact-email", type: "email", ariaDescribedBy: "email-help" });
+input({ id: "contact-email", type: "email", autocomplete: "email", ariaDescribedBy: "email-help" });
 p("We only use it for receipts.", { id: "email-help" });
 ```
 
@@ -1043,7 +1057,7 @@ declare function remove(id: string): void; // @hide
 Each(projects, (project) => {
   article({ onclick: () => open(project.id) }, () => {
     h3(() => button(project.name)); // Enter here opens the project, like a click on the card
-    button("Delete", (e) => { e.stopPropagation(); remove(project.id); });
+    button("Delete", { ariaLabel: `Delete ${project.name}`, onclick: (e) => { e.stopPropagation(); remove(project.id); } });
   });
 });
 ```
@@ -1298,7 +1312,7 @@ nav({ ariaLabel: "Main" }, () => {
 
 ```ts
 label("Email", { htmlFor: "work-email" });
-input({ id: "work-email", type: "email" });
+input({ id: "work-email", type: "email", autocomplete: "email" });
 ```
 
 ### W242
@@ -1373,8 +1387,8 @@ ul(() => {
   Each(tasks, (task, i) => {
     li({ draggable: true, ondragover: (e) => e.preventDefault(), ondrop: (e) => move(e.dataTransfer?.getData("text") ?? "", i) }, () => {
       span(task.title);
-      button("Move up", () => move(task.id, i - 1));
-      button("Move down", () => move(task.id, i + 1));
+      button("Move up", { ariaLabel: `Move up: ${task.title}`, onclick: () => move(task.id, i - 1) });
+      button("Move down", { ariaLabel: `Move down: ${task.title}`, onclick: () => move(task.id, i + 1) });
     });
   });
 });
@@ -1785,3 +1799,179 @@ button({ ariaLabel: "Close", style: { padding: "0.5rem" }, onclick: close }, () 
 ```
 
 A smaller one passes when it has enough room around it: a circle of 24 pixels on its middle must not touch another target. Links in a line of text are exempt, and so is a checkbox in a `label`, which people can press as well.
+
+## To review {#review}
+
+These codes are questions, not errors. Correct code can have any of them, so no tool can say they are wrong, and only a person can tell whether they help. [`fia-analyzer`](guide/type-safety.md#review) prints them as `review` and never fails on them. When the answer is that it's fine as it is, say why in a comment on the line above, and the question is gone: `// @fia-allow W281: this drawing is only decoration`.
+
+### W276
+
+**A link says only "click here" or "read more"** (WCAG 2.4.4). Screen reader users often go through a list of a page's links, where the text around them is missing. Say where the link goes:
+
+```ts
+a("/pricing", "Click here"); // ❌ W276: for what?
+```
+
+```ts
+a("/pricing", "See the prices"); // ✅
+```
+
+When the design needs a short link, `ariaLabel: "Read more about prices"` gives it a longer name. Keep the words people see in it ([W233](#w233)).
+
+### W277
+
+**Several controls have the same name and do different things** (WCAG 2.4.6 and 2.4.4). In a list where every row has a "Delete" button, someone who can't see the row hears "Delete, Delete, Delete", and someone who says "click Delete" gets ten answers. Put the item in the name:
+
+```ts
+declare const files: readonly { id: string; name: string }[]; // @hide
+declare function remove(id: string): void; // @hide
+ul(() => {
+  Each(files, (file) => li(() => {
+    span(file.name);
+    button("Delete", { ariaLabel: `Delete ${file.name}`, onclick: () => remove(file.id) });
+  }));
+});
+```
+
+A group with the item's name around the controls does the same: `div({ role: "group", ariaLabel: file.name }, ...)`. The code also asks about two links with one name and different addresses, and about two frames with one title.
+
+### W278
+
+**A name says nothing** (WCAG 2.4.6). A button called "×" is read as "multiplication sign", an emoji by its official name, and an icon font's `delete_forever` as those words. "Button" or "Label" says only what the role says already. Give it a name that says what it does:
+
+```ts
+declare function close(): void; // @hide
+button("×", { ariaLabel: "Close", onclick: close });
+```
+
+### W279
+
+**Words are in another language than the page** (WCAG 3.1.2). A screen reader reads Greek with an English voice as noise, or skips it. Say which language it is:
+
+```ts
+html({ lang: "en" }, () => {
+  head(() => title("Languages | Acme"));
+  body(() => main(() => {
+    h1("Languages");
+    a("/el", "Ελληνικά", { lang: "el" });
+  }));
+});
+```
+
+The letters give it away, so it is asked only where the two languages use different scripts. A proper name can stay as it is.
+
+### W280
+
+**Alt text may not say what the image shows** (WCAG 1.1.1). It is asked when:
+
+- it starts with "image of" or "picture of", which screen readers say themselves
+- it is longer than 150 characters, which is read in one go, with no way to stop and go back
+- every image of a list has the same one
+- two different images have the same one
+
+```ts
+img({ src: "/team.jpg", alt: "The team on a hike in Pelion" });
+```
+
+### W281
+
+**A picture, sound or video may have no alternative** (WCAG 1.1.1, 1.2.1 and 1.2.2). It is asked about:
+
+- a `canvas()` with no name and nothing in it. If it shows something, say what. If it is decoration, add `ariaHidden: true`.
+- `audio()` with controls, and nothing called a transcript near it
+- a `video()` that starts muted, but whose controls turn the sound on, with no captions
+- a caption `track()` that doesn't say its language in `srclang`
+
+```ts
+canvas({ role: "img", ariaLabel: "Sales by month: they doubled from May to June" });
+audio({ src: "/episode-1.mp3", controls: true });
+a("/episode-1.txt", "Transcript of episode 1");
+```
+
+### W282
+
+**Text looks like a heading, a list or paragraphs, and isn't one** (WCAG 1.3.1). Large bold text, lines that start with "•" and two `br()`s in a row show structure only to people who see it. Screen reader users move by headings, and hear how long a list is. Use the elements:
+
+```ts
+h2("Why Acme");
+ul(() => {
+  li("Fast");
+  li("Small");
+});
+p("One paragraph.");
+p("And another.");
+```
+
+### W283
+
+**A group of choices doesn't say what they are for** (WCAG 1.3.1). "Basic, radio button, 1 of 2" leaves out the question. Put the choices in a `fieldset()` that starts with a `legend()`:
+
+```ts
+fieldset(() => {
+  legend("Which plan?");
+  for (const plan of ["Basic", "Pro"]) {
+    label(() => { input({ type: "radio", name: "plan", value: plan }); span(plan); });
+  }
+});
+```
+
+A `fieldset()` with no `legend()` is asked about too, unless it has `disabled`, which people use to turn off a whole form.
+
+### W284
+
+**A field and its label say different things** (WCAG 3.3.2 and 2.5.3). It is asked when:
+
+- the label has a star or "(required)", and the field has no `required` or `ariaRequired`
+- the field's `ariaLabel` leaves out the label people see
+- a field has two labels: some screen readers read only one
+
+```ts
+label("Name *", { htmlFor: "full-name" });
+input({ id: "full-name", type: "text", autocomplete: "name", required: true });
+```
+
+### W285
+
+**A field asks for something about a person, and doesn't tell browsers so** (WCAG 1.3.5). With `autocomplete`, browsers fill it in, which matters most to people for whom typing or remembering is hard. It applies to fields about the person who fills them in, not to a friend's email address:
+
+```ts
+label("Email", { htmlFor: "your-email" });
+input({ id: "your-email", type: "email", autocomplete: "email" });
+```
+
+### W286
+
+**Instructions take seeing the page** (WCAG 1.3.3). "Press the green button on the right" means nothing to someone who hears the page, and little to someone who doesn't see green. Name the thing too:
+
+```ts
+p("Press Save, the green button on the right.");
+```
+
+### W287
+
+**Tab stops at plain text** (WCAG 2.4.3). Screen readers read text without `tabIndex`, so the stop only gives people who use a keyboard one more key to press. Leave it out:
+
+```ts
+p("Orders are sent within two days.");
+```
+
+A box that scrolls needs one ([W252](#w252)), and so does a custom widget. For an element that a script gives focus, use `tabIndex: -1`.
+
+### W288
+
+**A message is gone after a few seconds** (WCAG 2.2.1). People who read slowly, or who see only a part of the screen because they zoom in, may miss it. If it matters, leave it there until people close it, or until the next message:
+
+```ts
+const saved = $(Mut(false)); // @hide
+div({ role: "status" }, () => {
+  Show(saved, () => p("Your changes are saved."));
+});
+```
+
+### W289
+
+**The page's title fits any page** (WCAG 2.4.2). The title is how people find a tab, and the first thing a screen reader says. "Home" or "My app" doesn't tell pages or sites apart. Say the page, then the site:
+
+```ts
+head(() => title("Prices | Acme"));
+```

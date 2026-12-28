@@ -53,7 +53,7 @@ const replaced = (a: Place, b: Place): boolean =>
   a.mounted !== undefined && b.mounted !== undefined && !a.mounted.portal && !b.mounted.portal && a.mounted.by !== b.mounted.by && a.mounted.by.target !== undefined && a.mounted.by.target === b.mounted.by.target;
 
 /** Whether two elements can be on the page at once: not in two branches of the same choice, nor when one leaves before the other comes. */
-function together(a: Place, b: Place): boolean | undefined {
+export function together(a: Place, b: Place): boolean | undefined {
   if (leftBefore(a, b) || leftBefore(b, a) || replaced(a, b)) return false;
   if (a.guards.some((g) => b.guards.some((h) => h.node === g.node && h.branch !== g.branch))) return false;
   const only = (x: Place, y: Place): boolean => x.guards.some((g) => g.node.kind !== "repeat" && !y.guards.some((h) => h.node === g.node));

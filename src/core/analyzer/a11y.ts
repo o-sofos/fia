@@ -18,6 +18,7 @@ import { look } from "./look";
 import { Names, fixed, hidden, rolesOf, type Text } from "./names";
 import type { Interpreter, RenderElement, Value } from "./render-tree";
 import { current } from "./selectors";
+import { review } from "./review";
 import { states } from "./state";
 import { stateModel } from "./state-model";
 import { structure } from "./structure";
@@ -63,8 +64,8 @@ function needs(el: RenderElement): Needs | undefined {
   return undefined;
 }
 
-/** Check the elements of one tree. */
-export function accessibility(places: readonly Place[], interpreter: Interpreter, found: Finding[], styles: FileStyles = NO_STYLES): void {
+/** Check the elements of one tree. `asks`: also ask about what a person has to judge; `lang` is the language of the project's pages. */
+export function accessibility(places: readonly Place[], interpreter: Interpreter, found: Finding[], styles: FileStyles = NO_STYLES, asks?: { readonly lang: string | undefined }): void {
   const names = new Names(places, interpreter);
   /** Elements whose name is reported. */
   const unnamed = new Set<RenderElement>();
@@ -87,8 +88,10 @@ export function accessibility(places: readonly Place[], interpreter: Interpreter
   keyboard(places, names, interpreter, found, handlers);
   const model = stateModel(places, interpreter, handlers);
   states(names, interpreter, found, handlers, model);
-  limits(places, interpreter, found, handlers, model);
-  look(places, new Cascade(places, styles), found, (text) => [...interpreter.files.values()].some((f) => text.test(f.source)));
+  limits(places, interpreter, found, handlers, model, asks !== undefined);
+  const css = new Cascade(places, styles);
+  look(places, css, found, (text) => [...interpreter.files.values()].some((f) => text.test(f.source)));
+  if (asks !== undefined) review(places, names, css, asks.lang, found);
 
   function named(el: RenderElement, need: Needs, name: Text): void {
     if (name.some === true) return;

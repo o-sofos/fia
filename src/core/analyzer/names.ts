@@ -154,6 +154,13 @@ export class Names {
     return ids.map((id) => ({ id, place: this.ids.get(id)?.[0] }));
   }
 
+  /** The `label()`s of a field: those that point at it, and those around it. */
+  labelsOf({ el, ancestors }: Place): readonly Place[] {
+    const id = this.keyOf(el, "id");
+    const around = ancestors.filter((a) => isTag(a, "label")).flatMap((a) => this.placeOf.get(a) ?? []);
+    return [...new Set([...(id !== undefined && id !== "" ? this.labels.get(id) ?? [] : []), ...around])];
+  }
+
   private open(p: PropValue, el: RenderElement, says: string): Open {
     return { node: p.node, file: p.file, frame: el.frame, says };
   }

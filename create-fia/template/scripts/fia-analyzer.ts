@@ -4,6 +4,9 @@
 // the first value forever (W104). Each problem prints file:line:column, the
 // fix and a link: https://o-sofos.github.io/fia/#/errors
 //
+// review: true also prints questions only a person can answer, such as whether
+// "click here" says enough. They never fail the check.
+//
 // readFile lets it read the CSS the app imports, for contrast, focus outlines
 // and sizes, and the index.html of an app that calls mount().
 //
@@ -15,8 +18,8 @@ import { SyntaxKind } from "typescript/unstable/ast";
 import { check, formatProblem } from "@fia/core/analyzer";
 
 const api = new API({ cwd: process.cwd() });
-const problems = await check({ api, SyntaxKind, project: "tsconfig.json", readFile: (file) => readFile(file, "utf8") });
+const problems = await check({ api, SyntaxKind, project: "tsconfig.json", review: true, readFile: (file) => readFile(file, "utf8") });
 await api.close();
 
 for (const problem of problems) console.error(formatProblem(problem, process.cwd()));
-if (problems.length > 0) process.exit(1);
+if (problems.some((problem) => problem.review !== true)) process.exit(1);

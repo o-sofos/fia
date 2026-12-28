@@ -28,6 +28,8 @@ export interface SessionCheckOptions {
   readonly strictErrors?: boolean;
   /** `"proven"`: report only the accessibility mistakes the source proves. */
   readonly accessibility?: "strict" | "proven";
+  /** Also ask about what only a person can judge. */
+  readonly review?: boolean;
 }
 
 /** A connection to the language server that checks files for Fia's mistakes. */
@@ -72,6 +74,7 @@ export function createSession(api: LspApi, SyntaxKind: TsSyntaxKind, readFile?: 
     project, SyntaxKind, file, cache: cacheOf(project), ...reads,
     ...(options?.strictErrors !== undefined && { strictErrors: options.strictErrors }),
     ...(options?.accessibility !== undefined && { accessibility: options.accessibility }),
+    ...(options?.review !== undefined && { review: options.review }),
   });
   /** One request at a time: a check that started on an older snapshot must not refresh the cache after a newer one. */
   let last: Promise<unknown> = Promise.resolve();

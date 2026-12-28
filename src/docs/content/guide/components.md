@@ -80,9 +80,9 @@ function Counter(props: { onChange?: (n: number) => void }) {
     props.onChange?.(n);
   };
   return div({ class: "counter" }, () => {
-    button("−", () => set(count.value - 1));
+    button("−", { ariaLabel: "One less", onclick: () => set(count.value - 1) });
     span(count);
-    button("+", () => set(count.value + 1));
+    button("+", { ariaLabel: "One more", onclick: () => set(count.value + 1) });
   });
 }
 ```

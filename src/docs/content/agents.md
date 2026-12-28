@@ -152,6 +152,12 @@ is the click handler — use `button(props, () => ...)` for child elements.
   `max-width` and `min-height`, not fixed sizes (`W270`, `W271`). Don't reorder
   controls with `row-reverse` or `order` (`W273`). With a sticky header, set
   `scroll-padding-top` (`W274`). Nothing flashes (`W272`).
+- `review` lines from `fia-analyzer` are questions, not errors: read each one and
+  improve the code when it is right. Links say where they go, not "click here"
+  (`W276`); a button in a list names its item: ``ariaLabel: `Delete ${file.name}` ``
+  (`W277`); no name is only a symbol (`W278`); text in another language has `lang`
+  (`W279`); radio buttons are in a `fieldset` with a `legend` (`W283`); fields
+  about the user have `autocomplete` (`W285`); the `title` names the page (`W289`).
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).

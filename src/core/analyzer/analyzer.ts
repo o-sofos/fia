@@ -37,6 +37,7 @@ import { explainAt } from "./explain";
 import { Interpreter, type CallNode, type TreeFile } from "./render-tree";
 import type { FileStyles } from "./cascade";
 import { readPages, type PageFile } from "./page-file";
+import { REVIEW } from "./review";
 import { readStylesheets, type ReadText } from "./stylesheets";
 import { FIA_FILE, TypeFacts, defaultInclude, readTreeFile, type ReadFile } from "./tree-file";
 import { TreeRules, type PlacedFinding } from "./tree-rules";
@@ -245,6 +246,14 @@ export interface CheckOptions {
    * source shows to be wrong.
    */
   readonly accessibility?: "strict" | "proven";
+  /**
+   * Also ask about what only a person can judge (W276 to W289): "click here"
+   * links, a list whose buttons are all called "Delete", a name that is only
+   * a symbol, words in another language, alt text worth a second look. These
+   * are marked {@link CheckProblem.review}: show them, and don't fail on
+   * them. Default `false`.
+   */
+  readonly review?: boolean;
 }
 
 /** One mistake found by {@link check}. */
@@ -255,7 +264,13 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W215" | "W216" | "W217" | "W218" | "W219" | "W220" | "W221" | "W222" | "W223" | "W224" | "W225" | "W226" | "W227" | "W228" | "W229" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "W251" | "W252" | "W253" | "W254" | "W255" | "W256" | "W257" | "W258" | "W259" | "W260" | "W261" | "W262" | "W263" | "W264" | "W265" | "W266" | "W267" | "W268" | "W269" | "W270" | "W271" | "W272" | "W273" | "W274" | "W275" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W215" | "W216" | "W217" | "W218" | "W219" | "W220" | "W221" | "W222" | "W223" | "W224" | "W225" | "W226" | "W227" | "W228" | "W229" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "W251" | "W252" | "W253" | "W254" | "W255" | "W256" | "W257" | "W258" | "W259" | "W260" | "W261" | "W262" | "W263" | "W264" | "W265" | "W266" | "W267" | "W268" | "W269" | "W270" | "W271" | "W272" | "W273" | "W274" | "W275" | "W276" | "W277" | "W278" | "W279" | "W280" | "W281" | "W282" | "W283" | "W284" | "W285" | "W286" | "W287" | "W288" | "W289" | "P301" | "P302";
+  /**
+   * It asks a person to look, rather than report a mistake: correct code may
+   * have it, so a build shouldn't fail on it. Only with
+   * {@link CheckOptions.review}.
+   */
+  readonly review?: true;
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -404,6 +419,17 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  * - **W122**: a `// @fia-allow W203: reason` comment, which allows one
  *   accessibility rule on the next line, without a reason or a problem.
  *
+ * With `review: true` it also asks about what only a person can judge, marked
+ * {@link CheckProblem.review}: a link that says only "click here" (**W276**),
+ * controls with the same name (**W277**), a name that is only a symbol
+ * (**W278**), words in another language (**W279**), alt text (**W280**), a
+ * canvas, sound or video with no alternative (**W281**), text that only looks
+ * like a heading or a list (**W282**), choices with no question (**W283**), a
+ * field and a label that disagree (**W284**), a field browsers could fill in
+ * (**W285**), instructions by color or place (**W286**), a Tab stop at plain
+ * text (**W287**), a message gone in seconds (**W288**), and a title any page
+ * could have (**W289**).
+ *
  * @param options - The TypeScript API, its `SyntaxKind` enum, and the tsconfig to check
  * @returns The problems found, in file and position order
  *
@@ -431,7 +457,7 @@ export async function check(options: CheckOptions): Promise<CheckProblem[]> {
     if (project === undefined) throw new Error(`fia-analyzer: TypeScript opened no project for ${config}`);
     const K = options.SyntaxKind;
     const { sources, files, styles, pages } = await readProject(project, K, options.include, undefined, options.readFile);
-    const rules = new TreeRules(new Interpreter(K, files, styles), { strict: options.accessibility !== "proven", pages });
+    const rules = new TreeRules(new Interpreter(K, files, styles), { strict: options.accessibility !== "proven", pages, review: options.review === true });
     const problems: CheckProblem[] = [];
     for (const file of sources) problems.push(...(await checkSource(file, project, K, options.strictErrors !== false, files.get(file.fileName)!, rules)));
     for (const page of pages) problems.push(...checkPage(page, rules));
@@ -470,6 +496,8 @@ export interface CheckFileOptions {
   readonly strictErrors?: boolean;
   /** As in {@link CheckOptions.accessibility}. */
   readonly accessibility?: "strict" | "proven";
+  /** As in {@link CheckOptions.review}. */
+  readonly review?: boolean;
 }
 
 /**
@@ -505,7 +533,7 @@ export async function checkFile(options: CheckFileOptions): Promise<CheckProblem
   const { files, styles, pages } = await readProject(project, K, undefined, options.cache !== undefined ? { cache: options.cache, file: file.fileName } : undefined, options.readFile);
   const tree = files.get(file.fileName);
   if (tree === undefined) return [];
-  const rules = new TreeRules(new Interpreter(K, files, styles), { strict: options.accessibility !== "proven", pages });
+  const rules = new TreeRules(new Interpreter(K, files, styles), { strict: options.accessibility !== "proven", pages, review: options.review === true });
   return checkSource(file, project, K, options.strictErrors !== false, tree, rules);
 }
 
@@ -576,7 +604,7 @@ export function formatProblem(problem: CheckProblem, cwd?: string): string {
   const at = (p: { readonly file: string; readonly line: number; readonly column: number }): string =>
     `${cwd !== undefined && p.file.startsWith(cwd + "/") ? p.file.slice(cwd.length + 1) : p.file}:${p.line}:${p.column}`;
   return [
-    `${at(problem)} - error ${problem.code}: ${problem.message}`,
+    `${at(problem)} - ${problem.review === true ? "review" : "error"} ${problem.code}: ${problem.message}`,
     ...(problem.related ?? []).map((r) => `  ${at(r)} - ${r.message}`),
     ...(problem.fixes ?? []).map((f) => `  ${f.applicability === "safe" ? "fix" : "possible fix"}: ${f.title}`),
   ].join("\n");
@@ -711,11 +739,14 @@ function rangeIn(node: TsNode, of: TsSourceFile): Omit<CheckRelated, "message"> 
   return { file: of.fileName, line: start.line + 1, column: start.character + 1, endLine: end.line + 1, endColumn: end.character + 1 };
 }
 
+const isReview = (code: string): boolean => (REVIEW as ReadonlySet<string>).has(code);
+const asked = (code: string): { readonly review?: true } => (isReview(code) ? { review: true } : {});
+
 /** The problems in the elements of an HTML file. `<!-- @fia-allow W231: reason -->` on the line above allows one. */
 function checkPage(page: PageFile, rules: TreeRules): CheckProblem[] {
   const { file, source } = page.tree;
   const problems = rules.checkPage(page).map((f): CheckProblem => ({
-    code: f.code, ...rangeIn(f.node, file), message: fiaMessage(f.code, f.message),
+    code: f.code, ...asked(f.code), ...rangeIn(f.node, file), message: fiaMessage(f.code, f.message),
     ...((f.related ?? []).length > 0 && { related: f.related!.map(({ spot, says }) => ({ ...rangeIn(spot.node, spot.file.file), message: says })) }),
   }));
   const lines = source.split("\n");
@@ -730,7 +761,7 @@ function checkPage(page: PageFile, rules: TreeRules): CheckProblem[] {
     if (!/^W2\d\d$/.test(code)) say(`@fia-allow names the accessibility rule it allows: <!-- @fia-allow W231: why this is accessible anyway -->. ${code === "" ? "This one names none." : `${code} can't be allowed: it is reported only when the code can't work.`}`);
     else if (reason === "") say(`@fia-allow ${code} gives no reason. Say why this is accessible anyway, so the next reader can check it: <!-- @fia-allow ${code}: the reason -->.`);
     else if (own.length > 0) for (const p of own) problems.splice(problems.indexOf(p), 1);
-    else if (rules.strict) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`);
+    else if (rules.strict && (rules.review || !isReview(code))) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`);
   });
   return problems.sort((a, b) => a.line - b.line || a.column - b.column);
 }
@@ -763,7 +794,7 @@ async function checkSource(
   const problems: CheckProblem[] = [];
   const report = (code: CheckProblem["code"], node: TsNode, message: string, fixes: readonly CheckFix[] = [], related: PlacedFinding["related"] = []): void => {
     problems.push({
-      code, ...rangeIn(node, file), message: fiaMessage(code, message),
+      code, ...asked(code), ...rangeIn(node, file), message: fiaMessage(code, message),
       ...(related.length > 0 && { related: related.map(({ spot, says }) => ({ ...rangeIn(spot.node, spot.file.file), message: says })) }),
       ...(fixes.length > 0 && { fixes }),
     });
@@ -795,7 +826,7 @@ async function checkSource(
       else if (reason.startsWith(FILLER.allow)) say(`@fia-allow ${code} still has the reason a quick fix wrote for you to replace. Say why this is accessible anyway, so the next reader can check it.`);
       else if (reason === "") say(`@fia-allow ${code} gives no reason. Say why this is accessible anyway, so the next reader can check it: // @fia-allow ${code}: the reason.`, [{ title: "Give a reason", applicability: "needs-input", edits: [editAt(file, at, at + line.length, `${m[1]!}// @fia-allow ${code}: ${FILLER.allow}`, FILLER.allow)] }]);
       else if (own.length > 0) for (const p of own) problems.splice(problems.indexOf(p), 1);
-      else if (rules.strict) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`, [{ ...remove, applicability: "safe" }]);
+      else if (rules.strict && (rules.review || !isReview(code))) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`, [{ ...remove, applicability: "safe" }]);
     });
     return sorted(problems);
   };

@@ -309,7 +309,7 @@ await time("samples", async () => {
     // The samples live under node_modules/.cache, which check() skips by default
     const include = (file: string): boolean => file.startsWith(dir + "/");
     const found = new Set<string>();
-    for (const problem of await check({ api: tsApi, SyntaxKind, project: join(dir, "tsconfig.json"), include })) {
+    for (const problem of await check({ review: true, api: tsApi, SyntaxKind, project: join(dir, "tsconfig.json"), include })) {
       if (problem.code === "W101" || (problem.code === "W103" && problem.message.includes("at the top level of the module"))) continue;
       const name = problem.file.split(/[\\/]/).pop()!;
       const sample = files.get(name);
@@ -317,6 +317,8 @@ await time("samples", async () => {
       const lines = readFileSync(problem.file, "utf8").split("\n");
       const line = lines[problem.line - 1] ?? "";
       if (line.includes(`❌ ${problem.code}`)) found.add(`${name}:${problem.line}:${problem.code}`);
+      // What a sample shows on purpose is one mistake, not every improvement: the landing page's are cut to the bone
+      else if (problem.review === true && (line.includes("❌") || sample.page === homePage)) continue;
       // The types reject the line already: that is the point of it
       else if (lines[problem.line - 2]?.includes("@ts-expect-error")) continue;
       else fail(where(sample.page, sample.line + problem.line), `sample fails fia-analyzer: ${problem.message} (if the mistake is the point, end the line with // ❌ ${problem.code}: why)`);

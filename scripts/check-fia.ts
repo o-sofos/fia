@@ -7,6 +7,9 @@
  *
  *   bun scripts/check-fia.ts
  *
+ * What it asks a person to look at (`review`, W276 to W289) is printed too, and
+ * never fails the check.
+ *
  * The library itself (src/core, src/testing) and the tests are left out:
  * tests break these rules on purpose to prove the warnings fire.
  */
@@ -29,14 +32,15 @@ const PROJECTS: readonly [project: string, include: (file: string) => boolean][]
 const api = new API({ cwd: root });
 const problems: CheckProblem[] = [];
 try {
-  for (const [project, include] of PROJECTS) problems.push(...(await check({ api, SyntaxKind, project, include, readFile: (file) => readFile(file, "utf8") })));
+  for (const [project, include] of PROJECTS) problems.push(...(await check({ api, SyntaxKind, project, include, review: true, readFile: (file) => readFile(file, "utf8") })));
 } finally {
   await api.close();
 }
 
 for (const problem of problems) console.error(formatProblem(problem, root));
-if (problems.length > 0) {
-  console.error(`\ncheck-fia: ${problems.length} problem(s). Each code is explained at https://o-sofos.github.io/fia/#/errors`);
+const errors = problems.filter((problem) => problem.review !== true);
+if (errors.length > 0) {
+  console.error(`\ncheck-fia: ${errors.length} problem(s). Each code is explained at https://o-sofos.github.io/fia/#/errors`);
   process.exit(1);
 }
-console.log(`check-fia: ok (${PROJECTS.length} projects)`);
+console.log(`check-fia: ok (${PROJECTS.length} projects${problems.length > 0 ? `, ${problems.length} to review` : ""})`);

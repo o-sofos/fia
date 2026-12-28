@@ -9,6 +9,8 @@
  * - "check": `fia-analyzer` reports it at compile time, from the TypeScript
  *   compiler's types. Its witness is the test of that code in
  *   analyzer/analyzer.test.ts, which runs the real compiler on fixtures.
+ * - "review": `fia-analyzer` asks about it, and no tool can call it wrong. Its
+ *   witness is the test of that code in analyzer/review.test.ts.
  * - "audit": the accessibility audit finds it in the rendered page. Its
  *   witness is the test of that code in a11y/audit.test.ts.
  * - "runtime": no type can see the cause (it lives in the DOM, the component
@@ -32,7 +34,7 @@ import { $, Mut } from "./reactivity/reactivity";
 import { renderToString } from "./server/server";
 import { render } from "../testing/mod";
 
-type Gate = { readonly by: "compiler" | "check" | "audit" | "runtime"; readonly note: string };
+type Gate = { readonly by: "compiler" | "check" | "review" | "audit" | "runtime"; readonly note: string };
 
 /** Every code on the errors page, with what catches it first. */
 const GATES: Readonly<Record<string, Gate>> = {
@@ -146,15 +148,30 @@ const GATES: Readonly<Record<string, Gate>> = {
   W273: { by: "check", note: "For `flex-direction: *-reverse` and `order`, when two or more children have controls." },
   W274: { by: "check", note: "For a `header`, a `footer`, or a bar as wide as the page, when nothing in the project sets `scroll-padding` or `scroll-margin`." },
   W275: { by: "check", note: "For a `width` or `height` in fixed units, without the margin or gap that makes up for it. The audit measures the page." },
+  W276: { by: "review", note: "A list of common phrases, in English and a few other languages." },
+  W277: { by: "review", note: "For buttons, links and fields in a list, and links and frames with one name and different addresses written in the source." },
+  W278: { by: "review", note: 'For names of symbols or emoji only, words such as "button", and the icon names of Material Icons.' },
+  W279: { by: "review", note: "For words in another script than the page's language uses, such as Greek on an English page. Two languages in one script aren't told apart." },
+  W280: { by: "review", note: "For alt text written in the source." },
+  W281: { by: "review", note: "For what the component shows. A transcript on another page isn't known." },
+  W282: { by: "review", note: "For large bold text, lines that start with a bullet or a number, and `br()` twice in a row." },
+  W283: { by: "review", note: "For radio buttons with one `name`, and a `fieldset()` with nothing that names it." },
+  W284: { by: "review", note: "For labels and `ariaLabel`s written in the source." },
+  W285: { by: "review", note: "For the types `email` and `tel`, and common names of fields." },
+  W286: { by: "review", note: "English only." },
+  W287: { by: "review", note: "For elements that only hold text, with no handler, role or scrolling." },
+  W288: { by: "review", note: "For a timer under five seconds that nothing stops." },
+  W289: { by: "review", note: "A list of common titles." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
   P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
 };
 
-const BY_LABEL = { compiler: "Compiler", check: "`fia-analyzer`", audit: "Audit", runtime: "Run time" } as const;
+const BY_LABEL = { compiler: "Compiler", check: "`fia-analyzer`", review: "`fia-analyzer`, to review", audit: "Audit", runtime: "Run time" } as const;
 
 const errorsPage = readFileSync(resolve(import.meta.dir, "../docs/content/errors.md"), "utf8");
 const ownSource = readFileSync(import.meta.path, "utf8");
 const checkSource = readFileSync(resolve(import.meta.dir, "analyzer/analyzer.test.ts"), "utf8");
+const reviewSource = readFileSync(resolve(import.meta.dir, "analyzer/review.test.ts"), "utf8");
 const auditSource = readFileSync(resolve(import.meta.dir, "a11y/audit.test.ts"), "utf8");
 
 describe("every error code is classified, and the errors page says the same", () => {
@@ -177,6 +194,10 @@ describe("every error code is classified, and the errors page says the same", ()
     for (const [code, gate] of Object.entries(GATES)) {
       if (gate.by === "check") {
         expect(checkSource.includes(`test("${code}: `), `${code} has no fia-analyzer test in analyzer/analyzer.test.ts`).toBe(true);
+        continue;
+      }
+      if (gate.by === "review") {
+        expect(reviewSource.includes(`test("${code}: `), `${code} has no test in analyzer/review.test.ts`).toBe(true);
         continue;
       }
       if (gate.by === "audit") {

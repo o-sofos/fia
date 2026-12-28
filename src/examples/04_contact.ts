@@ -81,6 +81,7 @@ export function Contact() {
         input({
           id: "contact-email",
           type: "email",
+          autocomplete: "email",
           placeholder: "hello@example.com",
           value: email, // bound: clears when the form resets email
           oninput: (e) => email.value = (e.currentTarget as HTMLInputElement).value, // Update signal

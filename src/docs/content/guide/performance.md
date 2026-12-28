@@ -11,7 +11,7 @@ const count = $(Mut(0));
 
 div(() => {
   p($(() => `Count: ${count.value}`)); // the only thing that updates
-  button("+", () => count.value++);    // created once, never touched again
+  button("Add one", () => count.value++); // created once, never touched again
 });
 ```
 

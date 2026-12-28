@@ -62,7 +62,7 @@ button("Save", { type: "button" }, (e) => {
 Elements that can't have children (`input`, `img`, `br`, `hr`, `meta`, `link`, …) take props only:
 
 ```ts
-input({ type: "email", ariaLabel: "Email", required: true });
+input({ type: "email", ariaLabel: "Email", autocomplete: "email", required: true });
 img({ src: "/photo.jpg", alt: "A photo", loading: "lazy" });
 hr();
 ```
@@ -184,7 +184,7 @@ All eight elements valid inside `<head>` are strictly typed and narrowed:
 
 ```ts
 head(() => {
-  title("My app"); // text-only, required (WCAG 2.4.2)
+  title("Prices | Acme"); // text-only, required (WCAG 2.4.2)
   base("https://example.com/", { target: "_blank" });
   link({ rel: "stylesheet", href: "/app.css" });
   link({ rel: "preload", as: "font", href: "/inter.woff2", crossOrigin: "anonymous" });

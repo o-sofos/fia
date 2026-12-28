@@ -5,8 +5,8 @@ export default function Counter() {
   const doubled = $(() => count.value * 2);
 
   return div({ class: "row" }, () => {
-    button("−", () => count.value--);
+    button("−", { ariaLabel: "One less", onclick: () => count.value-- });
     p($(() => `${count.value} × 2 = ${doubled.value}`));
-    button("+", () => count.value++);
+    button("+", { ariaLabel: "One more", onclick: () => count.value++ });
   });
 }

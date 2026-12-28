@@ -65,11 +65,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const options = (): SessionCheckOptions => ({
     strictErrors: config().get<boolean>("strictErrors", true),
     accessibility: config().get<string>("accessibility", "strict") === "proven" ? "proven" : "strict",
+    review: config().get<boolean>("review", true),
   });
   const severities = (): SeveritySettings => ({
     accessibility: readSeverity(config().get<unknown>("severity.accessibility"), DEFAULT_SEVERITIES.accessibility),
     mistakes: readSeverity(config().get<unknown>("severity.mistakes"), DEFAULT_SEVERITIES.mistakes),
     performance: readSeverity(config().get<unknown>("severity.performance"), DEFAULT_SEVERITIES.performance),
+    review: readSeverity(config().get<unknown>("severity.review"), DEFAULT_SEVERITIES.review),
   });
   const toDiagnostics = (problems: readonly CheckProblem[]): vscode.Diagnostic[] => {
     const chosen = severities();

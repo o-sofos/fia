@@ -56,10 +56,10 @@ function Heading(level: number, text: string, id: string, slug: string) {
   const content = (el: HTMLElement) => {
     appendInline(el, text, slug);
     if (level > 1) {
-      a({ class: "anchor", href: `#/${slug}#${id}`, ariaLabel: "Link to this section", textContent: "#" });
+      a({ class: "anchor", href: `#/${slug}#${id}`, ariaLabel: `Link to ${plainText(text)}`, textContent: "#" });
     }
   };
-  // Named by its text alone, without the "Link to this section" inside it
+  // Named by its text alone, without the link inside it
   const ariaLabel = plainText(text);
   if (level === 1) h1({ id, class: "page-title", ariaLabel }, content);
   else if (level === 2) h2({ id, ariaLabel }, content);

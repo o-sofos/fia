@@ -51,6 +51,8 @@ Fia checks a file only if its project uses Fia (`@fia/core`, whether installed f
 | `fia.check.severity.accessibility` | `error` | How W2xx problems show |
 | `fia.check.severity.mistakes` | `warning` | How W1xx problems show: `error`, `warning`, `information` or `hint` |
 | `fia.check.severity.performance` | `information` | How P3xx problems show |
+| `fia.check.severity.review` | `information` | How questions (W276 to W289) show |
+| `fia.check.review` | `true` | Also ask about what only a person can judge, such as a "click here" link |
 
 ## Commands
 

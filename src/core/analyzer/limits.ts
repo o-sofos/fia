@@ -22,6 +22,8 @@ import type { Finding } from "./tree-rules";
 const TWENTY_HOURS = 72_000_000;
 /** A redirect faster than this is one people don't see coming, or read anything before. */
 const AT_ONCE = 1000;
+/** A message gone sooner than this may not have been read. */
+const SOON = 5000;
 /** Changes further apart than this don't distract. */
 const SELDOM = 30_000;
 const OWN = "(?:(?:window|document|globalThis|self|top|parent)\\.)*";
@@ -48,8 +50,8 @@ function span(ms: number): string {
   return `${said} ${unit}${said === "1" ? "" : "s"}`;
 }
 
-/** Check the time limits, movement and surprises of one tree. */
-export function limits(places: readonly Place[], interpreter: Interpreter, found: Finding[], handlers: Handlers, model: StateModel): void {
+/** Check the time limits, movement and surprises of one tree. `asks`: also ask about messages that are gone soon (W288). */
+export function limits(places: readonly Place[], interpreter: Interpreter, found: Finding[], handlers: Handlers, model: StateModel, asks = false): void {
   const { live, when, shown, reads, regions, differs, stateOf, written, after, outermost, textOf } = model;
   const { K } = interpreter;
   const { listeners } = handlers;
@@ -138,13 +140,22 @@ export function limits(places: readonly Place[], interpreter: Interpreter, found
       const s = stateOf(act);
       if (s === undefined || stoppable(t)) continue;
       const to = act.value;
-      for (const r of regions(s)) {
-        if (!seen(r) || shown(r, s, to).now !== false || !s.values.some((v) => shown(r, s, v).now === true)) continue;
-        const control = [r, ...r.inside].find((p) => focusable(p.el) === true && usable(p, s));
+      const going = regions(s).filter((r) => seen(r) && shown(r, s, to).now === false && s.values.some((v) => shown(r, s, v).now === true));
+      const controlOf = (r: Place): Place | undefined => [r, ...r.inside].find((p) => focusable(p.el) === true && usable(p, s));
+      for (const r of going) {
+        const control = controlOf(r);
         if (control === undefined || found.some((f) => f.code === "W260" && f.at === r.el)) continue;
         add("W260", r.el, (say) => `${say(r.el)} is gone after ${span(t.delay!)}${control === r ? "" : `, and ${say(control.el)} with it`}, before some people get to it. Leave it until people close it, or stop the timer (clearTimeout) while it has focus or the pointer.${wcag("2.2.1")}`, { with: from?.el ?? control.el, spot: { node: t.call.expression, file: t.file } });
       }
+      if (asks && t.delay < SOON && !going.some((r) => controlOf(r) !== undefined)) message(going, t);
     }
+  }
+
+  /** W288: a message that is gone before everyone has read it. A control that says "Copied" for a while is another thing. */
+  function message(going: readonly Place[], t: Timer): void {
+    const r = going.find((p) => (p.el.text !== undefined || p.inside.length > 0) && !p.ancestors.some((a) => rolesOf(a).some((role) => role === "button" || role === "link")));
+    if (r === undefined || found.some((f) => f.code === "W288" && f.at === r.el)) return;
+    add("W288", r.el, (say) => `${say(r.el)} is gone after ${span(t.delay!)}. People who read slowly, or see only a part of the screen at a time, may miss it. Does it matter if they do? If so, leave it until people close it, or until the next one.${wcag("2.2.1")}`, { spot: { node: t.call.expression, file: t.file } });
   }
 
   /** Whether a control does more than close what it is in. */

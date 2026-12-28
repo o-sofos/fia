@@ -113,6 +113,8 @@ export default function Whiteboard() {
             }
         }, () => {
             canvas({
+                role: "img",
+                ariaLabel: "The whiteboard: draw on it with a mouse, a finger or a pen",
                 width: 800,
                 height: 600,
                 style: {

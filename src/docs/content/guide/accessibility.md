@@ -249,13 +249,32 @@ It also reports the words a quick fix left for you to replace, which on the page
 |---|---|---|
 | [W249](../errors.md#w249) | 2.4.6 AA, 1.1.1 A | Names, labels and headings are your words, not a quick fix's |
 
+Last, it [asks about](type-safety.md#review) what no tool can judge. These are questions for you, and never fail a build:
+
+| Code | WCAG | What it asks for |
+|---|---|---|
+| [W276](../errors.md#w276) | 2.4.4 A | Links say where they go |
+| [W277](../errors.md#w277) | 2.4.6 AA, 2.4.4 A | Controls that do different things have different names |
+| [W278](../errors.md#w278) | 2.4.6 AA | Names are words that say what a control does |
+| [W279](../errors.md#w279) | 3.1.2 AA | Words in another language say which |
+| [W280](../errors.md#w280) | 1.1.1 A | Alt text says what the image shows |
+| [W281](../errors.md#w281) | 1.1.1, 1.2.1 and 1.2.2 A | Drawings, sound and video have an alternative |
+| [W282](../errors.md#w282) | 1.3.1 A | What looks like a heading, list or paragraph is one |
+| [W283](../errors.md#w283) | 1.3.1 A | Choices say what they are for |
+| [W284](../errors.md#w284) | 3.3.2 and 2.5.3 A | A field and its label agree |
+| [W285](../errors.md#w285) | 1.3.5 AA | Browsers can fill in what they know about people |
+| [W286](../errors.md#w286) | 1.3.3 A | Instructions don't take seeing the page |
+| [W287](../errors.md#w287) | 2.4.3 A | Tab stops only where there is something to do |
+| [W288](../errors.md#w288) | 2.2.1 A | People have time to read messages |
+| [W289](../errors.md#w289) | 2.4.2 A | Titles tell pages apart |
+
 Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. Fia registers every `on*` handler itself, so the audit knows which elements react to clicks (W219). A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
 
 ## What no tool can check {#by-hand}
 
 An automated audit catches the mistakes a machine can see. Many WCAG criteria need a person's judgement, and passing the audit is where testing starts, not where it ends. Before you ship, check by hand:
 
-- **Alt text is accurate.** The audit can tell that alt text exists, not that it describes the image.
+- **Alt text is accurate.** The audit can tell that alt text exists, not that it describes the image. `fia-analyzer` [asks](type-safety.md#review) when it has a reason to doubt it.
 - **Keyboard flow.** Tab through every screen: the order follows the reading order, focus is always visible, nothing traps it, and dialogs move focus in and give it back when they close.
 - **Screen reader.** Use the main tasks with VoiceOver, NVDA or TalkBack. Listen for changes that happen silently, and announce them with `role: "status"` or `ariaLive: "polite"`.
 - **Zoom and reflow.** At 200% zoom and at a 320px-wide viewport, nothing is cut off and nothing needs scrolling in two directions.

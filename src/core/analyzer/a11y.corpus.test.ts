@@ -11,8 +11,8 @@
  *
  * A new rule starts here: write the mistake, and the correct code next to it.
  * The areas are `state` (ARIA states, focus and announcements), `handlers`
- * (what handlers and timers do), `css`, `unseen` (code the analyzer doesn't
- * follow) and `review` (worth a look, but no source proves it wrong).
+ * (what handlers and timers do), `css` and `unseen` (code the analyzer doesn't
+ * follow).
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -38,42 +38,42 @@ const items = $({ list: ["a", "b"] as readonly string[] }, "list");
 
 // ── 1.1 and 1.2: text alternatives and media ─────────────────────────────────
 
-/** 1.1.1 Alt text says "image of" · gap: review */
+/** 1.1.1 Alt text says "image of" · W280 */
 export function AltSaysImage() { img({ src: "/t.jpg", alt: "Image of the team" }); }
 /** 1.1.1 Alt text repeats the link's text · W251 */
 export function AltRepeatsLink() { a({ href: "/home" }, () => { img({ src: "/h.png", alt: "Home" }); span("Home"); }); }
 /** 1.1.1 Alt text repeats the caption · W251 */
 export function AltRepeatsCaption() { figure(() => { img({ src: "/t.jpg", alt: "Our team in Athens" }); figcaption("Our team in Athens"); }); }
-/** 1.1.1 A chart on a canvas, with no alternative · gap: review */
+/** 1.1.1 A chart on a canvas, with no alternative · W281 */
 export function CanvasNoName() { canvas({ width: 300, height: 200 }); }
 /** 1.1.1 An object with no alternative · W201 */
 export function ObjectNoName() { object({ data: "/doc.pdf", type: "application/pdf" }); }
 /** 1.1.1 An embed with no title · W201 */
 export function EmbedNoTitle() { embed({ src: "/doc.pdf", type: "application/pdf" }); }
-/** 1.1.1 An icon font's ligature is read as text · gap: review */
+/** 1.1.1 An icon font's ligature is read as text · W278 */
 export function IconFont() { button({ onclick: save }, () => { span("delete_forever", { class: "material-icons" }); }); }
-/** 4.1.2 A button named only by a symbol · gap: review */
+/** 4.1.2 A button named only by a symbol · W278 */
 export function SymbolName() { button("×", save); }
-/** 4.1.2 A button named only by an emoji · gap: review */
+/** 4.1.2 A button named only by an emoji · W278 */
 export function EmojiName() { button("🗑", save); }
 /** 2.4.4 A link with nothing but a decorative image · W204 */
 export function LinkedDecoration() { a({ href: "/home" }, () => { img({ src: "/h.png", alt: "" }); }); }
-/** 1.2.1 A podcast with no transcript · gap: review */
+/** 1.2.1 A podcast with no transcript · W281 */
 export function AudioOnly() { audio({ src: "/podcast.mp3", controls: true }); }
-/** 1.2.2 A captions track that doesn't say its language · gap: review */
+/** 1.2.2 A captions track that doesn't say its language · W281 */
 export function TrackNoLanguage() { video({ src: "/a.mp4", controls: true }, () => { track({ kind: "captions", src: "/a.vtt" }); }); }
-/** 1.2.2 A talk that starts muted, with controls to unmute it · gap: review */
+/** 1.2.2 A talk that starts muted, with controls to unmute it · W281 */
 export function MutedTalk() { video({ src: "/talk.mp4", controls: true, muted: true }); }
 
 // ── 1.3: structure ───────────────────────────────────────────────────────────
 
-/** 1.3.1 A big bold paragraph as a heading · gap: review */
+/** 1.3.1 A big bold paragraph as a heading · W282 */
 export function FakeHeading() { p("Pricing", { style: { fontWeight: "bold", fontSize: "28px" } }); p("From 5 euros a month."); }
-/** 1.3.1 Paragraphs with bullets as a list · gap: review */
+/** 1.3.1 Paragraphs with bullets as a list · W282 */
 export function FakeList() { p("• Fast"); p("• Small"); p("• Typed"); }
-/** 1.3.1 Radio buttons with nothing that says what they choose · gap: review */
+/** 1.3.1 Radio buttons with nothing that says what they choose · W283 */
 export function RadiosNoGroup() { for (const plan of ["Basic", "Pro"]) label(() => { input({ type: "radio", name: "plan", value: plan }); span(plan); }); }
-/** 1.3.1 A fieldset with no legend · gap: review */
+/** 1.3.1 A fieldset with no legend · W283 */
 export function FieldsetNoLegend() { fieldset(() => { for (const plan of ["Basic", "Pro"]) label(() => { input({ type: "radio", name: "plan", value: plan }); span(plan); }); }); }
 /** 1.3.1 A header cell with nothing in it · W213 */
 export function EmptyHeaderCell() { table(() => { thead(() => { tr(() => { th("", { scope: "col" }); th("Price", { scope: "col" }); }); }); tbody(() => { tr(() => { td("A"); td("5"); }); }); }); }
@@ -81,17 +81,17 @@ export function EmptyHeaderCell() { table(() => { thead(() => { tr(() => { th(""
 export function LostHeaders() { table(() => { tbody(() => { tr(() => { th("Price", { id: "price", scope: "col" }); }); tr(() => { td("5", { headers: "cost" }); }); }); }); }
 /** 1.3.1 The table's title is a cell · W213 */
 export function TitleRow() { table(() => { tbody(() => { tr(() => { td("Prices 2026", { colSpan: 2 }); }); tr(() => { th("Name"); th("Price"); }); tr(() => { td("A"); td("5"); }); }); }); }
-/** 3.3.2 Two labels for one field · gap: review */
+/** 3.3.2 Two labels for one field · W284 */
 export function TwoLabels() { label("Email", { htmlFor: "two" }); label("Your address", { htmlFor: "two" }); input({ id: "two", type: "email", autocomplete: "email" }); }
-/** 2.5.3 A field's ariaLabel differs from the label people see · gap: review */
+/** 2.5.3 A field's ariaLabel differs from the label people see · W284 */
 export function LabelOverruled() { label("Email", { htmlFor: "over" }); input({ id: "over", type: "email", autocomplete: "email", ariaLabel: "Contact" }); }
-/** 1.3.1 Paragraphs made with br() · gap: review */
+/** 1.3.1 Paragraphs made with br() · W282 */
 export function BreaksAsParagraphs() { p(() => { span("One"); br(); br(); span("Two"); }); }
 /** 1.3.2 The order people see isn't the order Tab goes in · W273 */
 export function ReversedRow() { div({ style: { display: "flex", flexDirection: "row-reverse" } }, () => { button("Next", save); button("Back", load); }); }
-/** 1.3.3 Instructions by color and place · gap: review */
+/** 1.3.3 Instructions by color and place · W286 */
 export function ByPlace() { p("Click the green button on the right to continue."); }
-/** 1.3.5 An email field that doesn't say so · gap: review */
+/** 1.3.5 An email field that doesn't say so · W285 */
 export function NoAutocomplete() { label("Email", { htmlFor: "auto" }); input({ id: "auto", type: "email", name: "email" }); }
 
 // ── 1.4: seeing ──────────────────────────────────────────────────────────────
@@ -136,7 +136,7 @@ export function ClickableDiv() { div({ onclick: save, textContent: "Save" }); }
 export function ScrollBox() { div({ style: { overflow: "auto", height: "100px" } }, () => { for (let i = 0; i < 40; i++) p("Line"); }); }
 /** 2.1.2 Tab never leaves the field · W259 */
 export function TabTrap() { textarea({ ariaLabel: "Code", onkeydown: (e) => { if (e.key === "Tab") { e.preventDefault(); query.value += "  "; } } }); }
-/** 2.4.3 Tab stops at plain text · gap: review */
+/** 2.4.3 Tab stops at plain text · W287 */
 export function StopAtText() { p("Just text", { tabIndex: 0 }); }
 /** 2.1.4 An access key · types */
 export function AccessKey() {
@@ -145,7 +145,7 @@ export function AccessKey() {
 }
 /** 2.2.1 An Undo that is gone after five seconds · W260 */
 export function UndoToast() { button("Delete", () => { save(); open.value = true; setTimeout(() => { open.value = false; }, 5000); }); div({ role: "status" }, () => { Show(open, () => { p("Deleted"); button("Undo", save); }); }); }
-/** 2.2.1 A message that is gone after three seconds · gap: review */
+/** 2.2.1 A message that is gone after three seconds · W288 */
 export function ShortMessage() { div({ role: "status" }, () => { Show(open, () => { p("Saved"); setTimeout(() => { open.value = false; }, 3000); }); }); }
 /** 2.2.1 A timer that leaves the page · W260 */
 export function TimedRedirect() { setTimeout(() => { location.href = "/logged-out"; }, 60000); p("Hi"); }
@@ -162,7 +162,7 @@ export function Flashes() { style("@keyframes f { 50% { background: #fff } } .x 
 
 /** 2.4.1 A skip link to nothing · W242 */
 export function SkipToNothing() { html({ lang: "en" }, () => { head(() => { title("Shop"); }); body(() => { a("#content", "Skip to content"); main(() => { h1("Shop"); }); }); }); }
-/** 2.4.2 A title every page could have · gap: review */
+/** 2.4.2 A title every page could have · W289 */
 export function VagueTitle() { html({ lang: "en" }, () => { head(() => { title("Home"); }); body(() => { main(() => { h1("Shop"); }); }); }); }
 /** 2.4.3 A pressed button takes itself away, and focus with it · W255 */
 export function LostFocus() { Show(() => !open.value, { then: () => { button("Edit", () => { open.value = true; }); }, else: () => { p("Editing"); } }); }
@@ -172,13 +172,13 @@ export function HomemadeDialog() { button("Open", () => { open.value = true; });
 export function DialogByAttribute() { button("Open", () => { open.value = true; }); dialog({ open, ariaLabel: "Confirm" }, () => { p("Sure?"); button("Yes", () => { open.value = false; }); }); }
 /** 2.4.3 Another view, and nothing says so · gap: state */
 export function SilentRoute() { nav(() => { button("Home", () => { index.value = 0; }); button("About", () => { index.value = 1; }); }); Match(() => index.value, { 0: () => { h1("Home"); }, _: () => { h1("About"); } }); }
-/** 2.4.4 A link that says "click here" · gap: review */
+/** 2.4.4 A link that says "click here" · W276 */
 export function ClickHere() { p(() => { span("For prices "); a("/pricing", "click here"); }); }
-/** 2.4.4 Two links with one name and two places · gap: review */
+/** 2.4.4 Two links with one name and two places · W276 */
 export function ReadMoreTwice() { a("/one", "Read more"); a("/two", "Read more"); }
-/** 2.4.6 A button per row, all with the same name · gap: review */
+/** 2.4.6 A button per row, all with the same name · W277 */
 export function DeleteEverywhere() { ul(() => { Each(() => items.list, (item) => { li(() => { span(item); button("Delete", () => pick(item)); }); }); }); }
-/** 2.4.6 A label that says nothing · gap: review */
+/** 2.4.6 A label that says nothing · W278 */
 export function VagueLabel() { label("Label", { htmlFor: "vague" }); input({ id: "vague", type: "text" }); }
 /** 2.4.7 The outline is removed in the style prop · W222 */
 export function InlineOutline() { button("Save", { style: { outline: "none" }, onclick: save }); }
@@ -195,7 +195,7 @@ export function SmallTarget() { button({ ariaLabel: "Close", style: { width: "16
 
 // ── 3: understanding ─────────────────────────────────────────────────────────
 
-/** 3.1.2 Greek on an English page · gap: review */
+/** 3.1.2 Greek on an English page · W279 */
 export function OtherLanguage() { html({ lang: "en" }, () => { head(() => { title("Shop"); }); body(() => { main(() => { h1("Shop"); p("Καλώς ήρθατε στο κατάστημά μας"); }); }); }); }
 /** 3.2.1 Focus leaves the page · W263 */
 export function FocusLeaves() { label("City", { htmlFor: "leave" }); input({ id: "leave", type: "text", onfocus: () => { location.href = "/pick"; } }); }
@@ -209,7 +209,7 @@ export function TickSaves() { form({ onsubmit: (e) => { e.preventDefault(); save
 export function LooseError() { label("Email", { htmlFor: "loose" }); input({ id: "loose", type: "email", autocomplete: "email", ariaInvalid: open }); Show(open, () => { p("Enter a valid email", { role: "alert" }); }); }
 /** 3.3.1 An error, and a field that never says it is wrong · W257 */
 export function NeverInvalid() { label("Email", { htmlFor: "never" }); input({ id: "never", type: "email", autocomplete: "email", ariaDescribedBy: "never-err" }); p($(() => (open.value ? "Enter a valid email" : "")), { id: "never-err", role: "alert" }); }
-/** 3.3.2 A star says it is required, the field doesn't · gap: review */
+/** 3.3.2 A star says it is required, the field doesn't · W284 */
 export function StarOnly() { label("Name *", { htmlFor: "star" }); input({ id: "star", type: "text", autocomplete: "name" }); }
 /** 3.3.8 A password can't be pasted · W264 */
 export function NoPaste() { label("Password", { htmlFor: "paste" }); input({ id: "paste", type: "password", autocomplete: "current-password", onpaste: (e) => { e.preventDefault(); } }); }
@@ -240,7 +240,7 @@ export function OldRole() { ul({ role: "directory" }, () => { li("a"); }); }
 export function NoneWithFocus() { ul({ role: "none", tabIndex: 0 }, () => { li("a"); }); }
 /** 4.1.2 A summary with only an icon · W203 */
 export function EmptySummary() { details(() => { summary(() => { svg({ ariaHidden: true }); }); p("Hidden text"); }); }
-/** 4.1.2 Two frames with one title · gap: review */
+/** 4.1.2 Two frames with one title · W277 */
 export function SameFrames() { iframe({ src: "/a", title: "Map" }); iframe({ src: "/b", title: "Map" }); }
 /** 4.1.3 A status added together with its text · W258 */
 export function LateStatus() { Show(open, () => { p("Saved", { role: "status" }); }); }
@@ -263,7 +263,7 @@ export function StatelessCheckbox() { div().innerHTML = '<div role="checkbox" ta
 /** 2.4.3 A positive tabindex in markup · W220 */
 export function PositiveTabindex() { div().innerHTML = '<input tabindex="5" aria-label="Search" type="search">'; }
 /** 1.4.2 A sound that starts by itself, in markup · W226 */
-export function LoudMarkup() { div().innerHTML = '<audio src="/intro.mp3" autoplay controls></audio>'; }
+export function LoudMarkup() { div().innerHTML = '<audio src="/intro.mp3" autoplay></audio>'; }
 /** 2.2.2 Text that scrolls by · W229 */
 export function Marquee() { div().innerHTML = "<marquee>Sale ends today</marquee>"; }
 /** 1.3.1 A list item outside a list, from a helper · W114 */
@@ -341,7 +341,7 @@ interface Case { readonly name: string; readonly what: string; readonly caught: 
 const source = readFileSync(import.meta.path, "utf8");
 const lines = source.split("\n");
 const CASES: readonly Case[] = lines.flatMap((line, i): Case[] => {
-  const about = /^\/\*\* (.*) · (W\d{3}|types|gap: (?:state|handlers|css|unseen|review)|correct) \*\/$/.exec(line);
+  const about = /^\/\*\* (.*) · (W\d{3}|types|gap: (?:state|handlers|css|unseen)|correct) \*\/$/.exec(line);
   if (about === null) return [];
   const name = /^export function (\w+)\(\)/.exec(lines[i + 1] ?? "")?.[1];
   if (name === undefined) throw new Error(`no component under line ${i + 1}: ${line}`);
@@ -360,7 +360,7 @@ async function analyze(files: Readonly<Record<string, string>>): Promise<readonl
     include: ["*.ts"],
   }));
   for (const [name, text] of Object.entries(files)) writeFileSync(join(at, name), text);
-  return check({ api: api!, SyntaxKind, project: join(at, "tsconfig.json") });
+  return check({ api: api!, SyntaxKind, project: join(at, "tsconfig.json"), review: true });
 }
 
 beforeAll(async () => {

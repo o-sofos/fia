@@ -141,6 +141,7 @@ function remedies(f: Finding): readonly Remedy[] {
     case "W203": return tag === "html:summary" ? [] : named(tag === "html:input" ? [words("value", FILLER.action)] : [words("ariaLabel", FILLER.action)]);
     case "W204": return named([words("ariaLabel", FILLER.link)]);
     case "W205": return named([words("ariaLabel", FILLER.field)]);
+    case "W278": return f.attr !== "aria-label" ? [] : named([words("ariaLabel", f.at.tag === "html:a" ? FILLER.link : FILLER.action)]);
     case "W206": return [words("title", FILLER.frame)];
     case "W213": return tag !== "html:table" ? [] : [{ title: 'It only lays things out: add role: "presentation"', applicability: "needs-input", add: [["role", '"presentation"']] }];
     case "W217": return f.attr !== undefined ? [drop(f.attr, "needs-input")] : [];

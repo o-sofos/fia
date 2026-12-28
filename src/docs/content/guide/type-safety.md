@@ -7,7 +7,7 @@ Fia is designed so that the compiler catches UI mistakes: a typo in a prop, a wr
 Each element function knows its tag, so props are checked against that element's attributes and properties:
 
 ```ts
-input({ type: "email", ariaLabel: "Email", required: true, maxLength: 120 });
+input({ type: "email", ariaLabel: "Email", autocomplete: "email", required: true, maxLength: 120 });
 a({ href: "/docs", target: "_blank", rel: "noopener", textContent: "Docs" });
 
 // @ts-expect-error
@@ -278,7 +278,7 @@ ul({
     if (hit) remove(hit.dataset["id"] ?? "");
   },
 }, () => {
-  Each(() => items, (id) => li(() => button("Delete", { "data-id": id })));
+  Each(() => items, (id) => li(() => button("Delete", { ariaLabel: `Delete ${id}`, "data-id": id })));
 });
 ```
 
@@ -330,6 +330,34 @@ button({ onclick: save }, (el) => iconFont(el));
 ```
 
 An `@fia-allow` with no reason, or with nothing left to allow, is an error itself ([W122](../errors.md#w122)). To adopt the rules step by step in an existing app, pass `accessibility: "proven"` to `check()`: it then reports only names that are certainly missing.
+
+### What only you can judge {#review}
+
+A tool can see that a link has text, and not whether "click here" helps anyone. With `review: true`, `fia-analyzer` also points at places where a person should look:
+
+| Code | Asks about |
+|---|---|
+| [W276](../errors.md#w276), [W277](../errors.md#w277), [W278](../errors.md#w278) | a link that says "click here", controls that all have the same name, a name that is only a symbol |
+| [W279](../errors.md#w279) | words in another language than the page |
+| [W280](../errors.md#w280), [W281](../errors.md#w281) | alt text that may not describe the image, a canvas, sound or video with no alternative |
+| [W282](../errors.md#w282), [W283](../errors.md#w283) | text that only looks like a heading or a list, choices with no question |
+| [W284](../errors.md#w284), [W285](../errors.md#w285) | a label and a field that disagree, a field that browsers could fill in |
+| [W286](../errors.md#w286), [W287](../errors.md#w287) | instructions that take seeing the page, a Tab stop at plain text |
+| [W288](../errors.md#w288), [W289](../errors.md#w289) | a message that is gone in seconds, a title any page could have |
+
+```text
+src/Files.ts:9:5 - review W277: [Fia W277] button() is called "Delete" for every item of a list, so by ear, or by voice, one can't be told from the next. ...
+```
+
+These are questions, never errors. Each problem of this kind has `review: true`, so print it and let the build pass: apps made with `bun create fia` do. If your own script calls `check()`, turn the option on and fail only on the rest:
+
+```ts nocheck
+const problems = await check({ api, SyntaxKind, project: "tsconfig.json", review: true });
+for (const problem of problems) console.error(formatProblem(problem, process.cwd()));
+if (problems.some((problem) => problem.review !== true)) process.exit(1);
+```
+
+When the answer is "it's fine", an `@fia-allow` comment with the reason settles the question for the next reader too.
 
 ### Roles, ids and pages {#structure}
 
@@ -411,7 +439,7 @@ Fia doesn't depend on TypeScript: you pass in the compiler's API, which your pro
 
 ### In your editor {#fia-check-editor}
 
-The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information; settings change each.
+The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information, and so are [questions for you](#review); settings change each, and `fia.check.review` turns the questions off.
 
 - **Copy the answer**: the hover of a problem shows your own line with the fix in it, and the example from the code's entry on the [errors page](../errors.md), each with a **Copy** link.
 - **Quick fixes** write the change for you: pass the signal instead of its value, put an `li()` in a `ul()`, remove a listener with its component, move focus between tabs with the arrow keys. Where a fix needs your words, such as alt text, it puts the cursor on them, and the words it wrote are an error ([W249](../errors.md#w249)) until you replace them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
