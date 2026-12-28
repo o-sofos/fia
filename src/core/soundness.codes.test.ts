@@ -8,7 +8,8 @@
  *   checks that the same line really throws (or warns with) that code.
  * - "check": `fia-analyzer` reports it at compile time, from the TypeScript
  *   compiler's types. Its witness is the test of that code in
- *   analyzer/analyzer.test.ts, which runs the real compiler on fixtures.
+ *   analyzer/analyzer.test.ts or query-rules.test.ts, which run the real
+ *   compiler on fixtures.
  * - "audit": the accessibility audit finds it in the rendered page. Its
  *   witness is the test of that code in a11y/audit.test.ts.
  * - "runtime": no type can see the cause (it lives in the DOM, the component
@@ -70,6 +71,9 @@ const GATES: Readonly<Record<string, Gate>> = {
   W120: { by: "check", note: "When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit." },
   W121: { by: "check", note: "In a function that renders elements, when it never removes the listener." },
   W122: { by: "check", note: "A comment that allows a rule must give a reason, and must have something to allow." },
+  W123: { by: "check", note: "When the source fixes every class the element gets. `classList.contains()` with a class it never has is a compiler error." },
+  W124: { by: "check", note: "When the source shows everything the project renders. A tag that doesn't exist (`\"buton\"`) and a broken selector are compiler errors." },
+  W125: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`." },
   W201: { by: "check", note: "`img` without `alt` is a compiler error. The audit reports images built by hand." },
   W202: { by: "check", note: "For alt text written in the source. The audit reports the rest." },
   W203: { by: "check", note: "`button()` with no arguments is a compiler error." },
@@ -128,7 +132,7 @@ const BY_LABEL = { compiler: "Compiler", check: "`fia-analyzer`", audit: "Audit"
 
 const errorsPage = readFileSync(resolve(import.meta.dir, "../docs/content/errors.md"), "utf8");
 const ownSource = readFileSync(import.meta.path, "utf8");
-const checkSource = readFileSync(resolve(import.meta.dir, "analyzer/analyzer.test.ts"), "utf8");
+const checkSource = ["analyzer", "query-rules"].map((name) => readFileSync(resolve(import.meta.dir, `analyzer/${name}.test.ts`), "utf8")).join("\n");
 const auditSource = readFileSync(resolve(import.meta.dir, "a11y/audit.test.ts"), "utf8");
 
 describe("every error code is classified, and the errors page says the same", () => {
@@ -150,7 +154,7 @@ describe("every error code is classified, and the errors page says the same", ()
   test("every compiler-caught code has a witness the types reject; every code has a witness", () => {
     for (const [code, gate] of Object.entries(GATES)) {
       if (gate.by === "check") {
-        expect(checkSource.includes(`test("${code}: `), `${code} has no fia-analyzer test in analyzer/analyzer.test.ts`).toBe(true);
+        expect(checkSource.includes(`test("${code}: `) || checkSource.includes(`describe("${code}: `), `${code} has no fia-analyzer test in analyzer/analyzer.test.ts or query-rules.test.ts`).toBe(true);
         continue;
       }
       if (gate.by === "audit") {

@@ -46,6 +46,9 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W120](#w120) | `fia-analyzer` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
 | [W121](#w121) | `fia-analyzer` | In a function that renders elements, when it never removes the listener. |
 | [W122](#w122) | `fia-analyzer` | A comment that allows a rule must give a reason, and must have something to allow. |
+| [W123](#w123) | `fia-analyzer` | When the source fixes every class the element gets. `classList.contains()` with a class it never has is a compiler error. |
+| [W124](#w124) | `fia-analyzer` | When the source shows everything the project renders. A tag that doesn't exist (`"buton"`) and a broken selector are compiler errors. |
+| [W125](#w125) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`. |
 | [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. The audit reports images built by hand. |
 | [W202](#w202) | `fia-analyzer` | For alt text written in the source. The audit reports the rest. |
 | [W203](#w203) | `fia-analyzer` | `button()` with no arguments is a compiler error. |
@@ -610,7 +613,7 @@ Portal(document.body, () => {
 
 ### W118
 
-**A handler looks for a selector that nothing it covers matches.** One handler on a list can serve every item, by asking which one the event came from. If no rendered element matches, `closest()` gives `null` and the handler does nothing, with no error:
+**A handler looks for a selector that nothing it covers matches.** One handler on a list can serve every item, by asking which one the event came from. If none of its elements match, `closest()` never finds one and the handler does nothing, with no error:
 
 ```ts
 declare function remove(id: string): void; // @hide
@@ -620,13 +623,13 @@ body(() => {
     h1("Files");
     ul({
       onclick: (event) => {
-        if (!(event.target instanceof Element)) return;
-        const hit = event.target.closest(".delete"); // ❌ W118: the class is "remove"
-        if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
+        const hit = closest("button.clear", event.target); // ❌ W118: the class is "remove"
+        if (hit.ok) remove(hit.value.dataset["id"] ?? "");
       },
     }, () => {
       for (const id of items) li(() => button("Delete", { class: "remove", "data-id": id }));
     });
+    button("Clear all", { class: "clear", onclick: () => items.forEach(remove) });
   });
 });
 ```
@@ -638,9 +641,8 @@ declare function remove(id: string): void; // @hide
 const files = ["a", "b"]; // @hide
 ul({
   onclick: (event) => {
-    if (!(event.target instanceof Element)) return;
-    const hit = event.target.closest(".remove");
-    if (hit instanceof HTMLElement) remove(hit.dataset["id"] ?? "");
+    const hit = closest("button.remove", event.target);
+    if (hit.ok) remove(hit.value.dataset["id"] ?? "");
   },
 }, () => {
   for (const id of files) li(() => button("Delete", { class: "remove", "data-id": id }));
@@ -715,6 +717,90 @@ button({ onclick: save }, (el) => iconFont(el));
 ```
 
 Only accessibility rules (`W2xx`) can be allowed. The `W1xx` codes report code that can't work, so there is nothing to allow.
+
+### W123
+
+**`className` was searched for text, not for a class.** `className` is one string, so `includes("main")` is also true for `"domain"`. And when none of the element's classes contain the text, the answer is always `false`:
+
+```ts
+div({ class: "main domain" }, (el) => {
+  if (el.className.includes("main")) return; // ❌ W123: also finds "domain"
+  if (el.className.includes("aside")) return; // ❌ W123: always false
+});
+```
+
+`classList.contains()` asks for a whole class, and its type knows the ones the element was created with, so a name it can't have doesn't compile:
+
+```ts
+div({ class: "main domain" }, (el) => {
+  if (el.classList.contains("main")) el.title = "The main part";
+});
+```
+
+Looking for the start of a dynamic class is fine: `` class: `item-${i}` `` and `className.includes("item-")`.
+
+Reported only when the source fixes every class the element gets and no code adds others.
+
+### W124
+
+**A lookup asks for something nothing in the project creates.** The compiler checks that a selector is one and that its tag exists. `fia-analyzer` then compares it with every element your code can render, with its id, classes, attributes and parents:
+
+```ts
+body(() => {
+  main(() => {
+    h1("Settings");
+    button("Save", { id: "save", class: "primary" });
+  });
+});
+const save = query("button#save.primary"); // ✅ HTMLButtonElement
+const send = query("#send"); // ❌ W124: nothing has the id "send"
+const settings = query("dialog"); // ❌ W124: nothing creates a <dialog>
+```
+
+Render what you look for, or fix the selector. When a name is close to one that exists, the message suggests it:
+
+```ts
+body(() => {
+  main(() => {
+    h1("Settings");
+    button("Send", { id: "send", onclick: () => {
+      const settings = query("dialog#settings");
+      if (settings.ok) settings.value.showModal();
+    } });
+    dialog({ id: "settings", ariaLabel: "Settings" }, () => p("Nothing to set yet."));
+  });
+});
+```
+
+Reported is only what can never be found. An element behind `Show`, `Match` or `Each`, in a component, or created by a handler counts as created: whether it is on the page *now* is what the `Result` is for. Ids and classes known only at run time keep their pattern, so with `` id: `item-${i}` `` the check accepts `#item-3` and reports `#item-x`. It looks at the whole project, not at one page of it: an id that exists only on another page isn't reported.
+
+Some elements come from where the source doesn't show: the HTML file you `mount()` into, content set as `innerHTML`, a library. A lookup that only those could answer isn't reported but listed after the check, as `not checked`. For an app mounted into an HTML file, pass the file's text as `pages`, and it is checked too:
+
+```ts nocheck
+await checkProject({ api, SyntaxKind, pages: [await readFile("index.html", "utf8")] });
+```
+
+### W125
+
+**The DOM's own lookups give `null` when they find nothing,** and a missing element is easy to forget: `!` or a cast hides it from the compiler. Fia's give a [`Result`](guide/type-safety.md#result), whose value you can't reach without handling the other case, and their selector decides the element's type:
+
+```ts
+const field = document.querySelector("input"); // ❌ W125
+```
+
+```ts
+const field = query("input#name"); // Result<HTMLInputElement, QueryError>
+if (field.ok) field.value.select();
+```
+
+| Instead of | Write |
+|---|---|
+| `document.querySelector("main")`, `getElementById("main")` | `query("main")`, `query("#main")` |
+| `list.querySelector("li")` | `query("li", list)` |
+| `querySelectorAll()`, `getElementsBy…()` | `queryAll(selector, root)` |
+| `event.target.closest("li")` | `closest("li", event.target)` |
+
+`matches()` is fine: it gives a boolean. Often you need no lookup at all: an element function returns its element, and passes it to its callback. `strictErrors: false` turns this rule off, with W110 and W111.
 
 ## Performance
 
@@ -987,7 +1073,12 @@ button({ class: "card", onclick: () => {} }, () => {
 `fia-analyzer` runs each handler for every element its event can start on, and looks at what it changes. Then it asks whether a key press, focus or a submitted form changes the same thing. So **event delegation is fine**: Enter on a button clicks it, and that click bubbles to the list.
 
 ```ts
-ul({ onclick: (e) => console.log((e.target as Element).closest("button")?.value) }, () => {
+ul({
+  onclick: (e) => {
+    const pressed = closest("button", e.target);
+    if (pressed.ok) console.log(pressed.value.value);
+  },
+}, () => {
   li(() => button("Delete", { value: "1" }));
   li(() => button("Delete", { value: "2" }));
 });

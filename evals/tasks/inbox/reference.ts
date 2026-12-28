@@ -1,4 +1,4 @@
-import { $, Each, Show, button, div, h1, li, p, span, ul } from "@fia/core";
+import { $, Each, Show, button, closest, div, h1, li, p, span, ul } from "@fia/core";
 
 export interface Message {
   readonly id: string;
@@ -18,9 +18,10 @@ export function App(messages: readonly Message[]): HTMLElement {
   // One handler for every row: the button that was pressed, or else the row around it, says what to do
   const onclick = (e: { readonly target: EventTarget | null }): void => {
     if (!(e.target instanceof Element)) return;
-    const id = e.target.closest<HTMLElement>("li")?.dataset["id"];
+    const row = closest("li", e.target);
+    const id = row.ok ? row.value.dataset["id"] : undefined;
     if (id === undefined) return;
-    if (e.target.closest(".archive") === null) state.open = id;
+    if (!closest(".archive", e.target).ok) state.open = id;
     else state.messages = state.messages.filter((m) => m.id !== id);
   };
 

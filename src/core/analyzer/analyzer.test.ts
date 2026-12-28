@@ -681,7 +681,7 @@ export function Unknown(props: { ariaLabel: string }, slot: () => void, tag: "a"
 `,
   // Events: whether a handler is attached, can be reached, and covers something
   "events.ts": `
-import { $, Mut, Each, Portal, Show, onCleanup, button, details, dialog, div, form, img, input, label, li, mount, p, section, span, summary, svg, svgCircle, ul, video } from "fia";
+import { $, Mut, Each, Portal, Show, onCleanup, button, closest, details, dialog, div, form, img, input, label, li, mount, p, section, span, summary, svg, svgCircle, ul, video } from "fia";
 
 declare const items: readonly { id: string; name: string }[];
 declare function save(): void;
@@ -770,16 +770,16 @@ export function Selects() {
   ul({ onclick: (e) => { if (e.target instanceof Element && e.target.matches("[data-id]")) save(); } }, () => {
     Each(() => items, (item) => { li(() => { button(item.name, { "data-id": item.id }); }); });
   });
-  ul({ onclick: (e) => { if (e.target instanceof Element && e.target.closest(".outside")) save(); } }, () => { li(() => { button("ok, may be around this component"); }); });
+  ul({ onclick: (e) => { if (e.target instanceof Element && e.target.closest(".outside")) save(); } }, () => { li(() => { button("ok, may be around this component"); }); }); // W125
 }
 function onList(e: Event) {
   const { target } = e;
   if (!(target instanceof Element)) return;
-  const hit = target.closest("button.delete"); // W118
+  const hit = target.closest("button.delete"); // W118 W125
   if (hit) save();
 }
 function onRows(e: Event) {
-  const row = e.target instanceof Element ? e.target.closest("li") : null;
+  const row = e.target instanceof Element ? e.target.closest("li") : null; // W125
   if (row) save();
 }
 mount(() => ul({ onclick: onList }, () => { li(() => { button("Delete", { class: { remove: open } }); }); }), document.body);
@@ -788,7 +788,7 @@ mount(() => ul({ onclick: onRows }, () => { li(() => { button("Open"); }); }), d
 // Shared by two lists: each has only one of the two
 function onEither(e: Event) {
   const { target } = e;
-  if (target instanceof Element && (target.closest(".a") || target.closest(".b"))) save();
+  if (target instanceof Element && (closest(".a", target).ok || closest(".b", target).ok)) save();
 }
 mount(() => ul({ onclick: onEither }, () => { li(() => { button("A", { class: "a" }); }); }), document.body);
 mount(() => ul({ onclick: onEither }, () => { li(() => { button("B", { class: "b" }); }); }), document.body);
@@ -1255,7 +1255,7 @@ export function Tab(name: string) { button(name, { role: "tab" }, () => {}); }
 export function Panel(id: string) { div({ id }, () => { p("x"); }); }
 `,
   "keyboard.ts": `
-import { $, Each, Mut, Portal, Show, a, article, button, canvas, dialog, div, h2, img, input, label, li, onCleanup, p, span, ul, type Signal, type WritableSignal } from "fia";
+import { $, Each, Mut, Portal, Show, a, article, button, canvas, closest, dialog, div, h2, img, input, label, li, onCleanup, p, span, ul, type Signal, type WritableSignal } from "fia";
 
 declare const items: readonly { id: string; name: string; done: boolean }[];
 declare function act(what: string): void;
@@ -1272,18 +1272,18 @@ const width = $(Mut(100));
 
 export function Delegated() {
   // A button in every item: Enter on it clicks it, and the click gets to the list
-  ul({ onclick: (e) => { const hit = e.target instanceof Element ? e.target.closest("button") : null; if (hit?.dataset["id"]) remove(hit.dataset["id"]); } }, () => {
+  ul({ onclick: (e) => { const hit = closest("button", e.target); if (hit.ok && hit.value.dataset["id"]) remove(hit.value.dataset["id"]); } }, () => {
     Each(() => items, (item) => { li(() => { span(item.name); button("Delete", { "data-id": item.id }); }); });
   });
   // By the item around it
-  ul({ onclick: (e) => { const row = (e.target as HTMLElement).closest("li"); if (row?.dataset["id"]) openCard(row.dataset["id"]); } }, () => {
+  ul({ onclick: (e) => { const row = closest("li", e.target); if (row.ok && row.value.dataset["id"]) openCard(row.value.dataset["id"]); } }, () => {
     Each(() => items, (item) => { li({ "data-id": item.id }, () => { span(item.name); button("Open"); }); });
   });
   // Some items have none
-  ul({ onclick: (e) => { const row = (e.target as HTMLElement).closest("li"); if (row?.dataset["id"]) reveal(row.dataset["id"]); } }, () => { // W219
+  ul({ onclick: (e) => { const row = closest("li", e.target); if (row.ok && row.value.dataset["id"]) reveal(row.value.dataset["id"]); } }, () => { // W219
     Each(() => items, (item) => { li({ "data-id": item.id }, () => { span(item.name); if (item.done) button("Open"); }); });
   });
-  ul({ onclick: (e) => { const row = (e.target as HTMLElement).closest("li"); if (row) mark(\`row \${row.id}\`); } }, () => { // W219
+  ul({ onclick: (e) => { const row = closest("li", e.target); if (row.ok) mark(\`row \${row.value.id}\`); } }, () => { // W219
     li({ id: "a" }, () => { button("Open"); });
     li({ id: "b" }, () => { span("No button here"); });
   });
@@ -1294,11 +1294,11 @@ export function Delegated() {
 }
 
 export function Named() {
-  const pick = (e: Event) => { const hit = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]"); if (hit) current.value = hit.dataset["tab"] ?? ""; };
+  const pick = (e: Event) => { const hit = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]"); if (hit) current.value = hit.dataset["tab"] ?? ""; }; // W125
   div({ onclick: pick }, () => { button("One", { "data-tab": "1" }); button("Two", { "data-tab": "2" }); });
 }
 export function NamedSpan() {
-  const pick = (e: Event) => { const hit = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]"); if (hit) current.value = hit.dataset["tab"] ?? ""; };
+  const pick = (e: Event) => { const hit = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]"); if (hit) current.value = hit.dataset["tab"] ?? ""; }; // W125
   div({ onclick: pick }, () => { button("One", { "data-tab": "1" }); span("Two", { "data-tab": "2" }); }); // W219
 }
 
@@ -1524,7 +1524,7 @@ export function startShortcuts() {
   document.addEventListener("keydown", (e) => { if (!shortcuts.value) return; if (e.key === "/") act("256"); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") act("257"); });
   document.addEventListener("keydown", (e) => { // W246
-    if ((e.target as HTMLElement).closest("input, textarea")) return;
+    if (closest("input, textarea", e.target as HTMLElement).ok) return;
     switch (e.key.toLowerCase()) { case "j": act("260"); break; case "Escape": break; }
   });
 }
@@ -2166,6 +2166,7 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W119: two click handlers on one button", () => expect(found("W119")).toEqual(expected("W119")));
   test("W120: a button that also submits its form", () => expect(found("W120")).toEqual(expected("W120")));
   test("W121: a document or window listener that outlives its component", () => expect(found("W121")).toEqual(expected("W121")));
+  test("W125: the DOM's own lookups", () => expect(found("W125")).toEqual(expected("W125")));
   test("W122: an @fia-allow without a reason, or with nothing to allow", () => expect(found("W122")).toEqual(expected("W122")));
   test("W201: an image or drawing with no text alternative", () => expect(found("W201")).toEqual(expected("W201")));
   test("W202: alt text that is a file name or a placeholder", () => expect(found("W202")).toEqual(expected("W202")));
@@ -2209,7 +2210,7 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W250: content outside every landmark of a page", () => expect(found("W250")).toEqual(expected("W250")));
   test("W249: the words of a quick fix, left in place", () => expect(found("W249")).toEqual(expected("W249")));
   test("nothing else is reported: correct code passes", () => {
-    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
+    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W125", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
       "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
@@ -2232,7 +2233,7 @@ export const App = () => div(() => {
   }, 30_000);
   test("checkProject() says which files it checked and what it couldn't follow", async () => {
     const report = await checkProject({ api: api!, SyntaxKind, project: "clean.tsconfig.json" });
-    expect(report).toEqual({ problems: [], files: [join(dir, "clean/app.ts")], unfollowed: [] });
+    expect(report).toEqual({ problems: [], files: [join(dir, "clean/app.ts")], unfollowed: [], lookups: [] });
     expect(formatSummary(report, dir)).toBe("fia-analyzer: no problems in 1 file");
 
     const chain = (n: number): string => Array.from({ length: n }, (_, i) => `function C${i}(text: string): void { div(() => { ${i === n - 1 ? "button(text, () => {})" : `C${i + 1}(text)`}; }); }`).join("\n");

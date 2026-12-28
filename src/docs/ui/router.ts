@@ -1,6 +1,6 @@
 /** Hash routing: `#/` home, `#/<page slug>`, `#/<page slug>#<heading id>`. */
 
-import { $, Mut, tryCatch, unwrapOr } from "fia";
+import { $, Mut, closest, query, tryCatch, unwrapOr } from "fia";
 import { findLegacyAnchor, loadApi } from "./site";
 
 export interface Route {
@@ -25,6 +25,13 @@ export const route = $(() => {
   return read();
 });
 
+/** Scroll to the heading with this id, or to the top when there is none */
+export function scrollToAnchor(anchor: string) {
+  const target = anchor ? query(`#${CSS.escape(anchor)}`) : undefined;
+  if (target?.ok) target.value.scrollIntoView();
+  else window.scrollTo(0, 0);
+}
+
 export function startRouter() {
   // Links from the old single-page site (#control-flow-match) still land on their section
   const old = location.hash && !location.hash.startsWith("#/") ? location.hash : "";
@@ -43,11 +50,9 @@ export function startRouter() {
   window.addEventListener("hashchange", () => (hash.value = location.hash));
   // A link to the hash already in the URL fires no hashchange: scroll anyway
   document.addEventListener("click", (e) => {
-    const link = e.target instanceof Element ? e.target.closest("a[href^='#']") : null;
-    if (!link || link.getAttribute("href") !== location.hash) return;
-    const { anchor } = read();
-    const target = anchor ? document.getElementById(anchor) : null;
-    if (target) target.scrollIntoView();
-    else window.scrollTo(0, 0);
+    if (!(e.target instanceof Element)) return;
+    const link = closest("a[href^='#']", e.target);
+    if (!link.ok || link.value.getAttribute("href") !== location.hash) return;
+    scrollToAnchor(read().anchor);
   });
 }

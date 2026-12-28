@@ -952,6 +952,7 @@ type SVGAttributeName<K> =
     : K extends string ? K : never;
 /** The text of an SVG attribute: every value as text, and none for `null`. */
 type SVGAttributeText<V> = V extends Signal<infer U> ? SVGAttributeText<U> : V extends string | number | boolean ? `${V}` : null;
+/** The props of an SVG element, by its tag. */
 type SVGAttributesOf<P> = { [X in keyof P as SVGAttributeName<X>]: SVGAttributeText<P[X]> };
 
 /** An SVG element's DOM type, with the `id`, the classes and the attributes it was created with. */

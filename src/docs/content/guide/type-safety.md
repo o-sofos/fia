@@ -215,6 +215,9 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W120](../errors.md#w120) | a button in a form that runs its click handler and submits too |
 | [W121](../errors.md#w121) | a `document` or `window` listener a component never removes |
 | [W122](../errors.md#w122) | an `@fia-allow` comment with no reason, or with nothing to allow |
+| [W123](../errors.md#w123) | `className.includes("main")`, which finds text and not a class |
+| [W124](../errors.md#w124) | `query()`, `queryAll()` or `closest()` for an element, id or class nothing in the project creates |
+| [W125](../errors.md#w125) | `querySelector()`, `getElementById()` and the DOM's other lookups, whose `null` is easy to miss |
 | [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button or drawing with no text alternative, or with a file name as one |
 | [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as `"Say what it does"` |
 | [W203](../errors.md#w203), [W204](../errors.md#w204) | a button or link that has, or may have, no accessible name |
@@ -231,7 +234,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
-All three error-first rules (`W109`, `W110`, `W111`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw` and `try`/`catch`.
+The error-first rules (`W109`, `W110`, `W111`, `W125`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw`, `try`/`catch` and the DOM's own lookups.
 
 ```text
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
@@ -259,9 +262,8 @@ declare function remove(id: string): void; // @hide
 const items = $(Mut(["a", "b"]));
 ul({
   onclick: (event) => {
-    if (!(event.target instanceof Element)) return;
-    const hit = event.target.closest("button");
-    if (hit) remove(hit.dataset["id"] ?? "");
+    const hit = closest("button", event.target);
+    if (hit.ok) remove(hit.value.dataset["id"] ?? "");
   },
 }, () => {
   Each(() => items, (id) => li(() => button("Delete", { "data-id": id })));
@@ -340,8 +342,8 @@ declare const files: readonly { id: string; name: string }[]; // @hide
 declare function open(id: string): void; // @hide
 ul({
   onclick: (e) => {
-    const row = e.target instanceof Element ? e.target.closest("li") : null;
-    if (row) open(row.id);
+    const row = closest("li", e.target);
+    if (row.ok) open(row.value.id);
   },
 }, () => {
   Each(files, (file) => {

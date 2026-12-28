@@ -214,8 +214,12 @@ const container = document.createElement("div");
 document.body.append(container);
 const unmount = mount(Counter, container);
 
-container.querySelector("button")!.click();
-console.assert(container.querySelector("span")!.textContent === "1");
+const plus = query("button", container);
+const shown = query("span", container);
+if (plus.ok && shown.ok) {
+  plus.value.click();
+  console.assert(shown.value.textContent === "1");
+}
 
 unmount();
 container.remove();
