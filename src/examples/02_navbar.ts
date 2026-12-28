@@ -11,6 +11,7 @@
  */
 
 import { div, nav, a, h3, button } from "../core/elements/elements";
+import { mount } from "../core/mod";
 
 // Reusable Component: NavLink
 // Just a plain function that returns an element!
@@ -55,6 +56,7 @@ export function Navbar() {
 
           // CTA Button
           button("Download", {
+            onclick: () => { location.assign("https://jsr.io/@fia/core"); },
             style: {
               padding: "0.5rem 1rem",
               background: "#000",
@@ -73,6 +75,4 @@ export function Navbar() {
 }
 
 // Only run if executed directly
-if (import.meta.main) {
-  Navbar();
-}
+if (import.meta.main) mount(() => div(Navbar));

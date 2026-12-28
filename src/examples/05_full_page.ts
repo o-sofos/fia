@@ -10,7 +10,7 @@
  * 3. Global State: Connecting URL hash to application state
  */
 
-import { $, div, Match, Mut } from "../core/mod";
+import { $, div, Match, mount, Mut } from "../core/mod";
 import { Navbar } from "./02_navbar";
 import { Hero } from "./01_hero";
 import { Features } from "./03_features";
@@ -80,4 +80,4 @@ export function LandingPage() {
   );
 }
 
-if (import.meta.main) LandingPage();
+if (import.meta.main) mount(() => div(LandingPage));

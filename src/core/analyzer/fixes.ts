@@ -655,21 +655,24 @@ export class Writer {
     return fix(`Put it in a component, to pass to mount()`, "needs-input", [this.edit(start, start, `export function ${name}() {\n  `, name), this.edit(s.end, s.end, "\n}")]);
   }
 
-  /** W106: read what an effect writes without depending on it. */
-  peeked(signal: string, reads: readonly TsNode[], change: TsNode | undefined): readonly CheckFix[] {
+  /** W106: read what an effect writes without depending on it: a signal, or a key of a store. */
+  peeked(what: string, signal: boolean, reads: readonly TsNode[], change: TsNode | undefined): readonly CheckFix[] {
     const { K } = this;
-    const edits = reads.map((r) => this.replace(r, `${signal}.peek()`));
+    const untrack = signal ? undefined : this.use("untrack");
+    if (!signal && untrack === undefined) return [];
+    const once = signal ? `${what}.peek()` : `${untrack!.name}(() => ${what})`;
+    const edits = reads.map((r) => this.replace(r, once));
     if (change !== undefined) {
       const whole = change.parent as TsNode & { readonly operatorToken?: TsNode; readonly left?: TsNode; readonly right?: TsNode; readonly operator?: number } | undefined;
       if (whole?.right !== undefined && whole.operatorToken !== undefined) {
         const operator = this.text_(whole.operatorToken).slice(0, -1);
         const right = this.text_(whole.right);
-        edits.push(this.edit(whole.operatorToken.getStart(this.file), whole.right.end, `= ${signal}.peek() ${operator} ${/^[\w$."']+$/.test(right) ? right : `(${right})`}`));
+        edits.push(this.edit(whole.operatorToken.getStart(this.file), whole.right.end, `= ${once} ${operator} ${/^[\w$."']+$/.test(right) ? right : `(${right})`}`));
       } else if (whole?.operator !== undefined && this.statement(whole) !== undefined) {
-        edits.push(this.replace(whole, `${this.text_(change)} = ${signal}.peek() ${whole.operator === K.PlusPlusToken ? "+" : "-"} 1`));
+        edits.push(this.replace(whole, `${this.text_(change)} = ${once} ${whole.operator === K.PlusPlusToken ? "+" : "-"} 1`));
       } else return [];
     }
-    return edits.length === 0 ? [] : fix(`Read it with ${signal}.peek(), so the effect doesn't depend on it`, "needs-input", edits);
+    return edits.length === 0 ? [] : fix(`Read it with ${signal ? once : "untrack()"}, so the effect doesn't depend on it`, "needs-input", [...(untrack?.edits ?? []), ...edits]);
   }
 
   /** W109: look at a Result. */

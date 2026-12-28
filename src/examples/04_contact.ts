@@ -11,7 +11,7 @@
  * 4. Events: Handling `onsubmit`
  */
 
-import { $, div, form, input, button, label, p, h2, textarea, Mut, Show } from "../core/mod";
+import { $, div, form, input, button, label, p, h2, textarea, mount, Mut, Show } from "../core/mod";
 
 export function Contact() {
   const email = $(Mut(""));
@@ -124,4 +124,4 @@ export function Contact() {
   });
 }
 
-if (import.meta.main) Contact();
+if (import.meta.main) mount(() => div(Contact));

@@ -11,6 +11,7 @@
  */
 
 import { div, section, h1, p, button } from "../core/elements/elements";
+import { mount } from "../core/mod";
 
 export function Hero() {
   section(
@@ -51,6 +52,7 @@ export function Hero() {
         },
         () => {
           button("Get Started", {
+            onclick: () => { location.hash = "features"; },
             style: {
               padding: "0.8rem 1.5rem",
               background: "#222",
@@ -63,6 +65,7 @@ export function Hero() {
           });
 
           button("Documentation", {
+            onclick: () => { location.assign("https://o-sofos.github.io/fia/"); },
             style: {
               padding: "0.8rem 1.5rem",
               background: "white",
@@ -80,6 +83,4 @@ export function Hero() {
 }
 
 // Only run if executed directly
-if (import.meta.main) {
-  Hero();
-}
+if (import.meta.main) mount(() => div(Hero));
