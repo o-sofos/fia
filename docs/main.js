@@ -1148,6 +1148,8 @@ What the browser or a person changes isn't narrowed: an input's \`value\`, a che
 
 Elements with different classes have different types. A list or a \`let\` that holds several kinds needs the plain one: \`const tabs: HTMLElement[] = [...]\`, whose \`classList\` takes any name.
 
+A form gives its controls as members, \`el.email\`, but the DOM's type for that is \`any\`, for every name. Fia leaves it out, so a misspelled member is an error. Look the control up instead: \`query("input[name=email]", el)\`.
+
 ### Looking something up {#query}
 
 \`query()\`, \`queryAll()\` and \`closest()\` return a [\`Result\`](#result): you can't reach the element without handling that it isn't there. The selector decides its type:

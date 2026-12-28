@@ -16,6 +16,7 @@ import type { AttributeMethods, AttributeText, AttributesOf, DatasetOf, TypedAtt
  *   `input({ min: 1 }).min` stays `string`, because the DOM returns `"1"`.
  *   Attribute-only keys such as `class` or `aria-*` do not become properties,
  *   and `ariaBusy: false` reads `"false"`, as the DOM has it.
+ * - It has no member that is `any`, for any tag: see known-members.types.test.ts.
  * - What people or the browser change isn't narrowed ({@link Changing}): an
  *   input's `value`, whether a `<details>` is `open`, an `href` that reads back
  *   as an absolute URL.
@@ -26,11 +27,20 @@ import type { AttributeMethods, AttributeText, AttributesOf, DatasetOf, TypedAtt
  *   properties (`--x`) are not properties of `element.style`, so neither narrows.
  *   Narrowed style properties stay writable with any string.
  */
-export type SmartElement<K extends keyof HTMLElementTagNameMap, P> = Omit<WithClasses<HTMLElementTagNameMap[K], P>, AttributeMethods> &
-  TypedAttributes<AttributesOf<P, HTMLElementTagNameMap[K], NarrowedProps<HTMLElementTagNameMap[K], P, K>> & ClassText<P>> &
+export type SmartElement<K extends keyof HTMLElementTagNameMap, P> = Omit<WithClasses<KnownElements[K], P>, AttributeMethods> &
+  TypedAttributes<AttributesOf<P, KnownElements[K], NarrowedProps<KnownElements[K], P, K>> & ClassText<P>> &
   DatasetOf<P> &
-  NarrowedProps<HTMLElementTagNameMap[K], P, K> &
+  NarrowedProps<KnownElements[K], P, K> &
   StyleNarrowing<P>;
+
+/**
+ * The elements by tag, with only the members they are known to have. The DOM's
+ * type for a form also gives any name an `any`, for the controls in it: `Omit`
+ * would make every member that, and a misspelled one would compile.
+ */
+interface KnownElements extends Omit<HTMLElementTagNameMap, "form"> {
+  form: { [M in keyof HTMLFormElement as string extends M ? never : M]: HTMLFormElement[M] };
+}
 
 /** The value a prop holds once a Signal is read. */
 type Unwrap<V> = V extends Signal<infer U> ? U : V;
