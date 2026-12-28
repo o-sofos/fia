@@ -376,6 +376,121 @@ export function again(ready: () => boolean, rows: readonly number[]): void {
   $e(async () => { console.log(count.value); await Promise.resolve(); count.value = 1; }); // W106
 }
 `,
+  "rerun-lib.ts": `
+import { $, Mut, type WritableSignal } from "fia";
+export const shared = $(Mut(0));
+export function reset(): void { shared.value = 0; }
+export function add(n: WritableSignal<number>, by = 1): void { n.value += by; }
+export const sync = (): void => { shared.value++; };
+`,
+  "rerun.ts": `
+import { $, $e, Mut, batch, div, p, root, tryCatch, untrack, type WritableSignal } from "fia";
+import { add, reset, shared, sync } from "./rerun-lib";
+interface Row { id: number; done: boolean; tags: string[] }
+const count = $(Mut(0));
+const other = $(Mut(0));
+const store = $({ name: "Ada", title: "Dr", rows: [] as Row[], hits: 0, view: Mut({ dense: false }) }, "name", "rows", "hits");
+const names = $(Mut(["a", "b"]));
+const bump = () => { count.value++; };
+const save = () => { count.value = 1; };
+const twice = () => { save(); };
+const load = () => count.value;
+const actions = { save() { count.value = 1; }, add: () => { count.value++; } };
+class Clock { readonly now = $(Mut(0)); constructor() { $e(() => { this.now.value = this.now.value + 1; }); } } // W106
+void Clock;
+
+export function helpers(): void {
+  $e(() => { bump(); }); // W106
+  $e(() => { console.log(count.value); save(); }); // W106
+  $e(() => { console.log(count.value); twice(); }); // W106
+  $e(() => { console.log(load()); count.value = 1; }); // W106
+  $e(() => { console.log(load()); save(); }); // W106
+  $e(() => { add(count); }); // W106
+  $e(() => { const cell = $(Mut(0)); add(cell, 1); }); // W106
+  $e(() => { console.log(shared.value); reset(); }); // W106
+  $e(() => { actions.add(); }); // W106
+  $e(() => { console.log(count()); actions.save(); }); // W106
+  $e(byName);
+  $e(sync); // W106
+  $e(() => { const inc = () => { count.value++; }; inc(); }); // W106
+}
+function byName() { count.value++; } // W106
+export function callbacks(rows: readonly number[], jobs: readonly (() => void)[]): void {
+  $e(() => { batch(() => { count.value = count.value + 1; }); }); // W106
+  $e(() => { const seen = untrack(() => other.value); void seen; console.log(count.value); untrack(() => { count.value = 1; }); }); // W106
+  $e(() => { const r = tryCatch(() => { count.value++; }); console.log(r.ok); }); // W106
+  $e(() => { rows.forEach((n) => { count.value += n; }); }); // W106
+  $e(() => { console.log(count.value); rows.forEach(save); }); // W106
+  $e(() => { console.log(count.value); $e(() => { count.value = 1; }); }); // W106
+  $e(() => { console.log(count.value); root(() => { count.value = 1; }); }); // W106
+  $e(() => { div(() => { p(String(count.value)); }); count.value = 1; }); // W106
+  $e(() => { console.log(count.value); jobs.forEach((job) => { job(); }); });
+}
+export function stores(i: number): void {
+  $e(() => { store.hits = store.hits + 1; }); // W106
+  $e(() => { store.hits++; }); // W106
+  $e(() => { const { name } = store; store.name = name.trim(); }); // W106
+  $e(() => { console.log(store.rows.length); store.rows.push({ id: 1, done: false, tags: [] }); }); // W106
+  $e(() => { store.rows = store.rows.filter((r) => r.done); }); // W106
+  $e(() => { for (const row of store.rows) if (!row.done) row.done = true; }); // W106
+  $e(() => { store.rows.forEach((row) => { if (!row.done) row.done = true; }); }); // W106
+  $e(() => { const row = store.rows.find((r) => r.id === 1); if (row && !row.done) row.done = true; }); // W106
+  $e(() => { const { rows } = store; if (rows.length > 9) store.rows.pop(); }); // W106
+  $e(() => { console.log(store.rows[i]?.done); store.rows[i]!.done = true; }); // W106
+  $e(() => { console.log({ ...store }); store.name = "x"; }); // W106
+  $e(() => { console.log(JSON.stringify(store)); store.hits = 1; }); // W106
+  $e(() => { console.log(names.join()); names.push("c"); }); // W106
+  $e(() => { const last = names.map((n) => n); names[0] = String(last.length); }); // W106
+  $e(() => { names.forEach((n) => { console.log(n); }); names.sort(); }); // W106
+  $e(() => { console.log(names.length); names[names.length] = "z"; }); // W106
+  $e(() => { if (store.view.dense) store.view.dense = false; }); // W106
+}
+function useCounter() { const n = $(Mut(0)); return { n, add: () => { n.value++; }, clear: () => { n.value = 0; } }; }
+export function returned(): void {
+  const { n, clear } = useCounter();
+  const a = useCounter();
+  const b = useCounter();
+  const again = a.n;
+  $e(() => { console.log(n.value); clear(); }); // W106
+  $e(() => { a.add(); }); // W106
+  $e(() => { console.log(a.n.value); a.clear(); }); // W106
+  $e(() => { console.log(again.value); a.n.value = 1; }); // W106
+  $e(() => { console.log(a.n.value); b.clear(); });
+  $e(() => { console.log(n.value); a.clear(); });
+  const cells = [1, 2].map(() => useCounter());
+  $e(() => { cells[0]!.add(); }); // W106
+  $e(() => { console.log(cells[0]!.n.value); cells[1]!.clear(); });
+  $e(() => { cells[0]!.clear(); console.log(cells[1]!.n.value); });
+}
+// Correct code: another signal, another key, an order that doesn't read first, or a read that isn't one
+export function fine(rows: readonly WritableSignal<number>[], first: WritableSignal<number>, pick: () => WritableSignal<number>, later: (fn: () => void) => void): void {
+  $e(() => { save(); console.log(count.value); });
+  $e(() => { console.log(other.value); save(); });
+  $e(() => { console.log(untrack(load)); save(); });
+  $e(() => { const seen = untrack(() => count.value); count.value = seen + 1; });
+  $e(() => { console.log(count.value); first.value = 1; });
+  $e(() => { console.log(count.value); setTimeout(save, 10); later(save); });
+  $e(() => { console.log(count.value); const undo = () => { save(); }; later(undo); });
+  $e(() => { for (const row of rows) row.value = 1; });
+  $e(() => { for (const row of rows) { console.log(row.value); } });
+  $e(() => { console.log(rows[0]!.value); rows[1]!.value = 1; });
+  $e(() => { console.log(pick().value); pick().value = 1; });
+  $e(() => { console.log(store.name); store.hits = 1; });
+  $e(() => { console.log(store.title); store.name = "x"; });
+  $e(() => { console.log(store.rows); store.rows.push({ id: 1, done: false, tags: [] }); });
+  $e(() => { store.rows.push({ id: 1, done: false, tags: [] }); store.rows.push({ id: 2, done: false, tags: [] }); });
+  $e(() => { console.log(store.$raw.hits); store.hits = 1; });
+  $e(() => { console.log(names[0]); names.push("x"); });
+  $e(() => { console.log(names.length); names[0] = "x"; });
+  $e(() => { console.log(names.length); [...names].sort(); names.slice().push("x"); });
+  $e(() => { for (const row of store.rows) row.done = true; });
+  $e(() => { const row = store.rows[0]; if (row) { console.log(row.id); row.done = true; } });
+  $e(() => { console.log(Object.keys(store)); store.name = "x"; });
+  $e(() => { const own = useCounter(); own.clear(); console.log(own.n.value); });
+  $e(() => { const list: number[] = []; console.log(list.length); list.push(count.value); });
+  $e(() => { [count.value, other.value] = [1, 2]; console.log(count.value); });
+}
+`,
   "pure-lib.ts": `
 import { $, Mut, type Signal } from "fia";
 export const lines = $(Mut(["a"]));
@@ -590,12 +705,12 @@ declare function elsewhere(): void;
 export function calls(given: () => void, box: { tick(): void }, canvas: { width: number }): void {
   const other = $(Mut(0));
   const out: number[] = [];
-  $e(() => { for (const n of [1, 2]) { refresh(); out.push(n * factor.value); } });
-  $e(() => { for (const n of [1, 2]) { indirect(); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { refresh(); out.push(n * factor.value); } }); // W106
+  $e(() => { for (const n of [1, 2]) { indirect(); out.push(n * factor.value); } }); // W106
   $e(() => { for (const n of [1, 2]) { given(); out.push(n * factor.value); } });
   $e(() => { for (const n of [1, 2]) { box.tick(); out.push(n * factor.value); } });
   $e(() => { for (const n of [1, 2]) { elsewhere(); out.push(n * factor.value); } });
-  $e(() => { for (const n of [1, 2]) { [n].forEach(refresh); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { [n].forEach(refresh); out.push(n * factor.value); } }); // W106
   $e(() => { for (const n of [1, 2]) { other.value = n; out.push(n * factor.value); } });
   $e(() => { for (const n of [1, 2]) { rows.selected = n; out.push(n * factor.value); } });
   $e(() => { for (const n of [1, 2]) { console.log(label(n)); out.push(n * factor.value); } }); // P302
@@ -2390,6 +2505,30 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   });
   test("W106: an effect that writes a signal it reads", () => {
     expect(found("W106")).toEqual(expected("W106"));
+  });
+  test("W106 says what is written, the call that does it, and how to read it without following it", () => {
+    const of = (source: string): CheckProblem => {
+      const line = FIXTURES["rerun.ts"]!.split("\n").findIndex((l) => l.includes(source)) + 1;
+      return problems.find((p) => p.code === "W106" && p.file.endsWith("/rerun.ts") && p.line === line)!;
+    };
+    const says = (source: string): string => of(source).message.replace(/^\[Fia W106\] | See https:.*$/g, "");
+    const related = (source: string): string[] => (of(source).related ?? []).map((r) => `${basename(r.file)} ${r.message}`);
+    const fixes = (source: string): string[][] => (of(source).fixes ?? []).map((f) => f.edits.map((e) => e.text));
+    expect(says("batch(() => { count.value = count.value + 1")).toBe("This effect writes count after reading it in the same run, so it re-runs itself. Derive the value with $(() => ...) instead, or read it with count.peek() if the effect shouldn't depend on it.");
+    expect(says("console.log(count.value); twice();")).toStartWith("This effect reads count and then calls twice(), which writes it in the same run, so it re-runs itself.");
+    expect(related("console.log(count.value); twice();")).toEqual(["rerun.ts count is read here", "rerun.ts count is written here"]);
+    expect(fixes("console.log(count.value); twice();")).toEqual([["count.peek()"]]);
+    expect(says("$e(() => { bump(); });")).toStartWith("This effect calls bump(), which reads count and then writes it, so it re-runs itself.");
+    // The read isn't in the effect: there is nothing to change here
+    expect(fixes("$e(() => { bump(); });")).toEqual([]);
+    expect(says("$e(sync);")).toStartWith("This effect runs sync, which reads shared and then writes it, so it re-runs itself.");
+    expect(related("$e(sync);")).toEqual(["rerun-lib.ts shared is read here", "rerun-lib.ts shared is written here"]);
+    // What a store holds has no peek()
+    expect(says("store.hits = store.hits + 1")).toEndWith("or read it with untrack(() => store.hits) if the effect shouldn't depend on it.");
+    expect(fixes("store.hits++;")).toEqual([["store.hits = untrack(() => store.hits) + 1"]]);
+    expect(says("store.rows.push({ id: 1")).toStartWith("This effect changes store.rows with push() after reading it in the same run");
+    expect(says("const { name } = store; store.name")).toContain("This effect writes store.name after reading it");
+    expect(fixes("const { name } = store; store.name")).toEqual([]);
   });
   test("W109: a discarded Result or Promise<Result>", () => {
     expect(found("W109")).toEqual(expected("W109"));

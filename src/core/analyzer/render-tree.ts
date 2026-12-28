@@ -111,6 +111,8 @@ interface Known {
   readonly raw?: Value;
   /** The computed that made this signal or store while it ran: nothing else has it. */
   readonly own?: Computing;
+  /** Which signal or store it is: another one has another number. Without one, it may be any. */
+  readonly id?: number;
 }
 
 /** What the source says about a value. */
@@ -222,6 +224,13 @@ function madeFrom(v: Value, reads: readonly Read[]): Value {
   if (v.k === "one") return oneOf(v.of.map((a) => madeFrom(a, reads)));
   const all = readsAnd(v.reads ?? NO_READS, reads);
   return all === v.reads ? v : { ...v, reads: all, raw: v.raw ?? v };
+}
+
+/** `v`, which may be another signal by the time it is read. */
+function unnamed(v: Value): Value {
+  if (v.id === undefined) return v;
+  const { id: _, raw: __, ...rest } = v;
+  return rest;
 }
 
 /** `v` alone, whatever it was made from. */
@@ -518,7 +527,9 @@ export function declKey(file: TsSourceFile, node: TsNode): string {
 export class Env {
   private readonly values = new Map<TsNode, Value>();
   readonly parent: Env | undefined;
-  constructor(parent: Env | undefined) { this.parent = parent; }
+  /** Whether it stands for the variables of any number of runs: those of a `map()` callback. */
+  readonly many: boolean;
+  constructor(parent: Env | undefined, many = false) { this.parent = parent; this.many = many; }
   get(decl: TsNode): Value | undefined {
     for (let env: Env | undefined = this; env !== undefined; env = env.parent) {
       const v = env.values.get(decl);
@@ -527,6 +538,11 @@ export class Env {
     return undefined;
   }
   set(decl: TsNode, value: Value): void { this.values.set(decl, value); }
+  /** The scope that has a variable: this one, or one around it. */
+  holder(decl: TsNode): Env | undefined {
+    for (let env: Env | undefined = this; env !== undefined; env = env.parent) if (env.values.has(decl)) return env;
+    return undefined;
+  }
   /** The variables of this scope alone. */
   own(): Iterable<[TsNode, Value]> { return this.values; }
 }
@@ -549,7 +565,7 @@ const MAX_SILENT = 8;
 const MAX_SILENT_NODES = 2_000;
 
 /** Array, Set and Map methods that call their callback once per item, at once. */
-const ITERATING = new Set(["forEach", "map", "flatMap", "filter", "reduce", "reduceRight", "some", "every", "find", "findIndex", "findLast", "findLastIndex", "from"]);
+export const ITERATING: ReadonlySet<string> = new Set(["forEach", "map", "flatMap", "filter", "reduce", "reduceRight", "some", "every", "find", "findIndex", "findLast", "findLastIndex", "from"]);
 /**
  * Functions and methods that always call their callbacks after the code that
  * called them has ended, with how many callbacks they take: by then the
@@ -560,7 +576,7 @@ const DEFERRING: ReadonlyMap<string, number> = new Map([["setTimeout", 1], ["set
 const CHANGES = new Set(["append", "appendChild", "prepend", "insertBefore", "replaceChildren", "replaceChild", "replaceWith", "before", "after", "remove", "insertAdjacentElement", "insertAdjacentHTML", "insertAdjacentText", "setAttribute", "removeAttribute", "toggleAttribute", "attachShadow", "setHTMLUnsafe", "setHTML"]);
 /** Methods of an event that change what happens next. */
 const EVENT_STEPS = new Set(["preventDefault", "stopPropagation", "stopImmediatePropagation"]);
-/** Fia functions that run their callback at once, in the current parent. */
+/** Fia functions that look for elements. */
 export const LOOKUPS: ReadonlySet<string> = new Set(["query", "queryAll", "closest"]);
 /** How many ways to call one lookup are kept: after that, it is one with an unknown selector. */
 const MAX_LOOKUPS = 64;
@@ -568,9 +584,10 @@ const MAX_LOOKUPS = 64;
 const MAX_CUTS = 256;
 /** Methods that look for text in a string. */
 export const CLASS_TESTS: ReadonlySet<string> = new Set(["includes", "indexOf", "match"]);
-/** Of these, the ones that run it outside the computed around them. */
-const UNTRACKED = new Set(["untrack", "root"]);
-const INLINE = new Set(["fragment", "batch", "untrack", "root", "runWithOwner", "tryCatch"]);
+/** Fia functions that run their callback at once, in the current parent, */
+export const INLINE: ReadonlySet<string> = new Set(["fragment", "batch", "untrack", "root", "runWithOwner", "tryCatch"]);
+/** and of these, the ones that run it outside the effect or computed around them. */
+export const UNTRACKED: ReadonlySet<string> = new Set(["untrack", "root"]);
 
 /** Functions and methods of the JavaScript and DOM libraries that change something people can notice. */
 const LIBRARY_ACTS = new Set((
@@ -580,7 +597,7 @@ const LIBRARY_ACTS = new Set((
   "push pop shift unshift splice sort reverse fill copyWithin set add delete clear setItem removeItem abort"
 ).split(" "));
 /** Array methods that change the array. */
-const MUTATORS = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin"]);
+export const MUTATORS: ReadonlySet<string> = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin"]);
 /** Properties of an element that replace what is in it. */
 const CONTENT_PROPS = new Set(["innerHTML", "outerHTML", "textContent", "innerText", "outerText", "nodeValue"]);
 /** Properties people change by using an element; its attributes stay. */
@@ -722,6 +739,10 @@ export class Interpreter {
   private computing: Computing | undefined;
   /** The writes made while such a function ran, since this was last emptied. */
   readonly impure: Impure[] = [];
+  /** How many signals and stores were made so far. */
+  private made = 0;
+  /** Whether what runs now stands for any number of runs, so that a signal it makes stands for many. */
+  private many = false;
   /** The calls whose function was run for its value, since this was last emptied. */
   readonly computed = new Set<CallNode>();
   /** Listeners on `document` and `window` added while rendering the last root. */
@@ -809,6 +830,7 @@ export class Interpreter {
     this.lets = new Map();
     this.follows = false;
     this.computing = undefined;
+    this.many = false;
   }
 
   /** Run a handler with an event, and list what it does with it. What it renders is left out. */
@@ -859,6 +881,15 @@ export class Interpreter {
     const result = this.apart(body);
     this.sure = sure;
     this.lets = this.either(lets, this.lets);
+    return result;
+  }
+
+  /** Run `body` as something that runs any number of times. */
+  private often<T>(body: () => T): T {
+    const { many } = this;
+    this.many = true;
+    const result = body();
+    this.many = many;
     return result;
   }
 
@@ -1213,7 +1244,7 @@ export class Interpreter {
           else if (loopVar?.name?.kind === K.Identifier && this.computing !== undefined) this.bind(file, loopVar, this.itemOf(items, env.get(loopVar) ?? UNKNOWN), env, into);
         }
         if (n.condition !== undefined) on = [...on, ...this.uses(readsOf(this.eval(file, n.condition, env, nodes)), "list", n.condition, file)];
-        const inner = this.maybe(() => this.when(on.map((u) => u.read), () => this.runStatements(file, [n.statement], env, nodes)));
+        const inner = this.often(() => this.maybe(() => this.when(on.map((u) => u.read), () => this.runStatements(file, [n.statement], env, nodes))));
         done.returns.push(...inner.returns);
         // for (...) { p("x"); if (full.value) break; }
         this.push(into, { kind: "repeat", body: nodes, single, on: [...on, ...inner.exits] });
@@ -1335,7 +1366,7 @@ export class Interpreter {
     if (name.kind === this.K.Identifier) {
       // A signal or function held by `let` is still one; other values may change
       const kept = value !== undefined && (value.k === "sig" || value.k === "el") ? value : undefined;
-      env.set(d, kept ?? file.types.get(name) ?? UNKNOWN);
+      env.set(d, (kept !== undefined ? unnamed(kept) : undefined) ?? file.types.get(name) ?? UNKNOWN);
       return;
     }
     for (const el of (name as PatternNode).elements) this.bindUnknown(file, el, env);
@@ -1431,7 +1462,8 @@ export class Interpreter {
     const d = decl as BindingNode;
     let value: Value = UNKNOWN;
     if (decl.kind === this.K.VariableDeclaration && d.initializer !== undefined && decl.parent !== undefined && this.isConst(file, decl.parent)) {
-      const { frame, tracing, mode, under, follows, computing } = this;
+      const { frame, tracing, mode, under, follows, computing, many } = this;
+      this.many = false;
       this.tracing = undefined;
       this.computing = undefined;
       this.frame = undefined;
@@ -1444,6 +1476,7 @@ export class Interpreter {
       this.under = under;
       this.follows = follows;
       this.computing = computing;
+      this.many = many;
     }
     if (value.k === "?" && d.name !== undefined) value = this.refine(file, d.name, value);
     this.statics.set(decl, value);
@@ -2038,7 +2071,7 @@ export class Interpreter {
 
   /** Run a function with `args`, appending what it renders to `out`. */
   private run(fn: Closure, args: readonly Value[], out: RenderNode[]): Value {
-    const env = new Env(fn.env);
+    const env = new Env(fn.env, this.many);
     const { under } = this;
     this.under = NO_READS;
     fn.node.parameters.forEach((p, i) => {
@@ -2594,7 +2627,7 @@ export class Interpreter {
       this.follows = before;
       return { k: "sig", of: of.k === "?" && typed?.k === "sig" ? knownAs(typed.of, of) : of, writable: false, ...(follows !== undefined ? { changes: follows } : {}) };
     }
-    const own = this.computing !== undefined ? { own: this.computing } : {};
+    const own = { ...(this.computing !== undefined && { own: this.computing }), ...(!this.many && { id: ++this.made }) };
     // A signal is its own value, even when others have its type
     if (typed?.k === "sig") return typed.writable || first === undefined ? { ...typed, ...own } : { ...typed, of: first, changes: false };
     if (typed?.k === "?") return { ...typed, store: this.storeOf(first, args.slice(1), first?.mut === true), ...own };
@@ -2691,7 +2724,7 @@ export class Interpreter {
         const list = from?.k === "sig" ? from.of : from;
         const over = name === "from" && args[0] !== undefined ? this.reach(args[0], undefined, call.arguments[0] ?? call, file) : reads;
         const item = madeFrom(this.itemOf(list, list?.k === "arr" ? list.item : UNKNOWN), over);
-        const result = this.callback(fn, name.startsWith("reduce") ? [UNKNOWN, item, NUMBER] : [item, NUMBER], call, file, body);
+        const result = this.often(() => this.callback(fn, name.startsWith("reduce") ? [UNKNOWN, item, NUMBER] : [item, NUMBER], call, file, body));
         const object = this.unwrap(call.expression);
         const listed = name === "from" ? call.arguments[0] : object.kind === this.K.PropertyAccessExpression ? (object as AccessNode).expression : undefined;
         this.push(out, { kind: "repeat", body, single: list?.k === "arr" && list.single === true, on: this.uses(over, "list", listed ?? call, file) });
@@ -2754,6 +2787,26 @@ export class Interpreter {
     return this.eval(file, node, new Env(undefined), []);
   }
 
+  /** What a variable, a parameter or a name taken out of an object holds, outside any running component. */
+  known(file: TreeFile, decl: TsNode): Value {
+    this.reset();
+    let root = decl;
+    while (root.parent !== undefined && (root.kind === this.K.BindingElement || root.kind === this.K.ObjectBindingPattern || root.kind === this.K.ArrayBindingPattern)) root = root.parent;
+    if (root === decl || root.kind !== this.K.VariableDeclaration) return this.staticValue(file, decl);
+    // const { count, add } = useCounter()
+    const env = new Env(undefined);
+    this.bind(file, root, this.staticValue(file, root), env, []);
+    return env.get(decl) ?? UNKNOWN;
+  }
+
+  /** `object[key]`, or any item of it: part of the store that `object` is part of. `node`: where it is read, for its type. */
+  part(object: Value, key: string | undefined, file: TreeFile, node: TsNode): Value {
+    this.reset();
+    this.mode = "quiet";
+    const at = object.k === "arr" && (key === undefined || /^\d+$/.test(key)) ? (key !== undefined ? object.items?.[Number(key)] : undefined) ?? object.item : key === undefined ? UNKNOWN : this.property(object, key);
+    return this.access(object, key, this.refine(file, node, at), node, file);
+  }
+
   /** What a method of the JavaScript or DOM library gives, for values the source fixes. */
   private libraryValue(name: string, receiver: Value | undefined, args: readonly Value[]): Value | undefined {
     const [arg] = args;
@@ -2810,7 +2863,7 @@ export class Interpreter {
       const items = args[0]?.k === "fn" ? this.condition(args[0].fn, call, file) : args[0];
       const body: RenderNode[] = [];
       const list = items?.k === "sig" ? items.of : items;
-      this.as(this.content, () => this.callback(args[1], [list?.k === "arr" ? fresh(list.item) : UNKNOWN, NUMBER], call, file, body));
+      this.often(() => this.as(this.content, () => this.callback(args[1], [list?.k === "arr" ? fresh(list.item) : UNKNOWN, NUMBER], call, file, body)));
       // Each(store.list, ...) follows the list in the store
       const on = [...given("list"), ...(args[0]?.k === "fn" && items !== undefined ? this.usesIn(items, call.arguments[0]!, file, "list") : [])].filter((u) => u.read.of !== "store" || !alternatives(args[0]!).some((a) => a.store !== undefined));
       this.push(out, { kind: "repeat", body, single: list?.k === "arr" && list.single === true, on });

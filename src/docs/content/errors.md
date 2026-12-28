@@ -29,7 +29,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
 | [W104](#w104) | `fia-analyzer` | Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
-| [W106](#w106) | `fia-analyzer` | For a signal written after it is read, in the effect's own body. A store key, or a read or write in a function it calls, is reported by fia/dev. |
+| [W106](#w106) | `fia-analyzer` | For a signal or a store key written after it is read, in the effect or in what it calls. A store the source doesn't show being made, such as one in a prop, is reported by fia/dev. |
 | [W107](#w107) | Run time | Whether a function reads signals shows only when it runs. |
 | [W108](#w108) | Run time | The server's HTML and the client's state meet only in the browser. |
 | [W109](#w109) | `fia-analyzer` | Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`). |
@@ -406,9 +406,21 @@ const qty = $(Mut(2));
 const total = $(() => price.value * qty.value); // ✅ derived, no effect
 ```
 
-Only a write that comes after the read counts. An effect that writes a signal and then reads it, or reads it in one branch and writes it in another, doesn't run itself again.
+The read and the write can each be in a function the effect calls, or in a callback that runs at once, such as `batch()`'s or `forEach()`'s:
 
-If the effect really must update what it reads (a counter of its own runs, say), read it with `peek()` or `untrack()` so it isn't a dependency.
+```ts
+const cart = $({ items: ["tea"], note: "" }, "items", "note");
+const log = (item: string) => { cart.items.push(item); };
+
+$e(() => { console.log(cart.items.length); log("milk"); }); // ❌ W106: log() changes the list that was just read
+$e(() => { cart.note = cart.note.trim(); }); // ❌ W106: writes the key it reads
+```
+
+Changing a list with `push()`, `sort()` and the like counts when the effect has read its length or gone through its items. A write in `untrack()` counts too: `untrack()` is about what is read.
+
+Only a write that comes after the read counts. An effect that writes a signal and then reads it, or reads it in one branch and writes it in another, doesn't run itself again. Two effects that write what the other reads aren't reported either: that can settle, as two inputs kept in step do.
+
+If the effect really must update what it reads (a counter of its own runs, say), read a signal with `peek()`, and a store key with `untrack(() => store.key)`, so it isn't a dependency.
 
 ### W107
 

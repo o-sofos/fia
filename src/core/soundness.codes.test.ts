@@ -54,7 +54,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   W103: { by: "check", note: "At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev." },
   W104: { by: "check", note: "Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev." },
   W105: { by: "compiler", note: "Code that bypasses the types still gets the old behaviour, with this warning." },
-  W106: { by: "check", note: "For a signal written after it is read, in the effect's own body. A store key, or a read or write in a function it calls, is reported by fia/dev." },
+  W106: { by: "check", note: "For a signal or a store key written after it is read, in the effect or in what it calls. A store the source doesn't show being made, such as one in a prop, is reported by fia/dev." },
   W107: { by: "runtime", note: "Whether a function reads signals shows only when it runs." },
   W108: { by: "runtime", note: "The server's HTML and the client's state meet only in the browser." },
   W109: { by: "check", note: "Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`)." },

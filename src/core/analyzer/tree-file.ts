@@ -253,15 +253,8 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
   const decls = new Map<string, TsNode>();
   const add = (n: TsNode): void => { decls.set(declKey(file, n), n); };
 
-  /** Whether `n` is the signal in `props.count.value = 1`: W102 asks whether it is one, whatever `props` is. */
-  const isWritten = (n: TsNode): boolean => {
-    const value = n.parent;
-    if (value?.kind !== K.PropertyAccessExpression || (value as Named).name?.getText(file) !== "value") return false;
-    const by = value.parent as TsNode & { readonly left?: TsNode; readonly operatorToken?: TsNode; readonly operator?: number } | undefined;
-    const op = by?.operatorToken?.kind;
-    if (op !== undefined) return by?.left === value && (op === K.EqualsToken || (op >= K.FirstCompoundAssignment && op <= K.LastCompoundAssignment));
-    return by?.operator === K.PlusPlusToken || by?.operator === K.MinusMinusToken;
-  };
+  /** Whether `n` is the signal in `props.count.value`: W102 and W106 ask whether it is one, whatever `props` is. */
+  const isSignalRead = (n: TsNode): boolean => n.parent?.kind === K.PropertyAccessExpression && (n.parent as Named).name?.getText(file) === "value";
   let setsTitle = false;
   const visit = (n: TsNode): void => {
     switch (n.kind) {
@@ -312,7 +305,7 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
         if (n.kind === K.NewExpression) others.push({ node: n, callee: (n as CallNode).expression });
         const p = n.parent;
         const inner = p !== undefined && (p.kind === K.PropertyAccessExpression || p.kind === K.ElementAccessExpression || p.kind === K.CallExpression) && (p as CallNode).expression === n;
-        if (!inner || isWritten(n)) typed.push(n);
+        if (!inner || isSignalRead(n)) typed.push(n);
         break;
       }
       // A type's own nodes hold no values
