@@ -2372,7 +2372,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | Code | It reports |
 |---|---|
 | [W101](../errors.md#w101) | `$e()` at the top level of a module, where nothing owns or disposes it |
-| [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal |
+| [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal or a store, itself or in a function it calls |
 | [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` with no parent: at the top level of a module, or an element created in the callback of a timer or a promise |
 | [W104](../errors.md#w104) | a signal, computed or store property read once while rendering, where the page shows it or depends on it: `p(count.value)`, `const { name } = store; p(name)`, `if (open.value) p(...)`, `store.items.forEach(...)` |
 | [W106](../errors.md#w106) | an effect that writes a signal it has read in the same run |
@@ -4685,7 +4685,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L722)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L724)
 
 
 ### `audit` {#audit}
@@ -4734,7 +4734,9 @@ misbehave at run time, and return each one with its code, place and fix.
 Reported (each is also a `fia/dev` runtime warning; see the errors page):
 
 - **W101**: `$e()` at the top level of a module, outside any owner.
-- **W102**: a computed `$(() => ...)` that writes a signal.
+- **W102**: a computed `$(() => ...)` that writes a signal or a store, itself
+  or in a function it calls, and the same in the functions `Show`, `Each`,
+  `Match` and `selector` run for their value.
 - **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
   (`head()` and `body()` are meant for the top level, so they aren't reported),
   or an element created in the callback of `setTimeout`, `setInterval`,
@@ -4825,7 +4827,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L461)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L463)
 
 
 ### `CheckCache` {#CheckCache}
@@ -4923,7 +4925,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L575)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L577)
 
 
 ### `checkProject` {#checkProject}
@@ -4954,7 +4956,7 @@ console.log(formatSummary(report, process.cwd()));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L484)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L486)
 
 
 ### `closest` {#closest}
@@ -5062,7 +5064,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L620)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L622)
 
 
 ### `formatProblem` {#formatProblem}
@@ -5090,7 +5092,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L651)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L653)
 
 
 ### `formatSummary` {#formatSummary}
@@ -5117,7 +5119,7 @@ console.log(formatSummary(await checkProject(options), process.cwd()));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L676)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L678)
 
 
 ### `isErr` {#isErr}
@@ -6269,7 +6271,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L525)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L527)
 
 
 ### `CheckFix` {#CheckFix}
@@ -6312,7 +6314,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L589)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L591)
 
 
 ### `CheckLookup` {#CheckLookup}
@@ -8453,7 +8455,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
 | [W101](#w101) | `fia-analyzer` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
-| [W102](#w102) | `fia-analyzer` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
+| [W102](#w102) | `fia-analyzer` | In its own body, and in the functions it calls that the project shows. A write to a store known only by its type is reported by fia/dev. |
 | [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
 | [W104](#w104) | `fia-analyzer` | Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
@@ -8701,7 +8703,7 @@ The first stack frame may be inside Fia, when the effect belongs to a binding (a
 
 ### W102
 
-**A signal or store was written while a computed ran.** Computeds should be pure: a write from one makes the result depend on when the computed happens to be read. Derive the value instead, or write it from an effect or an event handler:
+**A signal or store was written while a computed ran.** Computeds should be pure: a write from one makes the result depend on when the computed happens to be read. The functions you give to `Show`, `Each`, `Match` and `selector` for their value run the same way. Derive the value instead, or write it from an effect or an event handler:
 
 ```ts
 const todos = $({ list: [] as string[] }, "list");
@@ -8709,6 +8711,27 @@ const todos = $({ list: [] as string[] }, "list");
 // ❌ $(() => { total.value = todos.list.length; return todos.list; })
 const total = $(() => todos.list.length); // ✅ derive it
 ```
+
+`fia-analyzer` follows the functions a computed calls, and reports the call. A handler may still call the same function:
+
+```ts
+const saved = $(Mut(0));
+const save = () => { saved.value++; };
+
+const label = $(() => { save(); return "Saved"; }); // ❌ W102: save() writes saved
+button("Save", save); // ✅ a click may write
+```
+
+**`sort()`, `reverse()` and `splice()` change the list they are called on**, so on a list in a store they are writes too. `toSorted()`, `toReversed()` and `toSpliced()` give a new list. `fia/dev` doesn't see this one, because it isn't told about writes by array methods:
+
+```ts
+const scores = $({ list: [3, 1, 2] }, "list");
+
+const wrong = $(() => scores.list.sort()); // ❌ W102: reorders the list itself
+const ranked = $(() => scores.list.toSorted()); // ✅ a sorted copy
+```
+
+A computed may change what it made itself: a new array, or a signal it creates and returns. `fia/dev` still warns about writing such a signal, so give it its value when you create it.
 
 ### W103
 

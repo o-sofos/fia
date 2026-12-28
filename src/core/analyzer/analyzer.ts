@@ -371,7 +371,9 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  * Reported (each is also a `fia/dev` runtime warning; see the errors page):
  *
  * - **W101**: `$e()` at the top level of a module, outside any owner.
- * - **W102**: a computed `$(() => ...)` that writes a signal.
+ * - **W102**: a computed `$(() => ...)` that writes a signal or a store, itself
+ *   or in a function it calls, and the same in the functions `Show`, `Each`,
+ *   `Match` and `selector` run for their value.
  * - **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
  *   (`head()` and `body()` are meant for the top level, so they aren't reported),
  *   or an element created in the callback of `setTimeout`, `setInterval`,
@@ -1119,11 +1121,6 @@ async function checkSource(
     else walk(node);
     return found;
   };
-  /** W102's fix: the write goes, when it is a statement of its own. */
-  const removable = (a: Access): readonly CheckFix[] => {
-    const edits = write.without(isCall(a.node) ? a.node : a.node.parent ?? a.node);
-    return edits === undefined ? [] : [{ title: "Take the write out", applicability: "needs-input", edits }];
-  };
 
   /** `$(...)`, `Mut(...)`, `Shallow(...)`: they only make a value. */
   const makesState = (call: TsNode): boolean => fia.get(call as CallNode) === "signal" || /^(?:Mut|Shallow)$/.test(tree.helperOf.get(call as CallNode) ?? "");
@@ -1143,13 +1140,7 @@ async function checkSource(
           report("W106", a.node, `This effect writes ${text(a.target)} after reading it in the same run, so it re-runs itself. Derive the value with $(() => ...) instead, or read it with ${text(a.target)}.peek() if the effect shouldn't depend on it.`, write.peeked(text(a.target), inBody.filter((r) => r.read && !r.write && names.get(r)?.key === names.get(a)?.key).map((r) => r.node), a.read ? a.node : undefined));
         }
       }
-    } else if (kind === "signal") {
-      if (fn !== undefined && isFunction(fn)) {
-        for (const a of signalsIn(fn)) {
-          if (a.write) report("W102", a.node, `This computed writes ${text(a.target)}. Computeds must be pure: derive ${text(a.target)} with its own $(() => ...), or write it from an effect or an event handler.`, removable(a));
-        }
-      }
-    } else {
+    } else if (kind !== "signal") {
       if (kind !== "document" && kind !== "headOnly" && atModuleScope(call)) {
         report("W103", call, `${name}() runs at the top level of the module, with no parent element, so it is appended to document.body. Create it inside a component passed to mount(), or inside a parent element's children callback.`, write.component(call));
       }

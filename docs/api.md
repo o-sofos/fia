@@ -1018,7 +1018,7 @@ await writeFile(file, applyEdits(source, safe));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L722)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L724)
 
 
 ### `audit` {#audit}
@@ -1067,7 +1067,9 @@ misbehave at run time, and return each one with its code, place and fix.
 Reported (each is also a `fia/dev` runtime warning; see the errors page):
 
 - **W101**: `$e()` at the top level of a module, outside any owner.
-- **W102**: a computed `$(() => ...)` that writes a signal.
+- **W102**: a computed `$(() => ...)` that writes a signal or a store, itself
+  or in a function it calls, and the same in the functions `Show`, `Each`,
+  `Match` and `selector` run for their value.
 - **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
   (`head()` and `body()` are meant for the top level, so they aren't reported),
   or an element created in the callback of `setTimeout`, `setInterval`,
@@ -1158,7 +1160,7 @@ for (const problem of problems) console.error(formatProblem(problem));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L461)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L463)
 
 
 ### `CheckCache` {#CheckCache}
@@ -1256,7 +1258,7 @@ await snapshot.dispose();
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L575)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L577)
 
 
 ### `checkProject` {#checkProject}
@@ -1287,7 +1289,7 @@ console.log(formatSummary(report, process.cwd()));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L484)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L486)
 
 
 ### `closest` {#closest}
@@ -1395,7 +1397,7 @@ const hover = await explain({ project, SyntaxKind, file, cache, line: 12, column
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L620)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L622)
 
 
 ### `formatProblem` {#formatProblem}
@@ -1423,7 +1425,7 @@ for (const problem of await check(options)) console.error(formatProblem(problem,
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L651)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L653)
 
 
 ### `formatSummary` {#formatSummary}
@@ -1450,7 +1452,7 @@ console.log(formatSummary(await checkProject(options), process.cwd()));
 ```
 ````
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L676)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L678)
 
 
 ### `isErr` {#isErr}
@@ -2602,7 +2604,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L525)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L527)
 
 
 ### `CheckFix` {#CheckFix}
@@ -2645,7 +2647,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L589)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L591)
 
 
 ### `CheckLookup` {#CheckLookup}

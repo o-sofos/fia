@@ -376,6 +376,113 @@ export function again(ready: () => boolean, rows: readonly number[]): void {
   $e(async () => { console.log(count.value); await Promise.resolve(); count.value = 1; }); // W106
 }
 `,
+  "pure-lib.ts": `
+import { $, Mut, type Signal } from "fia";
+export const lines = $(Mut(["a"]));
+export function log(line: string): void { lines.push(line); }
+export function reset(user: { name: string }): void { user.name = ""; }
+// Right for a plain object, wrong for a store: the problem is where a store is passed
+export function meter(user: { name: string }): Signal<number> { return $(() => { user.name = "seen"; return user.name.length; }) as Signal<number>; }
+`,
+  "pure.ts": `
+import { $, $e, Match, Mut, Show, Each, batch, button, div, p, root, selector, tryCatch, untrack, type Signal, type WritableSignal } from "fia";
+import { log, meter, reset } from "./pure-lib";
+interface Row { id: number; done: boolean; tags: string[] }
+const count = $(Mut(0));
+const seen = $(Mut(0));
+const store = $({ name: "Ada", title: "Dr", rows: [] as Row[], hits: 0 as number | undefined, view: Mut({ dense: false }) }, "name", "rows", "hits");
+const names = $(Mut(["a", "b"]));
+const save = () => { seen.value = 1; };
+const twice = () => { save(); save(); };
+function bump(s: WritableSignal<number>) { s.value++; }
+function rename(to: string) { store.name = to; }
+const quiet = false;
+
+export const inStore = $(() => { store.name = "Bo"; return 1; }); // W102
+export const nested = $(() => { store.view.dense = true; return 1; }); // W102
+export const pushed = $(() => { names.push("c"); return names.length; }); // W102
+export const sorted = $(() => store.rows.sort((a, b) => a.id - b.id)); // W102
+export const emptied = $(() => { store.rows.length = 0; return 1; }); // W102
+export const removed = $(() => { delete store.hits; return 1; }); // P301 W102
+export const assigned = $(() => { Object.assign(store, { name: "Cy" }); return 1; }); // W102
+export const stepped = $(() => { store.hits! += 2; return 1; }); // W102
+export const counted = $(() => { store.hits!++; return 1; }); // W102
+export const spread = $(() => { [count.value] = [1]; return 1; }); // W102
+export const spreadStore = $(() => { [, store.name = "y"] = [1, "x"]; return 1; }); // W102
+export const taken = $(() => { ({ name: store.name } = { name: "x" }); return 1; }); // W102
+export const items = $(() => { for (const row of store.rows) row.done = true; return 1; }); // W102
+export const each = $(() => { store.rows.forEach((row) => { row.done = true; }); return 1; }); // W102
+export const tagged = $(() => { store.rows[0]?.tags.push("x"); return 1; }); // W102
+export const chosen = $(() => { (count.value > 1 ? count : seen).value = 1; return 1; }); // W102
+export const mapped = $(() => names.map((n) => { count.value = n.length; return n; })); // W102
+
+export const helped = $(() => { save(); return 1; }); // W102
+export const deeper = $(() => { twice(); return 1; }); // W102
+export const given = $(() => { bump(count); return 1; }); // W102
+export const renamed = $(() => { rename("x"); return 1; }); // W102
+export const logged = $(() => { log("x"); return 1; }); // W102
+export const metered = meter(store); // W102
+export const metering = meter({ name: "x" });
+export const cleared = $(() => { reset(store); return 1; }); // W102
+export const byName = $(compute);
+function compute() { count.value = 3; return 1; } // W102
+const derived = <T>(get: () => T): Signal<T> => $(() => get()) as Signal<T>;
+export const passed = derived(() => { count.value = 1; return 2; }); // W102
+export const passedOn = derived(() => { save(); return 2; }); // W102
+export const passedName = derived(compute2); // W102
+function compute2() { save(); return 1; }
+export const batched = $(() => { batch(() => { count.value = 1; }); return 1; }); // W102
+export const caught = $(() => { const r = tryCatch(() => { count.value = 1; }); return r.ok; }); // W102
+export const pick = selector(() => { count.value = 1; return seen.value; }); // W102
+
+export function Panel() {
+  Show(() => { count.value = 1; return seen.value > 0; }, () => p("x")); // W102
+  Show(() => { save(); return seen.value > 0; }, () => p("x")); // W102
+  Each(() => { names.push("x"); return names; }, (n) => p(n)); // W102
+  Match(() => { save(); return seen.value > 0 ? "a" : "b"; }, { a: () => p("a"), b: () => p("b") }); // W102
+  Badge(count);
+  button("Save", () => { const late = $(() => { count.value = 1; return 1; }); console.log(late.value); }); // W102
+}
+function Badge(n: WritableSignal<number>) {
+  p($(() => { n.value = 1; return "x"; })); // W102
+}
+export class Counter {
+  readonly n = $(Mut(0));
+  readonly twice = $(() => { this.n.value = 1; return 2; }); // W102
+}
+
+interface Props { count: WritableSignal<number>; store: { n: number } }
+export function Field(props: Props) {
+  p($(() => { props.count.value = 1; return "x"; })); // W102
+  p($(() => { props.count(1); return "x"; })); // W102
+  p($(() => { props.count.value++; return "x"; })); // W102
+}
+
+// Correct code: what is written is the computed's own, or it is written later, or on purpose
+function makeRow(id: number) { const done = $(Mut(false)); done.value = id > 2; const own = $({ tags: [] as string[] }, "tags"); own.tags.push("a"); return { id, done, own }; }
+export const made = $(() => [1, 2].map(makeRow));
+export const madeOne = $(() => { const row = makeRow(1); row.done.value = true; row.own.tags.push("b"); return row; });
+export const own = $(() => { const n = $(Mut(0)); n.value = count.value; bump(n); return n.peek(); });
+export const copy = $(() => { const list = [...names]; list.push("x"); return list.sort(); });
+export const copies = $(() => [
+  store.rows.filter((r) => r.done).sort((a, b) => a.id - b.id), names.slice().reverse(), names.map((n) => n).sort(), names.toSorted(), Array.from(names).reverse(),
+  store.rows.map((r) => ({ ...r })).map((r) => { r.done = true; return r; }), names.concat("x").sort(), Object.keys(store).sort(),
+]);
+export const plain = $(() => { const total = { n: 0 }; for (const r of store.rows) total.n += r.id; let i = 0; i++; return total.n + i; });
+export const raw = $(() => { const all = store.rows.map((r) => r.id); all.reverse(); all.length = 1; return all; });
+export const meant = $(() => { untrack(() => { count.value = 1; }); root(() => { count.value = 1; }); return 1; });
+export const later = $(() => { const stop = () => { count.value = 1; }; setTimeout(() => { count.value = 1; }, 10); return stop; });
+export const never = $(() => { if (quiet) count.value = 1; return 1; });
+export const reads = $(() => count.value + (store.hits ?? 0) + seen());
+export function Page() {
+  $e(() => { save(); });
+  $e(() => { seen.value = count.value; rename("x"); });
+  save();
+  div(() => { button("Save", () => { save(); names.push("x"); store.rows.sort(); }); });
+  p($(() => { const n = count.value; return String(n); }));
+  Show(() => count.value > 0, () => { save(); p("shown"); });
+}
+`,
   "deletes.ts": `
 type Draft = { title: string; note?: string };
 const dict: Record<string, number> = {};
@@ -2221,8 +2328,31 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W101: $e at the top level of a module", () => {
     expect(found("W101")).toEqual(expected("W101"));
   });
-  test("W102: a computed that writes a signal", () => {
+  test("W102: a computed that writes a signal or a store, itself or through what it calls", () => {
     expect(found("W102")).toEqual(expected("W102"));
+  });
+  test("W102 names the write and the call that makes it, and what to do instead", () => {
+    const of = (source: string): CheckProblem => {
+      const line = FIXTURES["pure.ts"]!.split("\n").findIndex((l) => l.includes(source)) + 1;
+      return problems.find((p) => p.code === "W102" && p.file.endsWith("/pure.ts") && p.line === line)!;
+    };
+    const says = (source: string): string => of(source).message.replace(/^\[Fia W102\] | See https:.*$/g, "");
+    const related = (source: string): string[] => (of(source).related ?? []).map((r) => `${basename(r.file)} ${r.message}`);
+    expect(says("const inStore")).toBe("This computed writes store.name. Computeds must be pure: derive store.name with its own $(() => ...), or write it from an effect or an event handler.");
+    expect(says("const helped")).toStartWith("This computed calls save(), which writes seen.");
+    expect(related("const helped")).toEqual(["pure.ts seen is written here"]);
+    expect(related("const logged")).toEqual(["pure-lib.ts lines is written here"]);
+    expect(says("const passedOn")).toStartWith("This computed calls save(), which writes seen.");
+    expect(says("const passedName")).toStartWith("derived() runs a computed that writes seen.");
+    expect(says("const metered")).toStartWith("meter() runs a computed that writes user.name.");
+    expect(related("const metered")).toEqual(["pure-lib.ts user.name is written here", "pure-lib.ts this computed runs it"]);
+    expect(says("Show(() => { save();")).toStartWith("This function given to Show() calls save(), which writes seen. It must be pure, like a computed:");
+    // sort() is there for its result: a copy has it too
+    expect(says("const sorted")).toBe("This computed writes store.rows. Computeds must be pure: use toSorted(), which gives a new list and leaves store.rows as it is.");
+    expect(of("const sorted").fixes!.map((f) => [f.title, f.applicability, ...f.edits.map((e) => e.text)])).toEqual([["Use toSorted()", "safe", "toSorted"]]);
+    expect(of("const helped").fixes!.map((f) => f.title)).toEqual(["Take the call out"]);
+    // Nothing to take out: the write is part of an expression
+    expect(of("const passedName").fixes ?? []).toEqual([]);
   });
   test("W103: an element or control flow at the top level of a module, or an element made after rendering", () => {
     expect(found("W103")).toEqual(expected("W103"));

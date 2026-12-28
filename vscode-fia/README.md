@@ -23,7 +23,7 @@ The editor shows the same problems as `bun run check` (`fia-analyzer`), with the
 | Code | The mistake |
 |---|---|
 | W101 | `$e()` at the top level of a module, where nothing disposes it |
-| W102 | a computed that writes a signal |
+| W102 | a computed that writes a signal or a store, itself or in a function it calls |
 | W103 | an element or `Show`/`Each`/`Match` at the top level of a module, or an element created in a timer's or promise's callback |
 | W104 | a signal, computed or store property read once while rendering, so the page shows its first value forever |
 | W106 | an effect that writes a signal it also reads |

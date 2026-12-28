@@ -95,6 +95,8 @@ interface Store {
   readonly keys: ReadonlySet<string>;
   /** The objects in it that have keys of their own that can change. */
   readonly nested: ReadonlyMap<string, Store>;
+  /** Whether it is an object in a list that can change: each of its keys can be written. */
+  readonly item?: boolean;
 }
 
 /** What is known about any value, besides what it is. */
@@ -107,6 +109,8 @@ interface Known {
   readonly mut?: boolean;
   /** The value without `reads`, to compare by identity. */
   readonly raw?: Value;
+  /** The computed that made this signal or store while it ran: nothing else has it. */
+  readonly own?: Computing;
 }
 
 /** What the source says about a value. */
@@ -229,7 +233,14 @@ function fresh(v: Value): Value {
 /** `to`, known to be what `from` is. */
 function knownAs(to: Value, from: Value): Value {
   const v = from.store === undefined ? madeFrom(to, readsOf(from)) : inStore(madeFrom(to, readsOf(from)), () => from.store!);
-  return from.mut === true ? { ...v, mut: true, raw: v.raw ?? v } : v;
+  const owned = from.own === undefined ? v : ownedBy(v, from.own);
+  return from.mut === true ? { ...owned, mut: true, raw: owned.raw ?? owned } : owned;
+}
+
+/** `v`, made by a computed while it ran, or part of something it made. */
+function ownedBy(v: Value, own: Computing): Value {
+  if (v.k === "one") return { k: "one", of: v.of.map((a) => ownedBy(a, own)) };
+  return v.k === "sig" || v.store !== undefined ? { ...v, own, raw: v.raw ?? v } : v;
 }
 
 /** `v`, read from a store: the objects it may be are stores too. */
@@ -307,6 +318,27 @@ export interface Use {
   readonly frame: Frame | undefined;
   /** What it decides: what an element or a control-flow call gets, whether content is there, or how often. */
   readonly as: "argument" | "condition" | "list";
+}
+
+/** A function Fia runs for its value, whenever what it read has changed: a computed's, or the one given to `Show`, `Each`, `Match` or `selector`. */
+export interface Computing {
+  /** The call it is given to. */
+  readonly call: CallNode;
+  readonly file: TreeFile;
+  readonly fn: Closure;
+  /** The component calls that call was reached through, innermost first. */
+  readonly frame: Frame | undefined;
+}
+
+/** A write to a signal or a store while a {@link Computing} runs. */
+export interface Impure {
+  readonly in: Computing;
+  /** The write: `count.value`, `count(1)`, `store.name`, `store.rows.push(row)`. */
+  readonly node: TsNode;
+  /** What it writes: `count`, `store.name`, `store.rows`. */
+  readonly what: TsNode;
+  readonly file: TreeFile;
+  readonly frame: Frame | undefined;
 }
 
 /** Content that has left the page. */
@@ -536,6 +568,8 @@ const MAX_LOOKUPS = 64;
 const MAX_CUTS = 256;
 /** Methods that look for text in a string. */
 export const CLASS_TESTS: ReadonlySet<string> = new Set(["includes", "indexOf", "match"]);
+/** Of these, the ones that run it outside the computed around them. */
+const UNTRACKED = new Set(["untrack", "root"]);
 const INLINE = new Set(["fragment", "batch", "untrack", "root", "runWithOwner", "tryCatch"]);
 
 /** Functions and methods of the JavaScript and DOM libraries that change something people can notice. */
@@ -545,6 +579,8 @@ const LIBRARY_ACTS = new Set((
   "pushState replaceState back forward go assign replace reload navigate fetch send sendBeacon postMessage write writeText alert confirm prompt dispatchEvent requestFullscreen exitFullscreen execCommand " +
   "push pop shift unshift splice sort reverse fill copyWithin set add delete clear setItem removeItem abort"
 ).split(" "));
+/** Array methods that change the array. */
+const MUTATORS = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin"]);
 /** Properties of an element that replace what is in it. */
 const CONTENT_PROPS = new Set(["innerHTML", "outerHTML", "textContent", "innerText", "outerText", "nodeValue"]);
 /** Properties people change by using an element; its attributes stay. */
@@ -682,6 +718,12 @@ export class Interpreter {
   private follows: boolean | undefined = false;
   /** What the last {@link test} read once, when the source doesn't say how it ends. */
   private asked: readonly Read[] = NO_READS;
+  /** The function that runs now for its value; undefined in what it runs untracked, or later. */
+  private computing: Computing | undefined;
+  /** The writes made while such a function ran, since this was last emptied. */
+  readonly impure: Impure[] = [];
+  /** The calls whose function was run for its value, since this was last emptied. */
+  readonly computed = new Set<CallNode>();
   /** Listeners on `document` and `window` added while rendering the last root. */
   readonly pageListeners: { readonly type: string; readonly handlers: readonly Closure[]; readonly frame: Frame | undefined }[] = [];
 
@@ -766,6 +808,7 @@ export class Interpreter {
     this.under = NO_READS;
     this.lets = new Map();
     this.follows = false;
+    this.computing = undefined;
   }
 
   /** Run a handler with an event, and list what it does with it. What it renders is left out. */
@@ -795,6 +838,12 @@ export class Interpreter {
     this.executed.clear();
     for (const v of executed) this.executed.add(v);
     return trace;
+  }
+
+  /** Run the function given to `$()` in code that nothing runs: a computed made in an event handler, or a class. */
+  runComputed(file: TreeFile, call: CallNode): void {
+    this.reset();
+    this.eval(file, call, new Env(undefined), []);
   }
 
   /** The function an expression outside any running component is, if it is one. */
@@ -830,13 +879,22 @@ export class Interpreter {
     return all;
   }
 
-  /** Run `body` in another mode. */
-  private as<T>(mode: Mode, body: () => T): T {
+  /** Run `body` in another mode, for the value of `computing` or of nothing. */
+  private as<T>(mode: Mode, body: () => T, computing?: Computing): T {
     const before = this.mode;
+    const around = this.computing;
     this.mode = mode;
+    this.computing = computing;
     const result = body();
     this.mode = before;
+    this.computing = around;
     return result;
+  }
+
+  /** Run a function Fia runs for its value. */
+  private compute(mode: Mode, fn: Closure, call: CallNode, file: TreeFile): Value {
+    if (this.tracing === undefined) this.computed.add(call);
+    return this.as(mode, () => this.guarded(fn, [], call, file, [], undefined), { call, file, fn, frame: this.frame });
   }
 
   /** The mode of content Fia renders untracked: a branch of `Show`, an item of `Each`. */
@@ -1137,7 +1195,11 @@ export class Interpreter {
             const list = n.initializer as ListNode;
             if (n.kind === K.ForStatement) this.declare(file, list, env, into);
             else for (const d of list.declarations) this.bindUnknown(file, d, env);
-          } else this.eval(file, n.initializer, env, into);
+          } else {
+            this.eval(file, n.initializer, env, into);
+            // for (count.value of [1, 2]) ...
+            if (n.kind !== K.ForStatement) this.changes(file, n.initializer, env);
+          }
         }
         let single = false;
         let on: readonly Use[] = [];
@@ -1147,7 +1209,8 @@ export class Interpreter {
           single = n.kind === K.ForOfStatement && items.k === "arr" && items.single === true;
           const list = n.initializer as Partial<ListNode> | undefined;
           const loopVar = n.kind === K.ForOfStatement ? list?.declarations?.[0] : undefined;
-          if (loopVar !== undefined && items.k === "arr") this.bind(file, loopVar, madeFrom(items.item, on.map((u) => u.read)), env, into);
+          if (loopVar !== undefined && items.k === "arr") this.bind(file, loopVar, madeFrom(this.itemOf(items, items.item), on.map((u) => u.read)), env, into);
+          else if (loopVar?.name?.kind === K.Identifier && this.computing !== undefined) this.bind(file, loopVar, this.itemOf(items, env.get(loopVar) ?? UNKNOWN), env, into);
         }
         if (n.condition !== undefined) on = [...on, ...this.uses(readsOf(this.eval(file, n.condition, env, nodes)), "list", n.condition, file)];
         const inner = this.maybe(() => this.when(on.map((u) => u.read), () => this.runStatements(file, [n.statement], env, nodes)));
@@ -1368,8 +1431,9 @@ export class Interpreter {
     const d = decl as BindingNode;
     let value: Value = UNKNOWN;
     if (decl.kind === this.K.VariableDeclaration && d.initializer !== undefined && decl.parent !== undefined && this.isConst(file, decl.parent)) {
-      const { frame, tracing, mode, under, follows } = this;
+      const { frame, tracing, mode, under, follows, computing } = this;
       this.tracing = undefined;
+      this.computing = undefined;
       this.frame = undefined;
       this.mode = "render";
       this.under = NO_READS;
@@ -1379,6 +1443,7 @@ export class Interpreter {
       this.mode = mode;
       this.under = under;
       this.follows = follows;
+      this.computing = computing;
     }
     if (value.k === "?" && d.name !== undefined) value = this.refine(file, d.name, value);
     this.statics.set(decl, value);
@@ -1476,7 +1541,10 @@ export class Interpreter {
       case K.PostfixUnaryExpression: {
         const u = node as UnaryNode;
         const v = this.eval(file, u.operand, env, out);
-        if (u.operator === K.PlusPlusToken || u.operator === K.MinusMinusToken) this.writes(file, u.operand, undefined, env);
+        if (u.operator === K.PlusPlusToken || u.operator === K.MinusMinusToken) {
+          this.writes(file, u.operand, undefined, env);
+          this.changes(file, u.operand, env);
+        }
         if (u.operator === K.ExclamationToken) {
           const t = truthy(v);
           return t === undefined ? madeFrom(BOOLEAN, readsOf(v)) : lit(!t);
@@ -1497,6 +1565,7 @@ export class Interpreter {
       case K.DeleteExpression:
         this.eval(file, (node as ExpressionHolder).expression, env, out);
         this.writes(file, (node as ExpressionHolder).expression, undefined, env);
+        this.changes(file, (node as ExpressionHolder).expression, env);
         return BOOLEAN;
       default: {
         if (this.isFunction(node) || node.kind === K.ClassExpression) return UNKNOWN;
@@ -1534,6 +1603,7 @@ export class Interpreter {
       const value = this.eval(file, n.right, env, out);
       if (n.left.kind === K.PropertyAccessExpression || n.left.kind === K.ElementAccessExpression) this.assign(file, n.left, value, n.right, env, out);
       this.writes(file, n.left, value, env, n.right);
+      this.changes(file, n.left, env);
       this.assignsName(file, n.left, value, false);
       // `saved = el` lets later code change it
       this.escape(value);
@@ -1543,6 +1613,7 @@ export class Interpreter {
       const before = this.eval(file, n.left, env, out);
       const value = this.eval(file, n.right, env, out);
       this.writes(file, n.left, undefined, env);
+      this.changes(file, n.left, env);
       this.assignsName(file, n.left, value, true);
       return madeFrom(file.types.get(n) ?? UNKNOWN, readsAnd(readsOf(before), readsOf(value)));
     }
@@ -1610,9 +1681,71 @@ export class Interpreter {
     if (stores.length === 0 || key === "$raw") return made;
     const inner = (a: Value): Store => {
       const nested = key === undefined ? undefined : stores.map((s) => s.nested.get(key)).find((s) => s !== undefined);
-      return nested ?? { all: a.k === "arr" && stores.some((s) => s.all || (key !== undefined && s.keys.has(key))), keys: new Set(), nested: new Map() };
+      const all = a.k === "arr" && stores.some((s) => s.all || (key !== undefined && s.keys.has(key)));
+      return nested ?? { all, keys: new Set(), nested: new Map(), ...(stores.some((s) => s.item) || inList ? { item: true } : {}) };
     };
-    return inStore(made, inner);
+    const inList = stores.some((s) => s.all);
+    const held = inStore(made, inner);
+    const own = alternatives(object).find((o) => o.own !== undefined)?.own;
+    return own === undefined ? held : ownedBy(held, own);
+  }
+
+  /** `item`, one of the items of `list`, which a computed goes through: one in a store can be written there. */
+  private itemOf(list: Value | undefined, item: Value): Value {
+    if (this.computing === undefined || list?.store === undefined || !(list.store.all || list.store.item === true)) return item;
+    const held = inStore(item, () => ({ all: false, keys: new Set(), nested: new Map(), item: true }));
+    return list.own === undefined ? held : ownedBy(held, list.own);
+  }
+
+  /** A new list with items of `list`, of which only the type is known. */
+  private copyOf(list: Value, typed: Value): Value {
+    return typed.k === "arr" ? { ...typed, item: this.itemOf(list, typed.item) } : typed;
+  }
+
+  // ── What computeds write ───────────────────────────────────────────────────
+
+  /** Note that `target` is assigned, if it is part of a signal or a store and a computed runs. */
+  private changes(file: TreeFile, target: TsNode, env: Env): void {
+    if (this.computing === undefined || this.tracing !== undefined) return;
+    const K = this.K;
+    const n = this.unwrap(target);
+    // [count.value, store.name] = pair; ({ name: store.name = "none" } = user)
+    if (n.kind === K.ArrayLiteralExpression) for (const e of (n as ArrayNode).elements) this.changes(file, e.kind === K.SpreadElement ? (e as ExpressionHolder).expression : e, env);
+    else if (n.kind === K.ObjectLiteralExpression) {
+      for (const p of (n as ObjectNode).properties) {
+        const to = p.kind === K.PropertyAssignment ? p.initializer : p.kind === K.SpreadAssignment ? p.expression : undefined;
+        if (to !== undefined) this.changes(file, to, env);
+      }
+    } else if (n.kind === K.BinaryExpression && (n as BinaryNode).operatorToken.kind === K.EqualsToken) this.changes(file, (n as BinaryNode).left, env);
+    else if (n.kind === K.PropertyAccessExpression || n.kind === K.ElementAccessExpression) {
+      const { expression } = n as ExpressionHolder;
+      const object = this.eval(file, expression, env, []);
+      const at = n.kind === K.ElementAccessExpression ? this.eval(file, (n as ElementAccessNode).argumentExpression, env, []) : undefined;
+      const key = at === undefined ? (n as AccessNode).name.getText(file.file) : at.k === "lit" ? String(at.v) : undefined;
+      this.changed(object, key, n, alternatives(object).some((o) => o.k === "sig") ? this.unwrap(expression) : n, file);
+    }
+  }
+
+  /** Note a write to `key` of `object`, when that is certainly one to a signal or a store others can see. */
+  private changed(object: Value, key: string | undefined, node: TsNode, what: TsNode, file: TreeFile): void {
+    const { computing } = this;
+    if (computing === undefined || this.tracing !== undefined || this.settling) return;
+    const there = alternatives(object).filter((o) => !(o.k === "lit" && (o.v === undefined || o.v === null)));
+    const isWritten = (o: Value): boolean => {
+      if (o.own === computing) return false;
+      if (o.k === "sig") return o.writable && key === "value";
+      return o.store !== undefined && key !== "$raw" && (o.store.all || o.store.item === true || (key === undefined ? o.store.keys.size > 0 : o.store.keys.has(key)));
+    };
+    if (there.length > 0 && there.every(isWritten)) this.impure.push({ in: computing, node, what, file, frame: this.frame });
+  }
+
+  /** Note that a method of the JavaScript library changes a list or an object in a store. */
+  private changedBy(name: string, call: CallNode, file: TreeFile, receiver: Value | undefined, args: readonly Value[]): void {
+    if (this.computing === undefined) return;
+    const callee = this.unwrap(call.expression);
+    if (MUTATORS.has(name) && receiver !== undefined && callee.kind === this.K.PropertyAccessExpression) {
+      if (alternatives(receiver).every((r) => r.k !== "sig" && (r.store === undefined || r.store.all || r.store.item === true))) this.changed(receiver, undefined, call, (callee as AccessNode).expression, file);
+    } else if (name === "assign" && args[0] !== undefined && callee.getText(file.file) === "Object.assign") this.changed(args[0], undefined, call, call.arguments[0]!, file);
   }
 
   /** What can change in the store `$(initial, ...keys)` makes. */
@@ -1947,7 +2080,7 @@ export class Interpreter {
   /** Run `fn` unless it is already running or the budget is spent. With a name, it is a component call. */
   private guarded(fn: Closure, args: readonly Value[], call: CallNode, file: TreeFile, out: RenderNode[], name: string | undefined, direct = false): Value {
     if (fn.node.body === undefined) this.declared(fn, call, file, args[0], direct ? call.arguments[0] : undefined);
-    if (name !== undefined && this.isRunning(fn.node, this.frame)) {
+    if (name !== undefined && this.isRunning(fn.node, this.frame) && (this.computing === undefined || this.isCalling(call))) {
       const again: RenderNode[] = [];
       const value = this.runAgain(fn, args, call, file, again, name, direct);
       const node: RenderOpaque = { kind: "opaque", call, file, frame: this.frame, why: "recursion", ...(onlyRecursion(again) ? {} : { again }) };
@@ -2086,6 +2219,16 @@ export class Interpreter {
   }
 
   /**
+   * Whether this very call is running. In a computed only that is recursion:
+   * twice(() => { twice(save); }) calls a running function, and ends. What
+   * content renders is cut off sooner, which keeps its tree small.
+   */
+  private isCalling(call: CallNode): boolean {
+    for (let f = this.frame; f !== undefined; f = f.parent) if (f.call === call) return true;
+    return false;
+  }
+
+  /**
    * Run a component its own timer calls: that call starts after rendering, so
    * what it creates has no parent even when the first call's elements had one.
    * One that calls itself while it renders stays cut off.
@@ -2157,8 +2300,10 @@ export class Interpreter {
       if (INLINE.has(helper)) {
         const fn = values.find((v) => v.k === "fn" || v.k === "one") ?? values.find((v) => v.k === "?");
         const mode = helper === "untrack" ? "quiet" : helper === "root" ? this.content : this.mode;
-        return this.refine(file, call, this.as(mode, () => this.callback(fn, helper === "root" ? [{ k: "?", is: "fn" }] : [], call, file, out)));
+        return this.refine(file, call, this.as(mode, () => this.callback(fn, helper === "root" ? [{ k: "?", is: "fn" }] : [], call, file, out), UNTRACKED.has(helper) ? undefined : this.computing));
       }
+      // selector(() => selected.value) reads its source in a computed
+      if (helper === "selector" && values[0]?.k === "fn") this.compute(this.mode === "quiet" ? "quiet" : "effect", values[0].fn, call, file);
       return madeFrom(file.types.get(call) ?? UNKNOWN, this.given(values, call, file));
     }
 
@@ -2183,9 +2328,12 @@ export class Interpreter {
       if (call.arguments.length === 0) return madeFrom(fresh(target.of), this.reach(target, "value", call, file));
       const [value] = args();
       this.act("write", call, file, this.origin(file, callee, this.frame), target, "value", value, call.arguments[0]);
+      this.changed(target, "value", call, callee, file);
       return UNDEFINED;
     }
 
+    // props.count(1), when nothing says which signal it is
+    if (helper === "WritableSignal" && call.arguments.length === 1) this.changed(alternatives(target).every((t) => t.k === "sig") ? target : { k: "sig", of: UNKNOWN, writable: true }, "value", call, callee, file);
     const name = callee.getText(file.file);
     const values = args();
     const optional = call.questionDotToken !== undefined || text(callee, file).includes("?.");
@@ -2424,7 +2572,7 @@ export class Interpreter {
   }
 
   /** Whether a callee is a parameter of its function, or a property of one. */
-  private isParameter(file: TreeFile, callee: TsNode): boolean {
+  isParameter(file: TreeFile, callee: TsNode): boolean {
     const K = this.K;
     let root = callee;
     while (root.kind === K.PropertyAccessExpression || root.kind === K.NonNullExpression) root = (root as ExpressionHolder).expression;
@@ -2441,14 +2589,15 @@ export class Interpreter {
       // A computed: run it for its value; it renders nothing
       const before = this.follows;
       this.follows = false;
-      const of = this.as("computed", () => this.guarded(first.fn, [], call, file, [], undefined));
+      const of = this.compute("computed", first.fn, call, file);
       const { follows } = this;
       this.follows = before;
       return { k: "sig", of: of.k === "?" && typed?.k === "sig" ? knownAs(typed.of, of) : of, writable: false, ...(follows !== undefined ? { changes: follows } : {}) };
     }
+    const own = this.computing !== undefined ? { own: this.computing } : {};
     // A signal is its own value, even when others have its type
-    if (typed?.k === "sig") return typed.writable || first === undefined ? { ...typed } : { ...typed, of: first, changes: false };
-    if (typed?.k === "?") return { ...typed, store: this.storeOf(first, args.slice(1), first?.mut === true) };
+    if (typed?.k === "sig") return typed.writable || first === undefined ? { ...typed, ...own } : { ...typed, of: first, changes: false };
+    if (typed?.k === "?") return { ...typed, store: this.storeOf(first, args.slice(1), first?.mut === true), ...own };
     return typed ?? UNKNOWN;
   }
 
@@ -2504,6 +2653,7 @@ export class Interpreter {
 
   private libraryCall(file: TreeFile, call: CallNode, name: string, receiver: Value | undefined, args: readonly Value[], out: RenderNode[], env: Env, reads: readonly Read[]): Value {
     this.libraryAct(file, call, name, receiver, args, env);
+    this.changedBy(name, call, file, receiver, args);
     if (name === "addEventListener" && this.tracing === undefined && args[1] !== undefined && file.globalListeners.some((g) => g.call === call)) {
       const [type, handler] = args;
       if (type?.k === "lit" && typeof type.v === "string" && !this.settling) this.pageListeners.push({ type: type.v, handlers: alternatives(handler).flatMap((a) => (a.k === "fn" ? [a.fn] : [])), frame: this.frame });
@@ -2540,14 +2690,14 @@ export class Interpreter {
         const from = name === "from" ? args[0] : receiver;
         const list = from?.k === "sig" ? from.of : from;
         const over = name === "from" && args[0] !== undefined ? this.reach(args[0], undefined, call.arguments[0] ?? call, file) : reads;
-        const item = madeFrom(list?.k === "arr" ? list.item : UNKNOWN, over);
+        const item = madeFrom(this.itemOf(list, list?.k === "arr" ? list.item : UNKNOWN), over);
         const result = this.callback(fn, name.startsWith("reduce") ? [UNKNOWN, item, NUMBER] : [item, NUMBER], call, file, body);
         const object = this.unwrap(call.expression);
         const listed = name === "from" ? call.arguments[0] : object.kind === this.K.PropertyAccessExpression ? (object as AccessNode).expression : undefined;
         this.push(out, { kind: "repeat", body, single: list?.k === "arr" && list.single === true, on: this.uses(over, "list", listed ?? call, file) });
         if (name === "map" || name === "flatMap" || name === "from") return { k: "arr", item: result };
         // A copy: what it holds doesn't follow the list
-        if (name === "filter") return madeFrom(receiver?.k === "arr" ? { k: "arr", item: receiver.item } : fresh(receiver ?? UNKNOWN), readsOf(result));
+        if (name === "filter") return madeFrom(receiver?.k === "arr" ? { k: "arr", item: this.itemOf(receiver, receiver.item) } : receiver?.store !== undefined ? this.copyOf(receiver, file.types.get(call) ?? UNKNOWN) : fresh(receiver ?? UNKNOWN), readsOf(result));
         return madeFrom(file.types.get(call) ?? UNKNOWN, readsOf(result));
       }
     }
@@ -2667,6 +2817,7 @@ export class Interpreter {
       return UNDEFINED;
     }
     const last = args[2] ?? args[1];
+    if (helper === "Match" && args[0]?.k === "fn") this.condition(args[0].fn, call, file);
     if (helper === "Show") {
       const when = args[0]?.k === "sig" ? args[0].of : args[0]?.k === "fn" ? this.condition(args[0].fn, call, file) : UNKNOWN;
       const passed = fresh(oneOf(alternatives(when).filter((a) => truthy(a) !== false)));
@@ -2695,7 +2846,7 @@ export class Interpreter {
 
   /** The function `Show` or `Each` runs again when what it reads changes. */
   private condition(fn: Closure, call: CallNode, file: TreeFile): Value {
-    return this.as(this.mode === "quiet" ? "quiet" : "effect", () => this.guarded(fn, [], call, file, [], undefined));
+    return this.compute(this.mode === "quiet" ? "quiet" : "effect", fn, call, file);
   }
 
   /** An element factory call, with its arguments read the way the factory reads them. */

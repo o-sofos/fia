@@ -1279,7 +1279,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | Code | It reports |
 |---|---|
 | [W101](../errors.md#w101) | \`$e()\` at the top level of a module, where nothing owns or disposes it |
-| [W102](../errors.md#w102) | a computed \`$(() => ...)\` that writes a signal |
+| [W102](../errors.md#w102) | a computed \`$(() => ...)\` that writes a signal or a store, itself or in a function it calls |
 | [W103](../errors.md#w103) | an element, \`Show\`, \`Each\`, \`Match\` or \`Portal\` with no parent: at the top level of a module, or an element created in the callback of a timer or a promise |
 | [W104](../errors.md#w104) | a signal, computed or store property read once while rendering, where the page shows it or depends on it: \`p(count.value)\`, \`const { name } = store; p(name)\`, \`if (open.value) p(...)\`, \`store.items.forEach(...)\` |
 | [W106](../errors.md#w106) | an effect that writes a signal it has read in the same run |
@@ -1920,7 +1920,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
 | [W101](#w101) | \`fia-analyzer\` | At the top level of a module. An effect created outside an owner some other way is reported by fia/dev. |
-| [W102](#w102) | \`fia-analyzer\` | In the computed's own body. A write in a function it calls is reported by fia/dev. |
+| [W102](#w102) | \`fia-analyzer\` | In its own body, and in the functions it calls that the project shows. A write to a store known only by its type is reported by fia/dev. |
 | [W103](#w103) | \`fia-analyzer\` | At the top level of a module, except \`html()\`, \`head()\` and \`body()\`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
 | [W104](#w104) | \`fia-analyzer\` | Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
@@ -2170,7 +2170,7 @@ The first stack frame may be inside Fia, when the effect belongs to a binding (a
 
 ### W102
 
-**A signal or store was written while a computed ran.** Computeds should be pure: a write from one makes the result depend on when the computed happens to be read. Derive the value instead, or write it from an effect or an event handler:
+**A signal or store was written while a computed ran.** Computeds should be pure: a write from one makes the result depend on when the computed happens to be read. The functions you give to \`Show\`, \`Each\`, \`Match\` and \`selector\` for their value run the same way. Derive the value instead, or write it from an effect or an event handler:
 
 \`\`\`ts
 const todos = $({ list: [] as string[] }, "list");
@@ -2178,6 +2178,27 @@ const todos = $({ list: [] as string[] }, "list");
 // ❌ $(() => { total.value = todos.list.length; return todos.list; })
 const total = $(() => todos.list.length); // ✅ derive it
 \`\`\`
+
+\`fia-analyzer\` follows the functions a computed calls, and reports the call. A handler may still call the same function:
+
+\`\`\`ts
+const saved = $(Mut(0));
+const save = () => { saved.value++; };
+
+const label = $(() => { save(); return "Saved"; }); // ❌ W102: save() writes saved
+button("Save", save); // ✅ a click may write
+\`\`\`
+
+**\`sort()\`, \`reverse()\` and \`splice()\` change the list they are called on**, so on a list in a store they are writes too. \`toSorted()\`, \`toReversed()\` and \`toSpliced()\` give a new list. \`fia/dev\` doesn't see this one, because it isn't told about writes by array methods:
+
+\`\`\`ts
+const scores = $({ list: [3, 1, 2] }, "list");
+
+const wrong = $(() => scores.list.sort()); // ❌ W102: reorders the list itself
+const ranked = $(() => scores.list.toSorted()); // ✅ a sorted copy
+\`\`\`
+
+A computed may change what it made itself: a new array, or a signal it creates and returns. \`fia/dev\` still warns about writing such a signal, so give it its value when you create it.
 
 ### W103
 

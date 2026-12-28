@@ -25,8 +25,9 @@ import { accessibility } from "./a11y";
 import { fixesAtCall, fixesFor, writerOf, type CheckFix, type Hint } from "./fixes";
 import { events, layOut, leaks, listenersOf } from "./event-rules";
 import { singleKeys } from "./keyboard";
+import { impurities } from "./pure";
 import { stale } from "./stale";
-import { alternatives, declKey, truthy, type CallNode, type FnNode, type Frame, type Interpreter, type Mode, type RenderDetached, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
+import { alternatives, declKey, truthy, type CallNode, type FnNode, type Frame, type Impure, type Interpreter, type Mode, type RenderDetached, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 
 /** A place in a file. */
 export interface Spot {
@@ -114,6 +115,10 @@ interface Root {
   readonly times: ReadonlyMap<string, number>;
   /** Every function it runs. */
   readonly runs: ReadonlySet<TsNode>;
+  /** What computeds write while it runs. */
+  readonly impure: readonly Impure[];
+  /** The computeds it runs. */
+  readonly computed: ReadonlySet<CallNode>;
 }
 
 /** What {@link TreeRules} reports. */
@@ -151,11 +156,15 @@ export class TreeRules {
     const { interpreter } = this;
     const before = new Set(interpreter.executed);
     interpreter.executed.clear();
+    interpreter.impure.length = 0;
+    interpreter.computed.clear();
     const nodes = fn === undefined ? interpreter.renderModule(file) : interpreter.renderFunction(file, fn, mode);
     const runs = new Set(interpreter.executed);
+    const impure = [...interpreter.impure];
+    const computed = new Set(interpreter.computed);
     for (const f of before) interpreter.executed.add(f);
     const found = findings(nodes, fn === undefined, interpreter).filter((f) => this.options.strict || f.unproven !== true);
-    return { file, fn, nodes, found, keys: Map.groupBy(found, findingKey), times: countCalls(nodes), runs };
+    return { file, fn, nodes, found, keys: Map.groupBy(found, findingKey), times: countCalls(nodes), runs, impure, computed };
   }
 
   /** The functions of a file that are checked by themselves, and its top-level statements. */
@@ -188,6 +197,21 @@ export class TreeRules {
     const p = fn.parent;
     const name = (p as (TsNode & { readonly name?: TsNode }) | undefined)?.name?.getText(file.file) ?? "";
     return /^on[a-z]/.test(name) || (this.interpreter.isArgument(fn) && file.fia.get(p as CallNode) === "element");
+  }
+
+  private readonly writes = new Map<TreeFile, readonly Impure[]>();
+  /** What computeds write when what a file has runs, and those in code nothing runs: an event handler, a class. */
+  private writesOf(file: TreeFile): readonly Impure[] {
+    const known = this.writes.get(file);
+    if (known !== undefined) return known;
+    const { interpreter } = this;
+    const roots = [...this.rootsOf(file).values()];
+    const writes = roots.flatMap((r) => r.impure);
+    interpreter.impure.length = 0;
+    for (const [call, kind] of file.fia) if (kind === "signal" && !roots.some((r) => r.computed.has(call))) interpreter.runComputed(file, call);
+    writes.push(...interpreter.impure);
+    this.writes.set(file, writes);
+    return writes;
   }
 
   /** The other roots that run `fn`. */
@@ -310,6 +334,7 @@ export class TreeRules {
       return found;
     };
     for (const leak of leaks(file, outermost, (fn) => rendering(roots.get(fn as FnNode)?.nodes ?? []))) placed.push({ code: "W121", node: leak.node, message: leak.message, fixes: writerOf(file, interpreter.K).removed(leak.node, leak.component) });
+    placed.push(...impurities(file, (f) => this.writesOf(f), interpreter));
     for (const key of singleKeys(file, interpreter)) placed.push({ code: "W246", node: key.node, message: key.message, fixes: key.handler.file === file ? writerOf(file, interpreter.K).chord(key.handler.node, key.key) : [] });
     return placed;
   }
