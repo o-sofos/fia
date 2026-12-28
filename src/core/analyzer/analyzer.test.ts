@@ -373,7 +373,13 @@ export function again(ready: () => boolean, rows: readonly number[]): void {
   $e(() => { switch (step.value) { case 1: console.log(count.value); default: count.value = 1; } }); // W106
   $e(() => { try { console.log(count.value); } finally { count.value = 1; } }); // W106
   $e(() => { console.log(count.value); try { const own = $(Mut(rows.indexOf(1))); void own; } catch { count.value = 1; } }); // W111 W106
-  $e(async () => { console.log(count.value); await Promise.resolve(); count.value = 1; }); // W106
+  // A loop that may not run leaves own as it was; one that always does gives it another signal
+  $e(() => { let own = $(Mut(0)); console.log(own.value); for (const n of rows) { void n; own = count; } own.value = 1; }); // W106
+  $e(() => { let own = $(Mut(0)); console.log(own.value); for (let i = 0; i < rows.length; i++) own = count; own.value = 1; }); // W106
+  $e(() => { let own = $(Mut(0)); console.log(own.value); for (let i = 0; i < 2; i++) own = count; own.value = 1; });
+  $e(() => { let own = $(Mut(0)); console.log(own.value); for (const n of [1, 2]) { void n; own = count; } own.value = 1; });
+  $e(() => { let own = $(Mut(0)); console.log(own.value); do { own = count; } while (ready()); own.value = 1; });
+  $e(() => { for (let i = 0; i < 2; i++) console.log(count.value); count.value = 1; }); // P302 W106
 }
 `,
   "deletes.ts": `

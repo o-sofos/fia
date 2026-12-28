@@ -82,14 +82,36 @@ function join(a: State, b: State): State {
   return { reads: new Set([...a.reads, ...b.reads]), tracked: a.tracked || b.tracked };
 }
 
+/** Whether the source shows that a loop's body runs: `for (let i = 0; i < 2; i++)`, `for (const x of [a, b])`. */
+function runsAtLeastOnce(K: TsSyntaxKind, n: LoopNode, text: (n: TsNode) => string): boolean {
+  if (n.kind === K.ForOfStatement && n.expression !== undefined) {
+    const list = bare(K, n.expression);
+    let filled = false;
+    if (list.kind === K.ArrayLiteralExpression) list.forEachChild((item) => { filled ||= item.kind !== K.SpreadElement; });
+    return filled;
+  }
+  if (n.kind !== K.ForStatement || n.initializer === undefined || n.condition === undefined) return false;
+  const start = /^(?:let|var)\s+([\w$]+)\s*=\s*(\d+)$/.exec(text(n.initializer));
+  const test = /^([\w$]+)\s*(<=?|>=?|!==?)\s*(\d+)$/.exec(text(n.condition));
+  if (start === null || test === null || start[1] !== test[1]) return false;
+  const [from, to] = [Number(start[2]), Number(test[3])];
+  switch (test[2]) {
+    case "<": return from < to;
+    case "<=": return from <= to;
+    case ">": return from > to;
+    case ">=": return from >= to;
+    default: return from !== to;
+  }
+}
+
 /**
  * The writes an effect makes to a signal it has already read in the same run,
  * the first one for each signal. A write before the read, or in a branch the
  * read isn't in, doesn't run the effect again. `declarationOf` gives the
  * declaration a variable's name refers to, and `neverThrows` says which calls
- * can't be why a `catch` runs.
+ * can't be why a `catch` runs. `text` gives a node's source.
  */
-export function writesAfterRead(K: TsSyntaxKind, fn: FnNode, isFunction: (n: TsNode) => boolean, accessAt: ReadonlyMap<TsNode, Access>, names: ReadonlyMap<Access, SignalName>, declarationOf: (id: TsNode) => TsNode | undefined, neverThrows: (call: TsNode) => boolean): readonly Access[] {
+export function writesAfterRead(K: TsSyntaxKind, fn: FnNode, isFunction: (n: TsNode) => boolean, accessAt: ReadonlyMap<TsNode, Access>, names: ReadonlyMap<Access, SignalName>, declarationOf: (id: TsNode) => TsNode | undefined, neverThrows: (call: TsNode) => boolean, text: (n: TsNode) => string): readonly Access[] {
   const keyOf = (a: Access): string => names.get(a)!.key;
   const through = new Map([...names.values()].map((n) => [n.key, n.variables]));
   const found = new Set<Access>();
@@ -144,11 +166,13 @@ export function writesAfterRead(K: TsSyntaxKind, fn: FnNode, isFunction: (n: TsN
     const each = n.kind === K.ForOfStatement || n.kind === K.ForInStatement;
     let state = each && n.expression !== undefined ? run(n.expression, s) : n.initializer !== undefined ? run(n.initializer, s) : s;
     const condition = n.kind === K.ForStatement ? n.condition : each ? undefined : n.expression;
+    // What the body does has happened after the loop: nothing goes past it
+    const certain = n.kind === K.DoStatement || runsAtLeastOnce(K, n, text);
     // Twice: the second time around, what the first one read has been read
     for (let i = 0; i < 2; i++) {
       if (n.kind !== K.DoStatement) {
         if (condition !== undefined) state = run(condition, state);
-        target.ends = join(target.ends, state);
+        if (i > 0 || !certain) target.ends = join(target.ends, state);
       }
       // for (const row of rows): another row each time
       const before = each && n.initializer !== undefined ? run(n.initializer, state) : state;
@@ -158,7 +182,7 @@ export function writesAfterRead(K: TsSyntaxKind, fn: FnNode, isFunction: (n: TsN
         if (condition !== undefined) state = run(condition, state);
         target.ends = join(target.ends, state);
       } else if (n.incrementor !== undefined) state = run(n.incrementor, state);
-      state = join(state, before);
+      if (!certain) state = join(state, before);
     }
     return target.ends;
   };

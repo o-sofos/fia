@@ -1263,7 +1263,7 @@ async function checkSource(
       if (fn !== undefined && isFunction(fn)) {
         const inBody = signalsIn(fn);
         const names = new Map(inBody.map((a) => [a, signalName(interpreter, tree, a.target)]));
-        for (const a of writesAfterRead(K, fn as FnNode, isFunction, signalAt, names, (id) => interpreter.declarationOf(tree, id), makesState)) {
+        for (const a of writesAfterRead(K, fn as FnNode, isFunction, signalAt, names, (id) => interpreter.declarationOf(tree, id), makesState, text)) {
           report("W106", a.node, `This effect writes ${text(a.target)} after reading it in the same run, so it re-runs itself. Derive the value with $(() => ...) instead, or read it with ${text(a.target)}.peek() if the effect shouldn't depend on it.`, write.peeked(text(a.target), inBody.filter((r) => r.read && !r.write && names.get(r)?.key === names.get(a)?.key).map((r) => r.node), a.read ? a.node : undefined));
         }
       }
