@@ -141,6 +141,41 @@ describe("the extension in a (fake) editor on TypeScript 7.1's language server",
     expect(diagnosticsOf(doc)).toBeUndefined();
   }, 30_000);
 
+  test("the project's fia-analyzer.json decides what shows, as for the command, and saving it checks again", async () => {
+    state = freshState();
+    const config = join(dir, "app/fia-analyzer.json");
+    const restart = installTs7();
+    const doc = new TextDocument(app, BROKEN);
+    state.settings.set("fia.check.severity.mistakes", "error");
+    state.documents.push(doc);
+    server!.change(app, BROKEN);
+    const saved = (text: string): void => {
+      writeFileSync(config, text);
+      state.save.fire(new TextDocument(config, text));
+    };
+    try {
+      writeFileSync(config, `{ "rules": { "W104": "warning" } }`);
+      await start();
+      restart(sdk());
+      const [warning] = await until(() => diagnosticsOf(doc)?.length ? diagnosticsOf(doc) : undefined, "the warning");
+      expect(warning!.severity).toBe(1);
+      for (const text of [`{ "rules": { "W104": "off" } }`, `{ "exclude": ["app.ts"] }`]) {
+        saved(text);
+        await until(() => diagnosticsOf(doc)?.length === 0 ? true : undefined, `nothing with ${text}`);
+        await state.commands.get("fia.checkOpenProjects")!();
+        expect(state.messages.at(-1)).toBe("Fia: no problems in the open projects.");
+        saved("{}");
+        await until(() => diagnosticsOf(doc)?.length === 1 ? true : undefined, "the problem again");
+      }
+      // A mistake in it is said, and the settings apply
+      saved(`{ "rules": { "W104": "none" } }`);
+      await until(() => state.messages.find((m) => m.includes("fia-analyzer.json has a mistake")), "the message");
+      expect(diagnosticsOf(doc)?.map((d) => d.severity)).toEqual([0]);
+    } finally {
+      rmSync(config, { force: true });
+    }
+  }, 30_000);
+
   test("Fia: Check Open Projects reports the problems of the language server's projects", async () => {
     state = freshState();
     const restart = installTs7();

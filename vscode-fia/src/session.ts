@@ -37,7 +37,7 @@ export interface FiaSession {
   /** What to show on hover at a 0-based position, unless the language server's text isn't `expect`. */
   explain(file: string, line: number, character: number, expect: string): Promise<CheckHover | undefined>;
   /** Check every file of every project the language server has open that uses Fia, by file. */
-  checkOpenProjects(options?: SessionCheckOptions): Promise<Map<string, readonly CheckProblem[]>>;
+  checkOpenProjects(optionsFor?: (file: string) => Promise<SessionCheckOptions>): Promise<Map<string, readonly CheckProblem[]>>;
   /** The editor closed the file: the session no longer keeps it open. */
   release(file: string): Promise<void>;
   /** Forget which projects use Fia, after a package.json or tsconfig changed. */
@@ -130,13 +130,13 @@ export function createSession(api: LspApi, SyntaxKind: TsSyntaxKind): FiaSession
       if ((await project.program.getSourceFile(file))?.text !== expect) return undefined;
       return explain({ project, SyntaxKind, file, cache: cacheOf(project), line: line + 1, column: character + 1 });
     }),
-    checkOpenProjects: (options) => inTurn(async () => {
+    checkOpenProjects: (optionsFor) => inTurn(async () => {
       const byFile = new Map<string, readonly CheckProblem[]>();
       const snapshot = await takeSnapshot({ openFiles: [...opened] });
       for (const project of snapshot.getProjects()) {
         for (const file of await project.program.getSourceFileNames()) {
           if (byFile.has(file) || !(await isAppFile(project, file))) continue;
-          byFile.set(file, await check(project, file, options));
+          byFile.set(file, await check(project, file, await optionsFor?.(file)));
         }
       }
       return byFile;

@@ -797,3 +797,41 @@ export class Writer {
     return fix("Read it once, before", "safe", [this.edit(start, start, `const ${name} = ${read};\n${this.indent(start)}`), ...reads.map((r) => this.replace(r, name))]);
   }
 }
+
+// =============================================================================
+// Many fixes at once
+// =============================================================================
+
+/** A change that imports a name from Fia: the name in an import that is there, or a new import. */
+export const IMPORT_EDIT = /^(?:, [\w$]+|import \{[^}]*\} from "[^"]+";\n)$/;
+
+const isBefore = (line: number, column: number, otherLine: number, otherColumn: number): boolean => line < otherLine || (line === otherLine && column < otherColumn);
+/** Two changes that can't both be made: they meet, and aren't two imports. */
+const clash = (a: CheckEdit, b: CheckEdit): boolean =>
+  !isBefore(b.endLine, b.endColumn, a.line, a.column) && !isBefore(a.endLine, a.endColumn, b.line, b.column) && !(IMPORT_EDIT.test(a.text) && IMPORT_EDIT.test(b.text));
+const same = (a: CheckEdit, b: CheckEdit): boolean =>
+  a.text === b.text && a.line === b.line && a.column === b.column && a.endLine === b.endLine && a.endColumn === b.endColumn;
+const declared = (edits: readonly CheckEdit[]): readonly string[] => edits.flatMap((e) => [...e.text.matchAll(/\bconst ([\w$]+)/g)].map((m) => m[1]!));
+
+/**
+ * Every fix of one file's problems that needs nobody's judgement, one for each
+ * problem, and how many that is. A fix is made whole or not at all: one that
+ * meets an earlier fix, or declares the same name, waits for the next check.
+ */
+export function mergeSafeFixes(problems: readonly { readonly fixes?: readonly CheckFix[] }[]): { readonly edits: readonly CheckEdit[]; readonly count: number } {
+  const kept: CheckEdit[] = [];
+  const names = new Set<string>();
+  let count = 0;
+  for (const problem of problems) {
+    const safe = problem.fixes?.find((f) => f.applicability === "safe");
+    if (safe === undefined) continue;
+    // Two fixes may need the same import, or ask for the same prop
+    const edits = safe.edits.filter((e) => !kept.some((k) => same(k, e)));
+    const declares = declared(edits);
+    if (declares.some((n) => names.has(n)) || edits.some((e) => kept.some((k) => clash(k, e)))) continue;
+    kept.push(...edits);
+    for (const n of declares) names.add(n);
+    count++;
+  }
+  return { edits: kept.sort((a, b) => a.line - b.line || a.column - b.column), count };
+}

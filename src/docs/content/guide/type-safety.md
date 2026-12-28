@@ -320,7 +320,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
-The error-first rules (`W109`, `W110`, `W111`, `W125`) are on by default. Pass `strictErrors: false` to `check()` or `checkFile()` (or disable `fia.check.strictErrors` in the VS Code extension) to allow `throw`, `try`/`catch` and the DOM's own lookups.
+The error-first rules (`W109`, `W110`, `W111`, `W125`) are on by default. Set `"strictErrors": false` in [`fia-analyzer.json`](#fia-check-config) to allow `throw`, `try`/`catch` and the DOM's own lookups.
 
 ```text
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
@@ -457,45 +457,133 @@ Colours and focus outlines mostly live in CSS files, which the check doesn't rea
 
 Each rule is there because the slowdown was measured, in V8 (Chrome, Edge, Node) and JavaScriptCore (Safari, Bun), not because a style guide says so; the errors page gives the numbers. Most engine slowdowns depend on values the source can't show (whether a number stays a small integer, how many object shapes reach one call), so `fia-analyzer` doesn't guess at those.
 
-Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the tests, from `scripts/fia-analyzer.ts`. To add it to another project, save that script:
+### The `fia-analyzer` command {#fia-check-command}
+
+Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the tests, and on its own with `bun run analyze`. To add it to another project, save this script:
 
 ```ts nocheck
 // scripts/fia-analyzer.ts: run with `bun scripts/fia-analyzer.ts` after `tsc --noEmit`
+import * as fs from "node:fs/promises";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { checkProject, formatProblem, formatSummary } from "@fia/core/analyzer";
+import { run } from "@fia/core/analyzer";
 
-const api = new API({ cwd: process.cwd() });
-const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json" });
+process.exitCode = await run({ API, SyntaxKind, fs, cwd: process.cwd(), argv: process.argv.slice(2) });
+```
+
+| Option | What it does |
+|---|---|
+| `--fix` | Makes every change that is safe without a second look (the ones printed as `fix:`), then checks again |
+| `--project <tsconfig>` | Checks this project instead of `tsconfig.json`; repeat it for several |
+| `--config <file>` | Reads the [settings](#fia-check-config) from another file |
+| `--format text\|json\|sarif` | Prints the problems for people, for a program, or for [code scanning](#fia-check-ci) |
+| `--output <file>` | Writes that format to a file, and prints text |
+| `--update-baseline` | Accepts today's problems, so that [only new ones fail](#fia-check-baseline) |
+| `--no-baseline` | Reports the accepted ones too |
+
+It ends with `0` when there are no errors, `1` when there are, and `2` when it couldn't check, as for an unknown option or a mistake in the settings.
+
+`--fix` leaves a `possible fix:` alone, because it takes your judgement: what an image shows, or which of two changes you meant. Two safe fixes that touch the same code are made one after the other, never half of each.
+
+### Settings {#fia-check-config}
+
+Without settings, every rule is an error. To change that, put a `fia-analyzer.json` next to your `tsconfig.json`. Its paths are relative to the folder it is in.
+
+```json
+{
+  "projects": ["tsconfig.json", "admin/tsconfig.json"],
+  "exclude": ["src/generated", "**/*.stories.ts"],
+  "pages": ["index.html"],
+  "rules": { "P302": "warning", "W110": "off" }
+}
+```
+
+| Setting | Default | |
+|---|---|---|
+| `projects` | `["tsconfig.json"]` | The projects to check |
+| `exclude` | `[]` | Files, folders and patterns to leave out. `*` stands for part of a name, `**` for any folders |
+| `accessibility` | `"strict"` | `"proven"` reports only the accessibility mistakes the source proves |
+| `strictErrors` | `true` | `false` allows `throw`, `try`/`catch` and the DOM's own lookups |
+| `pages` | `[]` | The HTML files your app is mounted into, so that `query()` may find their elements ([W124](../errors.md#w124)) |
+| `rules` | `{}` | `"error"`, `"warning"` or `"off"` for single codes. A warning is printed and doesn't fail the check |
+
+A misspelt setting or code is an error, not something that is skipped. And the summary of every run names what is off or left out, so a check that passes says what it passed:
+
+```text
+fia-analyzer: no problems in 14 files
+  off: W110
+  excluded: 3 files
+```
+
+To allow one accessibility problem in one place, use a [`@fia-allow` comment](../errors.md#w122) rather than turning the rule off.
+
+### An app that already has problems {#fia-check-baseline}
+
+Turn the check on today and fix the old problems later: `--update-baseline` writes the present ones to `fia-analyzer.baseline.json`. Commit that file. From then on only new problems fail, and the summary counts the known ones:
+
+```text
+fia-analyzer: no problems in 212 files
+  known: 48 more problems in fia-analyzer.baseline.json
+```
+
+A problem is known by its file, its code and the source it is about, so it stays known when lines move above it. If a file gets a second problem just like a known one, both are reported, because nothing says which is new. When you have fixed some, the summary says how many are gone: run `--update-baseline` again to take them out, so that they can't come back unnoticed.
+
+### In CI {#fia-check-ci}
+
+`bun run check` is enough to stop a mistake. To see the problems on the lines of a pull request, upload them to GitHub's code scanning as [SARIF](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support):
+
+```yaml
+- run: bun run analyze --format sarif --output fia.sarif
+- uses: github/codeql-action/upload-sarif@v4
+  if: ${{ !cancelled() }}
+  with:
+    sarif_file: fia.sarif
+```
+
+The job needs the `security-events: write` permission. Run the command at the root of the repository, with `--config app/fia-analyzer.json` for an app in a folder, so that GitHub finds the files. Known problems are in the file too, marked as suppressed.
+
+`--format json` is for your own tools. It has every problem with its level, place, message and fixes, and the calls the check couldn't follow. Its `version` changes only when a field changes its meaning or goes away.
+
+### From your own code {#fia-check-api}
+
+`checkProject()` gives you the problems themselves, for a tool the command doesn't cover:
+
+```ts
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { checkProject, formatProblem, formatSummary, type CheckCode } from "@fia/core/analyzer";
+
+const stale: CheckCode = "W104";
+const api = new API({ cwd: "." });
+const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json", exclude: (file) => file.includes("/legacy/") });
 await api.close();
 
-for (const problem of report.problems) console.error(formatProblem(problem, process.cwd()));
-console.log(formatSummary(report, process.cwd()));
-if (report.problems.length > 0) process.exit(1);
+for (const problem of report.problems) if (problem.code === stale) console.error(formatProblem(problem));
+console.log(formatSummary(report));
 ```
 
 ### What it didn't see {#fia-check-coverage}
 
-No problems means none in the code it could follow, so `formatSummary()` says how much that was:
+No problems means none in the code it could follow, so the summary says how much that was:
 
 ```text
 fia-analyzer: no problems in 14 files
   not seen: the content of 2 calls the project's source doesn't show: Icon, Chart (first at src/App.ts:12:5)
 ```
 
-Lookups that only an HTML file, content set as `innerHTML` or a package could answer are listed too, as `not checked` ([W124](../errors.md#w124)). `report.lookups` has every one as a `CheckLookup`, and the `pages` option takes the HTML files your app is mounted into, so those are checked as well.
+Lookups that only an HTML file, content set as `innerHTML` or a package could answer are listed too, as `not checked` ([W124](../errors.md#w124)). `report.lookups` has every one as a `CheckLookup`, and [`pages`](#fia-check-config) takes the HTML files your app is mounted into, so those are checked as well.
 
 A call is listed when it may render something and its source isn't in the project, such as a component from a package, or when the components around it nest more than about sixty deep or render many thousands of elements. A mistake behind such a call isn't reported, so check that part in the running page with the [accessibility audit](accessibility.md). `report.unfollowed` has every one, with its place. `check()` returns the problems alone.
 
-A `tsconfig.json` with no files of its own, only `references`, is an error rather than a pass. Check each project it refers to: `project: "./app/tsconfig.json"`. A project that has files *and* references is checked for its own files only; the summary's file count shows it.
+A `tsconfig.json` with no files of its own, only `references`, is an error rather than a pass. List the projects it refers to in [`projects`](#fia-check-config) instead. A project that has files *and* references is checked for its own files only; the summary's file count shows it.
 
 Before 0.15 the import was `@fia/core/check`. That name still works, with the same exports, but new code should use `@fia/core/analyzer`.
 
-Fia doesn't depend on TypeScript: you pass in the compiler's API, which your project already has. `check()` takes TypeScript 7.0's API (`typescript/unstable/async` and `typescript/unstable/ast`, as above) or 7.1's, which moved to `typescript/async` and `typescript/ast`: on 7.1, change the two import paths and nothing else. The [errors page](../errors.md#caught-by) lists, for every code, whether the compiler, `fia-analyzer` or only the running app catches it.
+Fia doesn't depend on TypeScript: you pass in the compiler's API, which your project already has. `run()` and `check()` take TypeScript 7.0's API (`typescript/unstable/async` and `typescript/unstable/ast`, as above) or 7.1's, which moved to `typescript/async` and `typescript/ast`: on 7.1, change the two import paths and nothing else. The [errors page](../errors.md#caught-by) lists, for every code, whether the compiler, `fia-analyzer` or only the running app catches it.
 
 ### In your editor {#fia-check-editor}
 
-The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information; settings change each.
+The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information; settings change each. The project's [`fia-analyzer.json`](#fia-check-config) applies here too, so what is off for the command is off in the editor. Problems the baseline knows still show, since the file you have open is a good place to fix them.
 
 - **Copy the answer**: the hover of a problem shows your own line with the fix in it, and the example from the code's entry on the [errors page](../errors.md), each with a **Copy** link.
 - **Quick fixes** write the change for you: pass the signal instead of its value, put an `li()` in a `ul()`, remove a listener with its component, move focus between tabs with the arrow keys. Where a fix needs your words, such as alt text, it puts the cursor on them, and the words it wrote are an error ([W249](../errors.md#w249)) until you replace them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.

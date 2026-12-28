@@ -12,7 +12,7 @@
  * Run: bun run check:template
  */
 
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT, linkedApp, sh } from "./lib/workspace";
@@ -84,11 +84,31 @@ export function Planted(): void {
   if (found.ok) found.value.showModal();
 }
 `);
-    appendFileSync(join(app, "src/main.ts"), `\nimport { Planted } from "./planted";\nPlanted();\n`);
+    const main = readFileSync(join(app, "src/main.ts"), "utf8");
+    writeFileSync(join(app, "src/main.ts"), `${main}\nimport { Planted } from "./planted";\nPlanted();\n`);
     const { ok, out } = sh(["bun", "scripts/fia-analyzer.ts"], app);
     for (const expected of ["src/planted.ts:5:19 - error W104", "src/planted.ts:7:23 - error W124"]) {
       if (ok || !out.includes(expected)) problems.push(`the scaffolded app's fia-analyzer doesn't report "${expected}", a mistake planted in it:\n${out}`.trim());
     }
+  }
+
+  // `bun run analyze --fix` makes the change its output calls a fix, and fia-analyzer.json is read
+  if (problems.length === 0) {
+    writeFileSync(join(app, "src/main.ts"), readFileSync(join(app, "src/main.ts"), "utf8").replace(/\nimport \{ Planted \}[^]*$/, ""));
+    writeFileSync(join(app, "src/planted.ts"), `import { $, Mut, div, p } from "@fia/core";
+
+export function Planted(): void {
+  const count = $(Mut(0));
+  div(() => { p(count.value); });
+}
+`);
+    const warned = sh(["bun", "run", "analyze", "--format", "json", "--output", "report.json"], app);
+    const fixed = sh(["bun", "run", "analyze", "--fix"], app);
+    if (warned.ok || JSON.parse(readFileSync(join(app, "report.json"), "utf8")).errors !== 1) problems.push(`the scaffolded app's \`bun run analyze --format json\` doesn't report the one mistake planted in it:\n${warned.out}`.trim());
+    if (!fixed.ok || !readFileSync(join(app, "src/planted.ts"), "utf8").includes("p(count);")) problems.push(`the scaffolded app's \`bun run analyze --fix\` doesn't fix a planted p(count.value):\n${fixed.out}`.trim());
+    writeFileSync(join(app, "fia-analyzer.json"), `{ "rules": { "W999": "off" } }`);
+    const { ok, out } = sh(["bun", "run", "analyze"], app);
+    if (ok || !out.includes('"W999"')) problems.push(`the scaffolded app's fia-analyzer passes with a mistake in fia-analyzer.json:\n${out}`.trim());
   }
 
   // `bun create fia` and `npm create fia` start the scaffolder through a

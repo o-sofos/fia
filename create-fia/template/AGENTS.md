@@ -141,4 +141,6 @@ package directly instead of guessing from docs examples:
   (`scripts/fia-analyzer.ts`: the mistakes types can't see, like `p(count.value)`,
   as errors with a `W1xx` code, and slow code, like a signal read inside a
   `.map()` callback in a computed, with a `P3xx` code), then the tests. Fix
-  errors at their cause.
+  errors at their cause. `bun run analyze --fix` makes every change its output
+  calls a `fix:`. Never turn a rule off in `fia-analyzer.json`, or add to its
+  baseline, to make an error go away.
