@@ -10,6 +10,7 @@
 import { getCurrentExecutionContext, pushExecutionContext, popExecutionContext, hydration, type ExecutionContext } from "../context/context";
 import { effect, type Signal, isSignal, type MaybeSignal } from "../reactivity/reactivity";
 import type { Reject } from "../attributes/aria-props";
+import type { GrammarCheck } from "../attributes/grammar";
 import type { AccessibilityProps } from "../attributes/elements/common";
 import type { PreciseEventHandlers, SVGEvents, TypedEvent } from "../attributes/html-attributes";
 import type { ClassText, SVGWithClasses } from "../elements/class-names";
@@ -939,8 +940,8 @@ export type SVGProps<K extends keyof SVGElementPropsMap> = SVGElementPropsMap[K]
     (SVGElementPropsMap[K] extends SVGEventTarget ? SVGEventHandlers<SVGElementOf<K>> : unknown) &
     (SVGElementPropsMap[K] extends SVGAnimationTarget ? SVGAnimationEventHandlers<SVGElementOf<K>> : unknown);
 
-/** What the props P of an SVG element may not hold: names the element doesn't have. */
-type CheckSVGProps<K extends keyof SVGElementPropsMap, P> = Reject<P, Exclude<keyof P, keyof SVGProps<K>>>;
+/** What the props P of an SVG element may not hold: names the element doesn't have, and values their attributes don't take. */
+type CheckSVGProps<K extends keyof SVGElementPropsMap, P> = Reject<P, Exclude<keyof P, keyof SVGProps<K>>> & GrammarCheck<K, P>;
 
 /** The name of an SVG prop's attribute: `strokeWidth` → `stroke-width`, `viewBox` as it is. */
 type SVGAttributeName<K> =

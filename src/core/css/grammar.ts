@@ -576,7 +576,7 @@ export type IsValidStyleValue<K, V> = V extends string
  */
 export type { IsColor, IsTrackList, IsEasing, IsImage, IsLength, IsTime };
 /**
- * shared with the media query types
+ * shared with the media query and attribute types
  * @internal
  */
-export type { Commas, Invalid, IsInteger, IsNumber, Trim, Words };
+export type { AllChars, Commas, Digit, HexChar, Invalid, IsInteger, IsNumber, Length, Lower, Trim, Words };

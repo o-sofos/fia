@@ -1167,8 +1167,8 @@ export function Media() {
   video({ src: "/a.mp4", controls: true }); // W225
   video({ src: "/a.mp4", muted: true });
   video({ src: "/a.mp4", controls: true }, () => { track({ kind: "captions", src: "/a.vtt", srclang: "en", label: "English" }); });
-  p("Bonjour", { lang: "fr_FR" }); // W208
-  input({ type: "text", ariaLabel: "City", autocomplete: "shipping town" }); // W230
+  p("Bonjour", { lang: "fr_FR" as string }); // W208
+  input({ type: "text", ariaLabel: "City", autocomplete: "shipping town" as string }); // W230
   input({ type: "text", ariaLabel: "City", autocomplete: "shipping address-level2" });
   p("Bonjour", { lang: "fr" });
   p("Grey", { style: { color: "#999999", backgroundColor: "#ffffff" } }); // W224
@@ -1178,7 +1178,7 @@ export function Media() {
   style(".card { outline: none; }");
 }
 export function BadPage() {
-  html({ lang: "english!" }, () => { // W207
+  html({ lang: "english!" as string }, () => { // W207
     head(() => { // W209
       meta({ name: "viewport", content: "width=device-width, user-scalable=no" }); // W227
       meta({ httpEquiv: "refresh", content: "5; url=/next" }); // W228

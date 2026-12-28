@@ -26,7 +26,7 @@ import { build, dev, type BuildRuntime } from "./build/build";
 import { Each, Match, Portal, Show } from "./control/control";
 import { enableDiagnostics } from "./dev/dev";
 import { audit } from "./a11y/audit";
-import { button, div, html, li, p, span, track, video } from "./elements/elements";
+import { button, div, html, input, li, p, span, track, video } from "./elements/elements";
 import { hydrate, mount } from "./mount";
 import { $, Mut } from "./reactivity/reactivity";
 import { renderToString } from "./server/server";
@@ -76,8 +76,8 @@ const GATES: Readonly<Record<string, Gate>> = {
   W204: { by: "check", note: "`a()` and `a(href)` are compiler errors." },
   W205: { by: "check", note: "Follows ids and labels through components and lists." },
   W206: { by: "check", note: "`iframe` without `title` is a compiler error." },
-  W207: { by: "compiler", note: "`html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and the audit a page with its own HTML file." },
-  W208: { by: "check", note: "For a `lang` written in the source." },
+  W207: { by: "compiler", note: "`html()` requires `lang`, and a language written there is checked. The audit reports a page with its own HTML file." },
+  W208: { by: "compiler", note: "For a `lang` written in the source. The audit reports the rest." },
   W209: { by: "check", note: "When the source has a `head()`. The audit reports a page with its own HTML file." },
   W210: { by: "check", note: "In the headings one component renders, with the components it calls. The audit reports the whole page." },
   W211: { by: "check", note: "`h1()` to `h6()` with no arguments are compiler errors." },
@@ -99,7 +99,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   W227: { by: "check", note: "The audit reports a page with its own HTML file." },
   W228: { by: "check", note: "" },
   W229: { by: "audit", note: "" },
-  W230: { by: "check", note: "For a value written in the source." },
+  W230: { by: "compiler", note: "For a value written in the source. The audit reports the rest." },
   W231: { by: "check", note: "When the source has a `body()`. The audit reports a page with its own HTML file." },
   W232: { by: "check", note: "The types require a name on roles such as `dialog` and `listbox`." },
   W233: { by: "check", note: "When the source shows the name and the visible text." },
@@ -398,6 +398,16 @@ test("W220: a positive tabIndex", () => {
 test("W226: autoplay with sound", () => {
   // @ts-expect-error autoplay needs muted
   expect(audited(() => video({ src: "/a.mp4", autoplay: true }, () => track({ kind: "captions", src: "/a.vtt" })))).toContain("[Fia W226]");
+});
+
+test("W208: a lang that isn't a language tag", () => {
+  // @ts-expect-error a language and a region are joined by a hyphen
+  expect(audited(() => p("Bonjour", { lang: "fr_FR" }))).toContain("[Fia W208]");
+});
+
+test("W230: an autocomplete browsers don't know", () => {
+  // @ts-expect-error the field is called "email"
+  expect(audited(() => input({ ariaLabel: "Email", autocomplete: "e-mail" }))).toContain("[Fia W230]");
 });
 
 test("W215: a role ARIA doesn't have", () => {

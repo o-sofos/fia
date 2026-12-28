@@ -60,7 +60,7 @@ describe("<link> rel", () => {
     // @ts-expect-error for <a>, <area> and <form>
     if (false) link({ rel: "nofollow", href: "/post" });
     // @ts-expect-error nothing is fetched for a link to a profile
-    if (false) link({ rel: "me", href: "/me", integrity: "sha384-x" });
+    if (false) link({ rel: "me", href: "/me", integrity: "sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" });
     expect(true).toBe(true);
   });
 });

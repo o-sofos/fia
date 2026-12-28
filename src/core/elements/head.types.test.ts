@@ -171,10 +171,10 @@ describe("<link> attributes depend on rel and as", () => {
     const font = link({ rel: "preload", as: "font", type: "font/woff2", href: "/f.woff2", crossOrigin: "" });
     const fontSignal = link({ rel: "preload", as: "font", href: "/f.woff2", crossOrigin: cors });
     const data = link({ rel: "preload", as: "fetch", href: "/d.json", crossOrigin: "use-credentials" });
-    const css = link({ rel: "preload", as: "style", type: "text/css", href: "/a.css", integrity: "sha384-x" });
+    const css = link({ rel: "preload", as: "style", type: "text/css", href: "/a.css", integrity: "sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" });
     const js = link({ rel: "preload", as: "script", href: "/a.js", fetchPriority: "high" });
     const image = link({ rel: "preload", as: "image", type: "image/avif", href: "/a.avif", imageSrcset: "/b.avif 2x" });
-    const worker = link({ rel: "modulepreload", as: "worker", href: "/w.js", integrity: "sha384-x" });
+    const worker = link({ rel: "modulepreload", as: "worker", href: "/w.js", integrity: "sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" });
     const icon = link({ rel: "icon", href: "/i.ico", sizes: "16x16 32x32 48x48", media: "(prefers-color-scheme: dark)" });
     const iconSignal = link({ rel: "icon", href: "/i.ico", sizes });
     const feed = link({ rel: "alternate", href: "/feed", type, hreflang: "fr" });
@@ -219,7 +219,7 @@ describe("<link> attributes depend on rel and as", () => {
     // @ts-expect-error search engines ignore a canonical link with hreflang
     if (false) link({ rel: "canonical", href: "/a", hreflang: "fr" });
     // @ts-expect-error integrity is for stylesheet, preload and modulepreload
-    if (false) link({ rel: "icon", href: "/i.png", integrity: "sha384-x" });
+    if (false) link({ rel: "icon", href: "/i.png", integrity: "sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" });
     // @ts-expect-error nothing is fetched for a link to another page
     if (false) link({ rel: "author", href: "/me", crossOrigin: "anonymous" });
     // @ts-expect-error browsers skip a stylesheet of another type

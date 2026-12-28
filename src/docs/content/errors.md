@@ -52,8 +52,8 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W204](#w204) | `fia-analyzer` | `a()` and `a(href)` are compiler errors. |
 | [W205](#w205) | `fia-analyzer` | Follows ids and labels through components and lists. |
 | [W206](#w206) | `fia-analyzer` | `iframe` without `title` is a compiler error. |
-| [W207](#w207) | Compiler | `html()` requires `lang`. `fia-analyzer` reports a value that isn't a language, and the audit a page with its own HTML file. |
-| [W208](#w208) | `fia-analyzer` | For a `lang` written in the source. |
+| [W207](#w207) | Compiler | `html()` requires `lang`, and a language written there is checked. The audit reports a page with its own HTML file. |
+| [W208](#w208) | Compiler | For a `lang` written in the source. The audit reports the rest. |
 | [W209](#w209) | `fia-analyzer` | When the source has a `head()`. The audit reports a page with its own HTML file. |
 | [W210](#w210) | `fia-analyzer` | In the headings one component renders, with the components it calls. The audit reports the whole page. |
 | [W211](#w211) | `fia-analyzer` | `h1()` to `h6()` with no arguments are compiler errors. |
@@ -75,7 +75,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W227](#w227) | `fia-analyzer` | The audit reports a page with its own HTML file. |
 | [W228](#w228) | `fia-analyzer` |  |
 | [W229](#w229) | Audit |  |
-| [W230](#w230) | `fia-analyzer` | For a value written in the source. |
+| [W230](#w230) | Compiler | For a value written in the source. The audit reports the rest. |
 | [W231](#w231) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
 | [W232](#w232) | `fia-analyzer` | The types require a name on roles such as `dialog` and `listbox`. |
 | [W233](#w233) | `fia-analyzer` | When the source shows the name and the visible text. |
