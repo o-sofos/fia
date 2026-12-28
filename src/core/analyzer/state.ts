@@ -14,7 +14,7 @@
 
 import { outOfRange } from "../a11y/aria-data";
 import { focusable, present, startsOn, type Listener, type Place } from "./event-rules";
-import { clicksFromKeyboard, globalKeys, scenario, type Handlers } from "./keyboard";
+import { clicksFromKeyboard, scenario, type Handlers } from "./keyboard";
 import { fixed, hidden, rolesOf, type Names } from "./names";
 import { lit, type Act, type Interpreter, type RenderElement, type TreeFile, type Value } from "./render-tree";
 import { current } from "./selectors";
@@ -244,9 +244,7 @@ export function states(names: Names, interpreter: Interpreter, found: Finding[],
       if (t.acts.length > 0) return true;
       if (t.lost || !l.known) open = true;
     }
-    const page = [...interpreter.pageListeners.flatMap((l) => (/^key/.test(l.type) ? l.handlers.map((handler) => ({ type: l.type, handler, frame: l.frame })) : [])), ...globalKeys(interpreter).map((g) => ({ ...g, frame: undefined }))];
-    for (const { type, handler, frame } of page) {
-      const t = interpreter.play(handler, scenario(type, "page", undefined, "Escape"), frame);
+    for (const t of handlers.pageEscape(p)) {
       if (t.acts.length > 0) return true;
       if (t.lost) open = true;
     }

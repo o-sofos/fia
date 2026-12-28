@@ -16,6 +16,7 @@
 import type { TsNode, TsSyntaxKind } from "./analyzer";
 import { layOut, type Place } from "./event-rules";
 import { editAt, type CheckFix } from "./fixes";
+import { importedBy, withoutEnding } from "./loads";
 import { ANY_NUMBER, ANY_TEXT, LOOKUPS, alternatives, attrName, lit, type CallNode, type FnNode, type Interpreter, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 import { current, matches, meet, parseSelector, type Changed, type Described, type Selector } from "./selectors";
 import type { PlacedFinding, TreeRules } from "./tree-rules";
@@ -428,7 +429,6 @@ export class Lookups {
     const { files } = this.interpreter;
     if (entries.length === 0) return undefined;
     const project = [...files.values()];
-    const withoutEnding = (name: string): string => name.replace(/\.[cm]?[jt]sx?$/, "");
     const next = [...entries];
     let started = false;
     for (const { el } of spots) {
@@ -450,11 +450,8 @@ export class Lookups {
     for (let file = next.pop(); file !== undefined; file = next.pop()) {
       if (loaded.has(file)) continue;
       loaded.add(file);
-      const { files: named, unresolved, computed } = file.loads;
-      if (computed) return undefined;
-      const from = file.file.fileName;
-      const paths = unresolved.map((name) => withoutEnding(new URL(name, `file://${from}`).pathname));
-      next.push(...named.flatMap((name) => files.get(name) ?? []), ...project.filter((f) => paths.includes(withoutEnding(new URL(`file://${f.file.fileName}`).pathname))));
+      if (file.loads.computed) return undefined;
+      next.push(...importedBy(file, files));
     }
     // document.createElement("script") may load any file
     return this.changed.some((c) => loaded.has(c.file) && c.made.includes("html:script")) ? undefined : loaded;

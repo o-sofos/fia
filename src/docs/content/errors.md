@@ -1172,6 +1172,7 @@ These are fine for the same reason: a backdrop that closes a `dialog` (Escape do
 - One item of the list has no control inside, or has it only some of the time.
 - The handler is on a card, and the only control inside is a Delete button: pressing it opens the card *and* deletes. Make the title a button or a link too.
 - The handler is for `mousedown` or `dblclick`, which no key fires.
+- The only key that does the same is a shortcut that isn't there with it: a `keydown` listener on `document` that another page, another route or the other branch of a `Show` adds. One in the layout around it counts, and so does one a file adds for the whole page.
 
 ```ts
 interface Project { id: string; name: string } // @hide
