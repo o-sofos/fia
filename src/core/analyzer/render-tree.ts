@@ -18,6 +18,7 @@
  */
 
 import type { TsNode, TsSourceFile, TsSyntaxKind } from "./analyzer";
+import type { FileStyles } from "./cascade";
 import type { QualTag } from "./nesting";
 
 // =============================================================================
@@ -382,6 +383,8 @@ export interface TreeFile {
   readonly globalListeners: readonly GlobalListener[];
   /** Whether it sets `document.title`. */
   readonly setsTitle: boolean;
+  /** The CSS files it imports or links to, as written. */
+  readonly css: readonly { readonly specifier: string }[];
   /** The file's functions and variables, by {@link declKey}. */
   readonly decls: ReadonlyMap<string, TsNode>;
 }
@@ -508,6 +511,8 @@ export class Interpreter {
   readonly executed = new Set<TsNode>();
   readonly K: TsSyntaxKind;
   readonly files: ReadonlyMap<string, TreeFile>;
+  /** The CSS files that apply to each file's components. */
+  readonly styles: ReadonlyMap<string, FileStyles>;
   private readonly scopes = new Map<TsNode, Scope>();
   private readonly statics = new Map<TsNode, Value>();
   private budget = MAX_NODES;
@@ -546,9 +551,10 @@ export class Interpreter {
   /** The timer whose callback runs now, while a handler is run. */
   private waiting: Timer | undefined;
 
-  constructor(K: TsSyntaxKind, files: ReadonlyMap<string, TreeFile>) {
+  constructor(K: TsSyntaxKind, files: ReadonlyMap<string, TreeFile>, styles: ReadonlyMap<string, FileStyles> = new Map()) {
     this.K = K;
     this.files = files;
+    this.styles = styles;
   }
 
   /** What `fn` renders when called with arguments nothing is known about but their types. */
@@ -2304,7 +2310,11 @@ export class Interpreter {
         children = b;
       } else if (first === "fn") children = a;
     } else if (first === "fn") children = a;
-    else if (first === "props") {
+    else if (factory === "StyleElementFactory" && a?.k === "obj" && [...a.props.values()].some((p) => p.value.k === "obj")) {
+      // style({ ".card": { color: "red" } }): rules, not props
+      content = { value: a, node: at(0), file };
+      if (b !== undefined) props(b);
+    } else if (first === "props") {
       props(a!);
       const second = shape(b);
       // svg text elements take their text after the props

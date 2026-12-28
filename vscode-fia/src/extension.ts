@@ -27,6 +27,12 @@ const SELECTOR = [...LANGUAGES].map((language) => ({ scheme: "file", language })
 const FIX_ALL = vscode.CodeActionKind.SourceFixAll.append("fia");
 /** Saving one of these can add or remove Fia from a project. */
 const PROJECT_FILE = /(?:^|[\\/])(?:package\.json|jsr\.json|deno\.jsonc?|[tj]sconfig[^\\/]*\.json)$/;
+/** A CSS file's text, with the changes that aren't saved yet. */
+const readText = async (file: string): Promise<string> => {
+  const uri = vscode.Uri.file(file);
+  const open = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
+  return open?.getText() ?? new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+};
 
 const SEVERITY: Readonly<Record<Severity, vscode.DiagnosticSeverity>> = {
   error: vscode.DiagnosticSeverity.Error,
@@ -263,7 +269,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (!isApiModule(apiModule)) throw new Error("typescript/async has no language-server API (TypeScript 7.1 or later is needed)");
     if (!isAstModule(astModule)) throw new Error("typescript/ast has no SyntaxKind enum");
     const pipe = await sdk.initializeAPIConnection();
-    return createSession(await apiModule.API.fromLSPConnection({ pipe }), astModule.SyntaxKind);
+    return createSession(await apiModule.API.fromLSPConnection({ pipe }), astModule.SyntaxKind, readText);
   }
 
   /** Show a message once per kind, per window. */

@@ -236,6 +236,7 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
   const add = (n: TsNode): void => { decls.set(declKey(file, n), n); };
 
   let setsTitle = false;
+  const css: { specifier: string }[] = [];
   const visit = (n: TsNode): void => {
     switch (n.kind) {
       case K.BinaryExpression: {
@@ -274,6 +275,14 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
         const p = n.parent;
         const inner = p !== undefined && (p.kind === K.PropertyAccessExpression || p.kind === K.ElementAccessExpression || p.kind === K.CallExpression) && (p as CallNode).expression === n;
         if (!inner) typed.push(n);
+        break;
+      }
+      case K.StringLiteral: {
+        // import "./style.css", or link({ rel: "stylesheet", href: "style.css" })
+        const start = n.getStart(file);
+        const before = file.text.slice(Math.max(0, start - 100), start);
+        const specifier = file.text.slice(start + 1, n.end - 1);
+        if (/\.css(?:\?.*)?$/.test(specifier) ? /(?:\bimport|\bhref\s*:)\s*$/.test(before) : /\bhref\s*:\s*$/.test(before) && /\brel\s*:\s*["']stylesheet["']/.test(n.parent?.parent?.getText(file) ?? "")) css.push({ specifier });
         break;
       }
       // A type's own nodes hold no values
@@ -348,5 +357,5 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     (plainCalls.length > 0 ? checker.getTypeAtLocation(plainCalls) : Promise.resolve([])).then((of) => Promise.all(plainCalls.map(async (c, i) => { types.set(c, await facts.valueOf(of[i])); }))),
   ]);
 
-  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, setsTitle, decls }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
+  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, setsTitle, css, decls }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
 }

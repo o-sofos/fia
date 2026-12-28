@@ -20,6 +20,7 @@
  */
 
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { scaffold } from "../create-fia/index.js";
@@ -175,7 +176,7 @@ async function score(dir: string, task: string, run: number, started: number, ap
 
   // fia-analyzer over the agent's code (the hidden checks left out)
   const appSrc = join(dir, "src") + "/";
-  const found = await check({ api, SyntaxKind, project: join(dir, "tsconfig.json"), include: (f) => f.startsWith(appSrc) && !f.startsWith(evalDir) });
+  const found = await check({ api, SyntaxKind, project: join(dir, "tsconfig.json"), include: (f) => f.startsWith(appSrc) && !f.startsWith(evalDir), readFile: (file) => readFile(file, "utf8") });
   const fiaCheck = found.map((p) => `${p.code} ${relative(dir, p.file)}:${p.line}`);
   if (fiaCheck.length > 0) notes.push(`fia-analyzer: ${fiaCheck.join(", ")}`);
 

@@ -35,7 +35,9 @@ import type { CheckCache } from "./cache";
 import { FILLER, editAt, writerOf, type CheckEdit, type CheckFix } from "./fixes";
 import { explainAt } from "./explain";
 import { Interpreter, type CallNode, type TreeFile } from "./render-tree";
-import { FIA_FILE, TypeFacts, defaultInclude, readTreeFile } from "./tree-file";
+import type { FileStyles } from "./cascade";
+import { readStylesheets, type ReadText } from "./stylesheets";
+import { FIA_FILE, TypeFacts, defaultInclude, readTreeFile, type ReadFile } from "./tree-file";
 import { TreeRules, type PlacedFinding } from "./tree-rules";
 
 export { CheckCache } from "./cache";
@@ -222,6 +224,13 @@ export interface CheckOptions {
    */
   readonly include?: (fileName: string) => boolean;
   /**
+   * Reads a text file by its absolute path, for the CSS files the project
+   * imports or links to: `(file) => readFile(file, "utf8")`. Without it, the
+   * check knows only the CSS in `style` and `style()`, and leaves out what
+   * CSS files could change.
+   */
+  readonly readFile?: (fileName: string) => Promise<string>;
+  /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
    * and `try`/`catch` statements (W111) in app code. Default `true`; set to
    * `false` to opt out. `W109` (discarded `Result`) is always on.
@@ -244,7 +253,7 @@ export interface CheckProblem {
    * enforce error-first `Result` handling); a `P3xx` code is a performance
    * mistake, reported only here.
    */
-  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W215" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "W251" | "W252" | "W253" | "W254" | "W255" | "W256" | "W257" | "W258" | "W259" | "W260" | "W261" | "W262" | "W263" | "W264" | "W265" | "P301" | "P302";
+  readonly code: "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W215" | "W217" | "W218" | "W219" | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239" | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250" | "W251" | "W252" | "W253" | "W254" | "W255" | "W256" | "W257" | "W258" | "W259" | "W260" | "W261" | "W262" | "W263" | "W264" | "W265" | "W266" | "W267" | "W268" | "W269" | "W270" | "W271" | "W272" | "W273" | "W274" | "W275" | "P301" | "P302";
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -365,14 +374,25 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  * - **W264**: a password that can't be pasted or filled in.
  * - **W265**: something shown on hover that Escape doesn't close, or that
  *   goes away when the pointer moves onto it.
+ * - **W266**: content only `:hover` shows.
+ * - **W267**: a field whose edges can't be seen.
+ * - **W268**: a link in a line of text that only its color tells apart.
+ * - **W269**: text sized by the window alone, which zooming doesn't make larger.
+ * - **W270**: a box wider than a small screen.
+ * - **W271**: a height that cuts off text when it takes more room.
+ * - **W272**: an animation that flashes more than three times a second.
+ * - **W273**: controls that show in another order than Tab goes through them.
+ * - **W274**: a bar that stays on the screen, over what has focus.
+ * - **W275**: something to press that is smaller than 24 by 24 pixels.
  * - **W207** to **W209**, **W227**, **W228**, **W231** and **W234**: the page's
  *   language, title, zoom, `main` and `h1`.
  * - **W250**: content of a page that is certainly outside every landmark.
  * - **W219**, **W221** and **W244** to **W248**: what a mouse can do and a
  *   keyboard can't, from running each handler for every element its event can
  *   start on: event delegation passes.
- * - **W222** and **W224**: a focus outline or a contrast that a style in the
- *   source breaks. CSS files aren't read.
+ * - **W222** and **W224**: a focus outline or a contrast that CSS breaks: in
+ *   a `style`, a `style()`, or a CSS file the project imports, which
+ *   `readFile` reads.
  * - **W249**: words a quick fix wrote for you to replace, still there.
  * - **W122**: a `// @fia-allow W203: reason` comment, which allows one
  *   accessibility rule on the next line, without a reason or a problem.
@@ -403,8 +423,8 @@ export async function check(options: CheckOptions): Promise<CheckProblem[]> {
     const project = snapshot.getProjects().find((p) => p.configFileName === config || p.configFileName?.endsWith(wanted) === true);
     if (project === undefined) throw new Error(`fia-analyzer: TypeScript opened no project for ${config}`);
     const K = options.SyntaxKind;
-    const { sources, files } = await readProject(project, K, options.include);
-    const rules = new TreeRules(new Interpreter(K, files), { strict: options.accessibility !== "proven" });
+    const { sources, files, styles } = await readProject(project, K, options.include, undefined, options.readFile);
+    const rules = new TreeRules(new Interpreter(K, files, styles), { strict: options.accessibility !== "proven" });
     const problems: CheckProblem[] = [];
     for (const file of sources) problems.push(...(await checkSource(file, project, K, options.strictErrors !== false, files.get(file.fileName)!, rules)));
     return problems;
@@ -427,6 +447,13 @@ export interface CheckFileOptions {
   readonly file: string;
   /** What to keep from one check to the next, so that a check after a keystroke is fast. */
   readonly cache?: CheckCache;
+  /**
+   * Reads a text file by its absolute path, for the CSS files the project
+   * imports or links to: `(file) => readFile(file, "utf8")`. Without it, the
+   * check knows only the CSS in `style` and `style()`, and leaves out what
+   * CSS files could change.
+   */
+  readonly readFile?: (fileName: string) => Promise<string>;
   /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
    * and `try`/`catch` statements (W111). Default `true`; set to `false` to opt out.
@@ -466,10 +493,10 @@ export async function checkFile(options: CheckFileOptions): Promise<CheckProblem
   const file = await options.project.program.getSourceFile(options.file);
   if (file === undefined || file.isDeclarationFile) return [];
   const { project, SyntaxKind: K } = options;
-  const { files } = await readProject(project, K, undefined, options.cache !== undefined ? { cache: options.cache, file: file.fileName } : undefined);
+  const { files, styles } = await readProject(project, K, undefined, options.cache !== undefined ? { cache: options.cache, file: file.fileName } : undefined, options.readFile);
   const tree = files.get(file.fileName);
   if (tree === undefined) return [];
-  const rules = new TreeRules(new Interpreter(K, files), { strict: options.accessibility !== "proven" });
+  const rules = new TreeRules(new Interpreter(K, files, styles), { strict: options.accessibility !== "proven" });
   return checkSource(file, project, K, options.strictErrors !== false, tree, rules);
 }
 
@@ -507,13 +534,13 @@ export interface CheckHover {
  */
 export async function explain(options: CheckFileOptions & { readonly line: number; readonly column: number }): Promise<CheckHover | undefined> {
   const { project, SyntaxKind: K } = options;
-  const { files } = await readProject(project, K, undefined, options.cache !== undefined ? { cache: options.cache, file: undefined } : undefined);
+  const { files, styles } = await readProject(project, K, undefined, options.cache !== undefined ? { cache: options.cache, file: undefined } : undefined, options.readFile);
   const tree = [...files.values()].find((f) => f.file.fileName === options.file);
   if (tree === undefined) return undefined;
   const lines = tree.source.split("\n");
   if (options.line > lines.length) return undefined;
   const offset = lines.slice(0, options.line - 1).reduce((sum, l) => sum + l.length + 1, 0) + options.column - 1;
-  const interpreter = new Interpreter(K, files);
+  const interpreter = new Interpreter(K, files, styles);
   const said = explainAt(tree, offset, new TreeRules(interpreter), interpreter, K);
   if (said === undefined) return undefined;
   const { text: _, ...range } = editAt(tree.file, said.node.getStart(tree.file), said.node.end, "");
@@ -627,7 +654,7 @@ interface Access {
  * All of them come first, because whether a component is right can depend on
  * what calls it.
  */
-async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileName: string) => boolean) | undefined, cached?: { readonly cache: CheckCache; readonly file: string | undefined }): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile> }> {
+async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileName: string) => boolean) | undefined, cached?: { readonly cache: CheckCache; readonly file: string | undefined }, readFile?: ReadText): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile>; readonly styles: ReadonlyMap<string, FileStyles> }> {
   const fileNames = await project.program.getSourceFileNames();
   // Fia's own source (core/ and testing/) is wherever its reactivity module is (a checkout mapped with `paths` included)
   const fiaRoots = fileNames.flatMap((f) => {
@@ -641,6 +668,7 @@ async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileN
   const sources: TsSourceFile[] = [];
   const files = new Map<string, TreeFile>();
   const asked = new Set(wanted);
+  const reads: ReadFile[] = [];
   for (let next = wanted; next.length > 0;) {
     const own = next === wanted;
     const read = await Promise.all(next.map(async (name) => {
@@ -657,11 +685,12 @@ async function readProject(project: TsProject, K: TsSyntaxKind, include: ((fileN
       if (r === undefined) continue;
       if (own) sources.push(r.file);
       files.set(r.file.fileName, r.tree);
+      reads.push(r);
       for (const name of r.refFiles) if (!asked.has(name)) { asked.add(name); more.add(name); }
     }
     next = [...more];
   }
-  return { sources, files };
+  return { sources, files, styles: await readStylesheets(reads, readFile, cached?.cache.sheets) };
 }
 
 function isFnKind(K: TsSyntaxKind, n: TsNode): boolean {

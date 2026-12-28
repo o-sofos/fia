@@ -124,6 +124,38 @@ describe("the extension in a (fake) editor on TypeScript 7.1's language server",
     await until(() => diagnosticsOf(doc)?.length === 0 ? true : undefined, "the diagnostic to clear");
   }, 30_000);
 
+  test("an edit to a CSS file, not saved yet, brings and clears the problems of the page that imports it", async () => {
+    state = freshState();
+    const restart = installTs7();
+    mkdirSync(join(dir, "styled"));
+    writeFileSync(join(dir, "styled/tsconfig.json"), JSON.stringify({ extends: "../app/tsconfig.json", include: ["*.ts"] }));
+    writeFileSync(join(dir, "styled/css.d.ts"), 'declare module "*.css";\n');
+    const css = join(dir, "styled/style.css");
+    const right = ".note { color: #333; background: #fff; }\n";
+    writeFileSync(css, right);
+    const page = join(dir, "styled/page.ts");
+    const text = `import "./style.css";\nimport { p } from "fia";\nexport const Note = () => p("A note", { class: "note" });\n`;
+    writeFileSync(page, text);
+    const doc = new TextDocument(page, text);
+    const sheet = new TextDocument(css, right);
+    state.documents.push(doc, sheet);
+    server!.open(page, text);
+    await start();
+    restart(sdk());
+    await until(() => diagnosticsOf(doc), "the first check");
+    expect(diagnosticsOf(doc)).toEqual([]);
+
+    sheet.edit(right.replace("#333", "#ccc"));
+    state.change.fire({ document: sheet, contentChanges: [{}] });
+    const [diagnostic] = await until(() => diagnosticsOf(doc)?.length ? diagnosticsOf(doc) : undefined, "the W224 diagnostic");
+    expect(diagnostic!.code?.value).toBe("W224");
+    expect(diagnostic!.message).toContain("style.css, line 1");
+
+    sheet.edit(right);
+    state.change.fire({ document: sheet, contentChanges: [{}] });
+    await until(() => diagnosticsOf(doc)?.length === 0 ? true : undefined, "the diagnostic to clear");
+  }, 30_000);
+
   test("the severity settings apply, and closing the file removes its diagnostics", async () => {
     state = freshState();
     state.settings.set("fia.check.severity.mistakes", "error");

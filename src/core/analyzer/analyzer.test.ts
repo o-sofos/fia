@@ -917,6 +917,121 @@ export function Never(props: { label?: string }) { button({ ariaLabel: props.lab
 export function NoOne() { input({ type: "text" }); } // W205
 export function Both() { NoOne(); }
 `,
+  "looks.ts": `
+import { $, Mut, Show, a, button, div, h2, header, img, input, label, li, nav, p, span, style, svg, ul } from "fia";
+declare function go(): void;
+const open = $(Mut(false));
+export function Rules() {
+  style(".faint { color: #bbb; background: #fff } .ok { color: #333; background: #fff } .late.faint { color: #222 } :root { --soft: #ccc } .soft { color: var(--soft); background-color: white }");
+  p("Faint", { class: "faint" }); // W224
+  p("The same rule again", { class: "faint" });
+  p("Fine", { class: "ok" });
+  p("A rule that weighs more", { class: "late faint" });
+  p("From a custom property", { class: "soft" }); // W224
+  p("Its style wins", { class: "faint", style: { color: "#111" } });
+  p("Only at times", { class: { faint: open } });
+  p("From CSS that isn't here", { class: "faint other" });
+}
+export function Objects() {
+  style({ ".typed": { color: "#bbbbbb", backgroundColor: "#ffffff" }, ".typed-ok": { color: "#333333", backgroundColor: "#ffffff" } });
+  p("Typed rules", { class: "typed" }); // W224
+  p("Typed rules", { class: "typed-ok" });
+  style({ ".bare:focus": { outline: "none" } }, { media: "screen" });
+  button("Save", { class: "bare", onclick: go }); // W222
+}
+export function Themes() {
+  style("body { background: #fff; color: #111 } .note { color: #555 } @media (prefers-color-scheme: dark) { body { background: #111; color: #eee } }");
+  p("Dark on dark", { class: "note" }); // W224
+  p("Follows the page");
+}
+export function Hovered() {
+  style(".cta { color: #fff; background: #0b57d0; } .cta:hover { background: #a8c7fa } .fine { color: #fff; background: #0b57d0 } .fine:hover { background: #0842a0 }");
+  button("Buy", { class: "cta", onclick: go }); // W224
+  button("Buy", { class: "fine", onclick: go });
+}
+export function Placeholders() {
+  style("input { background: #fff } input::placeholder { color: #ddd } .ok::placeholder { color: #666 }");
+  input({ type: "search", ariaLabel: "Search", placeholder: "Try shoes" }); // W224
+  input({ type: "search", ariaLabel: "Search", placeholder: "Try shoes", class: "ok" });
+}
+export function Outlines() {
+  style("button { outline: none } .ring:focus-visible { outline: 2px solid } .shade:focus { background: gold } .group:focus-within { box-shadow: 0 0 0 2px }");
+  button("Save", go); // W222
+  button("Save", { class: "ring", onclick: go });
+  button("Save", { class: "shade", onclick: go });
+  div({ class: "group" }, () => { button("Save", go); });
+}
+export function Hover() {
+  style(".sub, .tip { display: none } .item:hover .sub { display: block } .tip.on, .item:focus-within .tip, .item:hover .tip { display: block } .act { opacity: 0 } .item:hover .act { opacity: 1 }");
+  div({ class: "item" }, () => { span("Products"); div({ class: "sub" }, () => { a("/a", "Shoes"); }); }); // W266
+  div({ class: "item" }, () => { button("Products", go); div({ class: "tip" }, () => { a("/a", "Shoes"); }); });
+  div({ class: "item" }, () => { button("Delete", { class: "act", onclick: go }); }); // W266
+}
+export function Fields() {
+  label("City", { htmlFor: "city" });
+  input({ id: "city", type: "text", style: { border: "1px solid #dddddd", backgroundColor: "#ffffff" } }); // W267
+  input({ ariaLabel: "City", type: "text", style: { border: "1px solid #767676", backgroundColor: "#ffffff" } });
+  input({ ariaLabel: "City", type: "text", style: { border: "1px solid #dddddd", backgroundColor: "#ffffff", boxShadow: "0 0 0 1px #555" } });
+  input({ ariaLabel: "City", type: "text", style: { borderBottom: "2px solid #333333" } });
+  div({ style: { backgroundColor: "#222222" } }, () => { input({ ariaLabel: "City", type: "text", style: { border: "1px solid #eeeeee", backgroundColor: "#ffffff" } }); });
+  input({ ariaLabel: "City", type: "text" });
+}
+export function Links() {
+  p({ style: { color: "#333333" } }, () => { span("Read the "); a("/t", "terms", { style: { textDecoration: "none", color: "#1a5fb4" } }); }); // W268
+  p({ style: { color: "#333333" } }, () => { span("Read the "); a("/t", "terms", { style: { color: "#1a5fb4" } }); });
+  p({ style: { color: "#333333" } }, () => { span("Read the "); a("/t", "terms", { style: { textDecoration: "none", color: "#1a5fb4", fontWeight: "bold" } }); });
+  p({ style: { color: "#333333" } }, () => { a("/t", "terms", { style: { textDecoration: "none", color: "#1a5fb4" } }); });
+  nav(() => { ul(() => { li(() => { span("1. "); a("/t", "terms", { style: { textDecoration: "none", color: "#1a5fb4" } }); }); }); });
+}
+export function Sizes() {
+  h2("Sale", { style: { fontSize: "5vw" } }); // W269
+  h2("Sale", { style: { fontSize: "calc(1rem + 3vw)" } });
+  div({ style: { width: "900px" } }, () => { p("Wide"); }); // W270
+  div({ style: { minWidth: 600 } }, () => { p("Wide"); }); // W270
+  div({ style: { width: "900px", maxWidth: "100%" } }, () => { p("Narrows"); });
+  div({ style: { overflowX: "auto" } }, () => { div({ style: { width: "900px" } }, () => { a("/a", "Scrolls in its box"); }); });
+  div({ style: { display: "flex" } }, () => { div({ style: { width: "900px" } }, () => { p("Shrinks"); }); });
+  div({ style: { width: "300px" } }, () => { p("Narrow"); });
+  img({ src: "/a.png", alt: "A lake", style: { width: "900px" } });
+  style(".wide { width: 100% } @media (min-width: 900px) { .wide { width: 800px } }");
+  div({ class: "wide" }, () => { p("Only where there is room"); });
+}
+export function Cuts() {
+  p("A long paragraph that wraps when people raise the size or the spacing.", { style: { height: "20px", overflow: "hidden" } }); // W271
+  p("A long paragraph that wraps when people raise the size or the spacing.", { style: { minHeight: "20px", overflow: "hidden" } });
+  p("A long paragraph that ends in an ellipsis when there is no room for it.", { style: { height: "20px", overflow: "hidden", whiteSpace: "nowrap" } });
+  p("Short", { style: { height: "40px", overflow: "hidden" } });
+}
+export function Moves() {
+  style("@keyframes spin { to { rotate: 360deg } } @keyframes blink { 50% { opacity: 0 } } @keyframes soft { 50% { opacity: .95 } } .spin { animation: spin 2s linear infinite } .thrice { animation: spin 2s 3 } .fast { animation: blink .2s infinite } .calm { animation: soft .2s 9 } .held { animation: spin 2s infinite } .held:hover, .held:focus { animation-play-state: paused }");
+  p("News", { class: "spin" }); // W261
+  p("News", { class: "thrice" });
+  p("News", { class: "held", tabIndex: 0 });
+  p("Sale", { class: "fast" }); // W272
+  p("Sale", { class: "calm" });
+  div({ class: "spin" }, () => { svg({ ariaHidden: true }); });
+  div({ role: "status" }, () => { Show(open, () => { p("Loading", { class: "spin" }); }); });
+}
+export function Order() {
+  div({ style: { display: "flex", flexDirection: "row-reverse" } }, () => { button("Next", go); button("Back", go); }); // W273
+  div({ style: { display: "flex", flexDirection: "row-reverse" } }, () => { p("One thing"); button("Back", go); });
+  div({ style: { display: "flex" } }, () => { button("Next", { style: { order: 2 }, onclick: go }); button("Back", go); }); // W273
+  div({ style: { display: "flex" } }, () => { button("Back", { style: { order: 1 }, onclick: go }); button("Next", { style: { order: 2 }, onclick: go }); });
+}
+export function CoversNothing() {
+  div({ style: { position: "sticky", top: 0 } }, () => { p("A side bar, next to the text"); });
+  header(() => { p("Scrolls away"); });
+  a("/a", "Shoes");
+}
+export function Targets() {
+  button("×", { ariaLabel: "Close", style: { width: "16px", height: "16px" }, onclick: go }); // W275
+  button("×", { ariaLabel: "Close", style: { width: "24px", height: "24px" }, onclick: go });
+  button("×", { ariaLabel: "Close", style: { width: "16px", height: "16px", margin: "4px" }, onclick: go });
+  div({ style: { display: "flex", gap: "8px" } }, () => { button("1", { ariaLabel: "Page 1", style: { width: 16, height: 16 }, onclick: go }); button("2", { ariaLabel: "Page 2", style: { width: 16, height: 16 }, onclick: go }); });
+  label(() => { input({ type: "checkbox", style: { width: "16px", height: "16px" } }); span("I agree"); });
+  p(() => { span("See "); a("/t", "terms", { style: { height: "16px" } }); });
+}
+`,
   "limits.ts": `
 import { $, $e, Each, Match, Mut, Show, a, button, div, form, h2, img, input, label, li, onCleanup, option, p, progress, section, select, span, textarea, ul, video } from "fia";
 declare function save(): void;
@@ -2416,10 +2531,40 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W263: a field that leaves the page on focus or change", () => expect(found("W263")).toEqual(expected("W263")));
   test("W264: a password that can't be pasted or filled in", () => expect(found("W264")).toEqual(expected("W264")));
   test("W265: something shown on hover that people can't close or point at", () => expect(found("W265")).toEqual(expected("W265")));
+  test("W266: content only :hover shows", () => expect(found("W266")).toEqual(expected("W266")));
+  test("W267: a field whose edges can't be seen", () => expect(found("W267")).toEqual(expected("W267")));
+  test("W268: a link in a text that only its color tells apart", () => expect(found("W268")).toEqual(expected("W268")));
+  test("W269: text sized by the window alone", () => expect(found("W269")).toEqual(expected("W269")));
+  test("W270: a box wider than a small screen", () => expect(found("W270")).toEqual(expected("W270")));
+  test("W271: text that is cut off once it takes more room", () => expect(found("W271")).toEqual(expected("W271")));
+  test("W272: an animation that flashes", () => expect(found("W272")).toEqual(expected("W272")));
+  test("W273: controls that show in another order", () => expect(found("W273")).toEqual(expected("W273")));
+  test("W274: a bar over what has focus, in a project of its own, as it needs all the CSS of a page", async () => {
+    mkdirSync(join(dir, "bar"));
+    writeFileSync(join(dir, "bar.tsconfig.json"), JSON.stringify({ extends: "./tsconfig.json", include: ["bar/*.ts"] }));
+    const bars = async (css: string): Promise<string[]> => {
+      writeFileSync(join(dir, "bar/app.ts"), `import { a, body, h1, head, header, html, main, p, style, title } from "fia";
+html({ lang: "en" }, () => { head(() => { title("Shop"); style(${JSON.stringify(css)}); }); body(() => {
+  header({ class: "top" }, () => { a("/", "Home"); });
+  main(() => { h1("Shop"); p(() => { a("/terms", "Terms"); }); });
+}); });
+`);
+      const own = new API({ cwd: dir });
+      try {
+        return (await check({ api: own, SyntaxKind, project: join(dir, "bar.tsconfig.json") })).map((p) => p.code);
+      } finally {
+        await own.close();
+      }
+    };
+    const bar = ".top { position: sticky; top: 0; height: 4rem; background: #fff }";
+    expect(await bars(bar)).toEqual(["W274"]);
+    expect(await bars(`html { scroll-padding-top: 5rem } ${bar}`)).toEqual([]);
+  }, 30_000);
+  test("W275: something small to press", () => expect(found("W275")).toEqual(expected("W275")));
   test("W249: the words of a quick fix, left in place", () => expect(found("W249")).toEqual(expected("W249")));
   test("nothing else is reported: correct code passes", () => {
     const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
-      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250", "W251", "W252", "W215", "W253", "W254", "W255", "W256", "W257", "W258", "W259", "W260", "W261", "W262", "W263", "W264", "W265"];
+      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250", "W251", "W252", "W215", "W253", "W254", "W255", "W256", "W257", "W258", "W259", "W260", "W261", "W262", "W263", "W264", "W265", "W266", "W267", "W268", "W269", "W270", "W271", "W272", "W273", "W274", "W275"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);
@@ -2528,7 +2673,7 @@ describe("fia-analyzer on TypeScript 7.1, and checkFile() for editors", () => {
 });
 
 /** The codes with a fix: for at least one shape of the mistake, the source shows what to write. */
-const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248", "W250", "W251", "W252", "W253", "W254", "W261", "W264"];
+const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248", "W250", "W251", "W252", "W253", "W254", "W261", "W264", "W268"];
 const SECOND_FIXES: readonly CheckProblem["code"][] = ["W114", "W115", "W201", "W202", "W205", "W219", "W225", "W230", "W250", "W264"];
 
 describe("the changes fia-analyzer offers", () => {

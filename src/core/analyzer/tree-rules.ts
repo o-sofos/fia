@@ -23,6 +23,7 @@ import {
 } from "./nesting";
 import { accessibility } from "./a11y";
 import { fixesAtCall, fixesFor, writerOf, type CheckFix, type Hint } from "./fixes";
+import type { FileStyles } from "./cascade";
 import { events, layOut, leaks, listenersOf } from "./event-rules";
 import { singleKeys } from "./keyboard";
 import { alternatives, declKey, truthy, type FnNode, type Frame, type Interpreter, type RenderDetached, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
@@ -58,6 +59,8 @@ export interface Finding {
   readonly related?: readonly { readonly spot: Spot; readonly says: string }[];
   /** The message, given how to name an element: `Row() → tr()`. */
   readonly message: (name: (el: RenderElement) => string) => string;
+  /** The CSS rule it is about: other elements with the same mistake aren't reported in the same file. */
+  readonly once?: string;
 }
 
 /** A finding, placed in the file that is checked. */
@@ -147,7 +150,7 @@ export class TreeRules {
     const nodes = fn === undefined ? interpreter.renderModule(file) : interpreter.renderFunction(file, fn);
     const runs = new Set(interpreter.executed);
     for (const f of before) interpreter.executed.add(f);
-    const found = findings(nodes, fn === undefined, interpreter).filter((f) => this.options.strict || f.unproven !== true);
+    const found = findings(nodes, fn === undefined, interpreter, interpreter.styles.get(file.file.fileName)).filter((f) => this.options.strict || f.unproven !== true);
     return { file, fn, nodes, found, keys: Map.groupBy(found, findingKey), times: countCalls(nodes), runs };
   }
 
@@ -256,7 +259,10 @@ export class TreeRules {
         const group = finding.code === "W223" ? "W114" : finding.code;
         const place = `${group}:${declKey(file.file, node)}`;
         if (done.has(place)) continue;
-        done.add(place);
+        // A mistake in a CSS rule is one mistake, however many elements have it
+        const shared = finding.once !== undefined ? `${finding.code}: ${finding.once}` : place;
+        if (shared !== place && done.has(shared)) continue;
+        done.add(place).add(shared);
         const related = [
           ...(direct || node === at.call ? [] : [{ spot: { node: at.call.expression, file: at.file }, says: `${formatTag(at.tag)} is rendered here` }]),
           ...(finding.with !== undefined && finding.with !== at && finding.with.call !== node ? [{ spot: { node: finding.with.call.expression, file: finding.with.file }, says: `${formatTag(finding.with.tag)} is rendered here` }] : []),
@@ -330,7 +336,7 @@ function headingLevel(el: RenderElement): number | undefined {
 // =============================================================================
 
 /** Every finding in a tree, in document order. `atTop`: it is what a module's top level renders. */
-export function findings(nodes: readonly RenderNode[], atTop: boolean, interpreter: Interpreter): Finding[] {
+export function findings(nodes: readonly RenderNode[], atTop: boolean, interpreter: Interpreter, styles?: FileStyles): Finding[] {
   const found: Finding[] = [];
   headScopes(nodes, atTop, found);
   orphans(nodes, found);
@@ -346,7 +352,7 @@ export function findings(nodes: readonly RenderNode[], atTop: boolean, interpret
     places = layOut(nodes);
   }
   events(places, interpreter, found);
-  accessibility(places, interpreter, found);
+  accessibility(places, interpreter, found, styles);
   return found;
 }
 

@@ -4,6 +4,7 @@
  * recorded so a test can drive `activate()` as VS Code would and assert what
  * the user would see.
  */
+import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 type Listener<T> = (event: T) => unknown;
@@ -244,6 +245,7 @@ export function fakeVscode(state: () => FakeState): Record<string, unknown> {
         get: (key: string, fallback?: unknown) => state().settings.get(`${section}.${key}`) ?? fallback,
       }),
       asRelativePath: (uri: Uri) => uri.fsPath,
+      fs: { readFile: (uri: Uri): Promise<Uint8Array> => readFile(uri.fsPath) },
       onDidOpenTextDocument: (l: Listener<TextDocument>) => state().open.event(l),
       onDidChangeTextDocument: (l: Listener<{ document: TextDocument; contentChanges: readonly unknown[] }>) => state().change.event(l),
       onDidSaveTextDocument: (l: Listener<TextDocument>) => state().save.event(l),

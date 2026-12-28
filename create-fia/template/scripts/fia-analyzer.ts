@@ -4,14 +4,18 @@
 // the first value forever (W104). Each problem prints file:line:column, the
 // fix and a link: https://o-sofos.github.io/fia/#/errors
 //
+// readFile lets it read the CSS the app imports, for contrast, focus outlines
+// and sizes.
+//
 // It uses TypeScript 7's compiler API, which is still marked unstable: keep
 // typescript on the 7.0 line (package.json pins ~7.0) until Fia moves.
+import { readFile } from "node:fs/promises";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { check, formatProblem } from "@fia/core/analyzer";
 
 const api = new API({ cwd: process.cwd() });
-const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
+const problems = await check({ api, SyntaxKind, project: "tsconfig.json", readFile: (file) => readFile(file, "utf8") });
 await api.close();
 
 for (const problem of problems) console.error(formatProblem(problem, process.cwd()));

@@ -236,7 +236,11 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W259](../errors.md#w259), [W260](../errors.md#w260), [W261](../errors.md#w261) | Tab that doesn't leave an element, a timer that leaves the page or takes a control away, something that moves and can't be paused |
 | [W262](../errors.md#w262), [W263](../errors.md#w263) | a gesture for two fingers only, a field that leaves the page or sends the form on focus or change |
 | [W264](../errors.md#w264), [W265](../errors.md#w265) | a password that can't be pasted or filled in, something shown on hover that Escape doesn't close |
-| [W222](../errors.md#w222), [W224](../errors.md#w224) | a style in the source that removes the focus outline, or makes text unreadable |
+| [W222](../errors.md#w222), [W224](../errors.md#w224) | CSS that removes the focus outline, or makes text unreadable |
+| [W266](../errors.md#w266), [W273](../errors.md#w273), [W274](../errors.md#w274) | content only `:hover` shows, controls shown in another order than Tab goes through them, a bar over what has focus |
+| [W267](../errors.md#w267), [W268](../errors.md#w268), [W275](../errors.md#w275) | a field whose edges can't be seen, a link in a text that only its color tells apart, something too small to press |
+| [W269](../errors.md#w269), [W270](../errors.md#w270), [W271](../errors.md#w271) | text that zooming doesn't make larger, a box wider than a small screen, text that is cut off |
+| [W272](../errors.md#w272) | an animation that flashes |
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
@@ -365,7 +369,7 @@ The same analysis finds actions that need a hover ([W244](../errors.md#w244)), a
 
 ### Colours and focus {#colours}
 
-Colours and focus outlines mostly live in CSS files, which the check doesn't read. There it reports only what the source itself proves wrong, and the [audit](accessibility.md) checks the rest in the rendered page.
+Colours, sizes and focus outlines mostly live in CSS. The check reads your `style` props, your `style()` rules, and the CSS files your app imports (`import "./style.css"`) or links to with a relative path, when `check()` is given `readFile`. It works out what applies to each element: which rule wins, nesting, `@layer`, `@media`, custom properties and dark mode. An element with a class none of that CSS mentions, as with Tailwind, is left to the [audit](accessibility.md), which looks at the rendered page.
 
 ### Code that works but is slow {#fia-check-performance}
 
@@ -382,17 +386,23 @@ Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the
 
 ```ts nocheck
 // scripts/fia-analyzer.ts: run with `bun scripts/fia-analyzer.ts` after `tsc --noEmit`
+import { readFile } from "node:fs/promises";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { check, formatProblem } from "@fia/core/analyzer";
 
 const api = new API({ cwd: process.cwd() });
-const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
+const problems = await check({
+  api, SyntaxKind, project: "tsconfig.json",
+  readFile: (file) => readFile(file, "utf8"), // the CSS files your app imports
+});
 await api.close();
 
 for (const problem of problems) console.error(formatProblem(problem, process.cwd()));
 if (problems.length > 0) process.exit(1);
 ```
+
+A script from before `readFile` keeps working, and doesn't check CSS files until you add that line.
 
 Before 0.15 the import was `@fia/core/check`. That name still works, with the same exports, but new code should use `@fia/core/analyzer`.
 

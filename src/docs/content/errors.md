@@ -67,9 +67,9 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W219](#w219) | `fia-analyzer` | Runs each handler for every element its event can start on. The audit reports elements built by hand. |
 | [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. |
 | [W221](#w221) | `fia-analyzer` | Through components and `aria-activedescendant`. |
-| [W222](#w222) | `fia-analyzer` | For a rule in `style()`. The audit reads CSS files. |
+| [W222](#w222) | `fia-analyzer` | For CSS in `style`, `style()` and the CSS files your app imports. |
 | [W223](#w223) | `fia-analyzer` | Including through components. |
-| [W224](#w224) | `fia-analyzer` | For colours in one element's `style`. The audit reads CSS files. |
+| [W224](#w224) | `fia-analyzer` | For colours in `style`, `style()` and the CSS files your app imports, in light and dark mode. |
 | [W225](#w225) | `fia-analyzer` |  |
 | [W226](#w226) | Compiler | `autoplay` requires `muted`. |
 | [W227](#w227) | `fia-analyzer` | The audit reports a page with its own HTML file. |
@@ -97,7 +97,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W249](#w249) | `fia-analyzer` | For the exact words Fia's quick fixes write. |
 | [W250](#w250) | `fia-analyzer` | When the source has a `body()` with a `main()` in it, for content that is certainly outside. The audit reports the rest. |
 | [W251](#w251) | `fia-analyzer` | In a link, a button or a figure. |
-| [W252](#w252) | `fia-analyzer` | For a height and an `overflow` in the element's own `style`. The audit measures the page, whatever its CSS. |
+| [W252](#w252) | `fia-analyzer` | For a height and an `overflow` in `style`, `style()` or a CSS file. The audit measures the page. |
 | [W253](#w253) | `fia-analyzer` | For a click that turns one signal or store property on and off. A name that changes with it counts as saying so. |
 | [W254](#w254) | `fia-analyzer` | The audit reports `required`, `disabled` and `readOnly` with an ARIA twin that says no. |
 | [W255](#w255) | `fia-analyzer` | For a control in a `Show` or `Match`, or with `hidden`, when nothing in its component moves focus. |
@@ -106,11 +106,21 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W258](#w258) | `fia-analyzer` | For messages that are only text, after a submit, a timer or something awaited. |
 | [W259](#w259) | `fia-analyzer` | For a handler that stops Tab every time, when it doesn't look at Shift and nothing handles Escape. |
 | [W260](#w260) | `fia-analyzer` | For a delay written in the source, when nothing can stop the timer. A message that is only text isn't reported. |
-| [W261](#w261) | `fia-analyzer` | For an interval of 30 seconds or less that makes the next value from the last one, and a `video` with `autoplay` and `loop`. A clock and a countdown aren't reported. |
+| [W261](#w261) | `fia-analyzer` | For an interval of 30 seconds or less that makes the next value from the last one, a `video` with `autoplay` and `loop`, and a CSS animation of something with text that never ends. A clock and a countdown aren't reported. |
 | [W262](#w262) | `fia-analyzer` | When one finger does nothing in the handler, and no button or key makes the same change. |
 | [W263](#w263) | `fia-analyzer` | For `location`, `history`, `window.open()`, and forms no handler keeps on the page. A field with `ariaDescribedBy` isn't reported: it may say so. |
 | [W264](#w264) | `fia-analyzer` | The audit reports `autocomplete: "off"` on a password. |
 | [W265](#w265) | `fia-analyzer` | For a tooltip, menu, dialog or list, or something with `position: "absolute"` or `"fixed"` in its own `style`. |
+| [W266](#w266) | `fia-analyzer` | For `display`, `visibility` and `opacity`, when no rule for focus, and no class or state, shows it too. |
+| [W267](#w267) | `fia-analyzer` | For a border on all sides, from `style`, `style()` or a CSS file. A shadow, an outline or a border on one side isn't judged. |
+| [W268](#w268) | `fia-analyzer` | For a link in a paragraph, list item, table cell or the like, when nothing else about it differs. The audit reports the rest. |
+| [W269](#w269) | `fia-analyzer` | For a `font-size` with no unit but the window's (`vw`, `vh`, `vmin`…). |
+| [W270](#w270) | `fia-analyzer` | For a `width` or `min-width` in fixed units, outside boxes that scroll, rows that shrink it, tables and media. |
+| [W271](#w271) | `fia-analyzer` | For text written in the source, by an estimate of the room it takes. One line with `white-space: nowrap` isn't reported. |
+| [W272](#w272) | `fia-analyzer` | For keyframes that change `opacity`, `visibility`, `color` or `background-color`. |
+| [W273](#w273) | `fia-analyzer` | For `flex-direction: *-reverse` and `order`, when two or more children have controls. |
+| [W274](#w274) | `fia-analyzer` | For a `header`, a `footer`, or a bar as wide as the page, when nothing in the project sets `scroll-padding` or `scroll-margin`. |
+| [W275](#w275) | `fia-analyzer` | For a `width` or `height` in fixed units, without the margin or gap that makes up for it. The audit measures the page. |
 | [P301](#p301) | `fia-analyzer` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported. |
 
@@ -1048,7 +1058,7 @@ div({
 
 ### W222
 
-**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. An inline `outline: none` passes when a stylesheet's `:focus` or `:focus-visible` rule for that element shows focus another way (a shadow, border or background); a border that is always there doesn't count. For `outline: "none"` in a `style` prop, `fia-analyzer` reads the `style()` rules in your source but not your CSS files. It says nothing about text fields, where the caret shows focus. Keep the outline, or style a clear indicator for `:focus-visible`:
+**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. An inline `outline: none` passes when a stylesheet's `:focus` or `:focus-visible` rule for that element shows focus another way (a shadow, border or background); a border that is always there doesn't count. `fia-analyzer` compares how each control looks with focus and without, in your `style` props, your `style()` rules and the CSS files your app imports. It says nothing about text fields, where the caret shows focus. Keep the outline, or style a clear indicator for `:focus-visible`:
 
 ```css
 button:focus-visible {
@@ -1073,7 +1083,7 @@ div(() => {
 
 **Text doesn't contrast enough with its background** (WCAG 1.4.3). AA needs 4.5:1 for normal text and 3:1 for large text (24px, or 18.66px bold); with `level: "AAA"` the audit holds you to 7:1 and 4.5:1 (WCAG 1.4.6). The message gives the measured ratio and both colours. Darken the text, or lighten what is behind it.
 
-`fia-analyzer` reports the colours it can read in the source: a `color` with a `backgroundColor` or `background` on the same element or on one around it, and each colour a `$(() => ...)` can give. It holds text to 4.5:1 when its `fontSize` in pixels shows it is small, and to 3:1 when it can't tell.
+`fia-analyzer` works out both colours from your `style` props, your `style()` rules and the CSS files your app imports: which rule wins, custom properties, what an element takes from those around it, light and dark mode, and the colours under the pointer. A placeholder counts as text. It holds text to 4.5:1 when its size is known to be small, and to 3:1 when it can't tell. When a colour can't be known (a class no stylesheet here mentions, a picture behind the text), it says nothing, and the audit measures the page.
 
 ```ts
 p("Updated today", { style: { color: "#595959", backgroundColor: "#ffffff" } }); // 7:1
@@ -1572,6 +1582,8 @@ p($(() => `Slide ${slide.value + 1} of 3`));
 
 A `video()` that starts by itself and loops needs `controls: true`, or a button that calls `pause()`.
 
+The same goes for a CSS animation of text that never ends. Give it a number of times to run, turn it off under `@media (prefers-reduced-motion: reduce)`, or let a button set `animation-play-state: paused`.
+
 ### W262
 
 **Only two fingers can do it** (WCAG 2.5.1). A pinch or a two-finger turn is impossible with a mouse, a head pointer or one finger. Keep the gesture, and add buttons that make the same change:
@@ -1632,3 +1644,118 @@ div({ onmouseenter: show, onmouseleave: hide }, () => {
 ```
 
 With `popover: "auto"`, the browser closes it on Escape.
+
+### W266
+
+**Only a pointer shows this** (WCAG 2.1.1). A menu or a row of buttons that appears on `:hover` isn't there for people who use a keyboard, a screen reader or a touch screen. With `opacity: 0` it is worse: Tab gets to buttons nobody sees. Show it on focus too:
+
+```css
+.menu:hover .links,
+.menu:focus-within .links { display: block; }
+```
+
+Something in or around it must take focus for `:focus-within` to work. A button with `ariaExpanded` that opens the menu works for everyone, on touch screens too:
+
+```ts
+const open = $(Mut(false));
+button("Products", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
+ul({ hidden: $(() => !open.value) }, () => { li(() => a("/shoes", "Shoes")); });
+```
+
+### W267
+
+**People can't see where a field is** (WCAG 1.4.11). A pale border on a pale background leaves nothing to aim at. The border must have 3:1 against what is inside or around it, or the field's own background must have that against the page. On white, `#949494` is the lightest gray that does.
+
+```ts
+label("City", { htmlFor: "city" });
+input({ id: "city", type: "text", style: { border: "1px solid #767676", backgroundColor: "#ffffff" } });
+```
+
+A border only at the bottom is fine when it has the contrast, and so is a shadow. Disabled fields are exempt.
+
+### W268
+
+**Only its color tells a link from the text around it** (WCAG 1.4.1). About one man in twelve doesn't see colors well, and in bright sun nobody does. Keep the underline that browsers draw:
+
+```ts
+p(() => {
+  span("By signing up you agree to the ");
+  a("/terms", "terms", { style: { color: "#1a5fb4" } }); // underlined
+});
+```
+
+Without one, the link's color must have 3:1 against the text's, and the underline must come back on `:hover` and `:focus-visible`. A bold link or one with a border passes, and links in a `nav` aren't checked: their place says what they are.
+
+### W269
+
+**Zooming in doesn't make this text larger** (WCAG 1.4.4). A size such as `4vw` depends on the window alone, and zooming doesn't change the window. Add a part that grows with the text size:
+
+```css
+h1 { font-size: calc(1rem + 3vw); }
+h2 { font-size: clamp(1.25rem, 1rem + 2vw, 2.5rem); }
+```
+
+### W270
+
+**This is wider than a small screen** (WCAG 1.4.10). At 400% zoom a page is 320 pixels wide, as on a small phone. A fixed width beyond that makes people scroll sideways and back for every line they read. Set the most it may be, not what it is:
+
+```ts
+div({ style: { maxWidth: "900px" } }, () => { p("Takes the room there is, up to 900 pixels."); });
+```
+
+Or set the width only where there is room for it, in `@media (min-width: 900px)`. Tables, pictures and code may be wider: put them in a box of their own with `overflow-x: auto`.
+
+### W271
+
+**Text is cut off when it takes more room** (WCAG 1.4.12). People set wider letter, word and line spacing to be able to read, and on a small screen text takes more lines. With a fixed height and `overflow: hidden`, what doesn't fit is gone. Give it a `min-height` instead, and let it grow:
+
+```ts
+p("Orders placed before noon are sent the same day.", { style: { minHeight: "3rem" } });
+```
+
+`fia-analyzer` estimates the room the text needs at 320 pixels with that spacing. One line that ends in an ellipsis isn't reported: make sure the whole text is somewhere people can get to.
+
+### W272
+
+**This flashes more than three times a second** (WCAG 2.3.1). Flashing light can cause seizures in people with photosensitive epilepsy, and it takes only a moment. `prefers-reduced-motion` is no excuse here, as people can be hurt before they set it. Fade slowly, or change once:
+
+```css
+.sale { animation: glow 3s 3; }
+@keyframes glow { 50% { background: #fff3c4; } }
+```
+
+### W273
+
+**Tab goes through these controls in another order than people see** (WCAG 2.4.3). `flex-direction: row-reverse` and `order` move things on the screen only. Tab and screen readers keep to the source, so focus jumps right, then left, then right again. Write them in the order people see:
+
+```ts
+declare function back(): void; // @hide
+declare function next(): void; // @hide
+div({ style: { display: "flex", justifyContent: "end", gap: "0.5rem" } }, () => {
+  button("Back", back);
+  button("Next", next);
+});
+```
+
+### W274
+
+**A bar covers what has focus** (WCAG 2.4.11). When people Tab back up a page, the browser scrolls just far enough to show the control, and a `header` with `position: sticky` or `fixed` is then on top of it. Tell the browser how much room the bar takes:
+
+```css
+html { scroll-padding-top: 5rem; }
+```
+
+For a bar at the bottom, set `scroll-padding-bottom`.
+
+### W275
+
+**This is too small to press** (WCAG 2.5.8). People with shaking hands, large fingers or a bumpy ride miss a target of 16 pixels. Make it at least 24 by 24. Padding counts, so an icon can stay small:
+
+```ts
+declare function close(): void; // @hide
+button({ ariaLabel: "Close", style: { padding: "0.5rem" }, onclick: close }, () => {
+  svg({ ariaHidden: true, width: 16, height: 16 });
+});
+```
+
+A smaller one passes when it has enough room around it: a circle of 24 pixels on its middle must not touch another target. Links in a line of text are exempt, and so is a checkbox in a `label`, which people can press as well.

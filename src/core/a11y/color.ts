@@ -60,7 +60,8 @@ export function blend(top: RGBA, bottom: RGBA): RGBA {
   return [c(0), c(1), c(2), a];
 }
 
-function luminance(c: RGBA): number {
+/** How light an opaque colour is, 0 to 1. */
+export function luminance(c: RGBA): number {
   const ch = (v: number): number => {
     const s = v / 255;
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;

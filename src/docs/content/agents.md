@@ -139,6 +139,14 @@ is the click handler — use `button(props, () => ...)` for child elements.
   from `onfocus` or `onchange` (`W263`). A pinch has buttons too (`W262`).
   Passwords can be pasted and have `autocomplete: "current-password"` or
   `"new-password"` (`W264`). Escape closes what hovering shows (`W265`).
+- Let everyone see and reach it. Text has a contrast of 4.5:1, in dark mode too
+  (`W224`), and the edges of a field 3:1 (`W267`). Keep the focus outline
+  (`W222`) and the underline of links in text (`W268`). What `:hover` shows,
+  `:focus-within` shows too (`W266`). Anything to press is 24 by 24 pixels or
+  more (`W275`). Size text in `rem`, not `vw` alone (`W269`), and boxes with
+  `max-width` and `min-height`, not fixed sizes (`W270`, `W271`). Don't reorder
+  controls with `row-reverse` or `order` (`W273`). With a sticky header, set
+  `scroll-padding-top` (`W274`). Nothing flashes (`W272`).
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).

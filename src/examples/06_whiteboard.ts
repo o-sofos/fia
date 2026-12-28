@@ -84,7 +84,7 @@ export default function Whiteboard() {
                 style: {
                     padding: "0.5rem 1rem",
                     background: "#fff0f0",
-                    color: "#d93025",
+                    color: "#c5221f",
                     border: "1px solid #ffaeb0",
                     borderRadius: "6px",
                     fontWeight: "500",

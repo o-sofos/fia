@@ -9,25 +9,18 @@
 
 import {
   ARIA_ATTRS, DEPRECATED_ROLES, GROUPS, LABELABLE, LANDMARKS, LANG, NOT_READ, ROLES, SHOWS_ITSELF, STANDS_ALONE, WIDGET_ROLES,
-  allowedRoles, blocksZoom, cantBeNamed, contextOf, drawsNoOutline, goesNowhere, isCaptions, isSkipLink, isTransparent, ownsOf, refreshDelay, refuses, supports, targetInPage, validAutofill, type ReadAttr,
+  allowedRoles, blocksZoom, cantBeNamed, contextOf, goesNowhere, isCaptions, isSkipLink, isTransparent, ownsOf, refreshDelay, refuses, supports, targetInPage, validAutofill, type ReadAttr,
 } from "../a11y/aria-data";
-import { blend, hex, parseColor, ratio, type RGBA } from "../a11y/color";
 import { focusable, present, type Place } from "./event-rules";
 import { fixed, hidden, rolesOf, type Names } from "./names";
 import { alternatives, type Frame, type Interpreter, type RenderElement, type RenderNode, type RenderOpaque, type Value } from "./render-tree";
-import { current, matches, parseSelector } from "./selectors";
+import { current } from "./selectors";
 import { FILLER, type Hint } from "./fixes";
 import type { Finding } from "./tree-rules";
 
 /** Attributes that hold the ids of other elements. */
 const REFERENCES = ["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "aria-flowto", "aria-details", "aria-errormessage", "aria-activedescendant"];
 
-/** Elements that take the color of the text around them, and show the background of what is behind them. */
-const SEE_THROUGH = new Set(["article", "aside", "b", "blockquote", "body", "dd", "div", "dl", "dt", "em", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "i", "label", "li", "main", "nav", "ol", "p", "section", "small", "span", "strong", "ul"]);
-/** Inputs that show a caret when they have focus, with or without an outline. */
-const NO_CARET = new Set(["button", "checkbox", "color", "file", "image", "radio", "range", "reset", "submit"]);
-/** What a rule for `:focus` can show instead of an outline. */
-const SHOWS_FOCUS = /(?:^|[;\s])(?:box-shadow|border|border-color|border-style|background|background-color|text-decoration)\s*:/;
 
 const isTag = (el: RenderElement, ...tags: readonly string[]): boolean => tags.some((t) => el.tag === `html:${t}`);
 const isHtml = (el: RenderElement): boolean => el.tag.startsWith("html:");
@@ -88,8 +81,6 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
   const complete = places.every((p) => p.known);
   /** Whether the app reads the part of the address after `#` itself, so `#about` may be a route. */
   let routes: boolean | undefined;
-  /** What the `:focus` rules of the `style()` elements here apply to, for those that show focus some way. */
-  let focusRules: readonly string[] | undefined;
   const live = places.filter((p) => !p.ancestors.some((a) => a.tag === "html:template"));
   const seen = live.filter((p) => hidden(p.el) !== true && !p.ancestors.some((a) => hidden(a) === true));
   const fromCaller = (el: RenderElement, attribute: string): boolean => {
@@ -131,10 +122,6 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
     table(place);
     media(place);
     language(place.el);
-    colors(place.el);
-    contrast(place);
-    outline(place);
-    scrolls(place);
   }
   landmarks();
   ids();
@@ -349,110 +336,6 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
     }
   }
 
-  /** W222: rules in `style()` that hide focus. Most are in CSS files, which the audit checks. */
-  function colors(el: RenderElement): void {
-    const css = isTag(el, "style") ? current(el.text?.value ?? { k: "?" }) : undefined;
-    if (css?.k === "lit" && typeof css.v === "string") {
-      for (const [, selector, body] of css.v.matchAll(/([^{}]*:focus(?!-within)[^{}]*)\{([^{}]*)\}/g)) {
-        if (/:not\(:focus-visible\)/.test(selector!) || !/(?:^|[;\s])outline(?:-style|-width)?\s*:\s*(?:none|0(?:px)?)\s*(?:;|!|$)/.test(body!)) continue;
-        if (SHOWS_FOCUS.test(body!)) continue;
-        add("W222", el, () => `The rule "${selector!.trim().replace(/\s+/g, " ")}" removes the focus outline and puts nothing in its place, so people who use a keyboard can't see where they are. Keep the outline, or give :focus-visible another one. (WCAG 2.4.7)`);
-        break;
-      }
-    }
-  }
-
-  /** The `style` an element is given, by property: undefined when the source doesn't show it, or it isn't an object. */
-  function styleOf(el: RenderElement): ReadonlyMap<string, { readonly value: Value }> | undefined {
-    const style = el.attrs.get("style")?.value;
-    if (style === undefined) return el.open || el.escaped ? undefined : new Map();
-    return style.k === "obj" && !style.open && !el.escaped ? style.props : undefined;
-  }
-
-  /** What a CSS property of an element may be, as text; an unknown part reads as "". */
-  function written(style: ReadonlyMap<string, { readonly value: Value }>, name: string): readonly string[] {
-    const p = style.get(name);
-    return p === undefined ? [] : alternatives(current(p.value)).map((a) => (a.k === "lit" && (typeof a.v === "string" || typeof a.v === "number") ? String(a.v) : ""));
-  }
-
-  /**
-   * The colors an element's text or background may be: its own, or those of
-   * the nearest element around it with one, when nothing in between says it
-   * changes them. `from`: the element that has them.
-   */
-  function colorsOf(place: Place, names: readonly string[]): { readonly from: RenderElement; readonly each: readonly (RGBA | undefined)[] } | undefined {
-    for (const el of [place.el, ...place.ancestors]) {
-      const style = styleOf(el);
-      if (style === undefined || ["opacity", "filter", "mixBlendMode", "backgroundImage"].some((n) => style.has(n))) return undefined;
-      const name = names.find((n) => style.has(n));
-      if (name !== undefined) return { from: el, each: written(style, name).map(parseColor) };
-      // Its own colors may come from the browser, or from CSS for its class
-      if (!isHtml(el) || !SEE_THROUGH.has(tagOf(el)) || el.attrs.has("class") || el.attrs.has("id")) return undefined;
-      if (names.includes("backgroundColor") && written(style, "position").some((p) => p !== "static" && p !== "relative")) return undefined;
-    }
-    return undefined;
-  }
-
-  /** W224: text the source itself shows is hard to read. Most colors are in CSS files, which the audit checks. */
-  function contrast(place: Place): void {
-    const { el } = place;
-    if (!isHtml(el) || !(says(el.text?.value) || says(el.attrs.get("textcontent")?.value)) || present(el, "disabled") !== false) return;
-    const own = styleOf(el);
-    const text = colorsOf(place, ["color"]);
-    const behind = colorsOf(place, ["backgroundColor", "background"]);
-    // Two colors that both change may never meet
-    if (own === undefined || text === undefined || behind === undefined || (text.each.length > 1 && behind.each.length > 1)) return;
-    const size = written(own, "fontSize").map((s) => Number(/^([\d.]+)(?:px)?$/.exec(s)?.[1] ?? Number.NaN));
-    const weight = written(own, "fontWeight").map((w) => (w === "normal" ? 400 : Number(w)));
-    // Large text needs 3:1, and its size may come from CSS
-    const small = size.length > 0 && size.every((s) => s < 18.66 || (s < 24 && weight.length > 0 && weight.every((w) => w < 700)));
-    const min = small ? 4.5 : 3;
-    let worst: { readonly r: number; readonly top: RGBA; readonly under: RGBA } | undefined;
-    for (const top of text.each) for (const under of behind.each) {
-      if (top === undefined || under === undefined || under[3] < 1) continue;
-      const shown = blend(top, under);
-      const r = ratio(shown, under);
-      if (r < min && (worst === undefined || r < worst.r)) worst = { r, top: shown, under };
-    }
-    if (worst === undefined) return;
-    const { r, top, under } = worst;
-    const other = behind.from !== el ? behind.from : text.from !== el ? text.from : undefined;
-    const times = text.each.length > 1 || behind.each.length > 1 ? " at times" : "";
-    add("W224", el, (say) => `${say(el)} shows ${hex(top)} on ${hex(under)}${times}${other === undefined ? "" : `, the ${other === behind.from ? "background" : "color"} of ${say(other)}`}, a contrast of ${r.toFixed(2)}:1. Text needs at least 4.5:1, or 3:1 when it is large. Darken the text or lighten the background, or the reverse. (WCAG 1.4.3)`, {
-      with: other, unproven: other !== undefined, hints: text.from === el && text.each.length === 1 ? [{ kind: "color", value: readable(top, under) }] : [],
-    });
-  }
-
-  /** W222: a control whose own `style` hides the focus outline. */
-  function outline(place: Place): void {
-    const { el } = place;
-    if (!isHtml(el) || focusable(el) !== true || fixed(el, "tabindex")?.startsWith("-") === true) return;
-    if (isTag(el, "textarea") || (isTag(el, "input") && !NO_CARET.has(fixed(el, "type")?.toLowerCase() ?? "text"))) return; // the caret shows it
-    const style = styleOf(el);
-    if (style === undefined) return;
-    const name = ["outline", "outlineStyle", "outlineWidth"].find((n) => { const each = written(style, n); return each.length > 0 && each.every(drawsNoOutline); });
-    if (name === undefined || style.has("boxShadow") || ["onfocus", "onfocusin"].some((h) => el.attrs.has(h)) || el.native.length > 0) return;
-    focusRules ??= live.flatMap((p) => {
-      const css = isTag(p.el, "style") ? current(p.el.text?.value ?? { k: "?" }) : undefined;
-      if (css?.k !== "lit" || typeof css.v !== "string") return [];
-      return [...css.v.matchAll(/([^{}]*:focus(?!-within)[^{}]*)\{([^{}]*)\}/g)].filter(([, , body]) => SHOWS_FOCUS.test(body!)).map(([, selector]) => selector!.replace(/:focus(?:-visible)?/g, "").trim() || "*");
-    });
-    if (focusRules.some((s) => { const selector = parseSelector(s); return selector === undefined || matches(el, place.ancestors, selector, place.onPage) !== false; })) return;
-    const value = JSON.stringify(written(style, name)[0]);
-    add("W222", el, (say) => `${say(el)} has ${name}: ${value} in its style, which also beats the outline a :focus-visible rule in your CSS gives it, so people who use a keyboard may not see where they are. Remove it, or hide the outline in CSS and give :focus-visible another one. (WCAG 2.4.7)`, { unproven: true, hints: [{ kind: "unstyle", property: name }] });
-  }
-
-  /** W252: a box that scrolls, with nothing in it a keyboard can get to. */
-  function scrolls(place: Place): void {
-    const { el } = place;
-    if (!isHtml(el) || isTag(el, "body", "html", "textarea", "select", "iframe") || focusable(el) !== false || !place.known) return;
-    const style = styleOf(el);
-    if (style === undefined || !["overflow", "overflowY"].some((n) => { const each = written(style, n); return each.length > 0 && each.every((v) => /\b(?:auto|scroll)$/.test(v)); })) return;
-    if (!["height", "maxHeight", "blockSize", "maxBlockSize"].some((n) => written(style, n).some((v) => v !== "" && v !== "auto" && v !== "none"))) return;
-    if (place.inside.some((p) => focusable(p.el) !== false) || !(place.inside.length > 0 || says(el.text?.value) || says(el.attrs.get("textcontent")?.value))) return;
-    add("W252", el, (say) => `Can't prove that a keyboard can scroll ${say(el)}: nothing in it takes focus, and not every browser lets people get to a box that scrolls. Let it take focus and give it a name: tabIndex: 0, role: "group", ariaLabel: "Order history". (WCAG 2.1.1)`, { unproven: true });
-  }
-
   /** The landmark an element always is; undefined when it isn't one for certain. */
   function landmark(place: Place): string | undefined {
     const { el } = place;
@@ -659,17 +542,6 @@ export function structure(places: readonly Place[], names: Names, interpreter: I
 }
 
 const mayBe = (v: Value | undefined, text: string): boolean => v !== undefined && alternatives(current(v)).some((a) => a.k === "lit" && a.v === text);
-
-/** A color as close to `top` as stands out on `under` by 4.5:1. */
-function readable(top: RGBA, under: RGBA): string {
-  // On a color in the middle only one of black and white is far enough
-  const end: RGBA = ratio([0, 0, 0, 1], under) >= ratio([255, 255, 255, 1], under) ? [0, 0, 0, 1] : [255, 255, 255, 1];
-  for (let step = 1; step < 20; step++) {
-    const mixed = blend([end[0], end[1], end[2], step / 20], top);
-    if (ratio(mixed, under) >= 4.6) return hex(mixed);
-  }
-  return hex(end);
-}
 
 /** The `autocomplete` token an input's type suggests. */
 function autofillFor(type: string | undefined): Hint {

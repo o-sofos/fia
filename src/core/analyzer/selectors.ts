@@ -5,17 +5,17 @@
 
 import { truthy, type RenderElement, type Value } from "./render-tree";
 
-interface AttributeTest { readonly name: string; readonly op: string; readonly value: string | undefined }
-interface Compound {
+export interface AttributeTest { readonly name: string; readonly op: string; readonly value: string | undefined }
+export interface Compound {
   readonly tag: string | undefined;
   readonly id: string | undefined;
   readonly classes: readonly string[];
   readonly attributes: readonly AttributeTest[];
-  /** Has a part that isn't read here (a pseudo-class), so a match is never certain. */
-  readonly partial: boolean;
+  /** Its pseudo-classes and pseudo-elements, as written: a match isn't certain unless a {@link PseudoTest} answers them. */
+  readonly pseudos: readonly string[];
 }
 /** One selector of a list: compounds from right to left, each with the combinator on its left. */
-interface Complex { readonly compounds: readonly { readonly compound: Compound; readonly combinator: string | undefined }[] }
+export interface Complex { readonly compounds: readonly { readonly compound: Compound; readonly combinator: string | undefined }[] }
 
 /** A parsed selector list. */
 export interface Selector { readonly text: string; readonly list: readonly Complex[] }
@@ -35,7 +35,7 @@ export function parseSelector(text: string): Selector | undefined {
     let id: string | undefined;
     const classes: string[] = [];
     const attributes: AttributeTest[] = [];
-    let partial = false;
+    const pseudos: string[] = [];
     let parts = 0;
     for (let m = PART.exec(rest); m !== null; m = PART.exec(rest)) {
       if (m[2] !== undefined) {
@@ -44,12 +44,12 @@ export function parseSelector(text: string): Selector | undefined {
       } else if (m[3] !== undefined) id = m[3];
       else if (m[4] !== undefined) classes.push(m[4]);
       else if (m[5] !== undefined) attributes.push({ name: m[5].toLowerCase(), op: m[6] ?? "", value: m[7] ?? m[8] ?? m[9] });
-      else if (m[10] !== undefined) partial = true;
+      else if (m[10] !== undefined) pseudos.push(m[10]);
       parts++;
       rest = rest.slice(m[0].length);
     }
     if (parts === 0) return undefined;
-    compounds.unshift({ compound: { tag, id, classes, attributes, partial }, combinator });
+    compounds.unshift({ compound: { tag, id, classes, attributes, pseudos }, combinator });
     const next = /^\s*([,>+~]|\s)\s*/.exec(rest);
     if (next === null) {
       if (rest !== "") return undefined;
@@ -71,9 +71,11 @@ export function parseSelector(text: string): Selector | undefined {
 }
 
 /** Yes, no, or undefined when the source doesn't say. */
-type Certainty = boolean | undefined;
-const all = (tests: readonly Certainty[]): Certainty => (tests.includes(false) ? false : tests.includes(undefined) ? undefined : true);
-const anyOf = (tests: readonly Certainty[]): Certainty => (tests.includes(true) ? true : tests.includes(undefined) ? undefined : false);
+export type Certainty = boolean | undefined;
+/** Answers a pseudo-class (`:hover`, `:not(.a)`) for an element; `around` are the elements around it. */
+export type PseudoTest = (pseudo: string, el: RenderElement, around: readonly RenderElement[]) => Certainty;
+export const all = (tests: readonly Certainty[]): Certainty => (tests.includes(false) ? false : tests.includes(undefined) ? undefined : true);
+export const anyOf = (tests: readonly Certainty[]): Certainty => (tests.includes(true) ? true : tests.includes(undefined) ? undefined : false);
 
 /** The value of a signal, or the value itself. */
 export function current(v: Value): Value { return v.k === "sig" ? v.of : v; }
@@ -123,7 +125,7 @@ function matchesAttribute(v: Value, test: AttributeTest): Certainty {
   }
 }
 
-function matchesCompound(el: RenderElement, c: Compound): Certainty {
+function matchesCompound(el: RenderElement, c: Compound, around: readonly RenderElement[], pseudo: PseudoTest | undefined): Certainty {
   const missing: Certainty = el.open || el.escaped ? undefined : false;
   const attr = (name: string, test: (v: Value) => Certainty): Certainty => {
     const p = el.attrs.get(name);
@@ -135,7 +137,7 @@ function matchesCompound(el: RenderElement, c: Compound): Certainty {
   if (id !== undefined) tests.push(attr("id", (v) => matchesAttribute(v, { name: "id", op: "=", value: id })));
   for (const name of c.classes) tests.push(attr("class", (v) => hasClass(v, name)));
   for (const test of c.attributes) tests.push(attr(test.name, (v) => matchesAttribute(v, test)));
-  if (c.partial) tests.push(undefined);
+  for (const p of c.pseudos) tests.push(pseudo?.(p, el, around));
   return all(tests);
 }
 
@@ -143,24 +145,24 @@ function matchesCompound(el: RenderElement, c: Compound): Certainty {
  * Whether `el` matches a selector. `ancestors` are the elements around it,
  * nearest first; `whole` says whether nothing is outside the last of them.
  */
-export function matches(el: RenderElement, ancestors: readonly RenderElement[], selector: Selector, whole: boolean): Certainty {
-  return anyOf(selector.list.map(({ compounds }) => {
-    const own = matchesCompound(el, compounds[0]!.compound);
-    if (own === false || compounds.length === 1) return own;
-    // The rest is about the elements around it
-    let from = 0;
-    for (let i = 1; i < compounds.length; i++) {
-      const combinator = compounds[i - 1]!.combinator;
-      if (combinator === "+" || combinator === "~") return undefined;
-      const reachable = combinator === ">" ? ancestors.slice(from, from + 1) : ancestors.slice(from);
-      const found = reachable.map((a) => matchesCompound(a, compounds[i]!.compound));
-      const at = found.findIndex((x) => x !== false);
-      if (at === -1) return whole || (combinator === ">" && reachable.length > 0) ? false : undefined;
-      if (found[at] === undefined) return undefined;
-      from += at + 1;
-    }
-    return own;
-  }));
+export function matches(el: RenderElement, ancestors: readonly RenderElement[], selector: Selector, whole: boolean, pseudo?: PseudoTest): Certainty {
+  return anyOf(selector.list.map((one) => matchesOne(el, ancestors, one, whole, pseudo)));
+}
+
+/** Whether `el` matches one selector of a list. */
+export function matchesOne(el: RenderElement, ancestors: readonly RenderElement[], { compounds }: Complex, whole: boolean, pseudo?: PseudoTest): Certainty {
+  const own = matchesCompound(el, compounds[0]!.compound, ancestors, pseudo);
+  if (own === false || compounds.length === 1) return own;
+  // The rest is about the elements around it: any of them may be the one it means
+  const around = (i: number, from: number): Certainty => {
+    if (i === compounds.length) return true;
+    const { combinator } = compounds[i - 1]!;
+    if (combinator === "+" || combinator === "~") return undefined;
+    const reachable = combinator === ">" ? ancestors.slice(from, from + 1) : ancestors.slice(from);
+    const found = anyOf(reachable.map((a, n) => all([matchesCompound(a, compounds[i]!.compound, ancestors.slice(from + n + 1), pseudo), around(i + 1, from + n + 1)])));
+    return found === false && !whole && !(combinator === ">" && reachable.length > 0) ? undefined : found;
+  };
+  return all([own, around(1, 0)]);
 }
 
 /** Whether `el.closest(selector)` finds something. */

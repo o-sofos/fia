@@ -47,7 +47,7 @@ export function Contact() {
           style: {
             marginTop: "1rem",
             padding: "0.5rem 1rem",
-            border: "1px solid #ccc",
+            border: "1px solid #767676",
             background: "white",
             borderRadius: "4px",
             cursor: "pointer"
@@ -84,7 +84,7 @@ export function Contact() {
           placeholder: "hello@example.com",
           value: email, // bound: clears when the form resets email
           oninput: (e) => email.value = (e.currentTarget as HTMLInputElement).value, // Update signal
-          style: { padding: "0.8rem", borderRadius: "4px", border: "1px solid #ccc", fontSize: "1rem" }
+          style: { padding: "0.8rem", borderRadius: "4px", border: "1px solid #767676", fontSize: "1rem" }
         });
       });
 
@@ -95,7 +95,7 @@ export function Contact() {
           placeholder: "How can we help?",
           value: message,
           oninput: (e) => message.value = (e.currentTarget as HTMLTextAreaElement).value,
-          style: { padding: "0.8rem", borderRadius: "4px", border: "1px solid #ccc", minHeight: "100px", fontFamily: "inherit", fontSize: "1rem" }
+          style: { padding: "0.8rem", borderRadius: "4px", border: "1px solid #767676", minHeight: "100px", fontFamily: "inherit", fontSize: "1rem" }
         });
       });
 
@@ -116,7 +116,7 @@ export function Contact() {
 
       // Reactive preview
       p($((): string => email.value ? `Replying to: ${email.value}` : ""), {
-        style: { fontSize: "0.8rem", color: "#888", textAlign: "center", minHeight: "1.2em" }
+        style: { fontSize: "0.8rem", color: "#666", textAlign: "center", minHeight: "1.2em" }
       });
     });
   });

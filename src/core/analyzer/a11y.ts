@@ -9,10 +9,12 @@
  */
 
 import { LABELLED_ROLES, NAMED_ROLES, alphanumeric, poorAlt } from "../a11y/aria-data";
+import { Cascade, NO_STYLES, type FileStyles } from "./cascade";
 import { present, type Place } from "./event-rules";
 import { FILLER, isFiller } from "./fixes";
 import { Handlers, keyboard } from "./keyboard";
 import { limits } from "./limits";
+import { look } from "./look";
 import { Names, fixed, hidden, rolesOf, type Text } from "./names";
 import type { Interpreter, RenderElement, Value } from "./render-tree";
 import { current } from "./selectors";
@@ -62,7 +64,7 @@ function needs(el: RenderElement): Needs | undefined {
 }
 
 /** Check the elements of one tree. */
-export function accessibility(places: readonly Place[], interpreter: Interpreter, found: Finding[]): void {
+export function accessibility(places: readonly Place[], interpreter: Interpreter, found: Finding[], styles: FileStyles = NO_STYLES): void {
   const names = new Names(places, interpreter);
   /** Elements whose name is reported. */
   const unnamed = new Set<RenderElement>();
@@ -86,6 +88,7 @@ export function accessibility(places: readonly Place[], interpreter: Interpreter
   const model = stateModel(places, interpreter, handlers);
   states(names, interpreter, found, handlers, model);
   limits(places, interpreter, found, handlers, model);
+  look(places, new Cascade(places, styles), found, (text) => [...interpreter.files.values()].some((f) => text.test(f.source)));
 
   function named(el: RenderElement, need: Needs, name: Text): void {
     if (name.some === true) return;

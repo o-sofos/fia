@@ -775,6 +775,59 @@ describe("audit: gaps axe-core covers", () => {
     expect(page('<label>Name <input readonly aria-readonly="false"></label>')).toEqual(["W254"]);
     expect(page('<label>Name <input required aria-required="true"></label><label>City <input aria-required="false"></label>')).toEqual([]);
   });
+  /** The codes of HTML that is on the page, so it has styles. */
+  const shown = (html: string): string[] => {
+    const view = render(() => div());
+    try {
+      view.container.innerHTML = html;
+      return audit(view.container).map((v) => v.code);
+    } finally {
+      view.dispose();
+    }
+  };
+
+  test("W267: a field people can't see the edges of", () => {
+    const field = (style: string): string[] => shown(`<label>Search <input type="text" style="border: 1px solid; background-color: #fff; ${style}"></label>`);
+    expect(field("border-color: #eee")).toEqual(["W267"]);
+    expect(field("border-color: #767676")).toEqual([]);
+    expect(field("border-color: #eee; box-shadow: 0 0 0 1px #555")).toEqual([]);
+    expect(field("border-style: none; background-color: #333; color: #fff")).toEqual([]);
+  });
+
+  test("W268: a link only its color tells apart", () => {
+    const link = (style: string, text = "Read the "): string[] => shown(`<p style="color: #333">${text}<a href="/terms" style="display: inline; text-decoration: none; color: #1a5fb4; ${style}">terms</a></p>`);
+    expect(link("")).toEqual(["W268"]);
+    expect(link("text-decoration: underline")).toEqual([]);
+    expect(link("font-weight: bold")).toEqual([]);
+    expect(link("border-bottom: 1px solid")).toEqual([]);
+    expect(link("", "")).toEqual([]); // on its own it is no part of a text
+  });
+
+  test("W273: controls that show in another order", () => {
+    const row = (style: string, second = ""): string[] => shown(`<div style="display: flex; ${style}"><button>Next</button><button style="${second}">Back</button></div>`);
+    expect(row("flex-direction: row-reverse")).toEqual(["W273"]);
+    expect(row("flex-direction: row", "order: -1")).toEqual(["W273"]);
+    expect(row("flex-direction: row", "order: 1")).toEqual([]);
+    expect(shown('<div style="display: flex; flex-direction: row-reverse"><p>One</p><button>Two</button></div>')).toEqual([]);
+  });
+
+  test("W275: something small to press, next to another", () => {
+    const pair = (size: number, gap: number): string[] => {
+      const view = render(() => div());
+      try {
+        view.container.innerHTML = '<button id="one" style="display: block">One</button><button id="two" style="display: block">Two</button>';
+        // happy-dom has no layout
+        ["#one", "#two"].forEach((id, i) => { view.get(id).getBoundingClientRect = () => new DOMRect(i * (size + gap), 0, size, size); });
+        return audit(view.container).map((v) => v.code);
+      } finally {
+        view.dispose();
+      }
+    };
+    expect(pair(16, 0)).toEqual(["W275", "W275"]);
+    expect(pair(16, 8)).toEqual([]);
+    expect(pair(24, 0)).toEqual([]);
+  });
+
   test("W264: a password that password managers leave alone", () => {
     expect(page('<label>Password <input type="password" autocomplete="off"></label>')).toEqual(["W264"]);
     expect(page('<label>Password <input type="password" autocomplete="current-password"></label>')).toEqual([]);

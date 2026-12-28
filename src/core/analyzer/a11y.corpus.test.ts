@@ -87,7 +87,7 @@ export function TwoLabels() { label("Email", { htmlFor: "two" }); label("Your ad
 export function LabelOverruled() { label("Email", { htmlFor: "over" }); input({ id: "over", type: "email", autocomplete: "email", ariaLabel: "Contact" }); }
 /** 1.3.1 Paragraphs made with br() · gap: review */
 export function BreaksAsParagraphs() { p(() => { span("One"); br(); br(); span("Two"); }); }
-/** 1.3.2 The order people see isn't the order Tab goes in · gap: css */
+/** 1.3.2 The order people see isn't the order Tab goes in · W273 */
 export function ReversedRow() { div({ style: { display: "flex", flexDirection: "row-reverse" } }, () => { button("Next", save); button("Back", load); }); }
 /** 1.3.3 Instructions by color and place · gap: review */
 export function ByPlace() { p("Click the green button on the right to continue."); }
@@ -104,26 +104,28 @@ export function LowForItsSize() { p("Hello", { style: { color: "#888", backgroun
 export function LowOnParent() { div({ style: { backgroundColor: "#fff" } }, () => { p("Hello", { style: { color: "#bbb" } }); }); }
 /** 1.4.3 Low contrast in one state · W224 */
 export function LowAtTimes() { p("Hello", { style: { backgroundColor: "#fff", color: $(() => (open.value ? "#ccc" : "#111")) } }); }
-/** 1.4.3 Low contrast in a stylesheet · gap: css */
+/** 1.4.3 Low contrast in a stylesheet · W224 */
 export function LowInStylesheet() { style(".note { color: #bbb; background-color: #fff; }"); p("Hello", { class: "note" }); }
-/** 1.4.3 A faint placeholder · gap: css */
+/** 1.4.3 A faint placeholder · W224 */
 export function FaintPlaceholder() { style("input::placeholder { color: #ddd; }"); label("Search", { htmlFor: "ph" }); input({ id: "ph", type: "search", placeholder: "Try shoes" }); }
-/** 1.4.11 A field's border can't be seen · gap: css */
+/** 1.4.11 A field's border can't be seen · W267 */
 export function FaintBorder() { label("Search", { htmlFor: "fb" }); input({ id: "fb", type: "search", style: { border: "1px solid #eee", backgroundColor: "#fff" } }); }
-/** 1.4.1 Only its color says it is a link · gap: css */
-export function LinkByColor() { p(() => { span("Read the "); a("/terms", "terms", { style: { textDecoration: "none", color: "#1a5fb4" } }); span(" first."); }); }
-/** 1.4.4 Text sized by the window, which zoom doesn't change · gap: css */
+/** 1.4.1 Only its color says it is a link · W268 */
+export function LinkByColor() { p({ style: { color: "#333" } }, () => { span("Read the "); a("/terms", "terms", { style: { textDecoration: "none", color: "#1a5fb4" } }); span(" first."); }); }
+/** 1.4.1 A link with no underline, whose color is far from the text's · correct */
+export function LinkFarFromText() { p({ style: { color: "#000" } }, () => { span("Read the "); a("/terms", "terms", { style: { textDecoration: "none", color: "#1a5fb4" } }); span(" first."); }); }
+/** 1.4.4 Text sized by the window, which zoom doesn't change · W269 */
 export function ViewportText() { p("Hello", { style: { fontSize: "2vw" } }); }
-/** 1.4.10 Wider than a small screen · gap: css */
+/** 1.4.10 Wider than a small screen · W270 */
 export function FixedWidth() { div({ style: { width: "1200px" } }, () => { p("Wide text"); }); }
-/** 1.4.12 Text that is cut off when it grows · gap: css */
+/** 1.4.12 Text that is cut off when it grows · W271 */
 export function CutOff() { p("A long paragraph that wraps when people raise the text spacing or size.", { style: { height: "20px", overflow: "hidden" } }); }
 /** 1.4.13 A tooltip Escape doesn't close · W265 */
 export function StuckTooltip() {
   button("Info", { ariaDescribedBy: "tip", onmouseenter: () => { open.value = true; }, onmouseleave: () => { open.value = false; }, onfocus: () => { open.value = true; }, onblur: () => { open.value = false; }, onclick: save });
   div({ id: "tip", role: "tooltip", hidden: $(() => !open.value), textContent: "Prices include VAT" });
 }
-/** 2.1.1 A menu only :hover shows · gap: css */
+/** 2.1.1 A menu only :hover shows · W266 */
 export function HoverMenu() { style(".sub { display: none } .item:hover .sub { display: block }"); div({ class: "item" }, () => { span("Products"); div({ class: "sub" }, () => { a("/a", "Shoes"); }); }); }
 
 // ── 2.1 to 2.3: keyboard and time ────────────────────────────────────────────
@@ -151,10 +153,10 @@ export function TimedRedirect() { setTimeout(() => { location.href = "/logged-ou
 export function Carousel() { setInterval(() => { index.value = index.value + 1; }, 4000); p($(() => `Slide ${index.value}`)); }
 /** 2.2.2 A video in a loop, with no controls · W261 */
 export function LoopingVideo() { video({ src: "/bg.mp4", autoplay: true, muted: true, loop: true }); }
-/** 2.2.2 An animation that never ends · gap: css */
+/** 2.2.2 An animation that never ends · W261 */
 export function EndlessAnimation() { style("@keyframes spin { to { rotate: 360deg } } .x { animation: spin 1s linear infinite }"); p("Moving text", { class: "x" }); }
-/** 2.3.1 Ten flashes a second · gap: css */
-export function Flashes() { style("@keyframes f { 50% { background: #fff } } .x { background: #000; animation: f .1s infinite }"); p("Sale", { class: "x" }); }
+/** 2.3.1 Ten flashes a second · W272 */
+export function Flashes() { style("@keyframes f { 50% { background: #fff } } .x { color: #fff; background: #000; animation: f .1s infinite }"); p("Sale", { class: "x" }); }
 
 // ── 2.4 and 2.5: finding the way, and pointing ───────────────────────────────
 
@@ -182,13 +184,13 @@ export function VagueLabel() { label("Label", { htmlFor: "vague" }); input({ id:
 export function InlineOutline() { button("Save", { style: { outline: "none" }, onclick: save }); }
 /** 2.4.7 The outline is removed for every element in focus · W222 */
 export function NoFocusAnywhere() { style("*:focus { outline: none }"); button("Save", save); }
-/** 2.4.7 The outline is removed, focus or not · gap: css */
+/** 2.4.7 The outline is removed, focus or not · W222 */
 export function NoOutlineRule() { style("button { outline: none }"); button("Save", save); }
-/** 2.4.11 A bar over what has focus · gap: css */
+/** 2.4.11 A bar over what has focus · W274 */
 export function CoveredFocus() { header({ style: { position: "fixed", top: 0, height: "80px" } }, () => { p("Shop"); }); a("/a", "Shoes"); }
 /** 2.5.1 Only a pinch zooms · W262 */
 export function PinchOnly() { div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { if (e.touches.length === 2) zoom(e.touches[0]!.clientX); } }); }
-/** 2.5.8 A target of 16 pixels · gap: css */
+/** 2.5.8 A target of 16 pixels · W275 */
 export function SmallTarget() { button({ ariaLabel: "Close", style: { width: "16px", height: "16px", padding: 0 }, onclick: save }, () => { svg({ ariaHidden: true }); }); }
 
 // ── 3: understanding ─────────────────────────────────────────────────────────

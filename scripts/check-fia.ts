@@ -11,6 +11,7 @@
  * tests break these rules on purpose to prove the warnings fire.
  */
 
+import { readFile } from "node:fs/promises";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { check, formatProblem, type CheckProblem } from "../src/core/analyzer/analyzer";
@@ -28,7 +29,7 @@ const PROJECTS: readonly [project: string, include: (file: string) => boolean][]
 const api = new API({ cwd: root });
 const problems: CheckProblem[] = [];
 try {
-  for (const [project, include] of PROJECTS) problems.push(...(await check({ api, SyntaxKind, project, include })));
+  for (const [project, include] of PROJECTS) problems.push(...(await check({ api, SyntaxKind, project, include, readFile: (file) => readFile(file, "utf8") })));
 } finally {
   await api.close();
 }

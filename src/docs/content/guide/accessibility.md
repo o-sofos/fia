@@ -190,6 +190,10 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W252](../errors.md#w252) | `scroll-focus` | 2.1.1 A | A keyboard can scroll what scrolls |
 | [W254](../errors.md#w254) | `aria-conflict` | 4.1.2 A | ARIA doesn't contradict the element |
 | [W264](../errors.md#w264) | `password-manager` | 3.3.8 AA | Password managers can fill in passwords |
+| [W267](../errors.md#w267) | `field-contrast` | 1.4.11 AA | People can see where a field is |
+| [W268](../errors.md#w268) | `link-in-text` | 1.4.1 A | More than color tells links in text apart |
+| [W273](../errors.md#w273) | `visual-order` | 2.4.3 A | Tab follows the order people see |
+| [W275](../errors.md#w275) | `target-size` | 2.5.8 AA | What people press is large enough |
 
 These depend on what a handler does, which the rendered page doesn't show. `fia-analyzer` reads it from the source:
 
@@ -214,6 +218,17 @@ These depend on what a handler does, which the rendered page doesn't show. `fia-
 | [W264](../errors.md#w264) | 3.3.8 AA | Passwords can be pasted and filled in |
 | [W265](../errors.md#w265) | 1.4.13 AA | What shows on hover can be closed and pointed at |
 
+And these it reads from your CSS, in `style`, `style()` and the files your app imports. The page shows them only at some sizes or in some states:
+
+| Code | WCAG | What it requires |
+|---|---|---|
+| [W266](../errors.md#w266) | 2.1.1 A | What `:hover` shows, focus shows too |
+| [W269](../errors.md#w269) | 1.4.4 AA | Text grows when people zoom in |
+| [W270](../errors.md#w270) | 1.4.10 AA | Content fits a screen of 320 pixels |
+| [W271](../errors.md#w271) | 1.4.12 AA | Text isn't cut off when it takes more room |
+| [W272](../errors.md#w272) | 2.3.1 A | Nothing flashes more than three times a second |
+| [W274](../errors.md#w274) | 2.4.11 AA | Bars don't cover what has focus |
+
 It also reports the words a quick fix left for you to replace, which on the page look like any other text:
 
 | Code | WCAG | What it requires |
@@ -233,7 +248,7 @@ An automated audit catches the mistakes a machine can see. Many WCAG criteria ne
 - **Colour alone.** Errors, required fields and states are not shown by colour alone.
 - **Motion.** Animations respect `prefers-reduced-motion`.
 - **Errors and help.** Form errors say what is wrong and how to fix it, next to the field, and link to it with `ariaDescribedBy`.
-- **Contrast the audit can't measure**, such as text over images and gradients, and the contrast of icons, borders and focus rings against what's next to them (3:1, WCAG 1.4.11).
+- **Contrast the audit can't measure**, such as text over images and gradients, and the contrast of icons and focus rings against what's next to them (3:1, WCAG 1.4.11).
 
 ## Patterns
 

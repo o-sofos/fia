@@ -283,6 +283,9 @@ function focusStyled(ctx: Ctx, el: Element): boolean {
 /** Containers that are often empty until data arrives. */
 const EMPTY_CONTAINERS = words("ul ol menu dl table tbody thead tfoot tr select datalist");
 
+/** Inputs that aren't a box to type in. */
+const NOT_A_BOX = words("button checkbox color file hidden image radio range reset submit");
+
 const NATIVE_CONTROLS = words("button input select textarea");
 
 /** Focusable without help: links, enabled form controls, frames, editors. */
@@ -1279,6 +1282,78 @@ const RULES: readonly RuleDef[] = [
       each(ctx, (el) => tag(el) === "input" && attr(el, "type")?.toLowerCase() === "password" && attr(el, "autocomplete")?.trim().toLowerCase() === "off", (el) => {
         ctx.report(el, 'has autocomplete="off", which asks browsers and password managers not to fill it in, so people have to remember and type the password. Use "current-password", or "new-password" where people choose one.');
       });
+    },
+  },
+  {
+    code: "W267", id: "field-contrast", wcag: "1.4.11", level: "AA",
+    title: "People can see where a field is",
+    check(ctx) {
+      each(ctx, (el) => ["input", "select", "textarea"].includes(tag(el)) && !has(el, "disabled") && !NOT_A_BOX.has((attr(el, "type") ?? "text").toLowerCase()), (el) => {
+        const s = ctx.style(el);
+        const inside = backgroundOf(el, ctx);
+        const around = el.parentElement !== null ? backgroundOf(el.parentElement, ctx) : undefined;
+        // Any other line or shadow may show it
+        if (!s || !inside || !around || !s.borderTopStyle || (s.boxShadow && s.boxShadow !== "none") || (s.outlineStyle && s.outlineStyle !== "none")) return;
+        const edges = [[s.borderTopStyle, s.borderTopWidth, s.borderTopColor], [s.borderRightStyle, s.borderRightWidth, s.borderRightColor], [s.borderBottomStyle, s.borderBottomWidth, s.borderBottomColor], [s.borderLeftStyle, s.borderLeftWidth, s.borderLeftColor]]
+          .filter(([style, width]) => style !== "none" && style !== "hidden" && Number.parseFloat(width ?? "") !== 0).map(([, , color]) => parseColor(color ?? ""));
+        if (edges.some((c) => c === undefined)) return;
+        const best = Math.max(ratio(inside, around), ...edges.flatMap((c) => [ratio(blend(c!, inside), inside), ratio(blend(c!, around), around)]));
+        if (best < 3) ctx.report(el, `has edges with a contrast of ${best.toFixed(2)}:1, so people with low vision can't see where to type. Its border, or its background against the page, needs at least 3:1: #949494 is the lightest gray on white.`);
+      });
+    },
+  },
+  {
+    code: "W268", id: "link-in-text", wcag: "1.4.1", level: "A",
+    title: "More than color tells links in text apart",
+    check(ctx) {
+      each(ctx, (el) => tag(el) === "a" && has(el, "href") && clean(el.textContent ?? "") !== "" && el.closest("nav") === null, (el) => {
+        const text = el.closest("p, li, dd, td, blockquote, figcaption");
+        if (text === null || clean(text.textContent ?? "").length <= clean(el.textContent ?? "").length + 1 || ![...text.querySelectorAll("*"), text].some((n) => n !== el && !el.contains(n) && n.closest("a, button") === null && [...n.childNodes].some((c) => c.nodeType === 3 && /\p{L}/u.test(c.textContent ?? "")))) return;
+        const s = ctx.style(el);
+        const t = ctx.style(text);
+        if (!s || !t || !/\bnone\b/.test(s.textDecorationLine || s.textDecoration) || s.fontWeight !== t.fontWeight || s.fontStyle !== t.fontStyle || el.querySelector("img, svg") !== null) return;
+        if (s.display !== "inline" || Number.parseFloat(s.borderBottomWidth) > 0 || (s.boxShadow && s.boxShadow !== "none") || (s.backgroundImage && s.backgroundImage !== "none") || (parseColor(s.backgroundColor || "transparent")?.[3] ?? 1) > 0) return;
+        const [a, b] = [parseColor(s.color), parseColor(t.color)];
+        if (!a || !b || ratio(a, b) >= 3) return;
+        ctx.report(el, `is a link in a line of text with no underline, and its color, ${hex(a)}, is ${ratio(a, b).toFixed(2)}:1 against the ${hex(b)} of the text, so people who don't see colors well can't tell it is a link. Keep the underline, or make the colors differ by 3:1 and show the underline on :hover and :focus-visible.`);
+      });
+    },
+  },
+  {
+    code: "W273", id: "visual-order", wcag: "2.4.3", level: "A",
+    title: "Tab follows the order people see",
+    check(ctx) {
+      each(ctx, (el) => el.children.length > 1, (el) => {
+        const s = ctx.style(el);
+        if (!s || !/^(?:inline-)?(?:flex|grid)$/.test(s.display)) return;
+        const controls = [...el.children].filter((c) => ctx.exposed(c) && [c, ...c.querySelectorAll("*")].some(tabbable));
+        if (controls.length < 2) return;
+        const orders = controls.map((c) => Number(ctx.style(c)?.order || 0));
+        const back = s.display.endsWith("flex") && s.flexDirection.endsWith("-reverse");
+        if (!back && !orders.some((o, i) => i > 0 && o < orders[i - 1]!)) return;
+        ctx.report(el, `shows its controls in another order than they are in: ${back ? `flex-direction: ${s.flexDirection}` : "order"} moves them on the screen, but Tab and screen readers keep to the source, so focus jumps back and forth. Write them in the order people see.`);
+      });
+    },
+  },
+  {
+    code: "W275", id: "target-size", wcag: "2.5.8", level: "AA",
+    title: "What people press is large enough",
+    check(ctx) {
+      const targets = ctx.elements.filter((el) => tabbable(el) && ctx.exposed(el) && interactive(el)).map((el) => ({ el, box: el.getBoundingClientRect() }));
+      for (const { el, box } of targets) {
+        if (box.width <= 1 || box.height <= 1 || Math.min(box.width, box.height) >= 24) continue;
+        // In a line of text the text sets its size; a label is part of what people press
+        if (ctx.style(el)?.display === "inline" || el.closest("label") !== null || ((el as HTMLInputElement).labels?.length ?? 0) > 0) continue;
+        const middle = (b: DOMRect): readonly [number, number] => [b.left + b.width / 2, b.top + b.height / 2];
+        const [x, y] = middle(box);
+        const near = targets.find((o) => {
+          if (o.el === el || o.el.contains(el) || el.contains(o.el) || o.box.width <= 1) return false;
+          const [ox, oy] = middle(o.box);
+          if (Math.min(o.box.width, o.box.height) < 24 && Math.hypot(ox - x, oy - y) < 24) return true;
+          return Math.hypot(Math.max(o.box.left - x, 0, x - o.box.right), Math.max(o.box.top - y, 0, y - o.box.bottom)) < 12;
+        });
+        if (near !== undefined) ctx.report(el, `is ${Math.round(box.width)} by ${Math.round(box.height)} pixels, right next to ${describe(near.el)}, so it is hard to hit with a finger or a shaking hand. Make it at least 24 by 24 (padding counts), or leave that much room around it.`);
+      }
     },
   },
 ];
