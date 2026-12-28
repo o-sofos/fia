@@ -200,10 +200,10 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal |
 | [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` with no parent: at the top level of a module, or an element created in the callback of a timer or a promise |
 | [W104](../errors.md#w104) | a writable signal read in the arguments of an element or control-flow call: `p(count.value)`, `div({ class: open.value ? ... })` |
-| [W106](../errors.md#w106) | an effect that writes a signal it also reads |
+| [W106](../errors.md#w106) | an effect that writes a signal it has read in the same run |
 | [W109](../errors.md#w109) | a `Result` or `Promise<Result>` discarded without handling (including `void`) |
-| [W110](../errors.md#w110) | a `throw` statement (return `err(...)` as a `Result` instead) |
-| [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead) |
+| [W110](../errors.md#w110) | a `throw` statement (return `err(...)` as a `Result` instead), unless the types prove it can't run |
+| [W111](../errors.md#w111) | a `try`/`catch` statement (use `tryCatch` or `tryAsync` at the boundary instead); `try`/`finally` is fine |
 | [W112](../errors.md#w112) | a button on a page that nothing listens to |
 | [W113](../errors.md#w113) | a `<head>`-only element (`title`, `base`, `meta`, `link`) called outside `head()`, directly or via a helper function, or illegal `head()`/`body()`/`html()` nesting |
 | [W114](../errors.md#w114) | invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions) |
@@ -365,7 +365,7 @@ Colours and focus outlines mostly live in CSS files, which the check doesn't rea
 | Code | It reports |
 |---|---|
 | [P301](../errors.md#p301) | `delete obj.key` on a property the type declares: V8 then stores the object as a dictionary, and every later property access on it is slower |
-| [P302](../errors.md#p302) | a signal or store property read on every iteration of a loop, or every call of a `.map()`-style callback, inside an effect or computed, though nothing in the loop writes it |
+| [P302](../errors.md#p302) | a signal or store property read on every iteration of a loop, or every call of a `.map()`-style callback, inside an effect or computed, though nothing the loop runs could write a signal |
 
 Each rule is there because the slowdown was measured, in V8 (Chrome, Edge, Node) and JavaScriptCore (Safari, Bun), not because a style guide says so; the errors page gives the numbers. Most engine slowdowns depend on values the source can't show (whether a number stays a small integer, how many object shapes reach one call), so `fia-analyzer` doesn't guess at those.
 
@@ -375,15 +375,29 @@ Apps made with `bun create fia` run it in `bun run check`, between `tsc` and the
 // scripts/fia-analyzer.ts: run with `bun scripts/fia-analyzer.ts` after `tsc --noEmit`
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { check, formatProblem } from "@fia/core/analyzer";
+import { checkProject, formatProblem, formatSummary } from "@fia/core/analyzer";
 
 const api = new API({ cwd: process.cwd() });
-const problems = await check({ api, SyntaxKind, project: "tsconfig.json" });
+const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json" });
 await api.close();
 
-for (const problem of problems) console.error(formatProblem(problem, process.cwd()));
-if (problems.length > 0) process.exit(1);
+for (const problem of report.problems) console.error(formatProblem(problem, process.cwd()));
+console.log(formatSummary(report, process.cwd()));
+if (report.problems.length > 0) process.exit(1);
 ```
+
+### What it didn't see {#fia-check-coverage}
+
+No problems means none in the code it could follow, so `formatSummary()` says how much that was:
+
+```text
+fia-analyzer: no problems in 14 files
+  not seen: the content of 2 calls the project's source doesn't show: Icon, Chart (first at src/App.ts:12:5)
+```
+
+A call is listed when it may render something and its source isn't in the project, such as a component from a package, or when the components around it nest more than about sixty deep or render many thousands of elements. A mistake behind such a call isn't reported, so check that part in the running page with the [accessibility audit](accessibility.md). `report.unfollowed` has every one, with its place. `check()` returns the problems alone.
+
+A `tsconfig.json` with no files of its own, only `references`, is an error rather than a pass. Check each project it refers to: `project: "./app/tsconfig.json"`. A project that has files *and* references is checked for its own files only; the summary's file count shows it.
 
 Before 0.15 the import was `@fia/core/check`. That name still works, with the same exports, but new code should use `@fia/core/analyzer`.
 

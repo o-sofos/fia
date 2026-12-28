@@ -376,7 +376,7 @@ export function attrName(prop: string): string {
 
 /** Nodes one root may render, and calls it may run through, before the rest is left opaque. */
 const MAX_NODES = 20_000;
-const MAX_DEPTH = 48;
+const MAX_DEPTH = 128;
 /** How many calls, and nodes, {@link Interpreter.silent} follows before it takes a function that calls itself to render something. */
 const MAX_SILENT = 8;
 const MAX_SILENT_NODES = 2_000;
@@ -464,6 +464,8 @@ export class Interpreter {
   readonly visited = new Set<CallNode>();
   /** Functions run so far. */
   readonly executed = new Set<TsNode>();
+  /** Calls whose content some run couldn't see: cut off by a limit, or to a function the project's source doesn't show. */
+  readonly unfollowed = new Map<CallNode, { readonly file: TreeFile; readonly why: "unknown" | "limit" }>();
   readonly K: TsSyntaxKind;
   readonly files: ReadonlyMap<string, TreeFile>;
   private readonly scopes = new Map<TsNode, Scope>();
@@ -1482,6 +1484,7 @@ export class Interpreter {
     }
     if (this.budget <= 0 || this.depth >= MAX_DEPTH) {
       out.push({ kind: "opaque", call, file, frame: this.frame, why: "budget" });
+      if (!this.settling) this.unfollowed.set(call, { file, why: "limit" });
       return UNKNOWN;
     }
     const frame = this.frame;
@@ -1736,7 +1739,12 @@ export class Interpreter {
     }
     // Something the project doesn't show ran. It rendered only if it returns nothing or a node
     const mayRender = alternatives(result).some((r) => (r.k === "lit" && r.v === undefined) || (r.k === "?" && r.is !== "fn"));
-    if (mayRender) this.push(out, { kind: "opaque", call, file, frame: this.frame, why: this.isParameter(file, callee) ? "param" : "external" });
+    if (mayRender) {
+      const why = this.isParameter(file, callee) ? "param" : "external";
+      this.push(out, { kind: "opaque", call, file, frame: this.frame, why });
+      // (a module import() loads is checked by itself)
+      if (why === "external" && this.tracing === undefined && name !== "import" && !this.unfollowed.has(call)) this.unfollowed.set(call, { file, why: "unknown" });
+    }
     return result;
   }
 

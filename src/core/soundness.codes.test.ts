@@ -53,12 +53,12 @@ const GATES: Readonly<Record<string, Gate>> = {
   W103: { by: "check", note: "At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev." },
   W104: { by: "check", note: "In the arguments of an element or control-flow call. A value read earlier and passed in is reported by fia/dev." },
   W105: { by: "compiler", note: "Code that bypasses the types still gets the old behaviour, with this warning." },
-  W106: { by: "check", note: "In the effect's own body. A read or write in a function it calls is reported by fia/dev." },
+  W106: { by: "check", note: "For a signal written after it is read, in the effect's own body. A store key, or a read or write in a function it calls, is reported by fia/dev." },
   W107: { by: "runtime", note: "Whether a function reads signals shows only when it runs." },
   W108: { by: "runtime", note: "The server's HTML and the client's state meet only in the browser." },
   W109: { by: "check", note: "Any expression statement whose `Result` or `Promise<Result>` is discarded without handling (including `void`)." },
-  W110: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`." },
-  W111: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`." },
+  W110: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `throw` statements in favor of returning `err(...)`, unless the types prove the `throw` unreachable." },
+  W111: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `try`/`catch` statements in favor of `tryCatch` or `tryAsync`. `try`/`finally` is fine." },
   W112: { by: "check", note: "On a page `body()` or `mount()` shows, when nothing around the button could handle the click. Other buttons are reported by fia/dev." },
   W113: { by: "check", note: "`<head>`-only elements (`title`, `base`, `meta`, `link`) called outside `head()`, and misplaced `head()`/`body()`/`html()` nesting." },
   W114: { by: "check", note: "Invalid HTML5/SVG parent–child, ancestor–descendant, namespace, or ordering nesting (including through helper functions)." },
@@ -121,7 +121,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   W249: { by: "check", note: "For the exact words Fia's quick fixes write." },
   W250: { by: "check", note: "When the source has a `body()` with a `main()` in it, for content that is certainly outside. The audit reports the rest." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
-  P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported." },
+  P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported, and neither is any read when something the loop runs could write a signal." },
 };
 
 const BY_LABEL = { compiler: "Compiler", check: "`fia-analyzer`", audit: "Audit", runtime: "Run time" } as const;

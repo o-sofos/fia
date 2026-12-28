@@ -11,7 +11,7 @@ import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { API as API71 } from "typescript-7-1/async";
 import { SyntaxKind as SyntaxKind71 } from "typescript-7-1/ast";
-import { applyEdits, check, checkFile, formatProblem, type CheckEdit, type CheckOptions, type CheckProblem, type TsSnapshot } from "./analyzer";
+import { applyEdits, check, checkFile, checkProject, formatProblem, formatSummary, type CheckEdit, type CheckOptions, type CheckProblem, type TsSnapshot } from "./analyzer";
 import { isFiller } from "./fixes";
 
 const FIXTURES: Record<string, string> = {
@@ -213,6 +213,24 @@ export function wire(): void {
   $e(() => { count.value = count.peek() + 1; });
   $e(() => { const later = () => count.value; count.value = 1; void later; });
 }
+// The effect hasn't read what it writes, so the write doesn't run it again
+export function once(ready: () => boolean): void {
+  $e(() => { count.value = step.value; console.log(count.value); });
+  $e(() => { if (ready()) count.value = 1; else console.log(count.value); });
+  $e(() => { if (ready()) { console.log(count.value); return; } count.value = 1; });
+  $e(() => { switch (step.value) { case 1: console.log(count.value); break; default: count.value = 1; } });
+  $e(() => { console.log(count.value); { const count = $(Mut(1)); count.value = 2; } });
+  $e(() => { for (const n of [1, 2]) { const own = $(Mut(n)); own.value = n + 1; console.log(own.value); } });
+  $e(async () => { await Promise.resolve(); console.log(count.value); count.value = 1; });
+}
+export function again(ready: () => boolean, rows: readonly number[]): void {
+  $e(() => { if (count.value > 10) count.value = 10; }); // W106
+  $e(() => { if (ready()) console.log(count.value); count.value = 1; }); // W106
+  $e(() => { for (const n of rows) { count.value = n; console.log(count.value); } }); // W106
+  $e(() => { switch (step.value) { case 1: console.log(count.value); default: count.value = 1; } }); // W106
+  $e(() => { try { console.log(count.value); } finally { count.value = 1; } }); // W106
+  $e(async () => { console.log(count.value); await Promise.resolve(); count.value = 1; }); // W106
+}
 `,
   "deletes.ts": `
 type Draft = { title: string; note?: string };
@@ -312,6 +330,26 @@ export function fine(): void {
   $(() => mine.map(() => factor.value));
   $(() => rows.list.map((row) => row.id === rows.$raw.selected));
   $(() => rows.list.filter((row) => ids.slice().length > row.id));
+}
+// What the loop runs may write the signal, or run an effect that does: a read before the loop is another value
+const label = (n: number): string => \`\${n}\`;
+const refresh = () => { factor.value = 3; };
+function indirect(): void { refresh(); }
+declare function elsewhere(): void;
+export function calls(given: () => void, box: { tick(): void }, canvas: { width: number }): void {
+  const other = $(Mut(0));
+  const out: number[] = [];
+  $e(() => { for (const n of [1, 2]) { refresh(); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { indirect(); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { given(); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { box.tick(); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { elsewhere(); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { [n].forEach(refresh); out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { other.value = n; out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { rows.selected = n; out.push(n * factor.value); } });
+  $e(() => { for (const n of [1, 2]) { console.log(label(n)); out.push(n * factor.value); } }); // P302
+  $e(() => { for (const n of [1, 2]) { out[n] = Math.max(n, factor.value); } }); // P302
+  $e(() => { for (const n of [1, 2]) { canvas.width = n * factor.value; } }); // P302
 }
 `,
   "top-level-page.ts": `
@@ -1578,6 +1616,35 @@ export function usesExceptions(raw: string): Result<unknown, string> {
     return err(String(e));
   }
 }
+type Shape = { kind: "dot" } | { kind: "line"; length: number };
+export function assertNever(value: never): never { throw new Error(\`unhandled \${String(value)}\`); }
+export function assertNone(_value: never): never { throw new Error("unhandled"); }
+export function size(shape: Shape): number {
+  switch (shape.kind) {
+    case "dot": return 0;
+    case "line": return shape.length;
+    default: throw new Error(\`unhandled \${JSON.stringify(shape)}\`);
+  }
+}
+export function named(shape: Shape): string {
+  if (shape.kind === "dot") return "dot";
+  if (shape.kind === "line") return "line";
+  const missing: never = shape;
+  void missing;
+  throw new Error("a new shape has no name");
+}
+export function half(shape: Shape): number {
+  switch (shape.kind) {
+    case "line": return shape.length / 2;
+    default: throw new Error(\`unhandled \${shape.kind}\`); // W110
+  }
+}
+export function locked(work: () => void, unlock: () => void): void {
+  try { work(); } finally { unlock(); }
+}
+export function both(work: () => void, unlock: () => void): void {
+  try { work(); } catch { unlock(); } finally { unlock(); } // W111
+}
 `,
   "filler.ts": `
 import { a, button, h1, iframe, img, input, label, nav, p, span } from "fia";
@@ -2162,6 +2229,38 @@ export const App = () => div(() => {
 `);
     const found = await check({ api: api!, SyntaxKind, project: "bun.tsconfig.json" });
     expect(found.map((p) => `${p.line} ${p.code}`)).toEqual(["3 W103", "4 W103", "5 W103", "6 W103", "7 W103"]);
+  }, 30_000);
+  test("checkProject() says which files it checked and what it couldn't follow", async () => {
+    const report = await checkProject({ api: api!, SyntaxKind, project: "clean.tsconfig.json" });
+    expect(report).toEqual({ problems: [], files: [join(dir, "clean/app.ts")], unfollowed: [] });
+    expect(formatSummary(report, dir)).toBe("fia-analyzer: no problems in 1 file");
+
+    const chain = (n: number): string => Array.from({ length: n }, (_, i) => `function C${i}(text: string): void { div(() => { ${i === n - 1 ? "button(text, () => {})" : `C${i + 1}(text)`}; }); }`).join("\n");
+    mkdirSync(join(dir, "seen"));
+    writeFileSync(join(dir, "seen.tsconfig.json"), JSON.stringify({ extends: "./tsconfig.json", include: ["seen/*.ts"] }));
+    writeFileSync(join(dir, "seen/kit.d.ts"), "export declare function Icon(name: string): void;\nexport declare function total(): number;\n");
+    writeFileSync(join(dir, "seen/package.ts"), `import { div, p } from "fia";\nimport { Icon, total } from "./kit";\nexport function App(content: () => void) {\n  div(() => { Icon("close"); p(String(total())); content(); });\n  void import("./deep");\n}\n`);
+    writeFileSync(join(dir, "seen/deep.ts"), `import { button, div } from "fia";\n${chain(60)}\nexport function Deep() { C0(""); }\n`);
+    writeFileSync(join(dir, "seen/deeper.ts"), `import { button, div } from "fia";\n${chain(90)}\nexport function Deeper() { C0(""); }\n`);
+    const seen = await checkProject({ api: api!, SyntaxKind, project: "seen.tsconfig.json" });
+    // Sixty components deep is followed; past the limit, the report says where it stopped
+    expect(seen.problems.filter((p) => p.file.endsWith("/deep.ts")).map((p) => p.code)).toEqual(["W203"]);
+    expect(seen.unfollowed.filter((u) => u.why === "unknown")).toEqual([{ file: join(dir, "seen/package.ts"), line: 4, column: 15, name: "Icon", why: "unknown" }]);
+    expect(new Set(seen.unfollowed.filter((u) => u.why === "limit").map((u) => u.file))).toEqual(new Set([join(dir, "seen/deeper.ts")]));
+    expect(formatSummary(seen, dir)).toContain("not seen: the content of 1 call the project's source doesn't show: Icon (first at seen/package.ts:4:15)");
+    expect(formatSummary(seen, dir)).toContain("inside components that nest too deep or render too much: ");
+  }, 30_000);
+  test("a project with nothing to check is an error, not a pass", async () => {
+    mkdirSync(join(dir, "solution"));
+    writeFileSync(join(dir, "solution/tsconfig.json"), JSON.stringify({ files: [], references: [{ path: "../clean.tsconfig.json" }] }));
+    await expect(check({ api: api!, SyntaxKind, project: "solution/tsconfig.json" })).rejects.toThrow("solution/tsconfig.json has no files to check, so nothing was checked");
+    await expect(check({ api: api!, SyntaxKind, project: "clean.tsconfig.json", include: () => false })).rejects.toThrow("no files to check that `include` lets through");
+    const api71 = new API71({ cwd: dir });
+    try {
+      expect(await check({ api: api71, SyntaxKind: SyntaxKind71, project: "solution/tsconfig.json" }).then(() => "passed", String)).toContain("has no files to check");
+    } finally {
+      await api71.close();
+    }
   }, 30_000);
   test("with several projects open in one API, check() reads the one it's given", async () => {
     expect(await check({ api: api!, SyntaxKind, project: "clean.tsconfig.json" })).toEqual([]);
