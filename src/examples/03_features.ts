@@ -11,6 +11,7 @@
  */
 
 import { div, h2, p, section } from "../core/elements/elements";
+import { mount } from "../core/mod";
 
 const features = [
   { title: "Zero Dependencies", desc: "No bloat. Just the code you need." },
@@ -52,4 +53,4 @@ export function Features() {
   });
 }
 
-if (import.meta.main) Features();
+if (import.meta.main) mount(() => div(Features));

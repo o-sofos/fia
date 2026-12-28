@@ -284,7 +284,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 |---|---|
 | [W101](../errors.md#w101) | an effect that nothing owns or disposes: created at the top level of a module, in a timer, promise or event callback, in a computed or after an `await`, itself or by a function called there |
 | [W102](../errors.md#w102) | a computed `$(() => ...)` that writes a signal or a store, itself or in a function it calls |
-| [W103](../errors.md#w103) | an element, `Show`, `Each`, `Match` or `Portal` with no parent: at the top level of a module, or an element created in the callback of a timer or a promise |
+| [W103](../errors.md#w103) | an element, `Show`, `Each` or `Match` with no parent: created at the top level of a module, in a timer, promise, event or `onMount` callback, or after an `await`, itself or by a function called there |
 | [W104](../errors.md#w104) | a signal, computed or store property read once while rendering, where the page shows it or depends on it: `p(count.value)`, `const { name } = store; p(name)`, `if (open.value) p(...)`, `store.items.forEach(...)` |
 | [W106](../errors.md#w106) | an effect that writes a signal or a store key it has read in the same run, itself or in a function it calls |
 | [W109](../errors.md#w109) | a `Result` or `Promise<Result>` discarded without handling (including `void`) |

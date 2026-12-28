@@ -155,6 +155,96 @@ export function Kept() {
   return h2("Kept");
 }
 `,
+  // Elements made where nothing is being rendered: at the top level through a helper, in handlers, in onMount, after an await
+  "loose.ts": `
+import { $, $e, a, batch, button, div, Each, fragment, li, mount, Mut, p, Portal, root, Show, span } from "fia";
+import { Note, Rows } from "./loose-parts";
+declare function load(): Promise<string>;
+declare const host: HTMLElement;
+const count = $(Mut(0));
+const card = (text: string) => { div(() => { p(text); }); };
+const tracked = () => { div(() => { $e(() => { console.log(count.value); }); }); };
+function each(fn: () => void): void { [1].forEach(() => fn()); }
+card("top"); // W103
+Note(); // W103
+batch(() => { p("x"); }); // W103
+root(() => card("x")); // W103
+fragment(() => { Note(); }); // W103
+each(() => { p("x"); }); // W103
+each(Note); // W103
+if (location.hash === "") card("y"); // W103
+// One problem: in a component the effect has an owner too
+tracked(); // W103
+each(() => { host.append(li("placed")); });
+Portal(host, () => { card("in the portal"); });
+export function Handlers() {
+  const open = $(Mut(false));
+  button("a", () => { p("x"); }); // W103
+  button("b", () => p("x")); // W103
+  button("c", () => { card("x"); }); // W103
+  button("d", Note); // W103
+  button({ onclick: () => { Note(); } }, () => { span("e"); }); // W103
+  button("f", () => { Show(open, () => { p("x"); }); }); // W103
+  button("g", () => { Each([1, 2], (n) => { p(String(n)); }); }); // W103
+  button("h", () => { root(() => { p("x"); }); }); // W103
+  button("i", () => { tracked(); }); // W103
+  button("j", async () => { await load(); p("x"); }); // W103
+  button("k", () => { if (open.peek()) p("x"); }); // W103
+  Press({ press: () => { card("x"); } }); // W103
+  matchMedia("print").addEventListener("change", () => { p("x"); }); // W103
+  div("Box").addEventListener("scroll", () => { Rows(["a"]); }); // W103
+  // The handler gives it a place, or writes state that does
+  button("l", () => { open.value = !open.value; });
+  button("m", () => { host.append(p("x")); });
+  button("n", () => { const row = li("x"); host.prepend(row); });
+  button("o", () => { mount(() => p("x"), host); });
+  button("q", () => { Portal(host, () => { card("x"); }); });
+  button("r", () => { const link = a("/file", "Save"); link.click(); link.remove(); });
+  Show(open, () => { card("x"); });
+  return div();
+}
+export function Mounted() {
+  return div({}, (el, onMount) => {
+    onMount(() => { el.focus(); });
+    onMount(() => { p("x"); }); // W103
+    onMount(() => { card("x"); }); // W103
+    onMount(Note); // W103
+    onMount(() => { el.append(p("x")); });
+    onMount(() => { el.append(...["a"].map((text) => p(text))); });
+  });
+}
+export async function Late() {
+  p("in place");
+  card("in place");
+  const text = await load();
+  p(text); // W103
+  card(text); // W103
+}
+export function Wrapped() {
+  return div(() => { void Late(); });
+}
+export async function Again(): Promise<void> {
+  p("again");
+  await load();
+  void Again(); // W103
+}
+// Its caller has the element, and may place it
+export async function made() { return p(await load()); }
+export async function Placing() { host.append(await made()); }
+export async function pair() { const text = await load(); return { term: p(text), more: [span(text)] }; }
+export async function Dropped(on: boolean) {
+  if (on) { await load(); return; }
+  p("in place");
+}
+function Press(props: { press: () => void }) { button("Press", () => props.press()); }
+// Nothing says what calls it
+export function Unknown() { card("x"); Rows(["a"]); }
+`,
+  "loose-parts.ts": `
+import { li, p } from "fia";
+export function Note() { p("note"); }
+export function Rows(rows: readonly string[]) { rows.forEach((row) => { li(row); }); }
+`,
   "deferred.ts": `
 import { $, $e, Mut, Show, Each, Portal, body, button, div, fragment, h1, h2, li, main, mount, p, root, span, ul } from "fia";
 import { Late, Notice } from "./deferred-parts";
@@ -1157,7 +1247,7 @@ export function Repeats(items: readonly string[], empty: boolean) {
 // Elements created later still have rules
 export function Later() {
   button("Add", () => {
-    p(() => { div("no"); }); // W114
+    p(() => { div("no"); }); // W103 W114
   });
 }
 // A component that calls itself ends
@@ -1165,7 +1255,7 @@ export function Tree(depth: number) {
   ul(() => { li(() => { span(String(depth)); Tree(depth - 1); }); });
 }
 // A callback written at the top level belongs to the call it is in
-Card("Top", () => { li("orphan"); }); // W114
+Card("Top", () => { li("orphan"); }); // W103 W114
 // Optional and unknown parts are not guessed at
 export function Unknown(props: { ariaLabel: string }, slot: () => void, tag: "a" | "b") {
   a({ href: "/x", ariaLabel: "x" }, () => { slot(); });
@@ -2628,6 +2718,16 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
     const line = 1 + FIXTURES["deferred.ts"]!.split("\n").findIndex((l) => l.includes("renderh2(); // W103"));
     const problem = problems.find((p) => p.code === "W103" && p.file.endsWith("/deferred.ts") && p.line === line)!;
     expect(problem.message).toStartWith("[Fia W103] renderh2() → h2() is created in a setTimeout() callback, which runs after rendering has ended");
+    const says = (source: string): string => {
+      const at = 1 + FIXTURES["loose.ts"]!.split("\n").findIndex((l) => l.includes(source));
+      return problems.find((p) => p.code === "W103" && basename(p.file) === "loose.ts" && p.line === at)!.message.replace(/^\[Fia W103\] | See https:.*$/g, "");
+    };
+    expect(says('card("top")')).toBe("card() → div() is created at the top level of the module, so it has no parent and is appended to document.body. Create it inside a component passed to mount(), or inside a parent element's children callback.");
+    expect(says('button("a"')).toBe("p() is created in an event handler, which runs after rendering has ended, so it has no parent and is appended to document.body. Write a signal in the handler instead, and render this from it with Show() or Each(), inside the element it belongs to.");
+    expect(says('button("d"')).toStartWith("Note() → p() is created in an event handler,");
+    expect(says('button("f"')).toStartWith("Show() is created in an event handler,");
+    expect(says('onMount(() => { p("x"); });')).toStartWith("p() is created in an onMount() callback,");
+    expect(says("p(text); // W103")).toStartWith("p() is created after an await, when rendering has ended,");
     expect(problem.related?.map((r) => `${r.line}: ${r.message}`)).toEqual([
       "7: <h2> is rendered here",
       `${line - 1}: this runs its callback after rendering has ended`,

@@ -24,7 +24,7 @@ The editor shows the same problems as `bun run check` (`fia-analyzer`), with the
 |---|---|
 | W101 | an effect nothing disposes: created at the top level of a module, in a timer, promise or event callback, in a computed or after an `await` |
 | W102 | a computed that writes a signal or a store, itself or in a function it calls |
-| W103 | an element or `Show`/`Each`/`Match` at the top level of a module, or an element created in a timer's or promise's callback |
+| W103 | an element or `Show`/`Each`/`Match` with no parent: created at the top level of a module, in a timer, promise, event or `onMount` callback, or after an `await` |
 | W104 | a signal, computed or store property read once while rendering, so the page shows its first value forever |
 | W106 | an effect that writes a signal or a store key it has just read, itself or in a function it calls |
 | W109–W111 | a `Result` nobody looks at; `throw` and `try`/`catch` |

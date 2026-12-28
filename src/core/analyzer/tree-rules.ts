@@ -25,10 +25,10 @@ import { accessibility } from "./a11y";
 import { fixesAtCall, fixesFor, writerOf, type CheckFix, type Hint } from "./fixes";
 import { events, layOut, leaks, listenersOf } from "./event-rules";
 import { singleKeys } from "./keyboard";
-import { ownerless } from "./owner";
 import { impurities } from "./pure";
+import { strays } from "./strays";
 import { stale } from "./stale";
-import { alternatives, declKey, truthy, type CallNode, type Closure, type FnNode, type Frame, type Impure, type Interpreter, type Mode, type Ownerless, type RenderDetached, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
+import { alternatives, declKey, truthy, type CallNode, type Closure, type FnNode, type Frame, type Impure, type Interpreter, type Mode, type Stray, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 
 /** A place in a file. */
 export interface Spot {
@@ -120,8 +120,8 @@ interface Root {
   readonly impure: readonly Impure[];
   /** The computeds it runs. */
   readonly computed: ReadonlySet<CallNode>;
-  /** The effects it creates without an owner. */
-  readonly ownerless: readonly Ownerless[];
+  /** What it creates without an owner or a parent. */
+  readonly strays: readonly Stray[];
 }
 
 /** What {@link TreeRules} reports. */
@@ -161,7 +161,7 @@ export class TreeRules {
     interpreter.executed.clear();
     interpreter.impure.length = 0;
     interpreter.computed.clear();
-    interpreter.ownerless.length = 0;
+    interpreter.strays.length = 0;
     interpreter.heard.length = 0;
     const nodes = fn === undefined ? interpreter.renderModule(file) : interpreter.renderFunction(file, fn, mode);
     const runs = new Set(interpreter.executed);
@@ -170,14 +170,13 @@ export class TreeRules {
     for (const f of before) interpreter.executed.add(f);
     const found = findings(nodes, fn === undefined, interpreter).filter((f) => this.options.strict || f.unproven !== true);
     this.runHandlers(nodes);
-    const ownerless = [...interpreter.ownerless];
-    return { file, fn, nodes, found, keys: Map.groupBy(found, findingKey), times: countCalls(nodes), runs, impure, computed, ownerless };
+    const strays = [...interpreter.strays];
+    return { file, fn, nodes, found, keys: Map.groupBy(found, findingKey), times: countCalls(nodes), runs, impure, computed, strays };
   }
 
-  /** Run the event handlers of what was just rendered, for the effects they create. */
+  /** Run the event handlers of what was just rendered, for the effects and elements they create. */
   private runHandlers(nodes: readonly RenderNode[]): void {
     const { interpreter } = this;
-    if (!this.hasEffects) return;
     const ran: { readonly handler: Closure; readonly at: TsNode }[] = [];
     const run = (handler: Closure, at: Spot, frame: Frame | undefined): void => {
       if (ran.some((r) => r.at === at.node && r.handler.node === handler.node && r.handler.env === handler.env)) return;
@@ -189,12 +188,6 @@ export class TreeRules {
     for (let round = 0; round < 2; round++) for (const { handler, at, frame } of interpreter.heard.splice(0)) run(handler, at, frame);
     interpreter.heard.length = 0;
   }
-
-  /** Whether anything in the project creates an effect. */
-  private get hasEffects(): boolean {
-    return (this.effects ??= [...this.interpreter.files.values()].some((f) => [...f.fia.values()].includes("effect")));
-  }
-  private effects: boolean | undefined;
 
   /** The functions of a file that are checked by themselves, and its top-level statements. */
   private rootsOf(file: TreeFile): ReadonlyMap<FnNode | undefined, Root> {
@@ -228,23 +221,23 @@ export class TreeRules {
     return /^on[a-z]/.test(name) || (this.interpreter.isArgument(fn) && file.fia.get(p as CallNode) === "element");
   }
 
-  private readonly wrongs = new Map<TreeFile, { readonly writes: readonly Impure[]; readonly ownerless: readonly Ownerless[] }>();
+  private readonly wrongs = new Map<TreeFile, { readonly writes: readonly Impure[]; readonly strays: readonly Stray[] }>();
   /**
    * What computeds write when what a file has runs, and those in code nothing
-   * runs (an event handler, a class); and the effects either creates without
-   * an owner.
+   * runs (an event handler, a class); and what either creates without an owner
+   * or a parent.
    */
-  private wrongsOf(file: TreeFile): { readonly writes: readonly Impure[]; readonly ownerless: readonly Ownerless[] } {
+  private wrongsOf(file: TreeFile): { readonly writes: readonly Impure[]; readonly strays: readonly Stray[] } {
     const known = this.wrongs.get(file);
     if (known !== undefined) return known;
     const { interpreter } = this;
     const roots = [...this.rootsOf(file).values()];
     const writes = roots.flatMap((r) => r.impure);
     interpreter.impure.length = 0;
-    interpreter.ownerless.length = 0;
+    interpreter.strays.length = 0;
     for (const [call, kind] of file.fia) if (kind === "signal" && !roots.some((r) => r.computed.has(call))) interpreter.runComputed(file, call);
     writes.push(...interpreter.impure);
-    const wrongs = { writes, ownerless: [...roots.flatMap((r) => r.ownerless), ...interpreter.ownerless] };
+    const wrongs = { writes, strays: [...roots.flatMap((r) => r.strays), ...interpreter.strays] };
     this.wrongs.set(file, wrongs);
     return wrongs;
   }
@@ -326,9 +319,7 @@ export class TreeRules {
         if (!direct && from === -1) continue;
         // Reported by the function both elements are in, when it is checked by itself
         const inside = finding.with !== undefined ? path.slice(0, split) : path;
-        // (a timer's callback is wrong where it is written, whatever the components it calls do with timers of their own)
-        const own = finding.code === "W103" && finding.spot !== undefined && inRoot(finding.spot.file, finding.spot.node);
-        if (!own && inside.some((f) => {
+        if (inside.some((f) => {
           const inner = this.enclosingFunction(f.fn) === undefined && f.fn !== fn ? this.rootOf(f.fnFile, f.fn) : undefined;
           return inner !== undefined && this.reports(inner, key);
         })) continue;
@@ -369,7 +360,7 @@ export class TreeRules {
       return found;
     };
     for (const leak of leaks(file, outermost, (fn) => rendering(roots.get(fn as FnNode)?.nodes ?? []))) placed.push({ code: "W121", node: leak.node, message: leak.message, fixes: writerOf(file, interpreter.K).removed(leak.node, leak.component) });
-    placed.push(...impurities(file, (f) => this.wrongsOf(f).writes, interpreter), ...ownerless(file, (f) => this.wrongsOf(f).ownerless, interpreter));
+    placed.push(...impurities(file, (f) => this.wrongsOf(f).writes, interpreter), ...strays(file, (f) => this.wrongsOf(f).strays, interpreter));
     for (const key of singleKeys(file, interpreter)) placed.push({ code: "W246", node: key.node, message: key.message, fixes: key.handler.file === file ? writerOf(file, interpreter.K).chord(key.handler.node, key.key) : [] });
     return placed;
   }
@@ -420,7 +411,6 @@ function headingLevel(el: RenderElement): number | undefined {
 export function findings(nodes: readonly RenderNode[], atTop: boolean, interpreter: Interpreter): Finding[] {
   const found: Finding[] = [];
   headScopes(nodes, atTop, found);
-  orphans(nodes, found);
   nesting(nodes, found);
   // At the top level each statement is on its own: an element there has no page around it (W103)
   if (atTop) for (const n of nodes) headings([n], found);
@@ -488,44 +478,6 @@ function headScopes(nodes: readonly RenderNode[], atTop: boolean, found: Finding
     for (const el of loose) found.push({ code: "W113", at: el, with: other, hints: [{ kind: "gone", why: "it belongs in head()" }], message: (name) => `This function calls both ${name(el)} (head-only) and body content (${name(other)}). Move ${name(el).split(" → ")[0]} into head(() => ...).` });
   }
 }
-
-/**
- * W103: an element the callback of a timer or a promise creates. Rendering has
- * ended by the time it runs, so the element has no parent and lands at the end
- * of `document.body`. One that code has a reference to may be placed by it.
- * A component that calls itself from its timer is followed into that call.
- */
-function orphans(nodes: readonly RenderNode[], found: Finding[]): void {
-  const go = (list: readonly RenderNode[], timer: RenderDetached | undefined): void => {
-    for (const n of list) {
-      if (n.kind === "alt") for (const b of n.branches) go(b, timer);
-      else if (n.kind === "opt" || n.kind === "repeat") go(n.body, timer);
-      else if (n.kind === "detached") go(n.body, n.via === "deferred" ? n : undefined);
-      else if (n.kind === "opaque") { if (timer !== undefined && n.again !== undefined) go(n.again, timer); }
-      else if (n.kind === "element") {
-        if (timer !== undefined && !n.escaped && !PLACES_ITSELF.has(n.tag)) add(n, timer);
-        go(n.children, undefined);
-      }
-    }
-  };
-  const add = (el: RenderElement, timer: RenderDetached): void => {
-    // The call in the callback that leads to the element is the one to move
-    let call: TsNode = el.call;
-    let { file } = el;
-    for (let f = el.frame; f !== undefined && f !== timer.frame; f = f.parent) { call = f.call; file = f.file; }
-    const callee = timer.call.expression.getText(timer.file.file);
-    const by = callee.split(".").pop() ?? callee;
-    const how = by === "then" || by === "catch" || by === "finally" ? `.${by}()` : `${by}()`;
-    found.push({
-      code: "W103", at: el, with: undefined, spot: { node: call, file },
-      related: [{ spot: { node: timer.call.expression, file: timer.file }, says: "this runs its callback after rendering has ended" }],
-      message: (name) => `${name(el)} is created in a ${how} callback, which runs after rendering has ended, so it has no parent and is appended to document.body. Write a signal in the callback instead, and render this from it with Show() or Each(), inside the element it belongs to.`,
-    });
-  };
-  go(nodes, undefined);
-}
-/** `html()`, `head()` and `body()` render into the page's own elements; those only `head()` can hold are W113's to report. */
-const PLACES_ITSELF: ReadonlySet<string> = new Set(["html:html", "html:head", "html:body", "html:title", "html:base", "html:meta", "html:link"]);
 
 /** Whether an element may be right inside another, as far as those two go. */
 const fits = (child: QualTag, parent: QualTag): boolean =>

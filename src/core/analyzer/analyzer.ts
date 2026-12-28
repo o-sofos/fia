@@ -378,11 +378,12 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  * - **W102**: a computed `$(() => ...)` that writes a signal or a store, itself
  *   or in a function it calls, and the same in the functions `Show`, `Each`,
  *   `Match` and `selector` run for their value.
- * - **W103**: an element or `Show`/`Each`/`Match`/`Portal` at the top level of a module, with no parent
- *   (`head()` and `body()` are meant for the top level, so they aren't reported),
- *   or an element created in the callback of `setTimeout`, `setInterval`,
- *   `requestAnimationFrame`, `queueMicrotask` or a promise's `then`, `catch`
- *   or `finally`, directly or through helper functions: rendering has ended by then.
+ * - **W103**: an element or `Show`/`Each`/`Match` created with no parent, itself or by a
+ *   function that is called: at the top level of a module (`head()` and `body()` are
+ *   meant for the top level, so they aren't reported), in the callback of a timer
+ *   (`setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`), a
+ *   promise, an event or `onMount`, or after an `await`: rendering has ended by then.
+ *   An element that code with a reference to it may place isn't reported.
  * - **W104**: a signal, computed or store property read once while rendering,
  *   where the page shows it or depends on it, directly (`p(count.value)`) or
  *   through variables, conditions, loops and functions
@@ -1111,7 +1112,8 @@ async function checkSource(
         report("W106", node, message, fixes, related);
       }
     } else if (kind !== "signal") {
-      if (kind !== "document" && kind !== "headOnly" && atModuleScope(call)) {
+      // (Portal has a parent of its own: the element it is given)
+      if (kind !== "document" && kind !== "headOnly" && (tree.factoryOf.get(call) ?? name.split(".").pop()) !== "Portal" && atModuleScope(call)) {
         report("W103", call, `${name}() runs at the top level of the module, with no parent element, so it is appended to document.body. Create it inside a component passed to mount(), or inside a parent element's children callback.`, write.component(call));
       }
     }

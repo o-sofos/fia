@@ -26,7 +26,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
 | [W101](#w101) | `fia-analyzer` | At the top level of a module, in a timer, promise, event or computed callback, and after an `await`, also through the functions called there. One whose dispose function is kept, or that code the source doesn't show creates, is reported by fia/dev. |
 | [W102](#w102) | `fia-analyzer` | In its own body, and in the functions it calls that the project shows. A write to a store known only by its type is reported by fia/dev. |
-| [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, and in the callback of a timer or a promise. An element created outside a parent some other way is reported by fia/dev. |
+| [W103](#w103) | `fia-analyzer` | At the top level of a module, except `html()`, `head()` and `body()`, which belong there, in a timer, promise, event or `onMount` callback, and after an `await`, also through the functions called there. An element an effect creates when it runs again, or that code the source doesn't show creates, is reported by fia/dev. |
 | [W104](#w104) | `fia-analyzer` | Followed from the read to where the page shows it or depends on it: through variables, conditions, loops and the project's functions. A writable signal read in code the source doesn't show is reported by fia/dev. |
 | [W105](#w105) | Compiler | Code that bypasses the types still gets the old behaviour, with this warning. |
 | [W106](#w106) | `fia-analyzer` | For a signal or a store key written after it is read, in the effect or in what it calls. A store the source doesn't show being made, such as one in a prop, is reported by fia/dev. |
@@ -361,7 +361,7 @@ const mounted = mount(() => div(() => {
 if (!mounted.ok) console.error(mounted.error.message);
 ```
 
-**A timer or a promise creates elements too late.** An element's parent is the one being rendered when you call it. The callback of `setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`, `.then()`, `.catch()` or `.finally()` runs after that has ended, so what it creates lands at the end of the page, wherever the callback is written:
+**Code that runs later creates elements too late.** An element's parent is the one being rendered when you call it. By the time an event handler, an `onMount` callback, the callback of a timer (`setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`) or of a promise (`.then()`, `.catch()`, `.finally()`), or the code after an `await` runs, that has ended. What it creates lands at the end of the page, wherever the code is written:
 
 ```ts
 main(() => {
@@ -369,22 +369,28 @@ main(() => {
   setTimeout(() => {
     h2("Late"); // ❌ W103: appended to document.body, after main
   }, 100);
+  button("Details", () => {
+    p("More"); // ❌ W103: one more for each click, after main
+  });
 });
 ```
 
-Write a signal in the callback, and render from it where the element belongs:
+Write a signal there instead, and render from it where the element belongs:
 
 ```ts
 const ready = $(Mut(false));
+const open = $(Mut(false));
 setTimeout(() => { ready.value = true; }, 100);
 
 main(() => {
   h1("Dashboard");
   Show(ready, () => h2("Late")); // ✅ inside main
+  button("Details", () => { open.value = !open.value; });
+  Show(open, () => p("More")); // ✅ and gone when it closes
 });
 ```
 
-For data you load, [`resource`](guide/reactivity.md#async-data) keeps that signal for you. `fia-analyzer` follows the functions the callback calls, also when a component calls itself again from its own timer, and leaves out an element your code places itself (`list.append(li("New"))`) or renders with `mount()`. An element created after an `await`, or in an event handler, has no parent either; `fia/dev` reports those as they happen.
+For data you load, [`resource`](guide/reactivity.md#async-data) keeps that signal for you. `fia-analyzer` follows the functions you call, also when a component calls itself again from its own timer, and reports the call to change. It leaves out an element your code places itself (`list.append(li("New"))`), returns to a caller, or renders with `mount()` or `Portal()`. An effect that creates elements puts them in place the first time only; when it runs again they have no parent, which `fia/dev` reports as it happens.
 
 ### W104
 

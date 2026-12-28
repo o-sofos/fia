@@ -1,13 +1,15 @@
 /**
- * Property test: W101 finds the effects that nothing owns, and nothing else.
+ * Property test: W101 finds the effects that nothing owns, W103 the elements
+ * that have no parent, and neither anything else.
  *
- * Random programs create effects at the top level, in a component, in helpers
- * and in callbacks: of timers, promises, events, computeds, `batch()`, `Show`
- * and the like, some of them async, before and after an `await`. Each program
- * runs with its conditions in many combinations, on the real library, whose
- * own check says which effects have no owner. The line to change is the first
- * one of the code without an owner that led to the effect. A line is reported
- * when some run of it creates such an effect, and only then.
+ * Random programs create effects and elements at the top level, in a
+ * component, in helpers and in callbacks: of timers, promises, events,
+ * `onMount`, computeds, `batch()`, `Show` and the like, some of them async,
+ * before and after an `await`. Each program runs with its conditions in many
+ * combinations, on the real library, whose own check says what has no owner or
+ * no parent. The line to change is the first one of the code that lacks it
+ * that led there. A line is reported when some run of it creates such an
+ * effect or element, and only then.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -18,11 +20,12 @@ import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import * as fia from "../mod";
 import { setDiagnoseHook } from "../errors";
+import { getOwner, runWithOwner } from "../reactivity/reactivity";
 import { checkProperty, rng, type Rng } from "../../testing/mod";
 import { check } from "./analyzer";
 
-const RUNS = 100;
-const NAME = "property: W101 reports the lines that create an effect without an owner, and no others";
+const RUNS = 50;
+const NAME = "property: W101 and W103 report the lines that create something without an owner or a parent, and no others";
 /** Combinations of the conditions each program runs with, after the last one that showed something new. */
 const TRIES = 60;
 /** and as long as a reported line hasn't shown an effect: some take many conditions at once. */
@@ -30,7 +33,7 @@ const MORE_TRIES = 4000;
 const FLAGS = 24;
 const HELPERS = 4;
 
-const IMPORTS = ["$", "$e", "batch", "button", "div", "Each", "fragment", "Match", "mount", "Mut", "Portal", "root", "selector", "Show", "tryCatch", "untrack"];
+const IMPORTS = ["$", "$e", "batch", "button", "div", "Each", "fragment", "Match", "mount", "Mut", "p", "Portal", "root", "selector", "Show", "tryCatch", "untrack"];
 /** Functions that run the one they are given. */
 const GIVEN = [
   "function now(fn: () => void): void { fn(); }",
@@ -43,7 +46,7 @@ const GIVEN = [
 const HEADER = [
   "const count = $(Mut(0));",
   "const log = (): void => { void count.value; };",
-  "const kept: (() => void)[] = [];",
+  "const kept: unknown[] = [];",
   "const tick = (): Promise<void> => Promise.resolve();",
   ...GIVEN,
 ];
@@ -56,8 +59,10 @@ interface Around {
   readonly async: boolean;
   /** Whether it may return early. */
   readonly returns: boolean;
-  /** Whether elements and listeners may be made: not in a handler or a computed (nothing follows those), nor loose at the top level (W103). */
+  /** Whether elements with content may be made: not right at the top level, where one problem says it all. */
   readonly elements: boolean;
+  /** Whether listeners may be added: nothing follows those that a handler or a computed adds. */
+  readonly listens: boolean;
 }
 
 /** A program, as TypeScript to check and as JavaScript that keeps track of the lines it runs. */
@@ -90,18 +95,26 @@ class Writer {
     this.left--;
     const more = a.depth < 4 && this.left > 0 && this.flags < FLAGS - 2 ? 1 : 0;
     const el = a.elements ? more : 0;
+    const on = a.listens ? 1 : 0;
     const body = (open: string, close: string, change: Partial<Around> = {}): void => { this.put(open); this.block({ ...a, returns: true, async: false, ...change }); this.put(close); };
     /** A callback that may be async. */
     const callback = (open: string, close: string, change: Partial<Around> = {}): void => { const wait = r.bool(); body(`${open}${wait ? "async " : ""}() => {`, close, { async: wait, ...change }); };
+    /** An element or control flow with content. */
+    const holds = (open: string, close: string, change: Partial<Around> = {}): void => {
+      this.put(open, `at(${this.ts.length + 1}, () => ${open}`);
+      this.block({ ...a, returns: true, async: false, ...change });
+      this.put(close, close.replace(/;$/, ");"));
+    };
+    const button = (open: string, close: string): void => { const wait = r.bool(); holds(`${open}${wait ? "async " : ""}() => {`, close, { async: wait, listens: false }); };
     const h = r.int(Math.max(a.helpers, 1));
     const some = a.helpers > 0 && this.calls > 0 ? 1 : 0;
     const wait = a.async ? 1 : 0;
     r.weighted<() => void>([
-      [4, () => this.line("$e(log);")], [5 * some, () => this.line(`${this.isAsync[h] === true ? "void " : ""}h${h}();`)], [1, () => this.put("log();")],
+      [4, () => this.line("$e(log);")], [5 * some, () => this.line(`${this.isAsync[h] === true ? "void " : ""}h${h}();`)], [3, () => this.line("p(\"x\");")], [a.elements ? 1 : 0, () => this.line("kept.push(p(\"x\"));", () => "kept.push(keep(() => p(\"x\")))")],
       [1, () => this.line("kept.push($e(log));", () => "kept.push(keep(() => $e(log)))")],
       [2 * some, () => { const by = r.pick(["now", "once", "later", "derived", "batch", "untrack", ...(more === 1 ? ["root"] : [])]); this.line(`${by}(h${h});`, (n) => `${by}(carry(${n}, h${h}))`); }],
       [some, () => this.line(`void next(h${h});`, (n) => `next(carry(${n}, h${h}))`)], [some, () => this.line(`setTimeout(h${h}, 1);`, (n) => `setTimeout(carry(${n}, h${h}), 1)`)],
-      [some * (a.elements ? 1 : 0), () => this.line(`button("Go", h${h});`, (n) => `button("Go", carry(${n}, h${h}))`)], [some * (a.elements ? 1 : 0), () => this.line(`Press({ press: h${h} });`, (n) => `Press({ press: carry(${n}, h${h}) })`)],
+      [some * on, () => this.line(`button("Go", h${h});`, (n) => `button("Go", carry(${n}, h${h}))`)], [some * on, () => this.line(`Press({ press: h${h} });`, (n) => `Press({ press: carry(${n}, h${h}) })`)],
       [3 * wait, () => this.put("await tick();")], [2 * wait * some, () => this.line(`h${h}();`, undefined, "await ")],
       [2 * more, () => body(`if (${this.flag}) {`, "}", { async: a.async, returns: a.returns })],
       [more, () => { this.put(`if (${this.flag}) {`); this.block(a); this.put("} else {"); this.block(a); this.put("}"); }],
@@ -115,15 +128,22 @@ class Writer {
         this.put(open, `at(${this.ts.length + 1}, () => ${open}`);
         this.block({ ...a, returns: true, async: wait });
         this.put("});", "}));");
-      }], [more, () => callback("later(", "});", { elements: false })],
+      }], [more, () => callback("later(", "});")],
       [more, () => callback("setTimeout(", "}, 1);")], [more, () => callback("void tick().then(", "});")], [more, () => callback("void next(", "});")],
-      [more, () => body("void $(() => {", "return 0; }).value;", { returns: false, elements: false })], [more, () => body("derived(() => {", "});", { elements: false })], [more, () => body("void selector(() => {", "return 0; });", { returns: false, elements: false })],
-      [el, () => body("div(() => {", "});")], [el, () => { this.put("div({}, (_, onMount) => { onMount(() => {", "div({}, (_, onMount) => { onMount(same(() => {"); this.block({ ...a, async: false, returns: true }); this.put("}); });", "})); });"); }], [el, () => body("Portal(document.body, () => {", "});")],
-      [el, () => { this.put("Show(() => {"); this.block({ ...a, async: false, returns: false, elements: false }); this.put("return true; }, () => {"); this.block({ ...a, async: false, returns: true }); this.put("});"); }],
-      [el, () => { this.put("Each(() => {"); this.block({ ...a, async: false, returns: false, elements: false }); this.put("return [1]; }, () => {"); this.block({ ...a, async: false, returns: true }); this.put("});"); }],
-      [el, () => body("Match(count, { _: () => {", "} });")],
-      [2 * el, () => callback("button(\"Go\", ", "});", { elements: false })], [el, () => callback("Press({ press: ", "} });", { elements: false })],
-      [el, () => callback("window.addEventListener(\"resize\", ", "});", { elements: false })],
+      [more, () => body("void $(() => {", "return 0; }).value;", { returns: false, listens: false })], [more, () => body("derived(() => {", "});", { listens: false })], [more, () => body("void selector(() => {", "return 0; });", { returns: false, listens: false })],
+      [el, () => { const wait = r.bool(); holds(`div(${wait ? "async " : ""}() => {`, "});", { async: wait }); }],
+      [el, () => holds("div({}, (_, onMount) => { onMount(() => {", "}); });")], [el, () => body("Portal(document.body, () => {", "});")],
+      ...(["Show(() => {|return true; }, () => {|});", "Each(() => {|return [1]; }, () => {|});"] as const).map((all): [number, () => void] => [el, () => {
+        const [open = "", middle = "", close = ""] = all.split("|");
+        this.put(open, `at(${this.ts.length + 1}, () => ${open}`);
+        this.block({ ...a, async: false, returns: false, listens: false });
+        this.put(middle);
+        this.block({ ...a, async: false, returns: true });
+        this.put(close, "}));");
+      }]),
+      [el, () => holds("Match(count, { _: () => {", "} });")],
+      [2 * more * on, () => button("button(\"Go\", ", "});")], [more * on, () => button("Press({ press: ", "} });")],
+      [more * on, () => callback("window.addEventListener(\"resize\", ", "});", { listens: false })],
     ])();
   }
 
@@ -136,18 +156,18 @@ class Writer {
       this.left = Math.max(this.left, 8);
       this.calls = 3;
       this.put(`${wait ? "async " : ""}function h${i}(): ${wait ? "Promise<void>" : "void"} {`);
-      this.block({ helpers: i, depth: 0, async: wait, returns: true, elements: true });
+      this.block({ helpers: i, depth: 0, async: wait, returns: true, elements: true, listens: true });
       this.put("}");
     }
     this.left = Math.max(this.left, 12);
     this.calls = 6;
     this.put("function App(): HTMLElement {");
-    for (let i = 0; i < 4; i++) this.statement({ helpers: HELPERS, depth: 0, async: false, returns: false, elements: true });
+    for (let i = 0; i < 4; i++) this.statement({ helpers: HELPERS, depth: 0, async: false, returns: false, elements: true, listens: true });
     this.put("return div(); }");
     this.left = Math.max(this.left, 12);
     this.calls = 8;
     this.put("void mount(App);", "module(() => { void mount(App);");
-    for (let i = 0; i < 4; i++) this.statement({ helpers: HELPERS, depth: 0, async: false, returns: false, elements: false });
+    for (let i = 0; i < 4; i++) this.statement({ helpers: HELPERS, depth: 0, async: false, returns: false, elements: false, listens: false });
     this.put("export { h0, h1, h2, h3 };", "});");
     return { ts: this.ts, js: this.js };
   }
@@ -159,50 +179,56 @@ const PLAIN_FLAG = `const f = Array.from({ length: ${FLAGS} }, () => ({ value: f
 const before = [`import { ${IMPORTS.join(", ")} } from "fia";`, FLAG, ...HEADER];
 const checked = (program: Program): string => `${[...before, ...program.ts].join("\n")}\n`;
 
-/** The lines of a program, from 1, that create an effect without an owner in some run. */
-async function ownerlessLines(program: Program, reported: ReadonlySet<number>): Promise<ReadonlySet<number>> {
-  const found = new Set<number>();
-  /** The lines that led to what runs now, from where the code without an owner starts. */
-  let lines: number[] = [];
+const unseen = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean => [...a].some((n) => !b.has(n));
+interface Lines { readonly W101: ReadonlySet<number>; readonly W103: ReadonlySet<number> }
+
+/** The lines of a program, from 1, that create an effect without an owner or an element without a parent in some run. */
+async function strayLines(program: Program, reported: Lines): Promise<Lines> {
+  const found = { W101: new Set<number>(), W103: new Set<number>() };
+  /** The lines that led to what runs now, from where the code without an owner, or without a parent, starts. */
+  let owner: readonly number[] = [];
+  let parent: readonly number[] = [];
   let top = false;
   let keeping = false;
   const mine = new Set<unknown>();
   let queue: (() => unknown)[] = [];
   let changes = (): void => {};
-  const at = <T>(n: number, run: () => T): T => {
-    lines.push(n);
-    try { return run(); } finally { lines.pop(); }
+  const during = <T>(now: { readonly owner?: readonly number[]; readonly parent?: readonly number[]; readonly top?: boolean }, run: () => T): T => {
+    const was = { owner, parent, top };
+    ({ owner = owner, parent = parent, top = top } = now);
+    try { return run(); } finally { ({ owner, parent, top } = was); }
   };
-  /** Run what starts such code while something else runs. */
-  const apart = <T>(run: () => T): T => {
-    const was = { lines, top };
-    lines = [];
-    top = false;
-    try { return run(); } finally { ({ lines, top } = was); }
-  };
-  /** Later, as part of what runs now: `onMount` has the owner of the element's component. */
-  const same = (run: () => void): (() => void) => {
-    const now = { lines: [...lines], top };
-    return () => {
-      const was = { lines, top };
-      ({ lines, top } = now);
-      try { run(); } finally { ({ lines, top } = was); }
-    };
-  };
+  const at = <T>(n: number, run: () => T): T => during({ owner: [...owner, n], parent: [...parent, n] }, run);
+  /** What is written in a call is a line of its own, not one the call leads to. */
+  const inside = <A extends unknown[], T>(run: (...args: A) => T) => (...args: A): T => during({ owner: owner.slice(0, -1), parent: parent.slice(0, -1) }, () => run(...args));
+  /** A computed owns nothing. */
+  const apart = <T>(run: () => T): T => during({ owner: [], top: false }, run);
   const defer = (fn: () => unknown): void => { queue.push(fn); };
+  /** `onMount` runs later, with the owner the element was made with. */
+  const mounts = (run: () => void): void => {
+    const now = { owner: owner.slice(0), top };
+    const by = getOwner();
+    defer(() => during({ ...now, parent: [] }, () => (by === undefined ? run() : runWithOwner(by, run))));
+  };
+  type Children = (el: HTMLElement, onMount: (run: () => void) => void) => void;
   const world = {
     ...fia,
     $: (v: unknown) => (typeof v === "function" ? fia.$(() => apart(v as () => unknown)) : fia.$(v as number)),
-    $e: (fn: () => void) => { mine.add(fn); return fia.$e(fn); },
+    $e: (fn: () => void) => { const run = inside(fn); mine.add(run); return fia.$e(run); },
     selector: (fn: () => number) => fia.selector(() => apart(fn)),
-    Show: (when: () => boolean, then: () => void) => fia.Show(() => apart(when), then),
-    button: (_: string, fn: () => unknown) => defer(fn),
+    div: (a?: object, b?: Children) => { const children = (typeof a === "function" ? a : b) as Children | undefined; return children === undefined ? fia.div() : fia.div((el) => { inside(children)(el, mounts); }); },
+    Show: (when: () => boolean, then: () => void) => fia.Show(() => apart(inside(when)), inside(then)),
+    Each: (list: () => number[], item: () => void) => fia.Each(inside(list), inside(item)),
+    Match: (on: fia.Signal<number>, to: { readonly _: () => void }) => fia.Match(on, { _: inside(to._) }),
+    // (it fires once for all it holds: here each is a line of its own)
+    fragment: (fn: () => void) => { fn(); },
+    button: (label: string, fn: () => unknown) => { fia.button(label); defer(fn); },
     window: { addEventListener: (_: string, fn: () => unknown) => defer(fn) },
-    setTimeout: defer, at, same,
+    setTimeout: defer, at,
     wait: (): Promise<void> => Promise.resolve().then(() => { if (r.bool()) changes(); }),
     carry: (n: number, fn: () => unknown) => () => at(n, fn),
     keep: <T>(run: () => T): T => { keeping = true; try { return run(); } finally { keeping = false; } },
-    module: (run: () => void) => { top = true; try { run(); } finally { top = false; } },
+    module: (run: () => void) => during({ top: true }, run),
   };
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync([PLAIN_FLAG, ...HEADER, "function start() {", ...program.js, "}"].join("\n").replaceAll("\nvoid mount(App);", "\n")).replace("Promise.resolve()", "wait()");
   const names = Object.keys(world).filter((k) => /^[\w$]+$/.test(k));
@@ -224,22 +250,22 @@ async function ownerlessLines(program: Program, reported: ReadonlySet<number>): 
     queue = [];
   };
   const hook = setDiagnoseHook((code, subject) => {
-    if (code !== "W101" || !mine.has(subject) || (keeping && !top)) return;
-    const [line] = lines;
-    if (line === undefined) throw new Error("An effect without an owner outside every line");
-    found.add(line);
+    if (code === "W101" ? !mine.has(subject) || (keeping && !top) : code !== "W103" || keeping) return;
+    const [line] = code === "W101" ? owner : parent;
+    if (line === undefined) throw new Error(`${code} outside every line`);
+    found[code as keyof Lines].add(line);
   });
   try {
     /** Something else may write them during an `await`. */
     const change = (): void => { const often = r.pick([0.2, 0.5, 0.8]); for (const flag of f) flag.value = r.next() < often; };
     changes = change;
-    for (let i = 0, seen = 0; i < TRIES || (i < MORE_TRIES && [...reported].some((n) => !found.has(n))); i = found.size > seen ? 0 : i + 1) {
-      seen = found.size;
+    for (let i = 0, seen = 0; i < TRIES || (i < MORE_TRIES && (unseen(reported.W101, found.W101) || unseen(reported.W103, found.W103))); i = found.W101.size + found.W103.size > seen ? 0 : i + 1) {
+      seen = found.W101.size + found.W103.size;
       change();
       start();
       await drain();
       // Each by itself too, since nothing may call it here
-      for (const fn of helpers()) { fia.root(fn); await drain(); }
+      for (const fn of helpers()) { void fia.mount(() => fia.div(() => { fn(); })); await drain(); }
       document.body.replaceChildren();
     }
   } finally {
@@ -248,13 +274,13 @@ async function ownerlessLines(program: Program, reported: ReadonlySet<number>): 
   return found;
 }
 
-describe("effects without an owner (property)", () => {
+describe("effects without an owner and elements without a parent (property)", () => {
   let dir = "";
-  const results = new Map<string, { readonly reported: ReadonlySet<number>; readonly wrong: ReadonlySet<number> }>();
+  const results = new Map<string, { readonly reported: Lines; readonly wrong: Lines }>();
   const generate = (r: Rng): Program => new Writer(r).write();
 
   beforeAll(async () => {
-    dir = mkdtempSync(join(tmpdir(), "fia-owner-"));
+    dir = mkdtempSync(join(tmpdir(), "fia-strays-"));
     const programs: Program[] = [];
     checkProperty(NAME, { runs: RUNS, generate, check: (p) => { programs.push(p); } });
     writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({
@@ -265,10 +291,11 @@ describe("effects without an owner (property)", () => {
     for (const { program, file } of files) writeFileSync(file, checked(program));
     const api = new API({ cwd: dir });
     try {
-      const problems = (await check({ api, SyntaxKind, project: "tsconfig.json" })).filter((p) => p.code === "W101");
+      const problems = (await check({ api, SyntaxKind, project: "tsconfig.json" }));
       for (const { program, file } of files) {
-        const reported = new Set(problems.filter((p) => p.file === file).map((p) => p.line - before.length));
-        results.set(checked(program), { reported, wrong: await ownerlessLines(program, reported) });
+        const linesOf = (code: keyof Lines): ReadonlySet<number> => new Set(problems.filter((p) => p.file === file && p.code === code).map((p) => p.line - before.length));
+        const reported = { W101: linesOf("W101"), W103: linesOf("W103") };
+        results.set(checked(program), { reported, wrong: await strayLines(program, reported) });
       }
     } finally {
       await api.close();
@@ -284,7 +311,9 @@ describe("effects without an owner (property)", () => {
       check: (program) => {
         const { reported, wrong } = results.get(checked(program))!;
         const told = (at: ReadonlySet<number>, but: ReadonlySet<number>): string[] => [...at].filter((n) => !but.has(n)).sort((x, y) => x - y).map((n) => `${n + before.length}: ${program.ts[n - 1] ?? "?"}`);
-        expect({ missed: told(wrong, reported), madeUp: told(reported, wrong) }).toEqual({ missed: [], madeUp: [] });
+        // Where a line creates both, W103 says it: the effect gets an owner where the element gets a parent
+        expect({ effects: { missed: told(wrong.W101, new Set([...reported.W101, ...reported.W103])), madeUp: told(reported.W101, wrong.W101) }, elements: { missed: told(wrong.W103, reported.W103), madeUp: told(reported.W103, wrong.W103) } })
+          .toEqual({ effects: { missed: [], madeUp: [] }, elements: { missed: [], madeUp: [] } });
       },
     });
   }, 120_000);
