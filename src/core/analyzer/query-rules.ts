@@ -353,7 +353,7 @@ export class Lookups {
     const executed = new Set(interpreter.executed);
     interpreter.executed.clear(); // from here on, what these runs run
     for (let fresh: readonly (readonly RenderNode[])[] = [...trees]; fresh.length > 0;) {
-      // A card in a card in a card: the tree has the first, and stops at a component that is already running
+      // A component that calls itself: the tree has the first, and stops at the call
       const cuts = interpreter.renderCuts(fresh, ran);
       endless ||= cuts === undefined;
       const started: (readonly RenderNode[])[] = [];

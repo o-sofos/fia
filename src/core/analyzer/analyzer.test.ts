@@ -240,6 +240,12 @@ export async function Dropped(on: boolean) {
   p("in place");
 }
 function Press(props: { press: () => void }) { button("Press", () => props.press()); }
+// A helper that runs what it is passed may be used in that again
+export function InOthers() {
+  each(() => { each(() => { Press({ press: Note }); }); }); // W103
+  each(() => { each(() => { Press({ press: () => { each(Note); } }); }); }); // W103
+  each(() => { each(() => { Press({ press: () => { count.value++; } }); }); });
+}
 // Nothing says what calls it
 export function Unknown() { card("x"); Rows(["a"]); }
 `,
@@ -1274,6 +1280,30 @@ export function Unknown(props: { ariaLabel: string }, slot: () => void, tag: "a"
   div(() => { input({ ...props, title: "x" }); });
   article(() => { h2(open.value ? "a" : "b"); }); // W104
 }
+`,
+  // A component in what the same component is passed isn't recursion
+  "nested.ts": `
+import { button, div, li, p, ul } from "fia";
+declare function save(): void;
+function Box(children: () => void) { div(() => { children(); }); }
+function Section(props: { children: () => void }) { Box(() => props.children()); }
+function List(children: () => void) { ul(() => { children(); }); }
+function Icon(name: string) { button({ onclick: save, ariaLabel: name }, () => {}); }
+export function InItself() {
+  Box(() => { Box(() => { Box(() => { Icon("Save"); }); }); });
+  Box(() => { Box(() => { Box(() => { Icon(""); }); }); }); // W203
+  Section({ children: () => { Section({ children: () => { Icon(""); } }); } }); // W203
+  List(() => { li(() => { List(() => { li("fine"); }); }); });
+  List(() => { li(() => { List(() => { Box(() => { p("x"); }); }); }); }); // W114
+  Box(Content);
+}
+function Content() { Box(() => { Icon(""); }); } // W203
+// This is, also through another component
+export function Tree(depth: number, children: () => void) {
+  Box(() => { children(); if (depth > 0) Tree(depth - 1, () => { children(); }); });
+}
+export function Even(depth: number, children: () => void) { Box(() => { if (depth > 0) Odd(depth - 1, () => { children(); }); }); }
+export function Odd(depth: number, children: () => void) { Box(() => { if (depth > 0) Even(depth - 1, () => { children(); }); Icon("Open"); }); }
 `,
   // Events: whether a handler is attached, can be reached, and covers something
   "events.ts": `

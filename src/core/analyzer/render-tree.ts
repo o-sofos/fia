@@ -957,8 +957,8 @@ export class Interpreter {
   }
 
   /**
-   * What the calls in `trees` that were cut off render: a card in a card in a
-   * card, each with its own arguments. Every call is followed once for the
+   * What the calls in `trees` that were cut off render: a tree in a tree in a
+   * tree, each with its own arguments. Every call is followed once for the
    * arguments it gets; undefined when they never repeat. Adds the functions it
    * runs to `ran`.
    */
@@ -2998,7 +2998,7 @@ export class Interpreter {
   /** Run `fn` unless it is already running or the budget is spent. With a name, it is a component call. */
   private guarded(fn: Closure, args: readonly Value[], call: CallNode, file: TreeFile, out: RenderNode[], name: string | undefined, direct = false): Value {
     if (fn.node.body === undefined) this.declared(fn, call, file, args[0], direct ? call.arguments[0] : undefined);
-    if (name !== undefined && this.isRunning(fn.node, this.frame) && (!this.mayNest(args) || this.isCalling(call))) {
+    if (name !== undefined && this.isRecursion(fn.node, call)) {
       const value = this.runAgain(fn, args, call, file, name, direct);
       const node: RenderOpaque = { kind: "opaque", call, file, frame: this.frame, why: "recursion" };
       const cut: SelfCall = { fn, args, call, file, name, direct };
@@ -3138,18 +3138,43 @@ export class Interpreter {
   }
 
   /**
-   * Whether a function that runs may be called without that being recursion:
-   * twice(() => { twice(save); }) ends. What content renders is cut off
-   * sooner, which keeps its tree small.
+   * Whether a call of `fn` is `fn` calling itself, also through others. In
+   * card(() => { card(save); }) it isn't: the function that wrote the callback
+   * makes the inner call, card() only runs it. So this goes from the call to
+   * the function it is written in, and on to the call that led there: the one
+   * that passed that function, when it was passed.
    */
-  private mayNest(args: readonly Value[]): boolean {
-    return this.computing !== undefined || ((this.astray || this.missing.length > 0) && args.some((a) => a.k === "fn"));
+  private isRecursion(fn: FnNode, call: CallNode): boolean {
+    if (!this.isRunning(fn, this.frame)) return false;
+    let at: CallNode | undefined = call;
+    for (let around = this.frame; at !== undefined;) {
+      if (this.isWithin(at, fn)) return true;
+      const by = this.frameOf(at, around);
+      const from = by === undefined ? undefined : this.passedBy(by) ?? by;
+      at = from?.call;
+      around = from?.parent;
+    }
+    return false;
   }
 
-  /** Whether this very call is running. */
-  private isCalling(call: CallNode): boolean {
-    for (let f = this.frame; f !== undefined; f = f.parent) if (f.call === call) return true;
-    return false;
+  /** The run of the innermost function around `node` that is running, from `frame` outwards. */
+  private frameOf(node: TsNode, frame: Frame | undefined): Frame | undefined {
+    for (let n = node.parent; n !== undefined; n = n.parent) {
+      if (!this.isFunction(n)) continue;
+      for (let f = frame; f !== undefined; f = f.parent) if (f.fn === n) return f;
+    }
+    return undefined;
+  }
+
+  /** The call that passed the function `frame` runs, when that was a parameter: `children()`, `props.press()`. */
+  private passedBy(frame: Frame): Frame | undefined {
+    let callee = this.unwrap(frame.call.expression);
+    while (callee.kind === this.K.PropertyAccessExpression) callee = this.unwrap((callee as AccessNode).expression);
+    if (!this.isParameter(frame.file, callee)) return undefined;
+    let owner = this.declarationOf(frame.file, callee)?.parent;
+    while (owner !== undefined && !this.isFunction(owner)) owner = owner.parent;
+    for (let f = frame.parent; f !== undefined; f = f.parent) if (f.fn === owner) return f;
+    return undefined;
   }
 
   /**
