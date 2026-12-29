@@ -363,7 +363,9 @@ describe("render tree (property)", () => {
           expect(ui.html()).toBe(inside);
           ui.dispose();
         }
-        expect(opaque(tree).filter((why) => why !== "recursion" && why !== "param")).toEqual([]);
+        // Only a component that calls itself is cut off, not one used in what it is passed
+        const calls = /\bn: n - 1\b/.test(p.source);
+        expect(opaque(tree).filter((why) => why !== "param" && !(calls && why === "recursion"))).toEqual([]);
         expect(unknown(tree)).toEqual([]);
       },
     });
