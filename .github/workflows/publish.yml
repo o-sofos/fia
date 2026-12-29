@@ -5,6 +5,9 @@ on:
       - v*
 jobs:
   publish:
+    # Waits for a reviewer to approve in the "release" environment, so a tag
+    # pushed by mistake doesn't publish until someone clicks Approve.
+    environment: release
     runs-on: ubuntu-latest
     permissions:
       contents: read
