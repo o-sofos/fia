@@ -75,7 +75,7 @@ function tokenizeShell(code: string): Token[] {
 }
 
 export function tokenize(code: string, lang: string): Token[] {
-  if (["ts", "typescript", "js", "javascript", "tsx", "jsx", "json"].includes(lang)) return tokenizeTs(code);
+  if (["ts", "typescript", "js", "javascript", "tsx", "jsx", "vue", "json"].includes(lang)) return tokenizeTs(code);
   if (["bash", "sh", "shell", "console"].includes(lang)) return tokenizeShell(code);
   return [{ text: code, cls: "" }];
 }

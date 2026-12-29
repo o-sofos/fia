@@ -93,6 +93,7 @@ The docs live at **[o-sofos.github.io/fia](https://o-sofos.github.io/fia/)**, wi
 - [Introduction](https://o-sofos.github.io/fia/#/introduction): what Fia is and how it works
 - [Tutorial](https://o-sofos.github.io/fia/#/tutorial/1-first-app): build a task list in six steps
 - Guides: [Elements](https://o-sofos.github.io/fia/#/guide/elements) · [Reactivity](https://o-sofos.github.io/fia/#/guide/reactivity) · [Stores and immutability](https://o-sofos.github.io/fia/#/guide/stores) · [Control flow](https://o-sofos.github.io/fia/#/guide/control-flow) · [Components](https://o-sofos.github.io/fia/#/guide/components) · [Performance](https://o-sofos.github.io/fia/#/guide/performance) · [Type safety](https://o-sofos.github.io/fia/#/guide/type-safety) · [SVG](https://o-sofos.github.io/fia/#/guide/svg)
+- Migrating from [React](https://o-sofos.github.io/fia/#/migrate/from-react) · [Vue](https://o-sofos.github.io/fia/#/migrate/from-vue) · [Solid](https://o-sofos.github.io/fia/#/migrate/from-solid)
 - [Best practices](https://o-sofos.github.io/fia/#/best-practices) and [Examples](https://o-sofos.github.io/fia/#/examples)
 - [API reference](https://o-sofos.github.io/fia/#/api), generated from the source
 
