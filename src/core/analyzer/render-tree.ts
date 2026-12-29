@@ -3035,7 +3035,7 @@ export class Interpreter {
   /** Run `fn` unless it is already running or the budget is spent. With a name, it is a component call. */
   private guarded(fn: Closure, args: readonly Value[], call: CallNode, file: TreeFile, out: RenderNode[], name: string | undefined, direct = false): Value {
     if (fn.node.body === undefined) this.declared(fn, call, file, args[0], direct ? call.arguments[0] : undefined);
-    if (name !== undefined && this.isRecursion(fn.node, call)) {
+    if (name !== undefined && this.isRecursion(fn.node, call, this.frame)) {
       const value = this.runAgain(fn, args, call, file, name, direct);
       const node: RenderOpaque = { kind: "opaque", call, file, frame: this.frame, why: "recursion" };
       const cut: SelfCall = { fn, args, call, file, name, direct };
@@ -3179,12 +3179,12 @@ export class Interpreter {
    * card(() => { card(save); }) it isn't: the function that wrote the callback
    * makes the inner call, card() only runs it. So this goes from the call to
    * the function it is written in, and on to the call that led there: the one
-   * that passed that function, when it was passed.
+   * that passed that function, when it was passed. `frame`: the calls that run.
    */
-  private isRecursion(fn: FnNode, call: CallNode): boolean {
-    if (!this.isRunning(fn, this.frame)) return false;
-    let at: CallNode | undefined = call;
-    for (let around = this.frame; at !== undefined;) {
+  isRecursion(fn: FnNode, call: TsNode, frame: Frame | undefined): boolean {
+    if (!this.isRunning(fn, frame)) return false;
+    let at: TsNode | undefined = call;
+    for (let around = frame; at !== undefined;) {
       if (this.isWithin(at, fn)) return true;
       const by = this.frameOf(at, around);
       const from = by === undefined ? undefined : this.passedBy(by) ?? by;
@@ -3205,6 +3205,7 @@ export class Interpreter {
 
   /** The call that passed the function `frame` runs, when that was a parameter: `children()`, `props.press()`. */
   private passedBy(frame: Frame): Frame | undefined {
+    if (frame.call.kind !== this.K.CallExpression) return undefined;
     let callee = this.unwrap(frame.call.expression);
     while (callee.kind === this.K.PropertyAccessExpression) callee = this.unwrap((callee as AccessNode).expression);
     if (!this.isParameter(frame.file, callee)) return undefined;

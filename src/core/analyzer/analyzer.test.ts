@@ -716,6 +716,17 @@ const actions = { save() { count.value = 1; }, add: () => { count.value++; } };
 class Clock { readonly now = $(Mut(0)); constructor() { $e(() => { this.now.value = this.now.value + 1; }); } } // W106
 void Clock;
 
+function run(body: () => void): void { body(); }
+function runAll(props: { body: () => void }): void { run(() => props.body()); }
+// One that calls itself ends
+function walk(depth: number, visit: () => void): void { visit(); if (depth > 0) walk(depth - 1, () => { visit(); }); }
+export function inOthers(): void {
+  $e(() => { run(() => { run(() => { run(() => { bump(); }); }); }); }); // W106
+  $e(() => { runAll({ body: () => { runAll({ body: () => { bump(); } }); } }); }); // W106
+  $e(() => { walk(3, () => { bump(); }); }); // W106
+  $e(() => { run(() => { run(() => { run(() => { save(); }); }); }); });
+  $e(() => { walk(3, () => { save(); }); });
+}
 export function helpers(): void {
   $e(() => { bump(); }); // W106
   $e(() => { console.log(count.value); save(); }); // W106

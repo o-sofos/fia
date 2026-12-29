@@ -11,7 +11,7 @@
  */
 
 import type { TsNode, TsSyntaxKind } from "./analyzer";
-import type { BindingNode, CallNode, Env, FnNode, Interpreter, PatternNode, TreeFile, Value } from "./render-tree";
+import type { BindingNode, CallNode, Env, FnNode, Frame, Interpreter, PatternNode, TreeFile, Value } from "./render-tree";
 import { INLINE, ITERATING, MUTATORS, UNKNOWN, UNTRACKED, alternatives, declKey, truthy } from "./render-tree";
 import type { PlacedFinding, Spot } from "./tree-rules";
 import { writerOf } from "./fixes";
@@ -94,6 +94,8 @@ interface Running {
   readonly env: Env | undefined;
   readonly self: Thing | undefined;
   readonly calls: readonly Spot[];
+  /** The same, with the function each runs. */
+  readonly frame: Frame | undefined;
   /** How many jump targets and `try`s are outside it. */
   readonly targets: number;
   readonly tries: number;
@@ -138,10 +140,8 @@ export class Order {
   // While one effect is followed
   private targets: Target[] = [];
   private tries: Try[] = [];
-  private here: Running = { env: undefined, self: undefined, calls: [], targets: 0, tries: 0, returns: undefined };
+  private here: Running = { env: undefined, self: undefined, calls: [], frame: undefined, targets: 0, tries: 0, returns: undefined };
   private bound = new Map<TsNode, Thing>();
-  /** The calls that are running. */
-  private readonly running = new Set<TsNode>();
   private calls = 0;
   private found = new Map<string, { readonly key: string; readonly on: string; readonly write: Site; readonly read: Site }>();
   private seen = new Map<string, Site[]>();
@@ -174,9 +174,8 @@ export class Order {
   private start(): void {
     this.targets = [];
     this.tries = [];
-    this.here = { env: undefined, self: undefined, calls: [], targets: 0, tries: 0, returns: undefined };
+    this.here = { env: undefined, self: undefined, calls: [], frame: undefined, targets: 0, tries: 0, returns: undefined };
     this.bound = new Map();
-    this.running.clear();
     this.calls = 0;
     this.found = new Map();
     this.seen = new Map();
@@ -938,17 +937,15 @@ export class Order {
     const { body } = node;
     if (s === undefined || body === undefined || (node as GeneratorNode).asteriskToken !== undefined) return s;
     const { here } = this;
-    // (a function may run in its own callback; one that calls itself does so from the same place)
-    const place = call?.node ?? node;
-    if (this.running.has(place) || this.calls >= MAX_CALLS || here.calls.length >= MAX_DEPTH) return this.raise(s);
+    if ((call !== undefined && this.interpreter.isRecursion(node, call.node, here.frame)) || this.calls >= MAX_CALLS || here.calls.length >= MAX_DEPTH) return this.raise(s);
     this.calls++;
-    this.running.add(place);
+    const frame: Frame | undefined = call === undefined ? here.frame : { call: call.node as CallNode, file: call.file, fn: node, fnFile: file, name: "", direct: true, parent: here.frame };
     const names = node.parameters.map((p) => [p, this.bound.get(p)] as const);
     let state: State = tracked === false ? { ...s, tracked: false } : s;
     // What it is given is worked out where it is called, and its defaults in it
     const by: Try = { outside: this.targets.length, thrown: undefined, left: undefined };
     this.tries.push(by);
-    this.here = { env: fn.env, self: fn.self, calls: call === undefined ? here.calls : [call, ...here.calls], targets: this.targets.length, tries: this.tries.length, returns: undefined };
+    this.here = { env: fn.env, self: fn.self, calls: call === undefined ? here.calls : [call, ...here.calls], frame, targets: this.targets.length, tries: this.tries.length, returns: undefined };
     node.parameters.forEach((p, i) => {
       let given = args[i];
       const own = this.keyOf(file, p);
@@ -969,7 +966,6 @@ export class Order {
     const after = join(last, this.here.returns);
     this.here = here;
     this.tries.pop();
-    this.running.delete(place);
     // Its names stand for what they did before, if it was running
     for (const [p, before] of names) if (before !== undefined) this.bound.set(p, before);
     // Whoever called it, or catches what it throws, still subscribes if they did
