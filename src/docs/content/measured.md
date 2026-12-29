@@ -6,16 +6,16 @@ How many mistakes do TypeScript and [`fia-analyzer`](guide/type-safety.md#fia-ch
 
 <!-- numbers: written by `bun run measure` -->
 
-Fia 0.18.2, TypeScript 7.0.2, measured on 2026-12-29.
+Fia 0.19.0, TypeScript 7.0.2, measured on 2026-12-29.
 
-**605 mistakes planted. 204 didn't compile, `fia-analyzer` reported 139 more, and 218 broke the app with no warning.** So 61% of the mistakes that break an app were caught before it ran. Of the ones that compile, `fia-analyzer` caught 38%.
+**605 mistakes planted. 204 didn't compile, `fia-analyzer` reported 146 more, and 212 broke the app with no warning.** So 62% of the mistakes that break an app were caught before it ran. Of the ones that compile, `fia-analyzer` caught 40%.
 
 How many of each kind TypeScript rejected, `fia-analyzer` reported, and both missed:
 
 | Mistake | TypeScript | `fia-analyzer` | Missed | No effect |
 |---|---|---|---|---|
 | A line is left out | 10 | 25 | 52 | 4 |
-| A prop or option is left out | 25 | 16 | 32 | 9 |
+| A prop or option is left out | 25 | 17 | 32 | 8 |
 | The last argument is left out | 17 | 7 | 11 | 1 |
 | A string has a typo | 54 | 6 | 43 | 6 |
 | A `div` stands where another element belongs | 16 | 19 | 3 | 12 |
@@ -25,26 +25,26 @@ How many of each kind TypeScript rejected, `fia-analyzer` reported, and both mis
 | State that changes isn't declared mutable | 16 | 0 | 0 | 0 |
 | A changed copy isn't assigned: `x.filter(…)` for `x = x.filter(…)` | 0 | 0 | 4 | 1 |
 | A function is called where it should be passed: `f()` for `() => f()` | 17 | 0 | 1 | 0 |
-| An element or effect is created in a timer | 0 | 48 | 1 | 0 |
-| `=` stands where `===` belongs | 21 | 1 | 6 | 0 |
+| An element or effect is created in a timer | 0 | 49 | 0 | 0 |
+| `=` stands where `===` belongs | 21 | 6 | 1 | 0 |
 | A comparison, condition, number or boolean is wrong | 26 | 0 | 58 | 7 |
-| All | 204 | 139 | 218 | 44 |
+| All | 204 | 146 | 212 | 43 |
 
-Of the 218 missed, Fia noticed 9 itself once the app ran, with `fia/dev` or the accessibility audit. The other 209 showed only in the app's own tests.
+Of the 212 missed, Fia noticed 6 itself once the app ran, with `fia/dev` or the accessibility audit. The other 206 showed only in the app's own tests.
 
-For 4 of the mistakes reported, nothing went wrong when the app ran. The codes reported there: W114.
+For 5 of the mistakes reported, nothing went wrong when the app ran. The codes reported there: W114, W258.
 
 `fia-analyzer` on apps that work:
 
 | App | Files | Lines | Problems reported | Calls it couldn't follow | Time |
 |---|---|---|---|---|---|
-| The docs site, with its demos | 32 | 2,939 | 0 | 1 | 3.5 s |
-| The examples and the playground | 8 | 665 | 0 | 0 | 1.9 s |
-| The starter template | 2 | 101 | 0 | 0 | 1.2 s |
+| The docs site, with its demos | 33 | 2,980 | 0 | 1 | 4.6 s |
+| The examples and the playground | 8 | 675 | 0 | 0 | 1.8 s |
+| The starter template | 2 | 101 | 0 | 0 | 1.1 s |
 
 Times are for one check from nothing, on AMD Ryzen 7 6800H with Radeon Graphics.
 
-Reported wrongly in the six small apps, before any mistake was planted: W219 by Fia as the app ran (the `todo` app).
+In the six small apps, before any mistake was planted, nothing was reported either.
 
 <!-- /numbers -->
 
