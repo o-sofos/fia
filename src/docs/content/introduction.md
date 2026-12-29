@@ -53,5 +53,5 @@ Three ideas carry the library:
 
 - New to Fia? Start the [tutorial](tutorial/1-first-app.md): it builds a small app in six steps.
 - Setting up a project? See [Installation](installation.md).
-- Coming from another framework? Read [Reactivity](guide/reactivity.md) and [Best practices](best-practices.md); a few habits differ.
+- Coming from another framework? There is a guide for [React](migrate/from-react.md), [Vue](migrate/from-vue.md) and [Solid](migrate/from-solid.md): what each thing is called here, which habits to drop, and how to move an app piece by piece.
 - Looking for a function? The [API reference](../../../docs/api.md) lists every export.

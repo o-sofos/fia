@@ -6,7 +6,7 @@ Fia suits agents well. There's no compiler step or framework runtime to reason a
 
 ## Give it the docs
 
-Agents trained mostly on React and similar libraries will guess at Fia from habit. Give yours the docs before it writes code.
+Agents trained mostly on React and similar libraries will guess at Fia from habit. Give yours the docs before it writes code. To have it port an existing app, point it at the migration guide too: from [React](migrate/from-react.md), [Vue](migrate/from-vue.md) or [Solid](migrate/from-solid.md).
 
 | Source | What it is | Use it when |
 |---|---|---|
