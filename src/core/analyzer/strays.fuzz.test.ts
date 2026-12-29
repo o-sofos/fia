@@ -4,7 +4,7 @@
  *
  * Random programs create effects and elements at the top level, in a
  * component, in helpers and in callbacks: of timers, promises, events,
- * `onMount`, computeds, `batch()`, `Show` and the like, some of them async,
+ * `onMount`, computeds, `batch()`, `Show`, `Catch` and the like, some of them async,
  * before and after an `await`. Each program runs with its conditions in many
  * combinations, on the real library, whose own check says what has no owner or
  * no parent. The line to change is the first one of the code that lacks it
@@ -33,7 +33,7 @@ const MORE_TRIES = 4000;
 const FLAGS = 24;
 const HELPERS = 4;
 
-const IMPORTS = ["$", "$e", "batch", "button", "div", "Each", "fragment", "Match", "mount", "Mut", "p", "Portal", "root", "selector", "Show", "tryCatch", "untrack"];
+const IMPORTS = ["$", "$e", "batch", "button", "Catch", "div", "Each", "fragment", "Match", "mount", "Mut", "p", "Portal", "root", "selector", "Show", "tryCatch", "untrack"];
 /** Functions that run the one they are given. */
 const GIVEN = [
   "function now(fn: () => void): void { fn(); }",
@@ -133,7 +133,7 @@ class Writer {
       [more, () => body("void $(() => {", "return 0; }).value;", { returns: false, listens: false })], [more, () => body("derived(() => {", "});", { listens: false })], [more, () => body("void selector(() => {", "return 0; });", { returns: false, listens: false })],
       [el, () => { const wait = r.bool(); holds(`div(${wait ? "async " : ""}() => {`, "});", { async: wait }); }],
       [el, () => holds("div({}, (_, onMount) => { onMount(() => {", "}); });")], [el, () => body("Portal(document.body, () => {", "});")],
-      ...(["Show(() => {|return true; }, () => {|});", "Each(() => {|return [1]; }, () => {|});"] as const).map((all): [number, () => void] => [el, () => {
+      ...(["Show(() => {|return true; }, () => {|});", "Each(() => {|return [1]; }, () => {|});", "Catch(() => {|}, () => {|});"] as const).map((all): [number, () => void] => [el, () => {
         const [open = "", middle = "", close = ""] = all.split("|");
         this.put(open, `at(${this.ts.length + 1}, () => ${open}`);
         this.block({ ...a, async: false, returns: false, listens: false });
@@ -182,6 +182,9 @@ const checked = (program: Program): string => `${[...before, ...program.ts].join
 const unseen = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean => [...a].some((n) => !b.has(n));
 interface Lines { readonly W101: ReadonlySet<number>; readonly W103: ReadonlySet<number> }
 
+/** What the content of a `Catch` fails with. */
+const FAILED = new Error("failed");
+
 /** The lines of a program, from 1, that create an effect without an owner or an element without a parent in some run. */
 async function strayLines(program: Program, reported: Lines): Promise<Lines> {
   const found = { W101: new Set<number>(), W103: new Set<number>() };
@@ -220,6 +223,8 @@ async function strayLines(program: Program, reported: Lines): Promise<Lines> {
     Show: (when: () => boolean, then: () => void) => fia.Show(() => apart(inside(when)), inside(then)),
     Each: (list: () => number[], item: () => void) => fia.Each(inside(list), inside(item)),
     Match: (on: fia.Signal<number>, to: { readonly _: () => void }) => fia.Match(on, { _: inside(to._) }),
+    // Its content fails at the end, or doesn't. Another error is the test's own
+    Catch: (render: () => void, fallback: () => void) => fia.Catch(() => { inside(render)(); if (r.bool()) throw FAILED; }, (error) => { if (error !== FAILED) throw error; inside(fallback)(); }),
     // (it fires once for all it holds: here each is a line of its own)
     fragment: (fn: () => void) => { fn(); },
     button: (label: string, fn: () => unknown) => { fia.button(label); defer(fn); },

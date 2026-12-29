@@ -6,7 +6,7 @@
  */
 import page from "../../src/docs/content/errors.md" with { type: "text" };
 import { applyEdits, type CheckProblem } from "../../src/core/analyzer/analyzer";
-import { IMPORT_EDIT } from "./diagnostics";
+import { IMPORT_EDIT } from "../../src/core/analyzer/fixes";
 
 /** Code to show, and to copy. */
 export interface Snippet {

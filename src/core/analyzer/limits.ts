@@ -10,9 +10,9 @@
  */
 
 import { focusable, present, type Listener, type Place } from "./event-rules";
-import { globalKeys, scenario, type Handlers } from "./keyboard";
+import type { Handlers } from "./keyboard";
 import { fixed, rolesOf } from "./names";
-import { alternatives, type Act, type Closure, type Frame, type Interpreter, type RenderElement, type Timer, type Trace } from "./render-tree";
+import { alternatives, type Act, type Frame, type Interpreter, type RenderElement, type Timer, type Trace } from "./render-tree";
 import { current } from "./selectors";
 import { same, type State, type StateModel } from "./state-model";
 import type { TsNode } from "./analyzer";
@@ -237,18 +237,7 @@ export function limits(places: readonly Place[], interpreter: Interpreter, found
   function wayOut(p: Place): boolean {
     const does = (t: Trace): boolean => t.lost || t.acts.length > 0;
     return handlers.hear("keydown", p).some((l) => !l.known || l.handlers.some((h) => /Escape|\bEsc\b/.test(h.node.getText(h.file.file)))) ||
-      ["keyup", "keydown"].some((type) => handlers.hear(type, p).some((l) => l.place !== p && does(handlers.run(l, p, "Escape")))) || pageEscape().some(does);
-  }
-  const escape = (type: string, handler: Closure, frame: Frame | undefined): Trace => interpreter.play(handler, scenario(type, "page", undefined, "Escape"), frame);
-  let page: readonly Trace[] | undefined;
-  /** What Escape does in the handlers this tree adds to the page. */
-  function pageEscape(): readonly Trace[] {
-    return (page ??= interpreter.pageListeners.flatMap((l) => (/^key/.test(l.type) ? l.handlers.map((h) => escape(l.type, h, l.frame)) : [])));
-  }
-  let elsewhere: readonly Trace[] | undefined;
-  /** What it does in those of the whole project. */
-  function projectEscape(): readonly Trace[] {
-    return (elsewhere ??= globalKeys(interpreter).map(({ type, handler }) => escape(type, handler, undefined)));
+      ["keyup", "keydown"].some((type) => handlers.hear(type, p).some((l) => l.place !== p && does(handlers.run(l, p, "Escape")))) || handlers.pageEscape(p).some(does);
   }
 
   /** W263: a field that leaves the page, or sends the form, when it only gets focus or a value. */
@@ -308,7 +297,7 @@ export function limits(places: readonly Place[], interpreter: Interpreter, found
       const to = after(l, place, s, closed)!;
       const over = regions(s).find((r) => shown(r, s, closed).now === false && shown(r, s, to).now === true && overlays(r, place));
       if (over === undefined || [over, ...over.inside].some((p) => p.el.attrs.has("popover"))) continue;
-      const stuck = !closes(s);
+      const stuck = !closes(s, over);
       const slips = !place.inside.includes(over) && over !== place && leaving(place, s) && !listeners.some((m) => (HOVER.has(m.type) || LEAVE.has(m.type)) && (m.place === over || over.ancestors.includes(m.place.el)));
       if (!stuck && !slips) continue;
       const lacks = [...(stuck ? ["Escape doesn't close it, so people who zoom in can't get at what is under it"] : []), ...(slips ? ["it goes away when the pointer moves onto it"] : [])].join(", and ");
@@ -326,10 +315,9 @@ export function limits(places: readonly Place[], interpreter: Interpreter, found
   }
 
   /** Whether Escape closes what a state shows, or may: a handler that can't be followed counts. */
-  function closes(s: State): boolean {
+  function closes(s: State, over: Place): boolean {
     const may = (t: Trace): boolean => t.lost || t.acts.some((a) => same(a, s) || a.kind === "call");
-    return listeners.some((l) => /^key/.test(l.type) && (!l.known || may(handlers.run(l, l.place, "Escape")))) || pageEscape().some(may) ||
-      projectEscape().some((t) => t.acts.some((a) => same(a, s)));
+    return listeners.some((l) => /^key/.test(l.type) && (!l.known || may(handlers.run(l, l.place, "Escape")))) || handlers.pageEscape(over).some(may);
   }
 
   /** Whether the pointer leaving an element closes what it opened, at once. */

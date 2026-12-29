@@ -25,6 +25,83 @@ export const stop = root((dispose) => { $e(() => console.log(count.value)); retu
 const mounted = mount(() => p(count), "#app");
 if (!mounted.ok) console.error(mounted.error.message);
 `,
+  "catch.ts": `
+import { $, Catch, Each, Mut, Show, a, article, button, div, footer, form, h1, h2, h3, input, label, li, main, p, section, span, ul, type WritableSignal } from "fia";
+declare const users: readonly { readonly id: string; readonly name: string }[];
+declare function save(): void;
+declare function open(id: string): void;
+declare function report(error: unknown): void;
+declare function fail(error: unknown): never;
+Catch(() => p("loose"), () => p("failed")); // W103
+// Correct code, as people write it
+export function Page() {
+  main(() => {
+    h1("Users");
+    Catch(() => {
+      h2("Everyone");
+      ul(() => { Each(() => users, (u) => { li(u.name); }); });
+      h3("Details");
+    }, (error, reset) => {
+      report(error);
+      p(\`The list failed: \${String(error)}\`, { role: "alert" });
+      button("Try again", reset);
+    });
+    h3("After what the list shows");
+  });
+}
+export function SameInBoth() {
+  Catch(() => { h1("Users"); section({ id: "list" }, () => { p("Ada"); }); }, () => { h1("Users"); section({ id: "list" }, () => { p("Failed"); }); });
+}
+export function NamedFromInside() {
+  section({ ariaLabelledBy: "team" }, () => { Catch(() => { h2("Team", { id: "team" }); }, () => { p("Failed"); }); });
+  label("Email", { htmlFor: "mail" });
+  Catch(() => { input({ id: "mail", type: "email" }); }, () => { p("Failed"); });
+}
+export function ControlInside(user: { id: string; name: string }) {
+  article({ onclick: () => open(user.id) }, () => { p("Active today"); Catch(() => { h3(() => { button(user.name); }); }, () => { h3(() => { button(user.name); }); }); });
+  article(() => { p("Active today"); Catch(() => { button(user.name, () => open(user.id)); }, () => { p("Failed"); }); });
+  div({ onclick: () => open(user.id) }, () => { p("Active today"); });
+}
+export function Nested() {
+  Catch(() => { Catch(() => { p("Inner"); }, (e) => { fail(e); }); }, (_, reset) => { p("Outer failed"); button("Again", { onclick: () => reset() }); });
+}
+export function Named(content: () => void) {
+  const failed = (_: unknown, reset: () => void) => { p("Failed"); button("Again", reset); };
+  Catch(content, failed);
+  Catch(() => { fail("always"); }, failed);
+}
+export function Submits() {
+  const sent = $(Mut(false));
+  form({ onsubmit: (e) => { e.preventDefault(); sent.value = true; } }, () => { Catch(() => { button("Send"); }, () => { p("Failed"); }); });
+  Show(sent, () => { p("Sent", { role: "alert" }); });
+}
+// Mistakes in the content, in the fallback, and between one of them and what is around it
+export function Wrong(count: WritableSignal<number>) {
+  h1("Users");
+  Catch(() => {
+    div("Save", { onclick: () => save() }); // W219
+    h3("Skips a level"); // W210
+    button(() => { span(""); }); // W203
+    p(count.value); // W104
+  }, (_, reset) => {
+    div("Try again", { onclick: reset }); // W219
+    input({ type: "text" }); // W205
+  });
+  p(() => { Catch(() => { div("In a paragraph"); }, () => { span("Fine"); }); }); // W114
+  a({ href: "/x", ariaLabel: "Fine" }, () => { Catch(() => { span("Fine"); }, () => { button("Fine", () => report("link")); }); }); // W223
+}
+export function Twice() {
+  h1("Users");
+  footer({ id: "same" }, () => { p("x"); });
+  Catch(() => { h1("Again"); }, () => { p("Failed", { id: "same" }); }); // W235 W214
+}
+export function OnlyUntilItFails() {
+  article({ onclick: () => open("1") }, () => { Catch(() => { h3(() => { button("Ada"); }); }, () => { p("Failed"); }); }); // W219
+}
+export function OnlyWhenItFails() {
+  div({ onclick: () => save() }, () => { Catch(() => { span("Save"); }, () => { button("Save"); }); }); // W219
+}
+`,
   "owner-lib.ts": `
 import { $, $e, Mut } from "fia";
 export const theme = $(Mut("light"));
@@ -74,7 +151,7 @@ export { stop };
 `,
   // A component owns what it creates while it renders, and nothing else
   "owner-later.ts": `
-import { $, $e, batch, button, div, Each, h2, Match, Mut, onCleanup, p, Portal, root, selector, Show, untrack } from "fia";
+import { $, $e, batch, button, Catch, div, Each, h2, Match, Mut, onCleanup, p, Portal, root, selector, Show, untrack } from "fia";
 import { follow, load, soon, watch } from "./owner-lib";
 const count = $(Mut(0));
 const log = () => { console.log(count.value); };
@@ -90,6 +167,7 @@ export function Rendering() {
   Each(() => [count.value], () => { $e(log); p("x"); });
   Match(count, { 0: () => { start(); }, _: () => { $e(log); } });
   Portal(document.body, () => { start(); });
+  Catch(() => { $e(log); }, () => { start(); });
   $e(() => { start(); });
   const safe = $(() => { root(() => start()); return 1; });
   setTimeout(() => { root(() => start()); }, 10);
@@ -108,6 +186,8 @@ export function Later() {
   void Promise.resolve(1).then(() => {}).finally(start); // W101
   button("Track", () => { $e(log); }); // W101
   button("Start", start); // W101
+  Catch(() => { button("Track", () => { $e(log); }); }, () => { start(); }); // W101
+  Catch(() => { start(); }, () => { button("Track", () => { start(); }); }); // W101
   button({ onclick: start }, () => { p("Start"); }); // W101
   button("Later", () => { setTimeout(() => { start(); }, 5); }); // W101
   Press({ press: () => { start(); } }); // W101
@@ -157,7 +237,7 @@ export function Kept() {
 `,
   // Elements made where nothing is being rendered: at the top level through a helper, in handlers, in onMount, after an await
   "loose.ts": `
-import { $, $e, a, batch, button, div, Each, fragment, li, mount, Mut, p, Portal, root, Show, span } from "fia";
+import { $, $e, a, batch, button, Catch, div, Each, fragment, li, mount, Mut, p, Portal, root, Show, span } from "fia";
 import { Note, Rows } from "./loose-parts";
 declare function load(): Promise<string>;
 declare const host: HTMLElement;
@@ -190,6 +270,7 @@ export function Handlers() {
   button("i", () => { tracked(); }); // W103
   button("j", async () => { await load(); p("x"); }); // W103
   button("k", () => { if (open.peek()) p("x"); }); // W103
+  button("s", () => { Catch(() => { p("x"); }, () => { p("y"); }); }); // W103
   Press({ press: () => { card("x"); } }); // W103
   matchMedia("print").addEventListener("change", () => { p("x"); }); // W103
   div("Box").addEventListener("scroll", () => { Rows(["a"]); }); // W103
@@ -3493,7 +3574,7 @@ export const App = () => div(() => {
     mkdirSync(join(dir, "solution"));
     writeFileSync(join(dir, "solution/tsconfig.json"), JSON.stringify({ files: [], references: [{ path: "../clean.tsconfig.json" }] }));
     await expect(check({ api: api!, SyntaxKind, project: "solution/tsconfig.json" })).rejects.toThrow("solution/tsconfig.json has no files to check, so nothing was checked");
-    await expect(check({ api: api!, SyntaxKind, project: "clean.tsconfig.json", include: () => false })).rejects.toThrow("no files to check that `include` lets through");
+    await expect(check({ api: api!, SyntaxKind, project: "clean.tsconfig.json", include: () => false })).rejects.toThrow("no files to check that `include` and `exclude` let through");
     const api71 = new API71({ cwd: dir });
     try {
       expect(await check({ api: api71, SyntaxKind: SyntaxKind71, project: "solution/tsconfig.json" }).then(() => "passed", String)).toContain("has no files to check");

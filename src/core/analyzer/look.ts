@@ -12,7 +12,7 @@ import { drawsNoOutline } from "../a11y/aria-data";
 import { blend, hex, luminance, parseColor, ratio, type RGBA } from "../a11y/color";
 import type { Cascade, State } from "./cascade";
 import { milliseconds, parts, pixels, type CssRule, type Keyframes, type Window } from "./css";
-import { focusable, present, type Place } from "./event-rules";
+import { focusable, present, usual, type Place } from "./event-rules";
 import { fixed, rolesOf } from "./names";
 import { alternatives, type RenderElement, type RenderNode, type Value } from "./render-tree";
 import { current } from "./selectors";
@@ -434,7 +434,7 @@ export function look(places: readonly Place[], css: Cascade, found: Finding[], e
       }
       if (times !== Infinity) continue;
       // What comes and goes says that something is going on
-      if (place.guards.length > 0 || [el, ...place.ancestors].some((e) => rolesOf(e).some((r) => BUSY.has(r)) || e.attrs.has("aria-busy"))) return;
+      if (usual(place.guards).length > 0 || [el, ...place.ancestors].some((e) => rolesOf(e).some((r) => BUSY.has(r)) || e.attrs.has("aria-busy"))) return;
       if (!hasText(el) && !place.inside.some((p) => hasText(p.el) || isTag(p.el, "img", "video"))) return;
       const stops = css.rulesFor(place, ["animation", "animation-name", "animation-play-state", "animation-iteration-count"], (p) => (p.startsWith("::") || /^:(?:not|is|where)\(/.test(p) ? undefined : true));
       if (stops.some((r) => /\b(?:none|paused|1)\b/.test(r.value) && r.rule !== by)) return;
@@ -501,7 +501,7 @@ export function look(places: readonly Place[], css: Cascade, found: Finding[], e
     const { el } = place;
     const position = one(place, "position");
     if (typeof position !== "object" || !/^(?:fixed|sticky|-webkit-sticky)$/.test(position.value) || !css.complete) return;
-    if (place.guards.length > 0 || isTag(el, "dialog") || el.attrs.has("popover") || [el, ...place.ancestors].some((e) => rolesOf(e).some((r) => OVERLAYS.has(r)))) return;
+    if (usual(place.guards).length > 0 || isTag(el, "dialog") || el.attrs.has("popover") || [el, ...place.ancestors].some((e) => rolesOf(e).some((r) => OVERLAYS.has(r)))) return;
     const zero = (name: string): boolean => length(place, name) === 0;
     const side = zero("top") && !zero("bottom") ? "top" : zero("bottom") && !zero("top") ? "bottom" : undefined;
     const across = (zero("left") && zero("right")) || /^100(?:%|[sld]?vw)$/.test(value(place, "width") ?? "");

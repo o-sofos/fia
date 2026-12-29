@@ -526,8 +526,8 @@ export interface Trace {
   lost: boolean;
 }
 
-/** Exactly one of several branches: `if`/`else`, `Match`, `Show` with `else`. */
-export interface RenderBranches { readonly kind: "alt"; readonly branches: readonly (readonly RenderNode[])[]; readonly on?: readonly Use[]; readonly when?: When }
+/** Exactly one of several branches: `if`/`else`, `Match`, `Show` with `else`, `Catch`. */
+export interface RenderBranches { readonly kind: "alt"; readonly branches: readonly (readonly RenderNode[])[]; /** Whether it is a `Catch`: the second branch is there only when the first has failed. */ readonly caught?: boolean; readonly on?: readonly Use[]; readonly when?: When }
 /** Content that may not be there: an `if` without `else`, `Show` with one branch. */
 export interface RenderOptional { readonly kind: "opt"; readonly body: readonly RenderNode[]; /** What was read once to decide it. */ readonly on?: readonly Use[]; readonly when?: When }
 /** Content rendered any number of times: `Each`, `.map()`, a loop. */
@@ -570,6 +570,15 @@ export interface GlobalListener {
   readonly call: CallNode;
   /** Whether it may end by itself: `{ once }`, `{ signal }`, or options the source doesn't show. */
   readonly ends: boolean;
+}
+
+/** A listener a component, or a file's top level, adds to `document` or `window`. */
+export interface PageListener {
+  readonly type: string;
+  readonly handlers: readonly Closure[];
+  readonly frame: Frame | undefined;
+  /** The branches it is added in, from the outside in. */
+  readonly within: readonly (readonly RenderNode[])[];
 }
 
 /** What the interpreter needs to know about one source file. */
@@ -904,7 +913,11 @@ export class Interpreter {
   /** The calls whose function was run for its value, since this was last emptied. */
   readonly computed = new Set<CallNode>();
   /** Listeners on `document` and `window` added while rendering the last root. */
-  readonly pageListeners: { readonly type: string; readonly handlers: readonly Closure[]; readonly frame: Frame | undefined }[] = [];
+  readonly pageListeners: PageListener[] = [];
+  /** The branches of `Show`, `Match` and `if` being run, from the outside in. */
+  private branches: readonly (readonly RenderNode[])[] = [];
+  /** The branches of which only one is there at a time, for each of them. */
+  private readonly others = new WeakMap<readonly RenderNode[], readonly (readonly RenderNode[])[]>();
 
   /** Timers started while rendering the last root. */
   readonly timers: Timer[] = [];
@@ -997,6 +1010,7 @@ export class Interpreter {
     this.depth = 0;
     this.sure = true;
     this.course = undefined;
+    this.branches = [];
     this.forks = [];
     this.optional = false;
     this.repeating = false;
@@ -1138,6 +1152,26 @@ export class Interpreter {
   }
 
   // ── Branches ───────────────────────────────────────────────────────────────
+
+  /** Run `body` as what renders the branch `nodes`. */
+  private inBranch<T>(nodes: readonly RenderNode[], body: () => T): T {
+    const { branches } = this;
+    this.branches = [...branches, nodes];
+    const result = body();
+    this.branches = branches;
+    return result;
+  }
+
+  /** Note that only one of these is there at a time. */
+  private exclusive(branches: readonly (readonly RenderNode[])[]): void {
+    for (const b of branches) this.others.set(b, branches);
+  }
+
+  /** Whether a listener is never there with what is in the branch `nodes`: it is added in another branch of the same `Show`, `Match` or `if`. */
+  isApart(listener: Pick<PageListener, "within">, nodes: readonly RenderNode[]): boolean {
+    const others = this.others.get(nodes);
+    return others !== undefined && !listener.within.includes(nodes) && listener.within.some((w) => others.includes(w));
+  }
 
   /** Run code of which one branch runs, and leave the elements it changes as either branch may leave them. */
   private either<T>(bodies: readonly (() => T)[]): T[] {
@@ -1357,7 +1391,7 @@ export class Interpreter {
     else if (v.k === "obj") for (const p of v.props.values()) this.hands(p.value, seen);
   }
 
-  /** Run content that Fia owns: a branch of `Show`, an item of `Each`. */
+  /** Run content that Fia owns: a branch of `Show` or `Catch`, an item of `Each`. */
   private inside<T>(body: () => T): T {
     return this.lacking(NOTHING, () => this.as(this.content, body));
   }
@@ -1527,7 +1561,7 @@ export class Interpreter {
         const on = this.uses(asked, "condition", n.expression, file);
         const branch = (stmt: TsNode | undefined): { nodes: RenderNode[]; done: Completion } => {
           const nodes: RenderNode[] = [];
-          const inner = this.branch(fork, (): Completion => (stmt === undefined ? FALLS : this.when(asked, () => this.runStatements(file, [stmt], env, nodes))));
+          const inner = this.branch(fork, (): Completion => (stmt === undefined ? FALLS : this.when(asked, () => this.inBranch(nodes, () => this.runStatements(file, [stmt], env, nodes)))));
           if (inner.ends) fork.ends[fork.ends.length - 1]!.returned = inner.returns;
           return { nodes, done: inner };
         };
@@ -1567,11 +1601,12 @@ export class Interpreter {
           const reached = other.done.when.map((u) => u.read);
           const go = (): Completion => this.when(readsAnd(asked, reached), () => this.runStatements(file, statements.slice(i + 1), env, nodes));
           const before = this.lets;
-          const rest = this.branch(fork, other.done.mayEnd ? () => this.within(false, go) : go, at);
+          const rest = this.branch(fork, () => this.inBranch(other.nodes, other.done.mayEnd ? () => this.within(false, go) : go), at);
           // The side that ended may go on after the loop or `switch` it left
           this.lets = eitherLets(before, this.lets);
           if (rest.ends) fork.ends[at]!.returned = rest.returns;
           this.join(fork);
+          this.exclusive([a.nodes, b.nodes]);
           this.pushBranches(into, [a.nodes, b.nodes], on);
           done.returns.push(...a.done.returns, ...b.done.returns, ...rest.returns);
           const through: Completion = {
@@ -1590,6 +1625,7 @@ export class Interpreter {
           return finish();
         }
         this.join(fork);
+        this.exclusive([a.nodes, b.nodes]);
         this.pushBranches(into, [a.nodes, b.nodes], on);
         absorb({
           returns: [...a.done.returns, ...b.done.returns], ends: a.done.ends && b.done.ends, mayEnd: a.done.mayEnd || b.done.mayEnd, ways: new Set([...a.done.ways, ...b.done.ways]),
@@ -2083,7 +2119,8 @@ export class Interpreter {
         const { asked } = this;
         const a: RenderNode[] = [];
         const b: RenderNode[] = [];
-        const values = this.either([() => this.when(asked, () => this.eval(file, c.whenTrue, env, a)), () => this.when(asked, () => this.eval(file, c.whenFalse, env, b))]);
+        const values = this.either([() => this.when(asked, () => this.inBranch(a, () => this.eval(file, c.whenTrue, env, a))), () => this.when(asked, () => this.inBranch(b, () => this.eval(file, c.whenFalse, env, b)))]);
+        this.exclusive([a, b]);
         this.pushBranches(out, [a, b], this.uses(asked, "condition", c.condition, file));
         return madeFrom(oneOf(values), asked);
       }
@@ -3643,7 +3680,7 @@ export class Interpreter {
     this.changedBy(name, call, file, receiver, args);
     if (name === "addEventListener" && this.tracing === undefined && args[1] !== undefined && file.globalListeners.some((g) => g.call === call)) {
       const [type, handler] = args;
-      if (type?.k === "lit" && typeof type.v === "string" && !this.settling) this.pageListeners.push({ type: type.v, handlers: alternatives(handler).flatMap((a) => (a.k === "fn" ? [a.fn] : [])), frame: this.frame });
+      if (type?.k === "lit" && typeof type.v === "string" && !this.settling) this.pageListeners.push({ type: type.v, handlers: alternatives(handler).flatMap((a) => (a.k === "fn" ? [a.fn] : [])), frame: this.frame, within: this.branches });
     }
     if (name === "addEventListener" && this.tracing === undefined && args[1] !== undefined && (receiver === undefined || !alternatives(receiver).some((r) => r.k === "el"))) {
       for (const a of alternatives(args[1])) if (a.k === "fn") this.heard.push({ handler: a.fn, at: { node: call.arguments[1] ?? call, file }, frame: this.frame });
@@ -3870,6 +3907,15 @@ export class Interpreter {
       this.push(out, { kind: "repeat", body, single: list?.k === "arr" && list.single === true, on });
       return UNDEFINED;
     }
+    if (helper === "Catch") {
+      const content: RenderNode[] = [];
+      const fallback: RenderNode[] = [];
+      this.inBranch(content, () => this.inside(() => this.callback(args[0], [], call, file, content)));
+      this.inBranch(fallback, () => this.inside(() => this.callback(args[1], [UNKNOWN, UNKNOWN], call, file, fallback)));
+      this.exclusive([content, fallback]);
+      if (content.length + fallback.length > 0) out.push({ kind: "alt", branches: [content, fallback], caught: true });
+      return UNDEFINED;
+    }
     const last = args[2] ?? args[1];
     if (helper === "Match" && args[0]?.k === "fn") this.condition(args[0].fn, call, file);
     if (helper === "Show") {
@@ -3878,8 +3924,9 @@ export class Interpreter {
       const then: RenderNode[] = [];
       const otherwise: RenderNode[] = [];
       if (last?.k === "obj") {
-        this.inside(() => this.callback(last.props.get("then")?.value, [passed], call, file, then));
-        this.inside(() => this.callback(last.props.get("else")?.value, [fresh(when)], call, file, otherwise));
+        this.inBranch(then, () => this.inside(() => this.callback(last.props.get("then")?.value, [passed], call, file, then)));
+        this.inBranch(otherwise, () => this.inside(() => this.callback(last.props.get("else")?.value, [fresh(when)], call, file, otherwise)));
+        this.exclusive([then, otherwise]);
       } else this.inside(() => this.callback(last, [passed], call, file, then));
       const value = args[0];
       this.pushBranches(out, [then, otherwise], [...given("condition"), ...(args[0]?.k === "fn" ? this.usesIn(when, call.arguments[0]!, file, "condition") : [])], value !== undefined ? (branch) => ({ value, frame: this.frame, is: branch === undefined ? [true, false] : [branch === 0] }) : undefined);
@@ -3891,9 +3938,10 @@ export class Interpreter {
     if (last?.k === "obj") {
       for (const p of last.props.values()) {
         const branch: RenderNode[] = [];
-        values.push(p.value.k === "fn" || p.value.k === "one" ? this.inside(() => this.callback(p.value, [UNKNOWN], call, file, branch)) : p.value);
+        values.push(p.value.k === "fn" || p.value.k === "one" ? this.inBranch(branch, () => this.inside(() => this.callback(p.value, [UNKNOWN], call, file, branch))) : p.value);
         branches.push(branch);
       }
+      this.exclusive(branches);
     }
     if (branches.some((b) => b.length > 0)) out.push({ kind: "alt", branches, on: given("condition"), ...(args[0] !== undefined && last?.k === "obj" ? { when: { value: args[0], frame: this.frame, is: [...last.props.keys()] } } : {}) });
     return { k: "sig", of: oneOf(values), writable: false };

@@ -6,7 +6,7 @@
  * tested without an editor.
  */
 import type { CheckEdit, CheckProblem } from "../../src/core/analyzer/analyzer";
-import { FILLER } from "../../src/core/analyzer/fixes";
+import { FILLER, mergeSafeFixes } from "../../src/core/analyzer/fixes";
 
 /** A diagnostic severity, as the settings spell it. */
 export type Severity = "error" | "warning" | "information" | "hint";
@@ -64,9 +64,6 @@ const spanOf = (p: { readonly line: number; readonly column: number; readonly en
   start: { line: p.line - 1, character: p.column - 1 },
   end: { line: p.endLine - 1, character: p.endColumn - 1 },
 });
-
-/** A change that imports a name from Fia: the name in an import that is there, or a new import. */
-export const IMPORT_EDIT = /^(?:, [\w$]+|import \{[^}]*\} from "[^"]+";\n)$/;
 
 const ERRORS_PAGE = "https://o-sofos.github.io/fia/#/errors#";
 /** `[Fia W104] ... See https://.../errors#w104`: the prefix and the link fiaMessage adds. */
@@ -136,34 +133,9 @@ export function toActions(problem: CheckProblem, lineText: string): readonly Act
   }];
 }
 
-type TextChange = Span & { readonly text: string };
-const compare = (a: Position, b: Position): number => a.line - b.line || a.character - b.character;
-/** Two changes that can't both be made: they meet, and aren't two imports. */
-const clash = (a: TextChange, b: TextChange): boolean =>
-  compare(a.start, b.end) <= 0 && compare(b.start, a.end) <= 0 && !(IMPORT_EDIT.test(a.text) && IMPORT_EDIT.test(b.text));
-const same = (a: TextChange, b: TextChange): boolean => a.text === b.text && compare(a.start, b.start) === 0 && compare(a.end, b.end) === 0;
-const declared = (edits: readonly TextChange[]): readonly string[] => edits.flatMap((e) => [...e.text.matchAll(/\bconst ([\w$]+)/g)].map((m) => m[1]!));
-
-/**
- * Every fix that needs nobody's judgement, one for each problem. A fix is made
- * whole or not at all: one that meets an earlier fix, or declares the same
- * name, waits for the next check.
- */
-export function safeEdits(problems: readonly CheckProblem[]): readonly TextChange[] {
-  const kept: TextChange[] = [];
-  const names = new Set<string>();
-  for (const problem of problems) {
-    const fix = problem.fixes?.find((f) => f.applicability === "safe");
-    if (fix === undefined) continue;
-    // Two fixes may need the same import, or ask for the same prop
-    const edits = fix.edits.map((e): TextChange => ({ ...spanOf(e), text: e.text })).filter((e) => !kept.some((k) => same(k, e)));
-    const declares = declared(edits);
-    if (declares.some((n) => names.has(n)) || edits.some((e) => kept.some((k) => clash(k, e)))) continue;
-    kept.push(...edits);
-    for (const n of declares) names.add(n);
-  }
-  return kept.sort((a, b) => compare(a.start, b.start));
-}
+/** Every fix that needs nobody's judgement, one for each problem, as changes that can be made together. */
+export const safeEdits = (problems: readonly CheckProblem[]): readonly (Span & { readonly text: string })[] =>
+  mergeSafeFixes(problems).edits.map((e) => ({ ...spanOf(e), text: e.text }));
 
 /** A setting's value as a severity, or the fallback when it is something else. */
 export function readSeverity(value: unknown, fallback: Severity): Severity {

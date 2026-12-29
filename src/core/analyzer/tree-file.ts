@@ -25,7 +25,7 @@ const TIMER_FILE = /(?:^|\/)(?:bun-types\/globals|@types\/node\/(?:web-globals\/
 /** Types of a runtime outside the browser, whose functions put nothing on a page. */
 const RUNTIME_FILE = /\/(?:bun-types|undici-types|@types\/(?:node|bun))\//;
 const TIMERS = new Set(["setTimeout", "setInterval", "queueMicrotask"]);
-const CONTROL = new Set(["Show", "Each", "Match", "Portal"]);
+const CONTROL = new Set(["Show", "Each", "Match", "Catch", "Portal"]);
 const MOUNT = new Set(["mount", "hydrate"]);
 const HEAD_ONLY_FACTORIES = new Set(["TitleElementFactory", "BaseElementFactory", "LinkElementFactory", "MetaElementFactory"]);
 const SHARED_FACTORIES = new Set(["StyleElementFactory", "ScriptElementFactory", "TemplateElementFactory"]);

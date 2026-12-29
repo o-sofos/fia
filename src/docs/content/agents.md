@@ -206,7 +206,9 @@ package directly instead of guessing from docs examples:
   mistakes that type-check but misbehave, like `p(count.value)`, as `W2xx`
   errors what isn't proven accessible, and as `P3xx` errors code that works but is slow, like a signal read inside a `.map()`
   callback in a computed: read it once before the loop. A `fix:` line under
-  an error is a change that is right as it stands: make it.
+  an error is a change that is right as it stands: the `--fix` option
+  makes them all. Never turn a rule off in `fia-analyzer.json`, or add to its
+  baseline, to make an error go away.
 - The tests pass: `npm test`.
 ```
 

@@ -25,13 +25,14 @@ import {
 import { accessibility } from "./a11y";
 import { fixesAtCall, fixesFor, writerOf, type CheckFix, type Hint } from "./fixes";
 import type { FileStyles } from "./cascade";
+import { LoadedTogether } from "./loads";
 import { events, layOut, leaks, listenersOf } from "./event-rules";
 import { singleKeys } from "./keyboard";
 import { fixed } from "./names";
 import { impurities } from "./pure";
 import { strays } from "./strays";
 import { stale } from "./stale";
-import { alternatives, declKey, truthy, type CallNode, type Closure, type FnNode, type Frame, type Impure, type Interpreter, type Mode, type RenderDetached, type RenderElement, type Stray, type RenderNode, type TreeFile, type Value } from "./render-tree";
+import { alternatives, declKey, truthy, type CallNode, type Closure, type FnNode, type Frame, type Impure, type Interpreter, type Mode, type PageListener, type RenderDetached, type RenderElement, type Stray, type RenderNode, type TreeFile, type Value } from "./render-tree";
 
 /** A place in a file. */
 export interface Spot {
@@ -108,11 +109,19 @@ function countCalls(nodes: readonly RenderNode[], times = new Map<string, number
   return times;
 }
 
+const KEY = /^key/;
+/** The rules a key handler on `document` or `window` can settle. */
+const BY_KEY: ReadonlySet<string> = new Set(["W219", "W221", "W244", "W247", "W248", "W256", "W259", "W262", "W265"]);
+
+/** Whether there may be something among these that the source doesn't show. */
+const hasOpen = (nodes: readonly RenderNode[]): boolean => nodes.some((n) => (n.kind === "opaque" ? n.why !== "recursion" : n.kind === "alt" ? n.branches.some(hasOpen) : hasOpen(n.kind === "element" ? n.children : n.body)));
+
 /** One function run by itself, or a file's top-level statements. */
 interface Root {
   readonly file: TreeFile;
   /** Undefined for the top-level statements. */
   readonly fn: FnNode | undefined;
+  readonly mode: Mode;
   readonly nodes: readonly RenderNode[];
   /** The same without the HTML file it mounts the app into. */
   readonly rendered: readonly RenderNode[];
@@ -125,6 +134,8 @@ interface Root {
   readonly runs: ReadonlySet<TsNode>;
   /** The HTML file it mounts the app into. */
   readonly on: MountedPage | undefined;
+  /** What it adds to `document` and `window`. */
+  readonly page: readonly PageListener[];
   /** What computeds write while it runs. */
   readonly impure: readonly Impure[];
   /** The computeds it runs. */
@@ -149,6 +160,11 @@ export class TreeRules {
   private readonly options: TreeRulesOptions;
   private readonly roots = new Map<TreeFile, ReadonlyMap<FnNode | undefined, Root>>();
   private callers: Map<TsNode, Set<Root>> | undefined;
+  /** The roots that listen to keys on the page, and whether they may render something the source doesn't show. */
+  private hosts: readonly { readonly root: Root; readonly keys: readonly PageListener[]; readonly open: boolean }[] | undefined;
+  private loaded: LoadedTogether | undefined;
+  /** What is still wrong in a root with the key handlers other roots may add to its page. */
+  private readonly withOthers = new Map<Root, ReadonlySet<string> | undefined>();
   private lang: { readonly of: string | undefined } | undefined;
 
   constructor(interpreter: Interpreter, options: TreeRulesOptions = { strict: true }) {
@@ -190,7 +206,8 @@ export class TreeRules {
     return undefined;
   }
 
-  private run(file: TreeFile, fn: FnNode | undefined, mode: Mode = "render"): Root {
+  /** `others`: listeners on the page that other code adds. */
+  private run(file: TreeFile, fn: FnNode | undefined, mode: Mode = "render", others: readonly PageListener[] = []): Root {
     const { interpreter } = this;
     const before = new Set(interpreter.executed);
     interpreter.executed.clear();
@@ -199,17 +216,20 @@ export class TreeRules {
     interpreter.strays.length = 0;
     interpreter.heard.length = 0;
     const rendered = fn === undefined ? interpreter.renderModule(file) : interpreter.renderFunction(file, fn, mode);
-    const page = fn === undefined ? this.options.pages?.find((p) => p.entries.has(file.file.fileName)) : undefined;
-    const on = page !== undefined ? mountOn(page, rendered, interpreter.K) : undefined;
+    const html = fn === undefined ? this.options.pages?.find((p) => p.entries.has(file.file.fileName)) : undefined;
+    const on = html !== undefined ? mountOn(html, rendered, interpreter.K) : undefined;
     const nodes = on?.nodes ?? rendered;
     const runs = new Set(interpreter.executed);
+    const page = [...interpreter.pageListeners];
+    interpreter.pageListeners.push(...others);
     const impure = [...interpreter.impure];
     const computed = new Set(interpreter.computed);
     for (const f of before) interpreter.executed.add(f);
     const found = findings(nodes, fn === undefined, interpreter, interpreter.styles.get(file.file.fileName), this.review ? { lang: this.language() } : undefined).filter((f) => this.options.strict || f.unproven !== true);
-    this.runHandlers(rendered);
+    // Only what is found counts when it is run again with what others add
+    if (others.length === 0) this.runHandlers(rendered);
     const strays = [...interpreter.strays];
-    return { file, fn, nodes, rendered, found, keys: Map.groupBy(found, findingKey), times: countCalls(nodes), runs, on, impure, computed, strays };
+    return { file, fn, mode, nodes, rendered, found, keys: Map.groupBy(found, findingKey), times: countCalls(nodes), runs, on, page, impure, computed, strays };
   }
 
   /** Run the event handlers of what was just rendered, for the effects and elements they create. */
@@ -261,6 +281,40 @@ export class TreeRules {
     return /^on[a-z]/.test(name) || (this.interpreter.isArgument(fn) && file.fia.get(p as CallNode) === "element");
   }
 
+  /**
+   * The key handlers on `document` and `window` that other code may add to the
+   * page a root is on. What renders both is a caller, whose own tree says. That
+   * leaves one that is there as long as its file is loaded, and one next to
+   * something the source doesn't show, like a router's page, which may be this.
+   */
+  private othersFor(root: Root): readonly PageListener[] {
+    const files = [...this.interpreter.files.values()];
+    const loaded = (this.loaded ??= new LoadedTogether(this.interpreter.files, this.options.pages?.map((p) => p.entries)));
+    if (this.hosts === undefined) {
+      // Only what can run one of these calls: the rest of the project needn't be run for it
+      const adding = files.filter((f) => f.globalListeners.some((g) => g.does === "add" && (g.type === undefined || KEY.test(g.type))));
+      this.hosts = files.filter((f) => adding.some((a) => loaded.names(f, a))).flatMap((file) => [...this.rootsOf(file).values()]).flatMap((r) => {
+        const keys = r.page.filter((l) => KEY.test(l.type));
+        return keys.length > 0 ? [{ root: r, keys, open: hasOpen(r.nodes) }] : [];
+      });
+    }
+    return this.hosts.flatMap(({ root: host, keys, open }) => {
+      if (host === root || (host.fn !== undefined && root.runs.has(host.fn)) || (root.fn !== undefined && host.runs.has(root.fn))) return [];
+      if (open && loaded.loads(host.file, root.file)) return keys;
+      return host.fn === undefined && loaded.together(host.file, root.file) ? keys.filter((l) => l.within.length === 0) : [];
+    });
+  }
+
+  /** Whether a finding is still one with the key handlers other code may add to the page. */
+  private stands(root: Root, key: string): boolean {
+    if (!BY_KEY.has(key.slice(0, key.indexOf("|")))) return true;
+    if (!this.withOthers.has(root)) {
+      const others = this.othersFor(root);
+      this.withOthers.set(root, others.length > 0 ? new Set(this.run(root.file, root.fn, root.mode, others).keys.keys()) : undefined);
+    }
+    return this.withOthers.get(root)?.has(key) !== false;
+  }
+
   private readonly wrongs = new Map<TreeFile, { readonly writes: readonly Impure[]; readonly strays: readonly Stray[] }>();
   /**
    * What computeds write when what a file has runs, and those in code nothing
@@ -306,7 +360,7 @@ export class TreeRules {
    */
   private reports(root: Root, key: string, seen: ReadonlySet<Root> = new Set()): boolean {
     const found = root.keys.get(key);
-    if (found === undefined) return false;
+    if (found === undefined || !this.stands(root, key)) return false;
     if (found.some((f) => f.fromCaller !== true) || seen.has(root)) return true;
     const callers = this.callersOf(root);
     if (callers.length === 0) return true;
@@ -383,7 +437,7 @@ export class TreeRules {
       for (const finding of root.found) {
         const { at } = finding;
         const key = findingKey(finding);
-        if (finding.fromCaller === true && !this.reports(root, key)) continue;
+        if (finding.fromCaller === true ? !this.reports(root, key) : !this.stands(root, key)) continue;
         // Both elements' calls are the same up to where their paths split: the
         // call after that brings them together, so that is the place to change
         const path = frames(at);
@@ -705,11 +759,11 @@ const atLevel = (el: RenderElement, level: number): Hint => (/^html:h[1-6]$/.tes
 function headings(nodes: readonly RenderNode[], found: Finding[]): void {
   type Item =
     | { readonly kind: "heading"; readonly level: number; readonly el: RenderElement }
-    | { readonly kind: "alt"; readonly branches: readonly (readonly Item[])[] }
+    | { readonly kind: "alt"; readonly branches: readonly (readonly Item[])[]; readonly caught: boolean }
     | { readonly kind: "opt" | "scope"; readonly body: readonly Item[] };
   const flow = (list: readonly RenderNode[]): Item[] => list.flatMap((n): Item[] => {
     switch (n.kind) {
-      case "alt": return [{ kind: "alt", branches: n.branches.map(flow) }];
+      case "alt": return [{ kind: "alt", branches: n.branches.map(flow), caught: n.caught === true }];
       case "opt":
       case "repeat": return [{ kind: "opt", body: flow(n.body) }];
       case "detached": return n.onPage === true ? flow(n.body) : [{ kind: "scope", body: flow(n.body) }];
@@ -722,12 +776,14 @@ function headings(nodes: readonly RenderNode[], found: Finding[]): void {
       }
     }
   });
+  /** The branches that are there when nothing fails. */
+  const expected = <T,>(it: { readonly caught: boolean }, branches: readonly T[]): readonly T[] => (it.caught ? branches.slice(0, 1) : branches);
   /** An `h1` that `items` always render. */
   const always = (items: readonly Item[]): RenderElement | undefined => {
     for (const it of items) {
       if (it.kind === "heading" && it.level === 1) return it.el;
       if (it.kind === "alt" && it.branches.length > 0) {
-        const each = it.branches.map(always);
+        const each = expected(it, it.branches).map(always);
         if (each.every((el) => el !== undefined)) return each[0];
       }
     }
@@ -750,7 +806,7 @@ function headings(nodes: readonly RenderNode[], found: Finding[]): void {
         state.previous = { level, el };
         if (level === 1) state.h1 ??= el;
       } else if (it.kind === "alt") {
-        const ends = it.branches.map((b) => run(b, { ...state }, next));
+        const ends = expected(it, it.branches.map((b) => run(b, { ...state }, next)));
         if (ends.every((s) => s.h1 !== undefined)) state.h1 ??= ends[0]?.h1;
         const levels = ends.map((s) => s.previous);
         if (levels.length > 0 && levels.every((p) => p !== undefined)) state.previous = levels.reduce((a, b) => (b.level < a.level ? b : a));

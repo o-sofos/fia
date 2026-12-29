@@ -11,7 +11,7 @@ import {
   ARIA_ATTRS, DEPRECATED_ROLES, GROUPS, LABELABLE, LANDMARKS, LANG, NOT_READ, REQUIRED_ATTRS, ROLES, SHOWS_ITSELF, STANDS_ALONE, WIDGET_ROLES,
   allowedRoles, blocksZoom, cantBeNamed, contextOf, goesNowhere, implicitRoleOf, isCaptions, isSkipLink, isTransparent, ownsOf, refreshDelay, refuses, supports, targetInPage, unknownRole, validAutofill, wrongAria, type ReadAttr,
 } from "../a11y/aria-data";
-import { focusable, present, type Place } from "./event-rules";
+import { focusable, present, usual, type Place } from "./event-rules";
 import { fixed, hidden, rolesOf, type Names } from "./names";
 import { alternatives, type Frame, type Interpreter, type RenderElement, type RenderNode, type RenderOpaque, type Value } from "./render-tree";
 import { current } from "./selectors";
@@ -56,7 +56,7 @@ const replaced = (a: Place, b: Place): boolean =>
 export function together(a: Place, b: Place): boolean | undefined {
   if (leftBefore(a, b) || leftBefore(b, a) || replaced(a, b)) return false;
   if (a.guards.some((g) => b.guards.some((h) => h.node === g.node && h.branch !== g.branch))) return false;
-  const only = (x: Place, y: Place): boolean => x.guards.some((g) => g.node.kind !== "repeat" && !y.guards.some((h) => h.node === g.node));
+  const only = (x: Place, y: Place): boolean => usual(x.guards).some((g) => g.node.kind !== "repeat" && !y.guards.some((h) => h.node === g.node));
   return only(a, b) || only(b, a) ? undefined : true;
 }
 

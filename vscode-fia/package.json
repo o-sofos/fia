@@ -58,12 +58,12 @@
           "enum": ["strict", "proven"],
           "enumDescriptions": ["Report what the source leaves open too, such as a label that may be undefined.", "Report only what the source proves wrong."],
           "default": "strict",
-          "description": "How sure an accessibility rule must be. Use the value your project's `bun run check` uses."
+          "description": "How sure an accessibility rule must be. The project's fia-analyzer.json comes first."
         },
         "fia.check.review": {
           "type": "boolean",
           "default": true,
-          "description": "Also ask about what only a person can judge (W276 to W289), such as a link that says \"click here\", or a list whose buttons are all called \"Delete\"."
+          "description": "Also ask about what only a person can judge (W276 to W289), such as a link that says \"click here\", or a list whose buttons are all called \"Delete\". The project's fia-analyzer.json comes first."
         },
         "fia.check.hover": {
           "type": "boolean",

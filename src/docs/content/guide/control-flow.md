@@ -259,6 +259,7 @@ Catch(
 - The nearest boundary handles the error. An error thrown by a fallback goes to the next `Catch` up.
 - Without a boundary, an error thrown during an update propagates to the code that wrote the signal, as before.
 - Event handlers, timers and promise callbacks run outside the render tree, so `Catch` doesn't see their errors. Handle those where they happen; for requests, [`resource`](reactivity.md#async-data) turns failures into its `error` state.
+- [`fia-analyzer`](type-safety.md) checks the content and the fallback, and takes them for two states of the page that are never there together. What has to be there always, such as a label or the button in a clickable card, may be in the content, but then the fallback needs its own.
 
 ## Portal
 
