@@ -15,6 +15,7 @@
  *   `untrack()` and `peek()`: the check doesn't know that two reads of one
  *   signal give the same. Nor does it know that a
  *   `const` it asks a second time answers the same, `if (on) { if (on) ... }`,
+ *   or that a computed asks one signal twice, `count.value > 1 ? (many() ? ...`,
  *   so no program does that
  */
 
@@ -55,6 +56,8 @@ const STRINGS: Readonly<Record<string, (s: State) => unknown>> = {
 /** Called, not `.value`: TypeScript takes a property to stay what a condition around it says. */
 const FLAGS: Readonly<Record<string, (s: State) => unknown>> = { "open()": (s) => s.open, "many()": (s) => s.count > 1 };
 const VALUES = { ...NUMBERS, ...STRINGS, ...FLAGS };
+/** The signal a read gets its value from: `total` and `many` are made from `count`. */
+const signalOf = (read: string): string => (/^(?:count|total|many)\b/.test(read) ? "count" : read);
 
 const HEADER = [
   "const count = $(Mut(0));",
@@ -87,6 +90,8 @@ class Writer {
   private asked: readonly string[] = [];
   /** and those that decided whether to go on. */
   private readonly passed: string[] = [];
+  /** The signals the conditions around this place have read in a computed, where each has one value; undefined outside one. */
+  private tracked: readonly string[] | undefined;
   constructor(r: Rng) { this.r = r; }
 
   private put(line: string): void { this.lines.push(line); }
@@ -96,23 +101,39 @@ class Writer {
   private asksIn(code: string): readonly string[] { return (code.match(/\b(v\d+|on)\b/g) ?? []).flatMap((v) => this.asks.get(v) ?? []); }
   /** Writes what runs, or matters, only for some answers of `cond`. */
   private under<T>(cond: string, write: () => T): T {
-    const { asked } = this;
+    const { asked, tracked } = this;
     this.asked = [...asked, ...this.asksIn(cond)];
+    if (tracked !== undefined) this.tracked = [...tracked, ...[...cond.matchAll(READ)].map((m) => signalOf(m[2]!))];
     const out = write();
     this.asked = asked;
+    this.tracked = tracked;
     return out;
   }
   /** The variables whose answer isn't known here. */
   private open(names: readonly string[]): readonly string[] {
     return names.filter((v) => !this.asksIn(v).some((a) => this.asked.includes(a) || this.passed.includes(a)));
   }
-  private num(): string { return this.r.weighted([[4, this.read(NUMBERS)], [1, "count.peek()"]] as const); }
+  private num(from: Readonly<Record<string, unknown>> = NUMBERS): string { return this.r.weighted([[4, this.read(from)], [1, "count.peek()"]] as const); }
+  /** Writes the function of a computed. */
+  private computed(write: () => string): string {
+    this.tracked = [];
+    const out = write();
+    this.tracked = undefined;
+    return out;
+  }
+  /** The reads whose answer no condition around this place has settled. */
+  private fresh(from: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+    const { tracked } = this;
+    return tracked === undefined ? from : Object.fromEntries(Object.entries(from).filter(([read]) => !tracked.includes(signalOf(read))));
+  }
 
   private cond(all: readonly string[]): string {
     const { r } = this;
     const flags = this.open(all);
+    const [asks, numbers] = [this.fresh(FLAGS), this.fresh(NUMBERS)];
+    const some = Object.keys(asks).length > 0 ? 1 : 0;
     return r.weighted<() => string>([
-      [4, () => this.read(FLAGS)], [3, () => `${this.num()} > ${r.int(2)}`], [2, () => `!${this.read(FLAGS)}`],
+      [4 * some, () => this.read(asks)], [3, () => `${this.num(numbers)} > ${r.int(2)}`], [2 * some, () => `!${this.read(asks)}`],
       [flags.length > 0 ? 3 : 0, () => r.pick(flags)], [1, () => "untrack(() => open.value)"],
     ])();
   }
@@ -151,7 +172,7 @@ class Writer {
     r.weighted<() => void>([
       [5, () => this.put(`p(${str()});`)], [2, () => this.put(`p({ title: ${str()} });`)], [1, () => this.put(`p("x", { class: ["k", ${str()}] });`)],
       [1, () => this.put("p(name);")], [1, () => this.put("p(total);")],
-      [2, () => this.put(`p($(() => ${str()}));`)],
+      [2, () => this.put(`p($(() => ${this.computed(str)}));`)],
       [2, () => { const v = `v${this.names++}`; const value = str(); this.put(`const ${v} = ${value};`); this.asks.set(v, this.asksIn(value)); strings.push(v); }],
       [1, () => { const v = `v${this.names++}`; const value = this.cond(flags); this.put(`const ${v} = ${value};`); this.asks.set(v, [v, ...this.asksIn(value)]); flags.push(v); }],
       [1, () => { const v = `v${this.names++}`; this.put(`const { s: ${v} } = store;#const ${v} = ⟦${this.ids++}|store.s⟧;`); strings.push(v); }],
