@@ -319,13 +319,13 @@ form((el, onMount) => {
 
 `value` and `checked` take a signal, and a handler writes it back. As in Solid, a field isn't put back when the state didn't change, so if you clean up what the user types, write the result to `e.currentTarget.value` too.
 
-For a `select`, set `selected` on the option, not `value` on the `select`, because the options don't exist yet when the props are set:
+A `select` takes `value` the same way, also when its options load later. If no option has the value, it shows nothing:
 
 ```ts
 const size = $(Mut("m"));
 
-select({ ariaLabel: "Size", onchange: (e) => (size.value = e.currentTarget.value) }, () => {
-  for (const s of ["s", "m", "l"]) option(s, { value: s, selected: $(() => size.value === s) });
+select({ ariaLabel: "Size", value: size, onchange: (e) => (size.value = e.currentTarget.value) }, () => {
+  for (const s of ["s", "m", "l"]) option(s, { value: s });
 });
 ```
 

@@ -67,7 +67,7 @@ if (!hydrated.ok) console.error(hydrated.error.message);
 
 Attributes the server rendered and the client doesn't set are removed, so the page ends up as a client render would leave it. The client must render what the server did. Where it renders something else (another tag, different text, the other branch of a `Show`), the rest of that element or block is rendered fresh, and [`fia/dev`](../errors.md#w108) warns W108 with the node where they part. Values only the browser has, like `localStorage` or the window size, belong in `onMount`, which runs after hydration.
 
-Text typed into a field before the script loaded is kept: the field keeps the user's value instead of the one the component passes, and `hydrate` fires an `input` event on it (`change` for a checkbox) so the handlers see it. To show the value before the script loads, the server writes an input's `value` and `checked` into the HTML.
+Text typed into a field before the script loaded is kept: the field keeps the user's value instead of the one the component passes, and `hydrate` fires an `input` event on it (`change` for a checkbox, both for a `select` with a `value`) so the handlers see it. To show the value before the script loads, the server writes an input's `value` and `checked`, and an option's `selected`, into the HTML.
 
 > [!NOTE]
 > A `resource` fetches its data again in the browser, so a block that rendered the data on the server starts in its loading state, with a W108 warning.

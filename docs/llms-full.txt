@@ -835,6 +835,21 @@ div({
 
 A signal that yields `null` or `undefined` removes the attribute (or resets the property).
 
+### The value of a `select`
+
+`value` picks the option that has it, and follows a signal like any other prop:
+
+```ts
+const size = $(Mut("m"));
+
+select({ ariaLabel: "Size", value: size, onchange: (e) => (size.value = e.currentTarget.value) }, () => {
+  option("Small", { value: "s" });
+  option("Medium", { value: "m" });
+});
+```
+
+The options can come later, from an `Each` over data that is still loading: the `select` picks the right one when it arrives. While no option has the value, it shows nothing instead of the first option, so the page never shows a choice your state doesn't hold. For a choice of several (`multiple`), set `selected` on each option instead.
+
 ## Events
 
 Event handlers are props named `on` + the event name, in lower case:
@@ -3041,7 +3056,7 @@ if (!hydrated.ok) console.error(hydrated.error.message);
 
 Attributes the server rendered and the client doesn't set are removed, so the page ends up as a client render would leave it. The client must render what the server did. Where it renders something else (another tag, different text, the other branch of a `Show`), the rest of that element or block is rendered fresh, and [`fia/dev`](../errors.md#w108) warns W108 with the node where they part. Values only the browser has, like `localStorage` or the window size, belong in `onMount`, which runs after hydration.
 
-Text typed into a field before the script loaded is kept: the field keeps the user's value instead of the one the component passes, and `hydrate` fires an `input` event on it (`change` for a checkbox) so the handlers see it. To show the value before the script loads, the server writes an input's `value` and `checked` into the HTML.
+Text typed into a field before the script loaded is kept: the field keeps the user's value instead of the one the component passes, and `hydrate` fires an `input` event on it (`change` for a checkbox, both for a `select` with a `value`) so the handlers see it. To show the value before the script loads, the server writes an input's `value` and `checked`, and an option's `selected`, into the HTML.
 
 > [!NOTE]
 > A `resource` fetches its data again in the browser, so a block that rendered the data on the server starts in its loading state, with a W108 warning.
@@ -3580,13 +3595,13 @@ section((el, onMount) => {
   });
   ```
 
-- **A `select` gets its value from its options.** Set `selected` on the option, not `value` on the `select`, because the options don't exist yet when the props are set:
+- **A `select` takes `value` too**, also when its options load later. If no option has the value, it shows nothing, where React shows the first option:
 
   ```ts
   const size = $(Mut("m"));
 
-  select({ ariaLabel: "Size", onchange: (e) => (size.value = e.currentTarget.value) }, () => {
-    for (const s of ["s", "m", "l"]) option(s, { value: s, selected: $(() => size.value === s) });
+  select({ ariaLabel: "Size", value: size, onchange: (e) => (size.value = e.currentTarget.value) }, () => {
+    for (const s of ["s", "m", "l"]) option(s, { value: s });
   });
   ```
 
@@ -4018,13 +4033,13 @@ TextField({ name: "City", value: city });
 
 - `v-model.lazy` is `onchange` instead of `oninput`. `.trim` and `.number` are code in the handler.
 - For a checkbox use `checked` and `onchange`.
-- For a `select`, set `selected` on the option, not `value` on the `select`, because the options don't exist yet when the props are set:
+- A `select` takes `value` and `onchange`, also when its options load later. As with `v-model`, it shows nothing if no option has the value:
 
   ```ts
   const size = $(Mut("m"));
 
-  select({ ariaLabel: "Size", onchange: (e) => (size.value = e.currentTarget.value) }, () => {
-    for (const s of ["s", "m", "l"]) option(s, { value: s, selected: $(() => size.value === s) });
+  select({ ariaLabel: "Size", value: size, onchange: (e) => (size.value = e.currentTarget.value) }, () => {
+    for (const s of ["s", "m", "l"]) option(s, { value: s });
   });
   ```
 
@@ -4480,13 +4495,13 @@ form((el, onMount) => {
 
 `value` and `checked` take a signal, and a handler writes it back. As in Solid, a field isn't put back when the state didn't change, so if you clean up what the user types, write the result to `e.currentTarget.value` too.
 
-For a `select`, set `selected` on the option, not `value` on the `select`, because the options don't exist yet when the props are set:
+A `select` takes `value` the same way, also when its options load later. If no option has the value, it shows nothing:
 
 ```ts
 const size = $(Mut("m"));
 
-select({ ariaLabel: "Size", onchange: (e) => (size.value = e.currentTarget.value) }, () => {
-  for (const s of ["s", "m", "l"]) option(s, { value: s, selected: $(() => size.value === s) });
+select({ ariaLabel: "Size", value: size, onchange: (e) => (size.value = e.currentTarget.value) }, () => {
+  for (const s of ["s", "m", "l"]) option(s, { value: s });
 });
 ```
 

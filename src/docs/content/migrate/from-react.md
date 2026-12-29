@@ -280,13 +280,13 @@ section((el, onMount) => {
   });
   ```
 
-- **A `select` gets its value from its options.** Set `selected` on the option, not `value` on the `select`, because the options don't exist yet when the props are set:
+- **A `select` takes `value` too**, also when its options load later. If no option has the value, it shows nothing, where React shows the first option:
 
   ```ts
   const size = $(Mut("m"));
 
-  select({ ariaLabel: "Size", onchange: (e) => (size.value = e.currentTarget.value) }, () => {
-    for (const s of ["s", "m", "l"]) option(s, { value: s, selected: $(() => size.value === s) });
+  select({ ariaLabel: "Size", value: size, onchange: (e) => (size.value = e.currentTarget.value) }, () => {
+    for (const s of ["s", "m", "l"]) option(s, { value: s });
   });
   ```
 
