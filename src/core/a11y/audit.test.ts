@@ -462,6 +462,11 @@ describe("audit: keyboard and focus", () => {
     expect(codes(() => button("Open", () => {}))).toEqual([]);
   });
 
+  test("W219: a disabled button with a handler is still a button", () => {
+    expect(codes(() => button("Clear done", { disabled: true }, () => {}))).toEqual([]);
+    expect(codes(() => input({ type: "checkbox", ariaLabel: "Done", disabled: true, onclick: () => {} }))).toEqual([]);
+  });
+
   test("W219: a handler that covers a control is event delegation", () => {
     // Enter on the button clicks it, and the click reaches the ul
     expect(codes(() => ul({ onclick: () => {} }, () => li(() => button("Delete"))))).toEqual([]);

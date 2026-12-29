@@ -28,6 +28,7 @@ import svg from "./guide/svg.md" with { type: "text" };
 import bestPractices from "./best-practices.md" with { type: "text" };
 import agents from "./agents.md" with { type: "text" };
 import errors from "./errors.md" with { type: "text" };
+import measured from "./measured.md" with { type: "text" };
 import testing from "./guide/testing.md" with { type: "text" };
 import debugging from "./guide/debugging.md" with { type: "text" };
 import serverRendering from "./guide/server-rendering.md" with { type: "text" };
@@ -96,6 +97,7 @@ export const SECTIONS: SectionDef[] = [
     pages: [
       { slug: "api", source: null },
       { slug: "errors", source: errors },
+      { slug: "measured", source: measured },
       { slug: "contributing", source: contributing },
     ],
   },

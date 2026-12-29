@@ -13,7 +13,7 @@ How often does a coding agent, given only Fia's published docs, build a working 
 | [`inbox`](tasks/inbox/TASK.md) | Event delegation: one click handler on the list, with everything a mouse does also done from the keyboard |
 | [`tabs`](tasks/tabs/TASK.md) | A custom widget: ARIA tabs with their arrow keys, Home and End, one tab stop, and named panels |
 
-Each task has a `TASK.md` (the only thing the agent is given, besides the starter template and the docs), hidden acceptance checks (`check.test.ts`, written with the published `@fia/core/testing` harness and querying by label and text, so any reasonable DOM passes), and a reference solution (`reference.ts`).
+Each task has a `TASK.md` (the only thing the agent is given, besides the starter template and the docs), the whole page around a solution (`main.ts`), hidden acceptance checks (`check.test.ts`, written with the published `@fia/core/testing` harness and querying by label and text, so any reasonable DOM passes), and a reference solution (`reference.ts`).
 
 ## Running
 
@@ -43,11 +43,25 @@ The hidden checks are copied in only after the agent finishes, so it never sees 
 
 `bun run check:evals` (CI, and the stop hook when evals or the template change) runs the reference solutions through the same scoring. Every task must pass: that proves each task is solvable with the current API and that its checks are sound. When a change to Fia breaks a reference, fix the reference and ask whether agents will trip on the same change.
 
+## Planted mistakes: the numbers for each release
+
+`bun run measure` answers the same question without an agent, for free and in about a minute: of the mistakes someone could make in these apps, how many are caught before the app runs? It plants one mistake at a time in the reference solutions (`mistakes.ts`), then asks `tsc`, `fia-analyzer` and the running app about each. The [docs page](../src/docs/content/measured.md) shows the newest release's results and says how to read them.
+
+```bash
+bun run measure                 # this checkout: writes numbers/<version>.json and the page's tables
+bun run measure --ref v0.18.2   # a released version, from its tag
+bun run measure --task todo     # one app; writes nothing
+```
+
+- One file per release, `numbers/<version>.json`, with a line per planted mistake: a diff between two runs shows which ones changed. A checkout whose version is released already writes nothing, since it may hold more than that release. `check:docs` fails when the version in `jsr.json` has no file.
+- **Misses are the work list.** Those with a `raised` code are ones Fia sees when the app runs, so a rule for them may be possible. Add the general rule, never one for the planted line.
+- **Don't fit the list to the results.** Add a kind to `mistakes.ts` when people or agents make it, and keep it whatever comes out. After a change to the kinds or the apps, measure the last release again too (`--ref`), or the two can't be compared.
+
 ## Adding a task
 
 1. `tasks/<name>/TASK.md`: the behaviour, stated in what a user sees (labels, button text, messages), plus the exact `App` signature to export. Agents get only this.
 2. `tasks/<name>/check.test.ts`: acceptance checks importing `../App` and `./check-helpers` (label and text queries). Include an `expectNoLeaks` check.
-3. `tasks/<name>/reference.ts`: an idiomatic solution. `bun run check:evals` must pass.
+3. `tasks/<name>/reference.ts`: an idiomatic solution, and `main.ts`: the page that shows it. `bun run check:evals` must pass.
 
 ## Findings so far
 

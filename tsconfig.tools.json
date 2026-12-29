@@ -4,6 +4,14 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "types": ["bun"],
+    // As in tsconfig.json, and what evals/preload.ts and page.test.ts import: they run inside an app
+    "paths": {
+      "fia": ["./src/core/mod.ts"],
+      "fia/dev": ["./src/core/dev/dev.ts"],
+      "fia/svg": ["./src/core/svg/svg.ts"],
+      "@fia/core/a11y": ["./src/core/a11y/audit.ts"],
+      "@fia/core/dev": ["./src/core/dev/dev.ts"]
+    },
     "allowJs": true,
     "checkJs": true,
     "incremental": true,
@@ -21,7 +29,7 @@
     "scripts/check-vscode.ts",
     "scripts/publish.ts",
     "scripts/lib",
-    "evals/run.ts",
+    "evals/*.ts",
     "create-fia/index.js",
     "scripts/build-docs.ts",
     "scripts/check-docs.ts",
