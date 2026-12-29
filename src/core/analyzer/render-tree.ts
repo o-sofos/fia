@@ -561,6 +561,18 @@ export type FiaCall = "element" | "headOnly" | "shared" | "document" | "control"
 /** A declaration in a project file, by position (nodes differ between requests). */
 export interface DeclRef { readonly fileName: string; readonly key: string }
 
+/** Something a package exports. */
+export interface ForeignRef {
+  /** The module it is imported from, as written: `@acme/ui/icons`. Only the package's name when a file of the project passed it on. */
+  readonly module: string;
+  /** The name it has there, or `default`; empty when that isn't known. */
+  readonly exported: string;
+  /** The name it is declared with. */
+  readonly name: string;
+  /** The file that declares it. A package's summary leaves it out: it is where the package's author has it. */
+  readonly path?: string;
+}
+
 /** `document.addEventListener(...)` or `window.removeEventListener(...)`. */
 export interface GlobalListener {
   readonly does: "add" | "remove";
@@ -604,6 +616,10 @@ export interface TreeFile {
   readonly types: ReadonlyMap<TsNode, Value>;
   /** Its calls that add or remove a listener on `document` or `window`. */
   readonly globalListeners: readonly GlobalListener[];
+  /** The folder of the package it comes from, when it was read from the package's summary: its places are nowhere a reader can look. */
+  readonly packaged?: string;
+  /** What it uses from packages: by an imported name's node, or by the call for `ui.Button()`. */
+  readonly foreign: ReadonlyMap<TsNode, ForeignRef>;
   /** Calls, constructors and template tags from outside the project, such as a package's: what they put on the page isn't known. */
   readonly external: ReadonlySet<TsNode>;
   /** Tags of the element functions used as a value (`[h2, h3]`, `wrap(span)`) or called by a name that stands for several (`tags[level]()`): what calls them isn't known. */
@@ -3046,7 +3062,7 @@ export class Interpreter {
     }
     if (this.budget <= 0 || this.depth >= MAX_DEPTH) {
       out.push({ kind: "opaque", call, file, frame: this.frame, why: "budget" });
-      if (!this.settling) this.unfollowed.set(call, { file, why: "limit" });
+      if (!this.settling) this.lose(call, file, "limit");
       if (this.follows === false) this.follows = undefined;
       return UNKNOWN;
     }
@@ -3376,9 +3392,16 @@ export class Interpreter {
       const why = this.isParameter(file, callee) ? "param" : "external";
       this.push(out, { kind: "opaque", call, file, frame: this.frame, why });
       // (a module import() loads is checked by itself)
-      if (why === "external" && this.tracing === undefined && name !== "import" && !this.unfollowed.has(call)) this.unfollowed.set(call, { file, why: "unknown" });
+      if (why === "external" && this.tracing === undefined && name !== "import") this.lose(call, file, "unknown");
     }
     return result;
+  }
+
+  /** Note a call whose content isn't seen. In a package's code, it is the project's call that led there that shows less than it renders. */
+  private lose(call: CallNode, file: TreeFile, why: "unknown" | "limit"): void {
+    let at: { readonly call: CallNode; readonly file: TreeFile } = { call, file };
+    for (let f = this.frame; at.file.packaged !== undefined && f !== undefined; f = f.parent) at = f;
+    if (why === "limit" || !this.unfollowed.has(at.call)) this.unfollowed.set(at.call, { file: at.file, why });
   }
 
   /** What the arguments of a call to code that isn't shown were made from, and so what it returns. */

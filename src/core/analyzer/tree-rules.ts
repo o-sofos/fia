@@ -342,6 +342,8 @@ export class TreeRules {
     if (this.callers === undefined) {
       this.callers = new Map();
       for (const file of this.interpreter.files.values()) {
+        // (what a package's own components call is right, or its own check says so)
+        if (file.packaged !== undefined) continue;
         for (const r of this.rootsOf(file).values()) {
           for (const fn of r.runs) {
             const list = this.callers.get(fn) ?? new Set<Root>();
@@ -362,6 +364,8 @@ export class TreeRules {
     const found = root.keys.get(key);
     if (found === undefined || !this.stands(root, key)) return false;
     if (found.some((f) => f.fromCaller !== true) || seen.has(root)) return true;
+    // What a package leaves to its callers is theirs: nobody here can change the package
+    if (root.file.packaged !== undefined) return false;
     const callers = this.callersOf(root);
     if (callers.length === 0) return true;
     const next = new Set([...seen, root]);

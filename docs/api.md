@@ -1531,7 +1531,7 @@ function fixSafely(source: string, problems: readonly CheckProblem[]): string {
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L945)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1052)
 
 
 ### `audit` {#audit}
@@ -1739,7 +1739,7 @@ await api.close();
 console.log(`${proven.length} problems the source proves`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L557)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L568)
 
 
 ### `CheckCache` {#CheckCache}
@@ -1752,6 +1752,8 @@ class CheckCache {
   /** The text of every file of the project itself. */
   private texts = new Map<string, string>();
   private names = "";
+  /** @internal The component summaries of the packages the project uses. */
+  packages: Packages | undefined;
   /** @internal The CSS files, as they were last read. */
   readonly sheets: SheetCache = new Map();
 
@@ -1781,8 +1783,6 @@ class CheckCache {
       const keys = movedKeys(surfaceOf(entry.read.tree.file, K), surfaceOf(file, K));
       if (keys === undefined) changed.add(fileName.toLowerCase());
       else moved.set(fileName, keys);
-    }
-    if (!all && moved.size > 0) {
   // … see source
     return new Map([...this.entries].map(([name, { read }]) => [name, read]));
 ```
@@ -1815,7 +1815,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/cache.ts#L71)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/cache.ts#L72)
 
 
 ### `checkFile` {#checkFile}
@@ -1869,7 +1869,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L722)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L828)
 
 
 ### `checkProject` {#checkProject}
@@ -1917,7 +1917,7 @@ await api.close();
 for (const { selector, why } of report.lookups) console.log(`not checked: ${selector} (${why})`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L600)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L611)
 
 
 ### `closest` {#closest}
@@ -2077,7 +2077,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L790)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L896)
 
 
 ### `formatProblem` {#formatProblem}
@@ -2127,7 +2127,7 @@ console.error(formatProblem(problem, "/project"));
 //   fix: Pass the signal itself: count
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L845)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L951)
 
 
 ### `formatSummary` {#formatSummary}
@@ -2167,7 +2167,7 @@ const report = { problems: [], files: ["/project/src/App.ts"], unfollowed: [], l
 console.log(formatSummary(report, "/project")); // fia-analyzer: no problems in 1 file
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L886)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L992)
 
 
 ### `isErr` {#isErr}
@@ -2408,6 +2408,7 @@ couldn't check, such as for an unknown option or a mistake in the config.
 | `--output <file>` | Write that format to a file, and print text |
 | `--update-baseline` | Accept today's problems, so that only new ones fail |
 | `--no-baseline` | Report the problems the baseline knows too |
+| `--components` | For a package: write `fia-analyzer.components.json`, with which the apps that use it can check their calls to its components |
 
 **Parameters**
 
@@ -2438,7 +2439,61 @@ async function report(fs: CheckerFiles, cwd: string): Promise<string> {
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/command.ts#L169)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/command.ts#L192)
+
+
+### `summarizeComponents` {#summarizeComponents}
+
+```ts nocheck
+async function summarizeComponents(options: SummarizeOptions): Promise<ComponentSummary>;
+```
+
+Describe the components a package exports, so that `fia-analyzer` can check
+the calls to them in an app. An app sees only the package's declaration
+files, which say what a component takes and not what it renders:
+`PrimaryButton("")` type-checks, and is a button without a name.
+
+Write the text to `fia-analyzer.components.json` in the package's folder and
+publish it with the package: the `fia-analyzer --components` command does
+both steps. It holds the components' code without types and comments, with
+what the compiler says about it, and no path outside the package.
+
+**Parameters**
+
+- `options`: The TypeScript API, the package's tsconfig, and its entry points
+
+**Returns** The summary's text, and what it describes
+
+```ts nocheck
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { summarizeComponents } from "fia/analyzer";
+
+const api = new API({ cwd: "/ui" });
+const { text, components } = await summarizeComponents({
+  api, SyntaxKind, project: "tsconfig.json",
+  root: "/ui", entries: { ".": "/ui/src/index.ts" }, versions: ["1.4.0"],
+});
+await api.close();
+console.log(`${components.join(", ")}: ${text.length} bytes`);
+```
+
+```ts nocheck
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { summarizeComponents, type CheckerFiles } from "fia/analyzer";
+
+// In a build script, for a package with two entry points
+async function writeComponents(fs: CheckerFiles, root: string, version: string): Promise<void> {
+  const api = new API({ cwd: root });
+  const entries = { ".": `${root}/src/index.ts`, "./icons": `${root}/src/icons.ts` };
+  const { text } = await summarizeComponents({ api, SyntaxKind, project: "tsconfig.json", root, entries, versions: [version] });
+  await api.close();
+  await fs.writeFile(`${root}/fia-analyzer.components.json`, text);
+}
+```
+
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L722)
 
 
 ### `tryAsync` {#tryAsync}
@@ -3677,7 +3732,7 @@ type CheckerApi = new (options: { cwd: string }) => TsApi & {
 
 The `API` class of TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`), as {@link run} uses it.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/command.ts#L18)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/command.ts#L20)
 
 
 ### `CheckerFiles` {#CheckerFiles}
@@ -3693,7 +3748,7 @@ interface CheckerFiles {
 
 The two functions of `node:fs/promises` that {@link run} uses.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/command.ts#L24)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/command.ts#L26)
 
 
 ### `CheckFileOptions` {#CheckFileOptions}
@@ -3737,7 +3792,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L643)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L749)
 
 
 ### `CheckFix` {#CheckFix}
@@ -3780,7 +3835,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L736)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L842)
 
 
 ### `CheckLookup` {#CheckLookup}
@@ -3809,7 +3864,7 @@ interface CheckLookup {
 
 A `query()`, `queryAll()` or `closest()` that {@link checkProject} couldn't check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L343)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L354)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -3833,8 +3888,12 @@ interface CheckOptions {
    * Reads a text file by its absolute path, for the CSS files the project
    * imports or links to and the `index.html` its app is mounted into:
    * `(file) => readFile(file, "utf8")`. It rejects for a file that isn't
-   * there. Without it, the check knows only the CSS in `style` and `style()`
-   * and no HTML file, and leaves out what those could change.
+   * there. With it, the check also reads the component summary of each
+   * package the project uses (`fia-analyzer.components.json`, see
+   * {@link summarizeComponents}) and follows calls to its components like
+   * calls to your own. Without it, the check knows only the CSS in `style`
+   * and `style()`, no HTML file and nothing of what a package's components
+   * render, and leaves out what those could change.
    */
   readonly readFile?: (fileName: string) => Promise<string>;
   /**
@@ -3849,17 +3908,31 @@ interface CheckOptions {
   readonly strictErrors?: boolean;
   /**
    * The text of each HTML file the app is mounted into: `[await readFile("index.html", "utf8")]`.
-   * A `query()` may find an element of it, so without them a lookup that
-   * nothing in the source matches is listed as unchecked instead of reported
-   * (W124). Pass them even when {@link CheckOptions.readFile} finds the
-   * `index.html`: this also says that there are no other pages. An app whose
   // … see source
 }
 ```
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L223)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L228)
+
+
+### `CheckPackage` {#CheckPackage}
+
+```ts nocheck
+interface CheckPackage {
+  /** Its name, as it is installed: `@acme/ui`. */
+  readonly name: string;
+  /** What the project's files use from it that the check could follow, sorted. */
+  readonly components: readonly string[];
+  /** Why its summary wasn't used, if it wasn't: `is for version 1.3.0, and 1.4.0 is installed`. */
+  readonly problem?: string;
+}
+```
+
+A package with a component summary that {@link checkProject} came across.
+
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/packages.ts#L19)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -3900,7 +3973,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L282)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L291)
 
 
 ### `CheckRelated` {#CheckRelated}
@@ -3924,7 +3997,7 @@ interface CheckRelated {
 
 Code a {@link CheckProblem} is about, besides the place it is reported at.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L315)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L324)
 
 
 ### `CheckReport` {#CheckReport}
@@ -3939,12 +4012,14 @@ interface CheckReport {
   readonly unfollowed: readonly CheckUnfollowed[];
   /** The lookups nothing in the source matches, whose element may come from somewhere it doesn't show. */
   readonly lookups: readonly CheckLookup[];
+  /** The packages whose component summary it used, or found and couldn't use. */
+  readonly packages?: readonly CheckPackage[];
 }
 ```
 
 What {@link checkProject} found, and how much of the project it saw.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L331)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L340)
 
 
 ### `CheckUnfollowed` {#CheckUnfollowed}
@@ -3970,7 +4045,7 @@ interface CheckUnfollowed {
 
 A call {@link checkProject} couldn't follow to what it renders.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L364)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L375)
 
 
 ### `Child` {#Child}
@@ -4040,6 +4115,22 @@ Factory for `<colgroup>`: matches {@link ElementFactory} except children
 callbacks are rejected when `span` is provided (WHATWG content model).
 
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/ElementFactory.ts#L132)
+
+
+### `ComponentSummary` {#ComponentSummary}
+
+```ts nocheck
+interface ComponentSummary {
+  /** The text of `fia-analyzer.components.json`. */
+  readonly text: string;
+  /** The functions and values it describes, by the name they are exported with, sorted. */
+  readonly components: readonly string[];
+}
+```
+
+What {@link summarizeComponents} made.
+
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L670)
 
 
 ### `Context` {#Context}
@@ -4945,7 +5036,7 @@ interface RunOptions {
 
 What {@link run} needs: the TypeScript compiler, the file system, and the command's arguments.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/command.ts#L32)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/command.ts#L34)
 
 
 ### `RunOptions` {#RunOptions}
@@ -5270,6 +5361,24 @@ Supports selectors, custom properties, color objects, and nested at-rules.
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/HeadElementFactory.ts#L269)
 
 
+### `SummarizeOptions` {#SummarizeOptions}
+
+```ts nocheck
+interface SummarizeOptions extends Pick<CheckOptions, "api" | "SyntaxKind" | "project"> {
+  /** The package's folder, an absolute path: the summary goes there, next to its `package.json`. */
+  readonly root: string;
+  /** The TypeScript file of each entry point, by an absolute path: `{ ".": "/ui/src/index.ts", "./icons": "/ui/src/icons.ts" }`. */
+  readonly entries: Readonly<Record<string, string>>;
+  /** The version in the package's `package.json` or `jsr.json`; both, when they differ. An app that has another one installed doesn't use the summary. */
+  readonly versions: readonly string[];
+}
+```
+
+What {@link summarizeComponents} needs: the compiler, the package's project, and what the package exports.
+
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L660)
+
+
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
 
 ```ts nocheck
@@ -5550,7 +5659,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L191)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L196)
 
 
 ### `TsApi70` {#TsApi70}
@@ -5564,7 +5673,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L179)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L184)
 
 
 ### `TsApi71` {#TsApi71}
@@ -5578,7 +5687,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L185)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L190)
 
 
 ### `TsChecker` {#TsChecker}
@@ -5595,6 +5704,8 @@ interface TsChecker {
   getSignaturesOfType(type: TsType, kind: number): Promise<readonly unknown[]>;
   /** Follow all aliases to the original target symbol. */
   getAliasedSymbol(symbol: TsSymbol): Promise<TsSymbol>;
+  /** What a module exports, `export *` included. */
+  getExportsOfModule(symbol: TsSymbol): Promise<readonly TsSymbol[]>;
   /** Whether the symbol is the checker's unknown sentinel (e.g. an unresolved alias). */
   isUnknownSymbol(symbol: TsSymbol): Promise<boolean>;
 }
@@ -5602,7 +5713,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L142)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L145)
 
 
 ### `TsIntersectionType` {#TsIntersectionType}
@@ -5616,7 +5727,7 @@ interface TsIntersectionType extends TsType {
 
 An intersection type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L136)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L139)
 
 
 ### `TsNode` {#TsNode}
@@ -5640,7 +5751,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L62)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L65)
 
 
 ### `TsProject` {#TsProject}
@@ -5661,7 +5772,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L158)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L163)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -5677,7 +5788,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L171)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L176)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -5697,7 +5808,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L78)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L81)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -5715,7 +5826,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L90)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L93)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -5752,7 +5863,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L194)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L199)
 
 
 ### `TsType` {#TsType}
@@ -5790,7 +5901,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L100)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L103)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -5804,7 +5915,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L130)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L133)
 
 
 ### `TypedEvent` {#TypedEvent}
