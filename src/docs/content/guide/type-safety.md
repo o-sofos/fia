@@ -480,6 +480,7 @@ process.exitCode = await run({ API, SyntaxKind, fs, cwd: process.cwd(), argv: pr
 | `--output <file>` | Writes that format to a file, and prints text |
 | `--update-baseline` | Accepts today's problems, so that [only new ones fail](#fia-check-baseline) |
 | `--no-baseline` | Reports the accepted ones too |
+| `--components` | For a package: writes the [summary of its components](#fia-check-packages) that the apps using it need |
 
 It ends with `0` when there are no errors, `1` when there are, and `2` when it couldn't check, as for an unknown option or a mistake in the settings.
 
@@ -505,6 +506,7 @@ Without settings, every rule is an error. To change that, put a `fia-analyzer.js
 | `accessibility` | `"strict"` | `"proven"` reports only the accessibility mistakes the source proves |
 | `strictErrors` | `true` | `false` allows `throw`, `try`/`catch` and the DOM's own lookups |
 | `pages` | `[]` | The HTML files your app is mounted into, so that `query()` may find their elements ([W124](../errors.md#w124)) |
+| `components` | the manifest's `exports` | For a package: the TypeScript file of each entry point, for [`--components`](#fia-check-packages) |
 | `rules` | `{}` | `"error"`, `"warning"` or `"off"` for single codes. A warning is printed and doesn't fail the check |
 
 A misspelt setting or code is an error, not something that is skipped. And the summary of every run names what is off or left out, so a check that passes says what it passed:
@@ -527,6 +529,55 @@ fia-analyzer: no problems in 212 files
 ```
 
 A problem is known by its file, its code and the source it is about, so it stays known when lines move above it. If a file gets a second problem just like a known one, both are reported, because nothing says which is new. When you have fixed some, the summary says how many are gone: run `--update-baseline` again to take them out, so that they can't come back unnoticed.
+
+### Components from a package {#fia-check-packages}
+
+A package ships declaration files, which say what a component takes and not what it renders. `PrimaryButton("")` type-checks, and is a button without a name. So that the check can see it, a package can publish a summary of its components, and an app's check then follows them as it follows the app's own: names, nesting, signals read once, events.
+
+**In an app** there is nothing to set up. The command and the editor read the summary of each package you import from. A problem is reported at your call, because that is the code you can change:
+
+```text
+src/App.ts:12:5 - error W203: [Fia W203] PrimaryButton() → button() has no accessible name. …
+```
+
+A package without a summary stays [not seen](#fia-check-coverage), and the check says so. So does one whose summary is for another version than the one installed: it is left out rather than trusted.
+
+**In a package of components**, write the summary just before you publish, after the version is set:
+
+```json
+{
+  "scripts": { "prepack": "bun scripts/fia-analyzer.ts --components" },
+  "files": ["dist", "fia-analyzer.components.json"]
+}
+```
+
+```text
+fia-analyzer: no problems in 24 files
+  wrote: fia-analyzer.components.json, with 31 exports of 2 entry points
+```
+
+- It is written only when your own check has no errors, because an app can't fix a mistake inside your component. One you allowed with [`@fia-allow`](../errors.md#w122) or accepted in a baseline counts as settled, and the apps don't hear of it. What your component leaves to its caller, such as a label it is passed, is checked in the app.
+- The entry points come from the `exports` of `jsr.json`, `deno.json` or `package.json`, where those name TypeScript files. If yours name what was built, say which files they come from in `fia-analyzer.json`: `"components": { ".": "src/index.ts", "./icons": "src/icons.ts" }`.
+- Publish the file: add it to `files` in `package.json`, or to `publish.include` in `jsr.json`. The command says so when it's missing. No bundle includes it, so it costs your users nothing in the browser.
+- It holds the code of your components and of what they use, without comments and types, and no path outside the package. That is about what your compiled files hold, so don't publish it for a package whose code you hide.
+- What a package takes from another package is looked up where that one is installed, in its own summary.
+
+For a build script of your own, `summarizeComponents()` gives a `ComponentSummary` with the text to write. It takes the same compiler API as `check()`:
+
+```ts
+import { API } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { summarizeComponents, type SummarizeOptions } from "@fia/core/analyzer";
+
+const api = new API({ cwd: "/ui" });
+const options: SummarizeOptions = {
+  api, SyntaxKind, project: "tsconfig.json",
+  root: "/ui", entries: { ".": "/ui/src/index.ts" }, versions: ["1.4.0"],
+};
+const { text, components } = await summarizeComponents(options);
+await api.close();
+console.log(`${components.length} components in ${text.length} characters`);
+```
 
 ### In CI {#fia-check-ci}
 
@@ -562,6 +613,8 @@ for (const problem of report.problems) if (problem.code === stale) console.error
 console.log(formatSummary(report));
 ```
 
+To follow the components of packages, it also needs `readFile: (file) => readFile(file, "utf8")` from `node:fs/promises`, since Fia reads no files of its own. `report.packages` then has a `CheckPackage` for each package whose summary it used, or found and couldn't use, with the reason.
+
 ### What it didn't see {#fia-check-coverage}
 
 No problems means none in the code it could follow, so the summary says how much that was:
@@ -569,11 +622,12 @@ No problems means none in the code it could follow, so the summary says how much
 ```text
 fia-analyzer: no problems in 14 files
   not seen: the content of 2 calls the project's source doesn't show: Icon, Chart (first at src/App.ts:12:5)
+  not used: the component summary of @acme/ui, which is for version 1.3.0, and 1.4.0 is installed
 ```
 
 Lookups that only an HTML file, content set as `innerHTML` or a package could answer are listed too, as `not checked` ([W124](../errors.md#w124)). `report.lookups` has every one as a `CheckLookup`, and [`pages`](#fia-check-config) takes the HTML files your app is mounted into, so those are checked as well.
 
-A call is listed when it may render something and its source isn't in the project, such as a component from a package, or when the components around it nest more than about sixty deep or render many thousands of elements. A mistake behind such a call isn't reported, so check that part in the running page with the [accessibility audit](accessibility.md). `report.unfollowed` has every one, with its place. `check()` returns the problems alone.
+A call is listed when it may render something and its source isn't in the project, such as a component from a package that publishes no [summary](#fia-check-packages), or when the components around it nest more than about sixty deep or render many thousands of elements. A mistake behind such a call isn't reported, so check that part in the running page with the [accessibility audit](accessibility.md). `report.unfollowed` has every one, with its place. `check()` returns the problems alone.
 
 A `tsconfig.json` with no files of its own, only `references`, is an error rather than a pass. List the projects it refers to in [`projects`](#fia-check-config) instead. A project that has files *and* references is checked for its own files only; the summary's file count shows it.
 

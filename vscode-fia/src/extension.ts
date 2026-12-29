@@ -63,10 +63,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     strictErrors: project.strictErrors ?? config().get<boolean>("strictErrors", true),
     accessibility: project.accessibility ?? (config().get<string>("accessibility", "strict") === "proven" ? "proven" : "strict"),
   });
+  const readText = async (path: string): Promise<string> => new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(path)));
   const projectConfig = async (file: string): Promise<FileConfig> => {
     const found = await configFor(file, async (path) => {
       try {
-        return new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(path)));
+        return await readText(path);
       } catch {
         return undefined; // there is none in this folder
       }
@@ -283,7 +284,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (!isApiModule(apiModule)) throw new Error("typescript/async has no language-server API (TypeScript 7.1 or later is needed)");
     if (!isAstModule(astModule)) throw new Error("typescript/ast has no SyntaxKind enum");
     const pipe = await sdk.initializeAPIConnection();
-    return createSession(await apiModule.API.fromLSPConnection({ pipe }), astModule.SyntaxKind);
+    return createSession(await apiModule.API.fromLSPConnection({ pipe }), astModule.SyntaxKind, readText);
   }
 
   /** Show a message once per kind, per window. */

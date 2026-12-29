@@ -8,11 +8,13 @@
  * problems the baseline knows are in the summary of every run.
  */
 
-import { applyEdits, checkProject, formatProblem, formatSummary, type CheckProblem, type CheckReport, type TsApi, type TsSyntaxKind } from "./analyzer";
+import { applyEdits, checkProject, formatProblem, formatSummary, summarizeComponents, type CheckProblem, type CheckReport, type TsApi, type TsSyntaxKind } from "./analyzer";
 import { BASELINE_FILE, compare, parseBaseline, writeBaseline, type Baseline } from "./baseline";
-import { CONFIG_FILE, excludes, levelOf, normalize, parseConfig, relativeTo, resolvePath, type CheckConfig } from "./config";
+import { CONFIG_FILE, entriesOf, excludes, levelOf, normalize, parseConfig, relativeTo, resolvePath, type CheckConfig } from "./config";
 import { mergeSafeFixes } from "./fixes";
+import { MANIFESTS, versionIn } from "./packages";
 import { toSarif, type Leveled } from "./sarif";
+import { COMPONENTS_FILE } from "./summary";
 
 /** The `API` class of TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`), as {@link run} uses it. */
 export type CheckerApi = new (options: { cwd: string }) => TsApi & {
@@ -55,6 +57,8 @@ const USAGE = `Usage: fia-analyzer [options]
   --output <file>        Write that format to a file, and print text
   --update-baseline      Accept today's problems: write them to ${BASELINE_FILE}
   --no-baseline          Report the problems the baseline knows too
+  --components           For a package: when there are no errors, write ${COMPONENTS_FILE},
+                         with which the apps that use it can check their calls to its components
   --help                 Print this
 
 It ends with 0 when there are no errors, 1 when there are, and 2 when it couldn't check.`;
@@ -69,6 +73,7 @@ interface Arguments {
   readonly format: Format;
   readonly output: string | undefined;
   readonly baseline: "use" | "update" | "ignore";
+  readonly components: boolean;
 }
 
 /** Something kept the command from checking: what to print. */
@@ -80,6 +85,7 @@ function readArguments(argv: readonly string[]): Arguments {
   let output: string | undefined;
   let format: Format = "text";
   let fix = false;
+  let components = false;
   let baseline: Arguments["baseline"] = "use";
   const wrong = (what: string): Stopped => new Stopped(`${what}\n\n${USAGE}`);
   for (let i = 0; i < argv.length; i++) {
@@ -101,6 +107,7 @@ function readArguments(argv: readonly string[]): Arguments {
       case "--config": config = value("a file"); break;
       case "--output": output = value("a file"); break;
       case "--fix": flag(); fix = true; break;
+      case "--components": flag(); components = true; break;
       case "--update-baseline": setBaseline("update"); break;
       case "--no-baseline": setBaseline("ignore"); break;
       case "--format": {
@@ -113,7 +120,22 @@ function readArguments(argv: readonly string[]): Arguments {
       default: throw wrong(`Unknown option ${argv[i]!}.`);
     }
   }
-  return { projects, config, fix, format, output, baseline };
+  return { projects, config, fix, format, output, baseline, components };
+}
+
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+/** Whether a manifest lists what is published, without the component summary. A pattern may stand for it: that isn't said to be missing. */
+function leavesOutComponents(manifest: unknown): boolean {
+  const field = (of: unknown, name: string): unknown => (typeof of === "object" && of !== null ? Object.entries(of).find(([key]) => key === name)?.[1] : undefined);
+  const lists = [field(manifest, "files"), field(field(manifest, "publish"), "include")].filter((list) => Array.isArray(list));
+  return lists.some((list) => !list.some((path: unknown) => typeof path === "string" && (path.includes("*") && !path.includes("/") || path.replace(/^\.?\//, "") === COMPONENTS_FILE)));
 }
 
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
@@ -137,6 +159,7 @@ const MAX_PASSES = 10;
  * | `--output <file>` | Write that format to a file, and print text |
  * | `--update-baseline` | Accept today's problems, so that only new ones fail |
  * | `--no-baseline` | Report the problems the baseline knows too |
+ * | `--components` | For a package: write `fia-analyzer.components.json`, with which the apps that use it can check their calls to its components |
  *
  * @param options - The TypeScript compiler's API, `node:fs/promises`, and the arguments
  * @returns The exit code
@@ -182,6 +205,7 @@ export async function run(options: RunOptions): Promise<number> {
 }
 
 async function command({ API, SyntaxKind, fs, ...options }: RunOptions, args: Arguments, log: (line: string) => void, error: (line: string) => void): Promise<number> {
+  if (args.components && args.baseline === "update") throw new Stopped("--components and --update-baseline can't go together.");
   const cwd = normalize(options.cwd);
   const nameOf = (file: string): string => relativeTo(cwd, file);
   /** A file's text, or undefined when there is no such file. */
@@ -239,12 +263,41 @@ async function command({ API, SyntaxKind, fs, ...options }: RunOptions, args: Ar
           },
           ...(config.accessibility !== undefined && { accessibility: config.accessibility }),
           ...(config.strictErrors !== undefined && { strictErrors: config.strictErrors }),
+          readFile: (file) => fs.readFile(file, "utf8"),
         }));
       }
       return merge(reports);
     } finally {
       await api.close();
     }
+  };
+  /** Write the package's component summary, and say what is in it. */
+  const writeComponents = async (): Promise<string> => {
+    const manifests = await Promise.all(MANIFESTS.map(async (name) => {
+      const text = await readIfAny(`${home}/${name}`);
+      return { name, text, json: text === undefined ? undefined : parseJson(text) };
+    }));
+    // JSR's manifest names the source; package.json often only what was built from it
+    const named = [{ ".": undefined, ...config.components }, ...["jsr.json", "deno.json", "package.json"].map((name) => entriesOf(manifests.find((m) => m.name === name)?.json))];
+    const entries = named.map((all) => Object.entries(all).flatMap(([entry, path]): [string, string][] => (path === undefined ? [] : [[entry, resolvePath(home, path)]]))).find((all) => all.length > 0);
+    if (entries === undefined) throw new Stopped(`--components needs the TypeScript file of each of the package's entry points, and no manifest names one. Add them to ${CONFIG_FILE}: "components": { ".": "src/index.ts" }.`);
+    for (const [entry, path] of entries) if (await readIfAny(path) === undefined) throw new Stopped(`there is no ${nameOf(path)}, the file of the entry point "${entry}".`);
+    const versions = [...new Set(manifests.flatMap(({ text }) => (text === undefined ? [] : versionIn(text) ?? [])))];
+    const wrong: string[] = [];
+    const api = new API({ cwd: options.cwd });
+    try {
+      for (const project of projects) {
+        // The first project that has every entry point: another may be the tests'
+        const made = await summarizeComponents({ api, SyntaxKind, project: nameOf(project), root: home, entries: Object.fromEntries(entries), versions }).then((summary) => summary, (e: unknown) => { wrong.push(messageOf(e)); return undefined; });
+        if (made === undefined) continue;
+        await fs.writeFile(`${home}/${COMPONENTS_FILE}`, made.text);
+        const unpublished = manifests.flatMap(({ name, json }) => (leavesOutComponents(json) ? [name] : []));
+        return `wrote: ${nameOf(`${home}/${COMPONENTS_FILE}`)}, with ${count(made.components.length, "export")} of ${count(entries.length, "entry point")}${unpublished.length === 0 ? "" : `. ${unpublished.join(" and ")} doesn't publish it yet: add it to ${unpublished.map((name) => (name === "package.json" ? "\"files\"" : "\"publish.include\"")).join(" and ")}`}`;
+      }
+    } finally {
+      await api.close();
+    }
+    throw new Stopped(wrong[0]!.replace(/^fia-analyzer: /, ""));
   };
   const isOn = (problem: CheckProblem): boolean => levelOf(config, problem.code) !== "off";
 
@@ -309,6 +362,9 @@ async function command({ API, SyntaxKind, fs, ...options }: RunOptions, args: Ar
   if (config.strictErrors === false) notes.push("strictErrors is off: throw, try/catch and the DOM's own lookups aren't reported");
   if (excluded.size > 0) notes.push(`excluded: ${count(excluded.size, "file")}`);
 
+  const failed = fresh.length > warnings;
+  if (args.components) notes.push(failed ? `not written: ${COMPONENTS_FILE}, as its components have errors to fix first` : await writeComponents());
+
   const summary = [formatSummary({ ...report, problems: fresh.map((f) => f.problem) }, cwd), ...notes.map((note) => `  ${note}`)].join("\n");
   const formatted = args.format === "sarif" ? toSarif(found, nameOf) : args.format === "json" ? toJson(report, found, nameOf, { fixed, gone, off, excluded: [...excluded].map(nameOf) }) : [...fresh.map((f) => formatProblem(f.problem, cwd, f.level)), summary].join("\n") + "\n";
   if (args.output !== undefined) await fs.writeFile(resolvePath(cwd, args.output), formatted);
@@ -319,7 +375,7 @@ async function command({ API, SyntaxKind, fs, ...options }: RunOptions, args: Ar
     log(formatted.trimEnd());
     error(summary);
   }
-  return fresh.length > warnings ? 1 : 0;
+  return failed ? 1 : 0;
 }
 
 /** Several projects' reports as one: a file in two of them is checked in each, and a problem both find is one. */
@@ -333,6 +389,7 @@ function merge(reports: readonly CheckReport[]): CheckReport {
     files: [...new Set(reports.flatMap((r) => r.files))],
     unfollowed: once(reports.flatMap((r) => r.unfollowed), at),
     lookups: once(reports.flatMap((r) => r.lookups), at),
+    packages: [...Map.groupBy(reports.flatMap((r) => r.packages ?? []), (p) => `${p.name} ${p.problem ?? ""}`).values()].map((same) => ({ ...same[0]!, components: [...new Set(same.flatMap((p) => p.components))].sort() })),
   };
 }
 
@@ -355,5 +412,6 @@ function toJson(report: CheckReport, found: readonly Leveled[], nameOf: (file: s
     files: report.files.map(nameOf),
     unfollowed: report.unfollowed.map(named),
     lookups: report.lookups.map(named),
+    packages: report.packages ?? [],
   }, null, 2)}\n`;
 }

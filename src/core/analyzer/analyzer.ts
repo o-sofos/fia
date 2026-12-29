@@ -37,8 +37,10 @@ import { FILLER, editAt, writerOf, type CheckEdit, type CheckFix } from "./fixes
 import { explainAt } from "./explain";
 import { mayWriteSignals, reactivityQuestions, type Reactivity } from "./flow";
 import { Order, rerunsOf } from "./order";
-import { Interpreter, type CallNode, type FnNode, type TreeFile } from "./render-tree";
-import { FIA_FILE, TypeFacts, defaultInclude, readTreeFile } from "./tree-file";
+import { Packages, type CheckPackage, type ReadText } from "./packages";
+import { Interpreter, type CallNode, type DeclRef, type FnNode, type ForeignRef, type TreeFile } from "./render-tree";
+import { writeSummary } from "./summary";
+import { FIA_FILE, TypeFacts, defaultInclude, foreignRef, readTreeFile, targetOf } from "./tree-file";
 import { TreeRules, type PlacedFinding } from "./tree-rules";
 import { Lookups } from "./query-rules";
 import { classTests } from "./class-rules";
@@ -47,6 +49,7 @@ export { CheckCache } from "./cache";
 export type { CheckCode } from "./codes";
 export { run, type CheckerApi, type CheckerFiles, type RunOptions } from "./command";
 export type { CheckEdit, CheckFix } from "./fixes";
+export type { CheckPackage } from "./packages";
 
 // =============================================================================
 // The part of the TypeScript 7 API that check() uses. Declared structurally
@@ -146,6 +149,8 @@ export interface TsChecker {
   getSignaturesOfType(type: TsType, kind: number): Promise<readonly unknown[]>;
   /** Follow all aliases to the original target symbol. */
   getAliasedSymbol(symbol: TsSymbol): Promise<TsSymbol>;
+  /** What a module exports, `export *` included. */
+  getExportsOfModule(symbol: TsSymbol): Promise<readonly TsSymbol[]>;
   /** Whether the symbol is the checker's unknown sentinel (e.g. an unresolved alias). */
   isUnknownSymbol(symbol: TsSymbol): Promise<boolean>;
 }
@@ -254,6 +259,15 @@ export interface CheckOptions {
    * source shows to be wrong.
    */
   readonly accessibility?: "strict" | "proven";
+  /**
+   * Gives the text of a file, by its absolute path:
+   * `(file) => readFile(file, "utf8")`. It rejects for a file that isn't
+   * there. With it, the check reads the component summary of each package the
+   * project uses (`fia-analyzer.components.json`, see
+   * {@link summarizeComponents}) and follows calls to its components like
+   * calls to your own; without it, what they render isn't seen.
+   */
+  readonly readFile?: (fileName: string) => Promise<string>;
 }
 
 /** One mistake found by {@link check}. */
@@ -309,6 +323,8 @@ export interface CheckReport {
   readonly unfollowed: readonly CheckUnfollowed[];
   /** The lookups nothing in the source matches, whose element may come from somewhere it doesn't show. */
   readonly lookups: readonly CheckLookup[];
+  /** The packages whose component summary it used, or found and couldn't use. */
+  readonly packages?: readonly CheckPackage[];
 }
 
 /** A `query()`, `queryAll()` or `closest()` that {@link checkProject} couldn't check. */
@@ -527,22 +543,11 @@ export async function check(options: CheckOptions): Promise<CheckProblem[]> {
  * ```
  */
 export async function checkProject(options: CheckOptions): Promise<CheckReport> {
-  const { api, project: config } = options;
-  const snapshot = "createSnapshot" in api
-    ? await api.createSnapshot({ openProjects: [config] })
-    : await api.updateSnapshot({ openProject: config });
-  try {
-    // The snapshot holds every project the API has opened: pick this one. The others are
-    // below the same directory, so of app/tsconfig.json and tsconfig.json the shorter path is the latter
-    const wanted = "/" + config.replace(/^\.\//, "");
-    const project = snapshot.getProjects()
-      .filter((p) => p.configFileName === config || p.configFileName?.endsWith(wanted) === true)
-      .sort((a, b) => a.configFileName!.length - b.configFileName!.length)[0];
-    if (project === undefined) throw new Error(`fia-analyzer: TypeScript opened no project for ${config}`);
+  return inProject(options, async (project) => {
     const K = options.SyntaxKind;
-    const { sources, files } = await readProject(project, K, options);
+    const { sources, files, packages } = await readProject(project, K, options);
     if (sources.length === 0) {
-      throw new Error(`fia-analyzer: ${config} has no files to check${options.include !== undefined || options.exclude !== undefined ? " that `include` and `exclude` let through" : ""}, so nothing was checked. If it only lists \`references\`, check each project it refers to instead: project: "./app/tsconfig.json".`);
+      throw new Error(`fia-analyzer: ${options.project} has no files to check${options.include !== undefined || options.exclude !== undefined ? " that `include` and `exclude` let through" : ""}, so nothing was checked. If it only lists \`references\`, check each project it refers to instead: project: "./app/tsconfig.json".`);
     }
     const interpreter = new Interpreter(K, files);
     const rules = new TreeRules(interpreter, { strict: options.accessibility !== "proven" });
@@ -560,10 +565,116 @@ export async function checkProject(options: CheckOptions): Promise<CheckReport> 
       const at = file.getLineAndCharacterOfPosition(call.getStart(file));
       return { file: file.fileName, line: at.line + 1, column: at.character + 1, selector, why };
     }));
-    return { problems, files: sources.map((file) => file.fileName), unfollowed, lookups: unchecked };
+    return { problems, files: sources.map((file) => file.fileName), unfollowed, lookups: unchecked, packages };
+  });
+}
+
+/** Open a tsconfig's project, and close it when `use` is done with it. */
+async function inProject<T>({ api, project: config }: Pick<CheckOptions, "api" | "project">, use: (project: TsProject) => Promise<T>): Promise<T> {
+  const snapshot = "createSnapshot" in api
+    ? await api.createSnapshot({ openProjects: [config] })
+    : await api.updateSnapshot({ openProject: config });
+  try {
+    // The snapshot holds every project the API has opened: pick this one. The others are
+    // below the same directory, so of app/tsconfig.json and tsconfig.json the shorter path is the latter
+    const wanted = "/" + config.replace(/^\.\//, "");
+    const project = snapshot.getProjects()
+      .filter((p) => p.configFileName === config || p.configFileName?.endsWith(wanted) === true)
+      .sort((a, b) => a.configFileName!.length - b.configFileName!.length)[0];
+    if (project === undefined) throw new Error(`fia-analyzer: TypeScript opened no project for ${config}`);
+    return await use(project);
   } finally {
     await snapshot.dispose();
   }
+}
+
+/** What {@link summarizeComponents} needs: the compiler, the package's project, and what the package exports. */
+export interface SummarizeOptions extends Pick<CheckOptions, "api" | "SyntaxKind" | "project"> {
+  /** The package's folder, an absolute path: the summary goes there, next to its `package.json`. */
+  readonly root: string;
+  /** The TypeScript file of each entry point, by an absolute path: `{ ".": "/ui/src/index.ts", "./icons": "/ui/src/icons.ts" }`. */
+  readonly entries: Readonly<Record<string, string>>;
+  /** The version in the package's `package.json` or `jsr.json`; both, when they differ. An app that has another one installed doesn't use the summary. */
+  readonly versions: readonly string[];
+}
+
+/** What {@link summarizeComponents} made. */
+export interface ComponentSummary {
+  /** The text of `fia-analyzer.components.json`. */
+  readonly text: string;
+  /** The functions and values it describes, by the name they are exported with, sorted. */
+  readonly components: readonly string[];
+}
+
+/**
+ * Describe the components a package exports, so that `fia-analyzer` can check
+ * the calls to them in an app. An app sees only the package's declaration
+ * files, which say what a component takes and not what it renders:
+ * `PrimaryButton("")` type-checks, and is a button without a name.
+ *
+ * Write the text to `fia-analyzer.components.json` in the package's folder and
+ * publish it with the package: the `fia-analyzer --components` command does
+ * both steps. It holds the components' code without types and comments, with
+ * what the compiler says about it, and no path outside the package.
+ *
+ * @param options - The TypeScript API, the package's tsconfig, and its entry points
+ * @returns The summary's text, and what it describes
+ *
+ * @example
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { summarizeComponents } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "/ui" });
+ * const { text, components } = await summarizeComponents({
+ *   api, SyntaxKind, project: "tsconfig.json",
+ *   root: "/ui", entries: { ".": "/ui/src/index.ts" }, versions: ["1.4.0"],
+ * });
+ * await api.close();
+ * console.log(`${components.join(", ")}: ${text.length} bytes`);
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { summarizeComponents, type CheckerFiles } from "fia/analyzer";
+ *
+ * // In a build script, for a package with two entry points
+ * async function writeComponents(fs: CheckerFiles, root: string, version: string): Promise<void> {
+ *   const api = new API({ cwd: root });
+ *   const entries = { ".": `${root}/src/index.ts`, "./icons": `${root}/src/icons.ts` };
+ *   const { text } = await summarizeComponents({ api, SyntaxKind, project: "tsconfig.json", root, entries, versions: [version] });
+ *   await api.close();
+ *   await fs.writeFile(`${root}/fia-analyzer.components.json`, text);
+ * }
+ * ```
+ */
+export async function summarizeComponents(options: SummarizeOptions): Promise<ComponentSummary> {
+  const { SyntaxKind: K, root, entries, versions } = options;
+  return inProject(options, async (project) => {
+    const { files } = await readProject(project, K, {});
+    const facts = new TypeFacts(project, K);
+    const exports = new Map<string, ReadonlyMap<string, DeclRef | ForeignRef>>();
+    for (const [entry, path] of Object.entries(entries)) {
+      const file = files.get(path)?.file;
+      if (file === undefined) throw new Error(`fia-analyzer: ${options.project} doesn't have ${path}, the file of the entry point "${entry}"`);
+      const [module] = await project.checker.getSymbolAtLocation([file]);
+      const symbols = module === undefined ? [] : await project.checker.getExportsOfModule(module);
+      const names = new Map<string, DeclRef | ForeignRef>();
+      for (const symbol of symbols) {
+        const target = await targetOf(symbol, project, K);
+        const ref = await facts.refOf(target);
+        const from = ref === undefined ? facts.foreignOf(target) : undefined;
+        // (another package's component, passed on: the app reads that package's own summary)
+        const to = ref ?? (from !== undefined ? foreignRef(from, ".", "") : undefined);
+        if (to !== undefined && (!("module" in to) || to.module !== "")) names.set(symbol.name, to);
+      }
+      exports.set(entry, names);
+    }
+    return { text: writeSummary({ K, root, versions, files, exports }), components: [...new Set([...exports.values()].flatMap((names) => [...names.keys()]))].sort() };
+  });
 }
 
 /** What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check. */
@@ -590,6 +701,8 @@ export interface CheckFileOptions {
   readonly pages?: readonly string[];
   /** As in {@link CheckOptions.accessibility}. */
   readonly accessibility?: "strict" | "proven";
+  /** As in {@link CheckOptions.readFile}. */
+  readonly readFile?: (fileName: string) => Promise<string>;
 }
 
 /**
@@ -641,7 +754,7 @@ export async function checkFile(options: CheckFileOptions): Promise<CheckProblem
   const file = await options.project.program.getSourceFile(options.file);
   if (file === undefined || file.isDeclarationFile) return [];
   const { project, SyntaxKind: K } = options;
-  const { files } = await readProject(project, K, {}, options.cache !== undefined ? { cache: options.cache, file: file.fileName } : undefined);
+  const { files } = await readProject(project, K, options, options.cache !== undefined ? { cache: options.cache, file: file.fileName } : undefined);
   const tree = files.get(file.fileName);
   if (tree === undefined) return [];
   const interpreter = new Interpreter(K, files);
@@ -706,7 +819,7 @@ export interface CheckHover {
  */
 export async function explain(options: CheckFileOptions & { readonly line: number; readonly column: number }): Promise<CheckHover | undefined> {
   const { project, SyntaxKind: K } = options;
-  const { files } = await readProject(project, K, {}, options.cache !== undefined ? { cache: options.cache, file: undefined } : undefined);
+  const { files } = await readProject(project, K, options, options.cache !== undefined ? { cache: options.cache, file: undefined } : undefined);
   const tree = [...files.values()].find((f) => f.file.fileName === options.file);
   if (tree === undefined) return undefined;
   const lines = tree.source.split("\n");
@@ -824,6 +937,7 @@ export function formatSummary(report: CheckReport, cwd?: string): string {
     `fia-analyzer: ${count(report.problems.length, "problem")} in ${count(report.files.length, "file")}`,
     ...about("unknown", (calls) => `the content of ${calls} the project's source doesn't show`),
     ...missing(),
+    ...(report.packages ?? []).flatMap((p) => (p.problem === undefined ? [] : [`  not used: the component summary of ${p.name}, which ${p.problem}`])),
     ...about("limit", (calls) => `the content of ${calls} inside components that nest too deep or render too much`),
   ].join("\n");
 }
@@ -923,7 +1037,7 @@ interface ConditionalNode extends TsNode { readonly condition: TsNode }
  * All of them come first, because whether a component is right can depend on
  * what calls it.
  */
-async function readProject(project: TsProject, K: TsSyntaxKind, { include, exclude }: Pick<CheckOptions, "include" | "exclude">, cached?: { readonly cache: CheckCache; readonly file: string | undefined }): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile> }> {
+async function readProject(project: TsProject, K: TsSyntaxKind, { include, exclude, readFile }: Pick<CheckOptions, "include" | "exclude" | "readFile">, cached?: { readonly cache: CheckCache; readonly file: string | undefined }): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile>; readonly packages: readonly CheckPackage[] }> {
   const fileNames = await project.program.getSourceFileNames();
   // Fia's own source (core/ and testing/) is wherever its reactivity module is (a checkout mapped with `paths` included)
   const fiaRoots = fileNames.flatMap((f) => {
@@ -957,7 +1071,19 @@ async function readProject(project: TsProject, K: TsSyntaxKind, { include, exclu
     }
     next = [...more];
   }
-  return { sources, files };
+  const packages = readFile === undefined ? [] : await packagesOf(K, readFile, cached?.cache).link(files);
+  return { sources, files, packages };
+}
+
+function packagesOf(K: TsSyntaxKind, readFile: ReadText, cache: CheckCache | undefined): Packages {
+  const known = cache?.packages;
+  if (known !== undefined) {
+    known.refresh();
+    return known;
+  }
+  const packages = new Packages(K, readFile);
+  if (cache !== undefined) cache.packages = packages;
+  return packages;
 }
 
 function isFnKind(K: TsSyntaxKind, n: TsNode): boolean {
@@ -993,7 +1119,9 @@ async function checkSource(
     const end = of.getLineAndCharacterOfPosition(node.end);
     return { file: of.fileName, line: start.line + 1, column: start.character + 1, endLine: end.line + 1, endColumn: end.character + 1 };
   };
-  const report = (code: CheckProblem["code"], node: TsNode, message: string, fixes: readonly CheckFix[] = [], related: PlacedFinding["related"] = []): void => {
+  const report = (code: CheckProblem["code"], node: TsNode, message: string, fixes: readonly CheckFix[] = [], about: PlacedFinding["related"] = []): void => {
+    // A package's code is in its summary, where there is nothing to open
+    const related = about.filter(({ spot }) => spot.file.packaged === undefined);
     problems.push({
       code, ...rangeOf(node, file), message: fiaMessage(code, message),
       ...(related.length > 0 && { related: related.map(({ spot, says }) => ({ ...rangeOf(spot.node, spot.file.file), message: says })) }),

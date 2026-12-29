@@ -6,6 +6,7 @@
  */
 
 import type { TsProject, TsSyntaxKind } from "./analyzer";
+import type { Packages } from "./packages";
 import type { DeclRef } from "./render-tree";
 import { movedKeys, surfaceOf } from "./surface";
 import { importsOf, type ReadFile } from "./tree-file";
@@ -74,6 +75,8 @@ export class CheckCache {
   /** The text of every file of the project itself. */
   private texts = new Map<string, string>();
   private names = "";
+  /** @internal The component summaries of the packages the project uses. */
+  packages: Packages | undefined;
 
   /** @internal The facts that still hold, after dropping those of files that changed or import one that did. */
   async refresh(project: TsProject, K: TsSyntaxKind, fileNames: readonly string[]): Promise<ReadonlyMap<string, ReadFile>> {

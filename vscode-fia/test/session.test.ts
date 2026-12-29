@@ -6,10 +6,12 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { API } from "typescript-7-1/async";
 import { SyntaxKind } from "typescript-7-1/ast";
+import { summarizeComponents } from "../../src/core/analyzer/analyzer";
 import { createSession, type FiaSession, type FileCheck } from "../src/session";
 import { startLanguageServer, type LanguageServer } from "./lsp-server";
 
@@ -47,11 +49,23 @@ beforeAll(async () => {
   other = join(dir, "other/main.ts");
   writeFileSync(other, `const values = [1, 2, 3];\nexport const total = values.map((v) => v * 2);\n`);
 
+  // A package the app has installed, with the summary of its components
+  mkdirSync(join(dir, "ui"));
+  mkdirSync(join(dir, "app/node_modules/ui"), { recursive: true });
+  writeFileSync(join(dir, "ui/tsconfig.json"), JSON.stringify({ compilerOptions: { ...compilerOptions, paths: { fia: [FIA] } }, include: ["*.ts"] }));
+  writeFileSync(join(dir, "ui/index.ts"), `import { button } from "fia";\nexport function Icon(name: string): void { button({ onclick: () => {} }, name); }\n`);
+  const own = new API({ cwd: join(dir, "ui") });
+  const { text } = await summarizeComponents({ api: own, SyntaxKind, project: "tsconfig.json", root: join(dir, "ui"), entries: { ".": join(dir, "ui/index.ts") }, versions: ["1.0.0"] });
+  await own.close();
+  writeFileSync(join(dir, "app/node_modules/ui/fia-analyzer.components.json"), text);
+  writeFileSync(join(dir, "app/node_modules/ui/package.json"), JSON.stringify({ name: "ui", version: "1.0.0", types: "./index.d.ts" }));
+  writeFileSync(join(dir, "app/node_modules/ui/index.d.ts"), "export declare function Icon(name: string): void;\n");
+
   server = await startLanguageServer(TSC_71, dir);
   server.open(app, BROKEN); // unsaved: the file on disk is still CLEAN
   server.open(other, `const values = [1, 2, 3];\nexport const total = values.map((v) => v * 2);\n`);
   const api = await API.fromLSPConnection({ pipe: await server.initializeAPISession() });
-  session = createSession(api, SyntaxKind);
+  session = createSession(api, SyntaxKind, (file) => readFile(file, "utf8"));
 }, 60_000);
 
 afterAll(async () => {
@@ -104,6 +118,14 @@ describe("the extension's session on TypeScript 7.1's language server", () => {
     // Only this test's folder: opening Fia's own source above loads this repo's project too, whose apps may have problems of their own
     const here = [...byFile].filter(([file]) => file.startsWith(dir + "/"));
     expect(here.flatMap(([, problems]) => problems).map((p) => p.code)).toEqual(["W104"]);
+  }, 30_000);
+  test("a call to a package's component is checked with the package's summary", async () => {
+    const wrong = `import { Icon } from "ui";\nimport { div } from "fia";\nexport const App = () => div(() => { Icon(""); });\n`;
+    server!.change(app, wrong);
+    const result = await checkWhenCaughtUp(app, wrong);
+    expect(result.kind === "checked" ? result.problems.map((p) => `${p.code} ${p.line}:${p.column}`) : undefined).toEqual(["W203 3:38"]);
+    server!.change(app, BROKEN);
+    await checkWhenCaughtUp(app, BROKEN);
   }, 30_000);
   test("one check of a file, as the editor runs it after a keystroke, takes milliseconds", async () => {
     const started = performance.now();
