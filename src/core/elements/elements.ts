@@ -479,7 +479,7 @@ export function setElementProperty(
       break;
     case "selected":
       if ("selected" in element) {
-        if (serverRendering) (element as HTMLOptionElement).defaultSelected = Boolean(value);
+        if (serverRendering) element.toggleAttribute("selected", Boolean(value));
         (element as HTMLOptionElement).selected = Boolean(value);
       }
       break;
@@ -726,6 +726,7 @@ import {
   type VoidElementFactory,
 } from "./VoidElementFactory";
 import { createImgElement, type ImgElementFactory } from "./ImgElementFactory";
+import { createSelectElement } from "./SelectElementFactory";
 import {
   createAnchorElement,
   type AnchorElementFactory,
@@ -2634,7 +2635,17 @@ export const nav = /*#__PURE__*/ createElement("nav") as ElementFactory<"nav">;
  */
 export const figure = /*#__PURE__*/ createElement("figure") as ElementFactory<"figure">;
 /**
- * Creates `<select>`: a drop-down or list box of options.
+ * Creates `<select>`: a drop-down or list box of options. `value` picks the
+ * option with that value, also when the options are rendered later; when none
+ * has it, the select shows nothing.
+ *
+ * @example
+ * ```ts
+ * const size = $(Mut("m"));
+ * select({ ariaLabel: "Size", value: size, onchange: (e) => (size.value = e.currentTarget.value) }, () => {
+ *   for (const s of ["s", "m", "l"]) option(s, { value: s });
+ * });
+ * ```
  *
  * @example
  * ```ts
@@ -2646,7 +2657,7 @@ export const figure = /*#__PURE__*/ createElement("figure") as ElementFactory<"f
  * select({ "aria-label": "Size" }, () => { optgroup({ label: "Sizes" }, () => { option("Small", { value: "s" }) }) })
  * ```
  */
-export const select = /*#__PURE__*/ createElement("select") as ElementFactory<"select">;
+export const select = /*#__PURE__*/ createSelectElement();
 /**
  * Creates `<datalist>`: predefined options for an `<input>`.
  *

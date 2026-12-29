@@ -290,13 +290,13 @@ TextField({ name: "City", value: city });
 
 - `v-model.lazy` is `onchange` instead of `oninput`. `.trim` and `.number` are code in the handler.
 - For a checkbox use `checked` and `onchange`.
-- For a `select`, set `selected` on the option, not `value` on the `select`, because the options don't exist yet when the props are set:
+- A `select` takes `value` and `onchange`, also when its options load later. As with `v-model`, it shows nothing if no option has the value:
 
   ```ts
   const size = $(Mut("m"));
 
-  select({ ariaLabel: "Size", onchange: (e) => (size.value = e.currentTarget.value) }, () => {
-    for (const s of ["s", "m", "l"]) option(s, { value: s, selected: $(() => size.value === s) });
+  select({ ariaLabel: "Size", value: size, onchange: (e) => (size.value = e.currentTarget.value) }, () => {
+    for (const s of ["s", "m", "l"]) option(s, { value: s });
   });
   ```
 

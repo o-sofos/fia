@@ -196,6 +196,14 @@ const hook: Hydration = {
 
   keep(element, key) {
     if (!cursors.has(element)) return false;
+    if (element.localName === "select") {
+      // Changed if the server selected an option and another one is selected now
+      const { options, selectedIndex } = element as HTMLSelectElement;
+      const picked = options[selectedIndex];
+      if (picked === undefined || picked.hasAttribute("selected") || element.querySelector("option[selected]") === null) return false;
+      edited.push([element, "input"], [element, "change"]);
+      return true;
+    }
     const field = element as HTMLInputElement;
     if (key === "value" ? "defaultValue" in field && field.value !== field.defaultValue : field.checked !== field.defaultChecked) {
       edited.push([element, key === "value" ? "input" : "change"]);

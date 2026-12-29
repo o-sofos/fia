@@ -105,6 +105,21 @@ div({
 
 A signal that yields `null` or `undefined` removes the attribute (or resets the property).
 
+### The value of a `select`
+
+`value` picks the option that has it, and follows a signal like any other prop:
+
+```ts
+const size = $(Mut("m"));
+
+select({ ariaLabel: "Size", value: size, onchange: (e) => (size.value = e.currentTarget.value) }, () => {
+  option("Small", { value: "s" });
+  option("Medium", { value: "m" });
+});
+```
+
+The options can come later, from an `Each` over data that is still loading: the `select` picks the right one when it arrives. While no option has the value, it shows nothing instead of the first option, so the page never shows a choice your state doesn't hold. For a choice of several (`multiple`), set `selected` on each option instead.
+
 ## Events
 
 Event handlers are props named `on` + the event name, in lower case:
