@@ -1,0 +1,6 @@
+# Changes to these paths are reviewed by the owner before they merge.
+# Enforcing this needs "Require review from Code Owners" on require-pr-main.
+* @EvangelosKolimitras
+/.github/workflows/ @EvangelosKolimitras
+/jsr.json @EvangelosKolimitras
+/src/core/ @EvangelosKolimitras
