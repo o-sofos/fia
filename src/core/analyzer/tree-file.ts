@@ -7,7 +7,8 @@
 
 import type { TsChecker, TsNode, TsProject, TsSourceFile, TsSymbol, TsSyntaxKind, TsType } from "./analyzer";
 import type { QualTag } from "./nesting";
-import { UNKNOWN, declKey, lit, oneOf, type CallNode, type DeclRef, type FiaCall, type GlobalListener, type Loads, type TreeFile, type Value } from "./render-tree";
+import { installedName } from "./packages";
+import { UNKNOWN, declKey, lit, oneOf, type CallNode, type DeclRef, type FiaCall, type ForeignRef, type GlobalListener, type Loads, type TreeFile, type Value } from "./render-tree";
 
 /**
  * Fia's files that declare the types check() looks for, wherever the package
@@ -160,6 +161,15 @@ export class TypeFacts {
     return { fileName: file.fileName, key: declKey(file, node) };
   }
 
+  /** The function or variable of a package a symbol stands for. */
+  foreignOf(symbol: TsSymbol): { readonly name: string; readonly path: string } | undefined {
+    const K = this.K;
+    const decl = symbol.declarations[0];
+    if (decl === undefined || (decl.kind !== K.FunctionDeclaration && decl.kind !== K.VariableDeclaration && decl.kind !== K.ExportAssignment)) return undefined;
+    const { path } = decl;
+    return defaultInclude(path) || FIA_FILE.test(path) || this.isFia(path) || LIB_FILE.test(path) || RUNTIME_FILE.test(path) ? undefined : { name: symbol.name, path };
+  }
+
   valueOf(type: TsType | undefined): Promise<Value> {
     if (type === undefined) return Promise.resolve(UNKNOWN);
     let known = this.values.get(type.id);
@@ -257,6 +267,20 @@ export async function importsOf(file: TsSourceFile, project: TsProject, K: TsSyn
 }
 
 interface Named extends TsNode { readonly name?: TsNode }
+
+/** What a symbol stands for, wherever it was imported or passed on from. */
+export async function targetOf(symbol: TsSymbol, project: TsProject, K: TsSyntaxKind): Promise<TsSymbol> {
+  const kind = symbol.declarations[0]?.kind;
+  return kind === K.ImportSpecifier || kind === K.ImportClause || kind === K.ExportSpecifier || kind === K.NamespaceImport ? project.checker.getAliasedSymbol(symbol) : symbol;
+}
+
+/** A reference to what a package exports, from the import that names it. */
+export function foreignRef({ name, path }: { readonly name: string; readonly path: string }, module: string, exported: string): ForeignRef {
+  const installed = installedName(path);
+  // import { Button } from "./ui", which passes on what the package has: only the package is known
+  const passedOn = module.startsWith(".") || module.startsWith("/");
+  return passedOn ? { module: installed ?? "", exported: "", name, path } : { module, exported, name, path };
+}
 
 /** Read a file's facts. */
 export async function readTreeFile(file: TsSourceFile, project: TsProject, K: TsSyntaxKind, facts: TypeFacts): Promise<ReadFile> {
@@ -405,12 +429,36 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     });
   }
 
+  const foreign = new Map<TsNode, ForeignRef>();
+  /** The module an imported name comes from. */
+  const moduleOf = (name: TsNode): string => {
+    let n: TsNode | undefined = name;
+    while (n !== undefined && n.kind !== K.ImportDeclaration) n = n.parent;
+    return n === undefined ? "" : (n as TsNode & { readonly moduleSpecifier: TsNode }).moduleSpecifier.getText(file).slice(1, -1);
+  };
   await Promise.all(importNames.map(async (name, i) => {
     const symbol = importSymbols[i];
     if (symbol === undefined) return;
     const target = await checker.getAliasedSymbol(symbol);
     const ref = await facts.refOf(target);
     if (ref !== undefined) imports.set(name, refer(ref));
+    const from = ref === undefined ? facts.foreignOf(target) : undefined;
+    if (from === undefined) return;
+    const { propertyName } = name.parent as TsNode & { readonly propertyName?: TsNode };
+    foreign.set(name, foreignRef(from, moduleOf(name), name.parent?.kind === K.ImportClause ? "default" : (propertyName ?? name).getText(file)));
+  }));
+  // ui.Button(), where ui is a whole package
+  const namespaces = new Map(importNames.filter((n) => n.parent?.kind === K.NamespaceImport).map((n) => [n.getText(file), moduleOf(n)]));
+  const members = calls.flatMap((call) => {
+    const module = external.has(call) && call.expression.kind === K.PropertyAccessExpression ? namespaces.get(/^[\w$]+/.exec(call.expression.getText(file))?.[0] ?? "") : undefined;
+    const { name } = call.expression as Named;
+    return module === undefined || name === undefined ? [] : [{ call, module, name }];
+  });
+  const memberSymbols = members.length > 0 ? await checker.getSymbolAtLocation(members.map((m) => m.name)) : [];
+  await Promise.all(members.map(async ({ call, module, name }, i) => {
+    const symbol = memberSymbols[i];
+    const from = symbol === undefined ? undefined : facts.foreignOf(await targetOf(symbol, project, K));
+    if (from !== undefined) foreign.set(call, foreignRef(from, module, name.getText(file)));
   }));
 
   const plainCalls = calls.filter((c) => { const kind = fia.get(c); return kind === undefined || kind === "signal"; });
@@ -420,5 +468,5 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     (plainCalls.length > 0 ? checker.getTypeAtLocation(plainCalls) : Promise.resolve([])).then((of) => Promise.all(plainCalls.map(async (c, i) => { types.set(c, await facts.valueOf(of[i])); }))),
   ]);
 
-  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, external, passed, setsTitle, made, css, decls, loads: loadsOf(calls, file, specifiers, moduleSymbols) }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
+  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, foreign, external, passed, setsTitle, made, css, decls, loads: loadsOf(calls, file, specifiers, moduleSymbols) }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
 }

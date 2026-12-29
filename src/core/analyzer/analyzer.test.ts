@@ -13,6 +13,10 @@ import { API as API71 } from "typescript-7-1/async";
 import { SyntaxKind as SyntaxKind71 } from "typescript-7-1/ast";
 import { applyEdits, check, checkFile, checkProject, formatProblem, formatSummary, type CheckEdit, type CheckOptions, type CheckProblem, type TsSnapshot } from "./analyzer";
 import { isFiller } from "./fixes";
+import { Interpreter, type DeclRef, type TreeFile } from "./render-tree";
+import { readSummary, writeSummary } from "./summary";
+import { FIA_FILE, TypeFacts, defaultInclude, readTreeFile } from "./tree-file";
+import { TreeRules } from "./tree-rules";
 
 const FIXTURES: Record<string, string> = {
   "module-scope.ts": `
@@ -3530,7 +3534,7 @@ export const App = () => div(() => {
   }, 30_000);
   test("checkProject() says which files it checked and what it couldn't follow", async () => {
     const report = await checkProject({ api: api!, SyntaxKind, project: "clean.tsconfig.json" });
-    expect(report).toEqual({ problems: [], files: [join(dir, "clean/app.ts")], unfollowed: [], lookups: [] });
+    expect(report).toEqual({ problems: [], files: [join(dir, "clean/app.ts")], unfollowed: [], lookups: [], packages: [] });
     expect(formatSummary(report, dir)).toBe("fia-analyzer: no problems in 1 file");
 
     const chain = (n: number): string => Array.from({ length: n }, (_, i) => `function C${i}(text: string): void { div(() => { ${i === n - 1 ? "button(text, () => {})" : `C${i + 1}(text)`}; }); }`).join("\n");
@@ -3764,4 +3768,41 @@ describe("the changes fia-analyzer offers", () => {
     expect(crossed.fixes!.map((f) => f.title)).toEqual(["Put it in ul()"]);
     expect(at("W104", "render-reads.ts").fixes!.map((f) => f.applicability)).toEqual(["safe"]);
   });
+});
+
+describe("a component summary", () => {
+  test("gives every rule what the source gives it: each fixture has the same findings when it runs from one", async () => {
+    const snapshot = await api!.updateSnapshot({ openProject: "tsconfig.json" });
+    const project = snapshot.getProjects().find((p) => p.configFileName === join(dir, "tsconfig.json"))!;
+    const core = resolve(import.meta.dir, "..");
+    const facts = new TypeFacts(project, SyntaxKind, [`${core}/`]);
+    const files = new Map<string, TreeFile>();
+    const names = (await project.program.getSourceFileNames()).filter((f) => defaultInclude(f) && !FIA_FILE.test(f) && !f.startsWith(core));
+    await Promise.all(names.map(async (name) => { files.set(name, (await readTreeFile((await project.program.getSourceFile(name))!, project, SyntaxKind, facts)).tree); }));
+    // Every file as an entry point, exporting whatever it declares first
+    const exports = new Map([...files].flatMap(([fileName, { decls }]) => { const [key] = decls.keys(); return key === undefined ? [] : [[fileName.slice(dir.length + 1), new Map<string, DeclRef>([["any", { fileName, key }]])] as const]; }));
+    const text = writeSummary({ K: SyntaxKind, root: dir, versions: ["1.0.0"], files, exports });
+    await snapshot.dispose();
+    const said = (from: ReadonlyMap<string, TreeFile>): readonly string[] => {
+      const rules = new TreeRules(new Interpreter(SyntaxKind, from));
+      return [...from.values()].filter((f) => exports.has(f.file.fileName.slice(dir.length + 1))).flatMap((f) => rules.check(f).map((p) => {
+        // The summary has no types and comments, so its text is another: the place is told by how it starts
+        const starts = /^[\w$.]*/.exec(p.node.getText(f.file))![0];
+        return `${f.file.fileName.slice(dir.length + 1)} ${p.code} at ${p.node.kind} ${starts}, ${p.related?.length ?? 0} related: ${p.message}`;
+      }));
+    };
+    const source = said(files);
+    for (const K of [SyntaxKind, SyntaxKind71]) {
+      const read = readSummary(text, dir, K);
+      if (!read.ok) throw new Error(read.error);
+      const revived = new Map(read.value.files.map(({ packaged: _, ...f }) => [f.file.fileName, f]));
+      expect(revived.size).toBeGreaterThan(40);
+      if (K === SyntaxKind) expect(said(revived)).toEqual(source);
+    }
+    expect(source.length).toBeGreaterThan(200);
+    // Nothing of where the author keeps the files, and no comments
+    expect(text).not.toContain(dir);
+    expect(text).not.toContain("// W1");
+    expect(text.length).toBeLessThan(6 * [...files.values()].reduce((sum, f) => sum + f.source.length, 0));
+  }, 60_000);
 });

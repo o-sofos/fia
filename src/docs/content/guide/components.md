@@ -149,6 +149,10 @@ div(() => {
 });
 ```
 
+## Components in a package
+
+Components are functions, so sharing them takes nothing special: export them, and publish the package. Its declaration files don't say what a component renders, though, so publish the [summary](type-safety.md#fia-check-packages) that `fia-analyzer --components` writes too. Then a mistake in how an app calls your component, such as a button without a name, fails the app's check instead of reaching its users.
+
 ## Mounting an app
 
 The top-level component goes to [`mount`](../installation.md#mounting), which gives the whole app one root scope and returns `unmount`:

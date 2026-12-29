@@ -10,6 +10,8 @@
  *   elements in the same order, with text and `title` values the tree admits
  * - what a timer's callback creates lands in `document.body`, not in the
  *   component, and is something the tree says a timer creates (W103)
+ * - the same program run from a package's component summary has the same tree,
+ *   down to every value (summary.ts)
  * - the tree is not vague: nothing is opaque but recursion and callbacks the
  *   caller passes in, and it knows something about every text and title
  */
@@ -24,7 +26,8 @@ import * as fia from "../mod";
 import { $, Mut } from "../reactivity/reactivity";
 import { checkProperty, render, type Rng } from "../../testing/mod";
 import type { TsSourceFile } from "./analyzer";
-import { Interpreter, alternatives, type FnNode, type RenderElement, type RenderNode, type Value } from "./render-tree";
+import { Interpreter, alternatives, type DeclRef, type FnNode, type RenderElement, type RenderNode, type Value } from "./render-tree";
+import { readSummary, writeSummary } from "./summary";
 import { TypeFacts, readTreeFile } from "./tree-file";
 
 // =============================================================================
@@ -247,7 +250,24 @@ function Pong(n: number, again: boolean): void { if (again) Pong(n, false); Ping
 export const connect = (): void => {};
 `,
 };
-interface Ready { readonly tree: readonly RenderNode[]; readonly module: Record<string, unknown> }
+interface Ready { readonly tree: readonly RenderNode[]; readonly module: Record<string, unknown>; /** Both trees as text, with every value: from the source, and from a summary. */ readonly said: readonly [string, string] }
+
+/** A tree with all it knows, without where it was read. */
+function described(tree: readonly RenderNode[]): string {
+  const places = new Set(["call", "file", "frame", "node", "env", "native", "reads", "raw", "own"]);
+  const around: unknown[] = [];
+  return JSON.stringify(tree, function (this: unknown, key: string, value: unknown) {
+    if (places.has(key)) return undefined;
+    if (value instanceof Map) return Object.fromEntries(value) as unknown;
+    if (value === undefined) return "undefined";
+    if (typeof value !== "object" || value === null) return value;
+    // An element's event handler may refer to the element
+    while (around.length > 0 && around.at(-1) !== this) around.pop();
+    if (around.includes(value)) return "itself";
+    around.push(value);
+    return value;
+  });
+}
 
 describe("render tree (property)", () => {
   let dir = "";
@@ -275,7 +295,14 @@ describe("render tree (property)", () => {
         const { tree } = await readTreeFile(file, project, SyntaxKind, facts);
         const interpreter = new Interpreter(SyntaxKind, new Map([[file.fileName, tree]]));
         const main = [...tree.decls.values()].find((n) => /^export function C0\(/.test(n.getText(file)));
-        ready.set(p.source, { tree: interpreter.renderFunction(tree, main as FnNode), module: run(p.source) });
+        const rendered = interpreter.renderFunction(tree, main as FnNode);
+        const key = `${main!.getStart(file)}:${main!.end}`;
+        const summary = readSummary(writeSummary({ K: SyntaxKind, root: dir, versions: [], files: new Map([[file.fileName, tree]]), exports: new Map([[".", new Map([["C0", { fileName: file.fileName, key }]])]]) }), dir, SyntaxKind);
+        if (!summary.ok) throw new Error(summary.error);
+        const [again] = summary.value.files;
+        const to = summary.value.exports.get(".")!.get("C0") as DeclRef;
+        const packaged = new Interpreter(SyntaxKind, new Map([[again!.file.fileName, again!]])).renderFunction(again!, again!.decls.get(to.key) as FnNode);
+        ready.set(p.source, { tree: rendered, module: run(p.source), said: [described(rendered), described(packaged)] });
       }
     } finally {
       await api.close();
@@ -308,7 +335,8 @@ describe("render tree (property)", () => {
       generate,
       show: (p) => p.source,
       check: (p) => {
-        const { tree, module } = ready.get(p.source)!;
+        const { tree, module, said } = ready.get(p.source)!;
+        if (said[0] !== said[1]) throw new Error(`from a component summary its tree is\n${said[1]}\nand from its source\n${said[0]}`);
         const C0 = module["C0"] as (input: object, slot?: () => void) => void;
         const connect = module["connect"] as (on: unknown, view: unknown) => void;
         for (const flag of [true, false]) for (const n of [0, 1, 3]) for (const more of [true, false]) {

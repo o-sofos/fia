@@ -55,7 +55,11 @@ export interface FiaSession {
  */
 const FIA_MODULE = /^(.*\/)core\/reactivity\/reactivity(?:\.d)?\.ts$/;
 
-/** A session over an API connected to the language server. `readFile` gives the text of a CSS file, as the editor has it. */
+/**
+ * A session over an API connected to the language server. `readFile` gives the
+ * text of a file as the editor has it: a CSS file, or the component summary a
+ * package ships.
+ */
 export function createSession(api: LspApi, SyntaxKind: TsSyntaxKind, readFile?: (file: string) => Promise<string>): FiaSession {
   const reads = readFile !== undefined ? { readFile } : {};
   /** The files this session opened on the language server, to close when the editor does. */

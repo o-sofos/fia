@@ -28,6 +28,12 @@ export interface CheckConfig {
   readonly strictErrors?: boolean;
   /** The HTML files the app is mounted into, for `query()` (W124). */
   readonly pages?: readonly string[];
+  /**
+   * For a package of components: the TypeScript file of each entry point, for
+   * `--components`. Default: the `exports` of `jsr.json`, `deno.json` or
+   * `package.json`, where they name TypeScript files.
+   */
+  readonly components?: Readonly<Record<string, string>>;
   /** The level of single codes. Every code is an error by default, but for the questions of `review`. */
   readonly rules?: Readonly<Partial<Record<CheckCode, CheckLevel>>>;
 }
@@ -35,6 +41,35 @@ export interface CheckConfig {
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isLevel = (value: unknown): value is CheckLevel => value === "error" || value === "warning" || value === "off";
 const isPaths = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((v) => typeof v === "string" && v !== "");
+
+const isSource = (path: string): boolean => /\.[cm]?tsx?$/.test(path) && !/\.d\.[cm]?ts$/.test(path);
+
+/** Entry points with the TypeScript file of each; undefined when it is something else. */
+function entriesIn(value: unknown): Readonly<Record<string, string>> | undefined {
+  if (!isObject(value)) return undefined;
+  const entries = Object.entries(value);
+  return entries.length > 0 && entries.every(([entry, path]) => (entry === "." || entry.startsWith("./")) && typeof path === "string" && isSource(path)) ? value as Readonly<Record<string, string>> : undefined;
+}
+
+/** The entry points a manifest's `exports` gives, where they are TypeScript files: a path, or one by condition. */
+export function entriesOf(manifest: unknown): Readonly<Record<string, string>> {
+  const found: Record<string, string> = {};
+  /** The first TypeScript file of an entry: `{ "types": "./dist/index.d.ts", "source": "./src/index.ts" }`. */
+  const sourceIn = (value: unknown): string | undefined => {
+    if (typeof value === "string") return isSource(value) ? value : undefined;
+    if (!isObject(value)) return undefined;
+    for (const of of Object.values(value)) { const path = sourceIn(of); if (path !== undefined) return path; }
+    return undefined;
+  };
+  const exports = isObject(manifest) ? manifest["exports"] : undefined;
+  const all = isObject(exports) && Object.keys(exports).some((key) => key.startsWith(".")) ? exports : { ".": exports };
+  for (const [entry, value] of Object.entries(all)) {
+    const path = sourceIn(value);
+    // (./icons/* is any number of files)
+    if (path !== undefined && !entry.includes("*")) found[entry] = path;
+  }
+  return found;
+}
 
 /** Read a config, or say everything that is wrong with it. */
 export function parseConfig(text: string): Result<CheckConfig, string> {
@@ -61,6 +96,12 @@ export function parseConfig(text: string): Result<CheckConfig, string> {
         if (isPaths(value)) config[key] = value;
         else wrong.push(`"${key}" must be a list of paths`);
         break;
+      case "components": {
+        const entries = entriesIn(value);
+        if (entries === undefined) wrong.push(`"components" must name the TypeScript file of each entry point, such as { ".": "src/index.ts" }`);
+        else config.components = entries;
+        break;
+      }
       case "accessibility":
         if (value === "strict" || value === "proven") config.accessibility = value;
         else wrong.push(`"accessibility" must be "strict" or "proven"`);
@@ -83,7 +124,7 @@ export function parseConfig(text: string): Result<CheckConfig, string> {
         config.rules = rules;
         break;
       default:
-        wrong.push(`"${key}" isn't a setting: there are projects, exclude, accessibility, review, strictErrors, pages and rules`);
+        wrong.push(`"${key}" isn't a setting: there are projects, exclude, accessibility, review, strictErrors, pages, components and rules`);
     }
   }
   // It would look like a rule that is on, and never report anything

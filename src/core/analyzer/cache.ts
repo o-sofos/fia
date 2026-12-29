@@ -6,6 +6,7 @@
  */
 
 import type { TsProject, TsSyntaxKind } from "./analyzer";
+import type { Packages } from "./packages";
 import type { DeclRef } from "./render-tree";
 import { movedKeys, surfaceOf } from "./surface";
 import type { SheetCache } from "./stylesheets";
@@ -75,6 +76,8 @@ export class CheckCache {
   /** The text of every file of the project itself. */
   private texts = new Map<string, string>();
   private names = "";
+  /** @internal The component summaries of the packages the project uses. */
+  packages: Packages | undefined;
   /** @internal The CSS files, as they were last read. */
   readonly sheets: SheetCache = new Map();
 
