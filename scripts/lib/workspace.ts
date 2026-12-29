@@ -10,20 +10,21 @@ import { scaffold } from "../../create-fia/index.js";
 
 export const ROOT = join(import.meta.dir, "../..");
 
-/** Scaffold the starter template into `dir` (new or empty) and link its dependencies. */
-export function linkedApp(dir: string): void {
+/** Scaffold the starter template into `dir` (new or empty) and link its dependencies, with @fia/core from the checkout `fia`. */
+export function linkedApp(dir: string, fia: string = ROOT): void {
   scaffold(dir);
-  linkModules(dir);
+  linkModules(dir, fia);
 }
 
 /**
  * Give the app in `dir` a node_modules that resolves to this checkout:
- * @fia/core links to the repo, everything else to the repo's node_modules.
+ * @fia/core links to the repo (or to another checkout of it, `fia`),
+ * everything else to the repo's node_modules.
  */
-export function linkModules(dir: string): void {
+export function linkModules(dir: string, fia: string = ROOT): void {
   const modules = join(dir, "node_modules");
   mkdirSync(join(modules, "@fia"), { recursive: true });
-  symlinkSync(ROOT, join(modules, "@fia/core"), "dir");
+  symlinkSync(fia, join(modules, "@fia/core"), "dir");
   for (const entry of readdirSync(join(ROOT, "node_modules"))) {
     // An installed @fia/core, if there is one, isn't the one to test
     if (entry.startsWith(".") || entry === "@fia") continue;

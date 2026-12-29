@@ -20,7 +20,9 @@
  *  6. docs/ is exactly what `bun run build:docs` produces.
  *  7. Every error/warning code src/core uses (a "E001"/"W001" literal) has
  *     an entry on the errors page, and every entry is still used.
- *  8. The docs site passes Fia's own accessibility audit on every page, in
+ *  8. The page of measured numbers shows the newest file in evals/numbers,
+ *     and the version in jsr.json has one (`bun run measure` writes both).
+ *  9. The docs site passes Fia's own accessibility audit on every page, in
  *     both themes (scripts/check-a11y.ts, in its own process: it needs a DOM).
  *
  * README.md is held to 2 and 5 as well: its samples type-check, and its
@@ -39,6 +41,7 @@ import { CHECKED_LANGS, collectLinks, parse, parseInline, type Block } from "../
 import { buildPages, type Page } from "../src/docs/lib/site-model";
 import { MISTAKES } from "../src/docs/ui/mistakes";
 import { buildDocs } from "./build-docs";
+import { PAGE, newest, withReport } from "../evals/numbers";
 
 /** Files in docs/ that belong to GitHub Pages, not to the build */
 const PAGES_FILES = new Set(["CNAME", ".nojekyll"]);
@@ -53,7 +56,7 @@ const start = (cmd: string[]): Promise<{ readonly out: string; readonly exitCode
   return Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
     .then(([stdout, stderr, exitCode]) => ({ out: stdout + stderr, exitCode }));
 };
-// Section 8 needs nothing from the others, and is the slowest after the samples
+// Section 9 needs nothing from the others, and is the slowest after the samples
 const siteAudit = start(["bun", join(ROOT, "scripts/check-a11y.ts")]);
 
 const errors: string[] = [];
@@ -74,6 +77,7 @@ const pages = builtPages.value;
 const bySlug = new Map(pages.map((p) => [p.slug, p]));
 const where = (p: Page, line?: number) => `${p.file ?? `#/${p.slug}`}${line ? `:${line}` : ""}`;
 const SITE = "https://o-sofos.github.io/fia/";
+const version = (JSON.parse(readFileSync(join(ROOT, "jsr.json"), "utf8")) as { version: string }).version;
 const readme = readFileSync(join(ROOT, "README.md"), "utf8");
 const readmeBlocks = parse(readme);
 
@@ -413,7 +417,14 @@ await time("build", async () => {
   }
 });
 
-// ── 8. The site passes Fia's own accessibility audit ──────────────────────────
+// ── 8. The measured numbers are this version's ──────────────────────────────
+{
+  const numbers = newest();
+  if (numbers.version !== version) fail("evals/numbers", `the newest file is for ${numbers.version}, but jsr.json says ${version}. Run \`bun run measure\` and commit what it writes`);
+  if (withReport(readFileSync(PAGE, "utf8"), numbers) !== readFileSync(PAGE, "utf8")) fail(relative(ROOT, PAGE), "its tables aren't what evals/numbers holds. Run `bun run measure`; the text between the two comments is never edited by hand");
+}
+
+// ── 9. The site passes Fia's own accessibility audit ──────────────────────────
 await time("a11y (after the rest)", async () => {
   const { out, exitCode } = await siteAudit;
   if (exitCode !== 0) fail("src/docs", out.trim());

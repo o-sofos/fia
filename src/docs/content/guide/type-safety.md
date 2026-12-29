@@ -278,7 +278,7 @@ p(first ?? "no tags");
 
 ## What types can't see: `fia-analyzer` {#fia-check}
 
-Some mistakes have the right types and still misbehave, because the problem is *when* the code runs. `p(count.value)` passes a valid string, but the string is read once, so the paragraph shows the first count forever. `fia-analyzer` finds these at compile time. It reads your project with the TypeScript compiler's own type information, and reports each mistake with the code the runtime would warn with:
+Some mistakes have the right types and still misbehave, because the problem is *when* the code runs. `p(count.value)` passes a valid string, but the string is read once, so the paragraph shows the first count forever. `fia-analyzer` finds these at compile time. It reads your project with the TypeScript compiler's own type information, and reports each mistake with the code the runtime would warn with ([how many it catches, measured](../measured.md)):
 
 | Code | It reports |
 |---|---|
