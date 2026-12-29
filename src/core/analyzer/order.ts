@@ -33,7 +33,18 @@ interface ArrayNode extends TsNode { readonly elements: readonly TsNode[] }
 interface GeneratorNode extends TsNode { readonly asteriskToken?: TsNode }
 
 /** A function an effect may call, and what the names around it stand for. */
-interface Fn { readonly file: TreeFile; readonly node: FnNode; readonly env: Env | undefined; readonly self: Thing | undefined }
+interface Fn { readonly file: TreeFile; readonly node: FnNode; readonly env: Env | undefined; readonly self: Thing | undefined; /** The run that made it, when that was seen. */ readonly out?: Run | undefined }
+
+/** One run of a function. A function that runs in its own callback has several, each with its own names. */
+interface Run {
+  readonly node: FnNode;
+  /** The run of the function it is written in. */
+  readonly out: Run | undefined;
+  /** How many runs of the same function it is in. */
+  readonly nth: number;
+  /** What its parameters and the items of its loops stand for. */
+  readonly bound: Map<TsNode, Thing>;
+}
 
 /** What an expression stands for while an effect runs. */
 interface Thing {
@@ -91,6 +102,7 @@ interface Target { readonly kind: "loop" | "switch" | "label"; ends: State; next
 interface Try { /** How many jump targets are outside it. */ readonly outside: number; thrown: State; left: State }
 /** A function that is running. */
 interface Running {
+  readonly run: Run | undefined;
   readonly env: Env | undefined;
   readonly self: Thing | undefined;
   readonly calls: readonly Spot[];
@@ -121,6 +133,9 @@ const REPLACES = new Set(["shift", "unshift", "splice", "sort", "reverse", "fill
 const union = (a: ReadonlySet<string>, b: ReadonlySet<string>): ReadonlySet<string> => (a.size === 0 ? b : b.size === 0 || a === b ? a : new Set([...a, ...b]));
 const meet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => { for (const k of a) if (b.has(k)) return true; return false; };
 
+/** Added to the names of the `nth` run of a function in itself. */
+const marked = (nth: number): string => (nth === 0 ? "" : `'${nth}`);
+
 function join(a: State, b: State): State {
   if (a === undefined || a === b) return b;
   if (b === undefined) return a;
@@ -140,8 +155,13 @@ export class Order {
   // While one effect is followed
   private targets: Target[] = [];
   private tries: Try[] = [];
-  private here: Running = { env: undefined, self: undefined, calls: [], frame: undefined, targets: 0, tries: 0, returns: undefined };
+  private here: Running = { run: undefined, env: undefined, self: undefined, calls: [], frame: undefined, targets: 0, tries: 0, returns: undefined };
+  /** What the names outside every run stand for. */
   private bound = new Map<TsNode, Thing>();
+  /** The runs of each function that haven't ended, outermost first, and the last one that has. */
+  private readonly live = new Map<TsNode, Run[]>();
+  private readonly ended = new Map<TsNode, Run>();
+  private unsure = 0;
   private calls = 0;
   private found = new Map<string, { readonly key: string; readonly on: string; readonly write: Site; readonly read: Site }>();
   private seen = new Map<string, Site[]>();
@@ -174,8 +194,10 @@ export class Order {
   private start(): void {
     this.targets = [];
     this.tries = [];
-    this.here = { env: undefined, self: undefined, calls: [], frame: undefined, targets: 0, tries: 0, returns: undefined };
+    this.here = { run: undefined, env: undefined, self: undefined, calls: [], frame: undefined, targets: 0, tries: 0, returns: undefined };
     this.bound = new Map();
+    this.live.clear();
+    this.ended.clear();
     this.calls = 0;
     this.found = new Map();
     this.seen = new Map();
@@ -197,6 +219,31 @@ export class Order {
     return (n.kind === K.PrefixUnaryExpression || n.kind === K.PostfixUnaryExpression) && ((n as UnaryNode).operator === K.PlusPlusToken || (n as UnaryNode).operator === K.MinusMinusToken);
   }
   private keyOf(file: TreeFile, node: TsNode): string { return `${file.file.fileName}:${declKey(file.file, node)}`; }
+
+  /**
+   * The run a name belongs to, or a function or an object that is written in
+   * one: undefined outside every run, "unsure" when several go on and the
+   * source doesn't say which.
+   */
+  private runOf(node: TsNode): Run | "unsure" | undefined {
+    let owner = node.parent;
+    while (owner !== undefined && !this.interpreter.isFunction(owner)) owner = owner.parent;
+    if (owner === undefined) return undefined;
+    for (let r = this.here.run; r !== undefined; r = r.out) if (r.node === owner) return r;
+    const live = this.live.get(owner);
+    if (live === undefined || live.length === 0) return this.ended.get(owner);
+    return live.length === 1 ? live[0] : "unsure";
+  }
+  /** What tells the names of a run from those of the runs it is in. */
+  private mark(run: Run | "unsure" | undefined): string {
+    return run === undefined || run === "unsure" ? "" : marked(run.nth);
+  }
+  /** The key of a name, or of a function or an object that is written, in the run it belongs to. */
+  private ownKey(file: TreeFile, node: TsNode): string { return this.keyOf(file, node) + this.mark(this.runOf(node)); }
+  private boundOf(node: TsNode): Map<TsNode, Thing> {
+    const run = this.runOf(node);
+    return run === undefined || run === "unsure" ? this.bound : run.bound;
+  }
 
   /** Whether some code gives a variable another value. */
   private isReassigned(file: TreeFile, decl: TsNode): boolean {
@@ -232,8 +279,8 @@ export class Order {
     const { K } = this;
     const node = this.bare(n);
     if (this.interpreter.isFunction(node)) {
-      const fn: Fn = { file, node, env: this.here.env, self: this.here.self };
-      return this.thing(this.keyOf(file, node), { k: "fn", fn: { file, node, env: this.here.env } }, { fn });
+      const fn: Fn = { file, node, env: this.here.env, self: this.here.self, out: this.here.run };
+      return this.thing(this.ownKey(file, node), { k: "fn", fn: { file, node, env: this.here.env } }, { fn });
     }
     switch (node.kind) {
       case K.Identifier: {
@@ -263,7 +310,7 @@ export class Order {
           if (held !== undefined && !held.loose) props.set(name!, this.aliased(held));
           else if (name === undefined) props.clear(); // what a spread has comes after these
         }
-        return this.thing(this.keyOf(file, node), UNKNOWN, { props });
+        return this.thing(this.ownKey(file, node), UNKNOWN, { props });
       }
       case K.BinaryExpression: {
         const { left, operatorToken, right } = node as BinaryNode;
@@ -309,7 +356,7 @@ export class Order {
     const fn = value.k === "fn" ? { fn: { ...value.fn, self: object } } : {};
     // { count }.count is that signal, but what a signal or a store holds may be replaced
     const kept = value.id !== undefined && object.value.k !== "sig" && object.value.store === undefined;
-    return kept ? this.thing(`#${value.id}`, value) : this.thing(`${object.key}.${name}`, value, { ...reached, ...fn });
+    return kept ? this.thing(`#${value.id}${/'\d+$/.exec(object.key)?.[0] ?? ""}`, value) : this.thing(`${object.key}.${name}`, value, { ...reached, ...fn });
   }
 
   /** `t`, by another name: it stays the same thing when what it was reached through changes. */
@@ -319,8 +366,9 @@ export class Order {
 
   /** What a variable, a parameter or a function stands for. */
   private named(file: TreeFile, decl: TsNode): Thing {
-    const { K, interpreter } = this;
-    const bound = this.bound.get(decl);
+    const { interpreter } = this;
+    const run = this.runOf(decl);
+    const bound = run === "unsure" ? undefined : (run?.bound ?? this.bound).get(decl);
     if (bound !== undefined) return bound;
     const { env, self } = this.here;
     const holder = env?.holder(decl);
@@ -344,8 +392,23 @@ export class Order {
       const to = from?.decls.get(imported.key);
       if (from !== undefined && to !== undefined) return this.apart(() => this.named(from, to));
     }
-    const own = this.keyOf(file, decl);
-    if (interpreter.isFunction(decl)) return this.thing(own, { k: "fn", fn: { file, node: decl, env } }, { fn: { file, node: decl, env, self } });
+    if (run === "unsure") return this.thing(`~?${this.unsure++}`, UNKNOWN, { loose: true });
+    // What it was given is worked out where it is declared, whoever asks
+    const { here } = this;
+    this.here = { ...here, run };
+    const result = this.declared(file, decl, run);
+    this.here = here;
+    return result;
+  }
+
+  /** The same from its declaration, in the run that belongs to. */
+  private declared(file: TreeFile, decl: TsNode, run: Run | undefined): Thing {
+    const { K, interpreter } = this;
+    const { env, self } = this.here;
+    const names = run?.bound ?? this.bound;
+    const mark = this.mark(run);
+    const own = this.keyOf(file, decl) + mark;
+    if (interpreter.isFunction(decl)) return this.thing(own, { k: "fn", fn: { file, node: decl, env } }, { fn: { file, node: decl, env, self, out: run } });
     const loose = this.isReassigned(file, decl);
     if (!loose) {
       const { initializer, name } = decl as BindingNode;
@@ -353,9 +416,9 @@ export class Order {
         const init = this.bare(initializer);
         const same = init.kind === K.Identifier || this.isAccess(init) || interpreter.isFunction(init) || init.kind === K.ObjectLiteralExpression;
         // const n = count; const add = () => ...; const ctx = { count }
-        this.bound.set(decl, this.thing(own, UNKNOWN));
+        names.set(decl, this.thing(own, UNKNOWN));
         const to = same ? this.at(file, init) : undefined;
-        this.bound.delete(decl);
+        names.delete(decl);
         if (to !== undefined && !to.loose) return init.kind === K.ObjectLiteralExpression ? { ...to, key: own, value: interpreter.known(file, decl) } : this.aliased(to);
         // const row = store.rows.find(...)
         if (init.kind === K.CallExpression && ITEM_OF.has(file.libOf.get(init as CallNode) ?? "") && name !== undefined) {
@@ -369,14 +432,14 @@ export class Order {
       }
     }
     const value = interpreter.known(file, decl);
-    const key = !loose && value.id !== undefined ? `#${value.id}` : own;
+    const key = !loose && value.id !== undefined ? `#${value.id}${mark}` : own;
     return this.thing(key, value, { loose, ...(!loose && value.k === "fn" && { fn: { ...value.fn, self: undefined } }) });
   }
 
   /** Look something up in another file, where the names here mean nothing. */
   private apart<T>(body: () => T): T {
     const { here } = this;
-    this.here = { ...here, env: undefined, self: undefined };
+    this.here = { ...here, run: undefined, env: undefined, self: undefined };
     const result = body();
     this.here = here;
     return result;
@@ -390,7 +453,7 @@ export class Order {
     if (pattern?.kind !== K.ObjectBindingPattern || from === undefined || el.initializer !== undefined || el.dotDotDotToken !== undefined) return undefined;
     const name = this.nameOf(file, el);
     const { initializer } = from;
-    const object = this.bound.get(from) ?? (from.kind === K.BindingElement ? this.taken(file, from) : from.kind === K.VariableDeclaration && initializer !== undefined ? this.at(file, initializer) : undefined);
+    const object = this.boundOf(from).get(from) ?? (from.kind === K.BindingElement ? this.taken(file, from) : from.kind === K.VariableDeclaration && initializer !== undefined ? this.at(file, initializer) : undefined);
     return object === undefined || name === undefined ? undefined : this.member(object, name, file, el.name!);
   }
 
@@ -415,8 +478,9 @@ export class Order {
       if (n.kind === K.NewExpression || this.isStep(n)) fixed = false;
       if (n.kind === K.Identifier) {
         const decl = this.interpreter.declarationOf(file, n);
-        parts.push(decl === undefined ? "-" : this.keyOf(file, decl));
-        if (decl !== undefined) through.add(this.keyOf(file, decl));
+        if (decl !== undefined && this.runOf(decl) === "unsure") fixed = false;
+        parts.push(decl === undefined ? "-" : this.ownKey(file, decl));
+        if (decl !== undefined) through.add(this.ownKey(file, decl));
       } else if (n.kind === K.PropertyAccessExpression) {
         const part = this.at(file, n);
         if (part !== undefined) through.add(part.key);
@@ -576,7 +640,7 @@ export class Order {
     const { K } = this;
     if (s === undefined || d.name === undefined) return s;
     if (d.name.kind === K.ObjectBindingPattern || d.name.kind === K.ArrayBindingPattern) return (d.name as PatternNode).elements.reduce<State>((state, el) => this.declare(file, el, state), s);
-    const own = this.keyOf(file, d);
+    const own = this.ownKey(file, d);
     const to = this.named(file, d);
     const keys = to.alias || to.key === own ? [own] : [own, to.key];
     // (what is declared again hasn't changed since: it is another one)
@@ -590,7 +654,7 @@ export class Order {
     const n = this.bare(target);
     if (n.kind === K.Identifier) {
       const decl = this.interpreter.declarationOf(file, n);
-      return decl === undefined ? s : this.change(s, this.keyOf(file, decl));
+      return decl === undefined ? s : this.change(s, this.ownKey(file, decl));
     }
     if (this.isAccess(n)) return this.set(file, n, this.inside(file, n, s));
     if (n.kind === K.ArrayLiteralExpression) return (n as ArrayNode).elements.reduce<State>((state, e) => this.assign(file, e, state), s);
@@ -690,7 +754,7 @@ export class Order {
     if (n.kind === K.ForOfStatement && n.expression !== undefined) {
       state = this.readAll(file, n.expression, state);
       const list = this.at(file, n.expression);
-      if (item?.name !== undefined && list !== undefined) this.bound.set(item, this.thing(this.keyOf(file, item), this.itemOf(list, file, item)));
+      if (item?.name !== undefined && list !== undefined) this.boundOf(item).set(item, this.thing(this.ownKey(file, item), this.itemOf(list, file, item)));
     }
     const condition = n.kind === K.ForStatement ? n.condition : each ? undefined : n.expression;
     // while (true): only a break ends it
@@ -705,7 +769,7 @@ export class Order {
       // for (const row of rows): another row each time
       let before = state;
       if (each && n.initializer !== undefined) {
-        before = item === undefined ? this.assign(file, n.initializer, state) : this.take(file, item.name, this.bound.get(item), this.declare(file, item, this.change(state, this.keyOf(file, item))));
+        before = item === undefined ? this.assign(file, n.initializer, state) : this.take(file, item.name, this.boundOf(item).get(item), this.declare(file, item, this.change(state, this.ownKey(file, item))));
         if (before !== undefined && state !== undefined) before = { ...before, changed: item === undefined ? before.changed : state.changed };
       }
       state = this.within(target, () => this.run(file, n.statement, before));
@@ -716,7 +780,7 @@ export class Order {
       } else if (n.incrementor !== undefined) state = this.run(file, n.incrementor, state);
       if (!(once && i === 0)) state = join(state, before);
     }
-    if (item !== undefined) this.bound.delete(item);
+    if (item !== undefined) this.boundOf(item).delete(item);
     return target.ends;
   }
 
@@ -919,7 +983,7 @@ export class Order {
     const at = name.startsWith("reduce") ? 1 : 0;
     const param = fn.node.parameters[at];
     const items: (Thing | undefined)[] = [];
-    if (param !== undefined && list !== undefined) items[at] = this.thing(this.keyOf(fn.file, param), this.itemOf(list, fn.file, param));
+    if (param !== undefined && list !== undefined) items[at] = this.thing(this.keyOf(fn.file, param) + marked(this.live.get(fn.node)?.length ?? 0), this.itemOf(list, fn.file, param));
     for (let i = 0; i < 2; i++) {
       const after = this.enter(fn, items, { node: call, file }, state, undefined, 3);
       state = i === 0 && this.interpreter.hasItems(listed) ? after : join(state, after);
@@ -940,34 +1004,37 @@ export class Order {
     if ((call !== undefined && this.interpreter.isRecursion(node, call.node, here.frame)) || this.calls >= MAX_CALLS || here.calls.length >= MAX_DEPTH) return this.raise(s);
     this.calls++;
     const frame: Frame | undefined = call === undefined ? here.frame : { call: call.node as CallNode, file: call.file, fn: node, fnFile: file, name: "", direct: true, parent: here.frame };
-    const names = node.parameters.map((p) => [p, this.bound.get(p)] as const);
+    let live = this.live.get(node);
+    if (live === undefined) this.live.set(node, (live = []));
+    const out = fn.out ?? this.runOf(node);
+    const run: Run = { node, out: out === "unsure" ? undefined : out, nth: live.length, bound: new Map() };
+    live.push(run);
     let state: State = tracked === false ? { ...s, tracked: false } : s;
     // What it is given is worked out where it is called, and its defaults in it
     const by: Try = { outside: this.targets.length, thrown: undefined, left: undefined };
     this.tries.push(by);
-    this.here = { env: fn.env, self: fn.self, calls: call === undefined ? here.calls : [call, ...here.calls], frame, targets: this.targets.length, tries: this.tries.length, returns: undefined };
+    this.here = { run, env: fn.env, self: fn.self, calls: call === undefined ? here.calls : [call, ...here.calls], frame, targets: this.targets.length, tries: this.tries.length, returns: undefined };
     node.parameters.forEach((p, i) => {
       let given = args[i];
-      const own = this.keyOf(file, p);
+      const own = this.keyOf(file, p) + this.mark(run);
       const isName = p.name?.kind === K.Identifier;
       const byDefault = p.initializer !== undefined && i >= count ? p.initializer : undefined;
       if (byDefault !== undefined) state = this.run(file, byDefault, state);
       if (byDefault !== undefined) given = this.at(file, byDefault);
-      this.bound.delete(p);
       const renewed = this.change(state, own);
       state = renewed && { ...renewed, changed: state?.changed ?? NONE };
       const loose = isName && this.isReassigned(file, p);
       const known = given !== undefined && given.value.k !== "?" ? given.value : isName ? this.typed(file, p, given?.value) : given?.value ?? UNKNOWN;
       const same = given === undefined || given.loose || loose || p.dotDotDotToken !== undefined ? undefined : given.key === own ? given : this.aliased({ ...given, value: known });
-      this.bound.set(p, same ?? this.thing(own, known, { loose }));
-      if (!isName) state = this.take(file, p.name, this.bound.get(p), this.declare(file, p, state));
+      run.bound.set(p, same ?? this.thing(own, known, { loose }));
+      if (!isName) state = this.take(file, p.name, run.bound.get(p), this.declare(file, p, state));
     });
     const last = body.kind === K.Block ? this.children(file, body, state) : this.run(file, body, state);
     const after = join(last, this.here.returns);
     this.here = here;
     this.tries.pop();
-    // Its names stand for what they did before, if it was running
-    for (const [p, before] of names) if (before !== undefined) this.bound.set(p, before);
+    live.pop();
+    this.ended.set(node, run);
     // Whoever called it, or catches what it throws, still subscribes if they did
     const back = (from: State): State => from && { ...from, tracked: s.tracked };
     this.raise(back(by.thrown));

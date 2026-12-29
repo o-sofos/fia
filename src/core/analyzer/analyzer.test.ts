@@ -747,6 +747,21 @@ export function inOthers(): void {
   $e(() => { run(() => { run(() => { run(() => { save(); }); }); }); });
   $e(() => { walk(3, () => { save(); }); });
 }
+// Each run of a function has its own names, also one in its own callback
+function own(body: (n: { value: number }) => void): void { const n = $(Mut(0)); body(n); n.value = 1; console.log(n.value); }
+function make(body: (n: WritableSignal<number>) => void): void { const n = $(Mut(0)); body(n); }
+function inBox(body: () => void): void { const box = { n: $(Mut(0)), s: $({ hits: 0 }, "hits") }; body(); box.n.value = 1; box.s.hits = 1; console.log(box.n.value, box.s.hits); }
+function lend(to: { value: number }, body: (mark: () => void) => void): void { body(() => { to.value = 1; }); }
+export function inThemselves(): void {
+  $e(() => { own(() => { own(() => { own(() => {}); }); }); });
+  $e(() => { inBox(() => { inBox(() => {}); }); });
+  $e(() => { make((a) => { make((b) => { console.log(b.value); a.value = 2; }); }); });
+  $e(() => { make((a) => { make((b) => { console.log(a.value, b.peek()); a.value = 2; }); }); }); // W106
+  $e(() => { own((a) => { own((b) => { console.log(b.value); a.value = 2; }); }); }); // W106
+  $e(() => { lend(count, (mark) => { lend(other, () => { console.log(other.value); mark(); }); }); });
+  $e(() => { lend(count, (mark) => { lend(other, () => { console.log(count.value); mark(); }); }); }); // W106
+  $e(() => { lend(count, () => { lend(other, (mark) => { console.log(other.value); mark(); }); }); }); // W106
+}
 export function helpers(): void {
   $e(() => { bump(); }); // W106
   $e(() => { console.log(count.value); save(); }); // W106

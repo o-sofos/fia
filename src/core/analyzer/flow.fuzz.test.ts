@@ -3,7 +3,8 @@
  *
  * - W106: random effects read and write signals and a store in branches, loops,
  *   `switch` and `try`, with early exits, variables that shadow others,
- *   functions they call and callbacks. Each runs with every outcome of its
+ *   functions they call and callbacks, also of a function that is in its own
+ *   callback. Each runs with every outcome of its
  *   conditions, and the writes the check reports are writes that make an
  *   effect run again. A signal or key it says nothing about has none, unless
  *   it is reached through a variable that changes, which the check doesn't follow.
@@ -53,6 +54,9 @@ const HELPERS = [
   "const { own: d, set: setD } = cell();",
   "const cells = [1, 2].map(() => cell());",
   "const twice = (body: () => void) => { body(); if (at()) body(); };",
+  "const pass = (body: () => void) => { twice(() => { body(); }); };",
+  // Its signal is another one each time, also in its own callback
+  "const lend = (line: number, body: (own: WritableSignal<number>, mark: () => void) => void) => { const own = $(Mut(0)); body(own, () => { own.value = next(0); wrote(); }); from(line); own.value = next(0); wrote(); use(own.value); };",
 ] as const;
 /** The same, as an effect calls them, with what each writes. */
 const CALLS: readonly (readonly [line: string, writes: string])[] = [
@@ -74,6 +78,8 @@ class EffectWriter {
   private left = 14;
   /** Whether it goes through variables that change. */
   private readonly loose: boolean;
+  /** The lines of the lend() calls around this place: each names what it lends by its line. */
+  private lent: readonly number[] = [];
   constructor(r: Rng) { this.r = r; this.loose = r.bool(0.3); }
 
   private put(line: string): void { this.lines.push(line.replaceAll("@", String(this.lines.length + 1))); }
@@ -87,7 +93,7 @@ class EffectWriter {
     const n = this.r.pick(NAMES);
     const m = this.r.pick(NAMES);
     const kind = this.r.weighted([
-      [4, "read"], [3, "write"], [1, "step"], [1, "copy"], [1, "maybe"], [1, "later"], [3, "call"], [1, "given"], [4, "store"], ...(this.loose ? [[3, "through"]] as const : []),
+      [4, "read"], [3, "write"], [1, "step"], [1, "copy"], [1, "maybe"], [1, "later"], [3, "call"], [1, "given"], [4, "store"], [this.lent.length > 0 ? 5 : 0, "lent"], ...(this.loose ? [[3, "through"]] as const : []),
       ...(depth < 3 ? [[4, "if"], [1, "shadow"], [2, "loop"], [1, "switch"], [1, "try"], [3, "callback"]] as const : []),
       ...(depth > 0 ? [[1, "return"], ...(loop ? [[1, "break"], [1, "continue"]] as const : [])] as const : []),
     ] as const);
@@ -101,6 +107,11 @@ class EffectWriter {
         const [line, what] = this.r.pick(kind === "call" ? CALLS : STORE);
         return what === "" ? this.put(line) : this.writes(line, what);
       }
+      case "lent": {
+        const by = this.r.pick(this.lent);
+        const line = this.r.pick([`use(x${by}.value);`, `x${by}.value = next(@);`, `m${by}();`, `set(x${by});`]);
+        return line.startsWith("use") ? this.put(line) : this.writes(line, `x${by}`);
+      }
       case "given": return this.writes(this.r.pick([`set(${n});`, `set(${n}, true);`, `set(${n}, at());`, `swap({ from: ${m}, to: ${n} });`, `{ const same = ${n}; same.value = next(@); }`]), n);
       // cur is one of the signals, and k picks one of a list of others
       case "through": {
@@ -113,10 +124,14 @@ class EffectWriter {
         this.block(depth + 1, loop);
         if (this.r.bool()) { this.put("} else {"); this.block(depth + 1, loop); }
         return this.put("}");
-      case "callback":
-        this.put(this.r.pick(["[1, 2].forEach(() => {", "batch(() => {", "untrack(() => {", "$e(() => {", "twice(() => {", "use(tryCatch(() => {"]));
+      case "callback": {
+        this.put(this.r.pick(["[1, 2].forEach(() => {", "batch(() => {", "untrack(() => {", "$e(() => {", "twice(() => {", "pass(() => {", "lend(@, (x@, m@) => {", "lend(@, (x@, m@) => {", "use(tryCatch(() => {"]));
+        const { lent } = this;
+        if (this.lines.at(-1)!.startsWith("lend(")) this.lent = [...lent, this.lines.length];
         this.block(depth + 1, false);
+        this.lent = lent;
         return this.put(this.lines[this.opened()]!.startsWith("use(") ? "}));" : "});");
+      }
       case "shadow":
         this.put("{");
         this.put(`const ${n} = $(Mut(0));`);
@@ -166,7 +181,7 @@ class EffectWriter {
     this.put("const many = (line: number) => { const first = next(line); return Array.from({ length: 40 }, (_, i) => first + i / 100); };");
     this.put(`const s = $({ n: 0, m: 0, rows: many(0) }, "n", "m", "rows");`);
     for (const h of HELPERS) this.put(h);
-    this.put("void [list, setA, stepB, deep, set, swap, readC, maybeC, setN, cells, box, d, setD, twice, s, batch, tryCatch, untrack];");
+    this.put("void [list, setA, stepB, deep, set, swap, readC, maybeC, setN, cells, box, d, setD, twice, pass, lend, s, batch, tryCatch, untrack];");
     this.put("return $e(() => {");
     this.put("let cur = $(Mut(0));");
     this.put("let k = 0;");
@@ -256,7 +271,8 @@ describe("the order things happen in", () => {
       runs: RUNS, generate: effects, show,
       check: (p) => {
         const lines = p.source.split("\n");
-        const name = (line: number): string => / \/\/ (\S+)$/.exec(lines[line - 1]!)?.[1] ?? "none";
+        // (lend() writes what it lends, once its callback has run)
+        const name = (line: number): string => / \/\/ (\S+)$/.exec(lines[line - 1]!)?.[1] ?? /^lend\(\d+, \((x\d+)/.exec(lines[line - 1]!)?.[1] ?? "none";
         const said = problems.get(p.name)!.filter((f) => f.code === "W106").map((f) => f.line);
         /** The effects that run now: one another runs as well is no news. */
         const effects: DevSubscriber[] = [];
