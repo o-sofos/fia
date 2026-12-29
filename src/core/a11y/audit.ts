@@ -316,10 +316,10 @@ function tabbable(el: Element): boolean {
   return t === undefined ? nativelyFocusable(el) : t >= 0;
 }
 
-/** Native elements that do something on click and Enter/Space by themselves. */
+/** Native elements that do something on click and Enter/Space by themselves. A disabled one does nothing for a mouse either. */
 function nativelyInteractive(el: Element): boolean {
   const name = tag(el);
-  return nativelyFocusable(el) || name === "label" || name === "option" || name === "details";
+  return nativelyFocusable(el) || el.matches("button, input, select, textarea") || name === "label" || name === "option" || name === "details";
 }
 
 function interactive(el: Element): boolean {

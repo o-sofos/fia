@@ -81,3 +81,5 @@ count.value = 1; // ❌ read-only
 ## Measuring the docs with agents
 
 The repository's `evals/` suite gives coding agents app tasks (a todo list, a validated form, an async search) with only these docs to go on, and scores the result against hidden tests written with `fia/testing`. A task agents keep failing points at a page or an API to improve. `bun run eval --agent '<command>'` runs it; `evals/README.md` explains the tasks and the scoring.
+
+`bun run measure` plants mistakes in the same apps and counts how many are caught before they run. [What is caught, measured](measured.md) shows the results for the newest release.

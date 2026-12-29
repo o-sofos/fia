@@ -45,6 +45,7 @@
     "package:vscode": "bun scripts/check-vscode.ts --package",
     "check:evals": "bun evals/run.ts --reference",
     "eval": "bun evals/run.ts",
+    "measure": "bun evals/measure.ts",
     "publish:all": "bun scripts/publish.ts",
     "bench:frameworks": "bun bench/frameworks/run.ts",
     "build:docs": "bun scripts/build-docs.ts",

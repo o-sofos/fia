@@ -24,7 +24,7 @@ Publishing happens in `.github/workflows/publish.yml` when a `v*` tag is pushed.
    ```
    Also check what will be published: `bun x jsr publish --dry-run --allow-dirty` should list only `src/core`, `src/testing` (the `@fia/core/testing` harness, without `setup.ts` or tests), the README and `jsr.json`. `publish.include` in `jsr.json` is an allowlist.
 
-3. **Bump and commit.** Edit the `version` in `jsr.json` and the same version in `create-fia/package.json` and `vscode-fia/package.json` (check:template and check:vscode fail when they differ), run `bun run build:docs` (the site shows the version) and `bun run check:docs`, then commit them with the message `release <version>`, following the repo style (lowercase, no prefix).
+3. **Bump and commit.** Edit the `version` in `jsr.json` and the same version in `create-fia/package.json` and `vscode-fia/package.json` (check:template and check:vscode fail when they differ), run `bun run measure` (it writes the new version's numbers, `evals/numbers/<version>.json`, and the tables of the docs page that shows them; read what changed since the last file, and tell the user if fewer mistakes are caught), then `bun run build:docs` (the site shows the version) and `bun run check:docs`, then commit them with the message `release <version>`, following the repo style (lowercase, no prefix).
 
 4. **Tag locally:** `git tag v<version>`.
 
@@ -44,6 +44,7 @@ Publishing happens in `.github/workflows/publish.yml` when a `v*` tag is pushed.
 7. **Write the GitHub release.** Every release gets notes, written for people who use Fia, without being asked. Cover every change since the last *published* version (step 1), not since the last tag:
    - **Upgrading from <previous>:** behaviour changes first (what used to happen, what happens now, what to change), then type changes that can turn compiling code into errors. Say plainly if there are none.
    - **New**, **Fixes**, **Performance**: what a user can now do or no longer hits, with the call form, not the commit subjects.
+   - The numbers, when they changed: how many planted mistakes were caught before the app ran, now and in the previous release, with a link to the "What is caught, measured" page. Only compare two files made with the same `evals/mistakes.ts` and apps.
    - An install line, and links to the guide page of each new feature.
 
    Check every API claim against the source before publishing (signatures, names, what a callback receives), then:
