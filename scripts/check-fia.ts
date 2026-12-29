@@ -4,6 +4,9 @@
  * lists them. It is the command a scaffolded app runs in `bun run check`, with
  * the same options: `bun run check:fia --fix`, `--format sarif`, `--help`.
  *
+ * What it asks a person to look at (`review`, W276 to W289) is printed too, and
+ * never fails the check.
+ *
  * The library itself (src/core, src/testing) is left out, as it is in every
  * app, and so are the tests: they break these rules on purpose to prove the
  * warnings fire.

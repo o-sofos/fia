@@ -231,6 +231,7 @@ async function command({ API, SyntaxKind, fs, ...options }: RunOptions, args: Ar
         if (await readIfAny(project) === undefined) throw new Stopped(`there is no ${nameOf(project)}.`);
         reports.push(await checkProject({
           api, SyntaxKind, project: nameOf(project),
+          readFile: (file) => fs.readFile(file, "utf8"),
           ...(pages !== undefined && { pages }),
           exclude: (file) => {
             const out = leavesOut(file);
@@ -239,6 +240,7 @@ async function command({ API, SyntaxKind, fs, ...options }: RunOptions, args: Ar
           },
           ...(config.accessibility !== undefined && { accessibility: config.accessibility }),
           ...(config.strictErrors !== undefined && { strictErrors: config.strictErrors }),
+          ...(config.review !== undefined && { review: config.review }),
         }));
       }
       return merge(reports);
@@ -297,11 +299,16 @@ async function command({ API, SyntaxKind, fs, ...options }: RunOptions, args: Ar
   }
 
   const { known, gone } = compare(baseline, problems, inBaseline, sourceOf);
-  const found = problems.map((problem): Leveled => ({ problem, level: known.has(problem) ? "known" : levelOf(config, problem.code) === "warning" ? "warning" : "error" }));
-  const fresh = found.filter((f): f is Leveled & { readonly level: "error" | "warning" } => f.level !== "known");
+  const found = problems.map((problem): Leveled => {
+    const level = levelOf(config, problem.code);
+    // (those that are off are left out above)
+    return { problem, level: known.has(problem) ? "known" : level === "off" ? "error" : level };
+  });
+  const fresh = found.filter((f): f is Leveled & { readonly level: "error" | "warning" | "review" } => f.level !== "known");
   const warnings = fresh.filter((f) => f.level === "warning").length;
+  const mistakes = fresh.filter((f) => f.level !== "review").length;
   const off = Object.entries(config.rules ?? {}).filter(([, level]) => level === "off").map(([code]) => code);
-  if (warnings > 0) notes.push(warnings === fresh.length ? `${warnings === 1 ? "it is a warning" : "all of them are warnings"}, so the check passes` : `${count(warnings, "of them is a warning", "of them are warnings")}`);
+  if (warnings > 0) notes.push(warnings === mistakes ? `${warnings === 1 ? "it is a warning" : "all of them are warnings"}, so the check passes` : `${count(warnings, "of them is a warning", "of them are warnings")}`);
   if (known.size > 0) notes.push(`known: ${count(known.size, "more problem")} in ${nameOf(baselinePath)}`);
   if (gone > 0) notes.push(`solved: ${count(gone, "problem")} in ${nameOf(baselinePath)} ${gone === 1 ? "is" : "are"} gone; run it with --update-baseline to take ${gone === 1 ? "it" : "them"} out`);
   if (off.length > 0) notes.push(`off: ${off.join(", ")}`);
@@ -309,7 +316,7 @@ async function command({ API, SyntaxKind, fs, ...options }: RunOptions, args: Ar
   if (config.strictErrors === false) notes.push("strictErrors is off: throw, try/catch and the DOM's own lookups aren't reported");
   if (excluded.size > 0) notes.push(`excluded: ${count(excluded.size, "file")}`);
 
-  const summary = [formatSummary({ ...report, problems: fresh.map((f) => f.problem) }, cwd), ...notes.map((note) => `  ${note}`)].join("\n");
+  const summary = [formatSummary({ ...report, problems: fresh.map((f) => asLeveled(f)) }, cwd), ...notes.map((note) => `  ${note}`)].join("\n");
   const formatted = args.format === "sarif" ? toSarif(found, nameOf) : args.format === "json" ? toJson(report, found, nameOf, { fixed, gone, off, excluded: [...excluded].map(nameOf) }) : [...fresh.map((f) => formatProblem(f.problem, cwd, f.level)), summary].join("\n") + "\n";
   if (args.output !== undefined) await fs.writeFile(resolvePath(cwd, args.output), formatted);
   if (args.format === "text" || args.output !== undefined) {
@@ -319,7 +326,14 @@ async function command({ API, SyntaxKind, fs, ...options }: RunOptions, args: Ar
     log(formatted.trimEnd());
     error(summary);
   }
-  return fresh.length > warnings ? 1 : 0;
+  return mistakes > warnings ? 1 : 0;
+}
+
+/** A problem as the summary counts it: a question the config makes count is a problem like any other. */
+function asLeveled({ problem, level }: Leveled): CheckProblem {
+  if (level === "review" || problem.review !== true) return problem;
+  const { review: _, ...mistake } = problem;
+  return mistake;
 }
 
 /** Several projects' reports as one: a file in two of them is checked in each, and a problem both find is one. */
@@ -349,6 +363,7 @@ function toJson(report: CheckReport, found: readonly Leveled[], nameOf: (file: s
     version: 1,
     errors: found.filter((f) => f.level === "error").length,
     warnings: found.filter((f) => f.level === "warning").length,
+    reviews: found.filter((f) => f.level === "review").length,
     known: found.filter((f) => f.level === "known").length,
     ...more,
     problems: found.map(({ problem, level }) => ({ level, ...named(problem), ...(problem.related !== undefined && { related: problem.related.map(named) }) })),

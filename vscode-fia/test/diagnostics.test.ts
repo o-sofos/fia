@@ -39,12 +39,14 @@ describe("a fia-analyzer problem as an editor diagnostic", () => {
   test("mistakes and slow spots take the severities chosen for each", () => {
     expect(toDiagnosticData(w104).severity).toBe("warning");
     expect(toDiagnosticData(p302).severity).toBe("information");
-    const strict = { accessibility: "hint", mistakes: "error", performance: "warning" } as const;
+    const strict = { accessibility: "hint", mistakes: "error", performance: "warning", review: "hint" } as const;
     expect(toDiagnosticData(w104, strict).severity).toBe("error");
     expect(toDiagnosticData(p302, strict).severity).toBe("warning");
     // Accessibility is an error by default, and so is a comment that allows it wrongly
     expect(toDiagnosticData({ ...w104, code: "W203" }).severity).toBe("error");
     expect(toDiagnosticData({ ...w104, code: "W122" }).severity).toBe("error");
+    expect(toDiagnosticData({ ...w104, code: "W276", review: true }).severity).toBe("information");
+    expect(toDiagnosticData({ ...w104, code: "W276", review: true }, { ...DEFAULT_SEVERITIES, review: "hint" }).severity).toBe("hint");
     expect(toDiagnosticData({ ...w104, code: "W203" }, strict).severity).toBe("hint");
   });
   test("a setting that isn't a severity falls back to the default", () => {

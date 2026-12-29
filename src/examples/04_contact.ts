@@ -11,7 +11,7 @@
  * 4. Events: Handling `onsubmit`
  */
 
-import { $, div, form, input, button, label, p, h2, textarea, mount, Mut, Show } from "../core/mod";
+import { $, div, form, input, button, label, p, h2, textarea, mount, Mut, Show, query } from "../core/mod";
 
 export function Contact() {
   const email = $(Mut(""));
@@ -34,7 +34,7 @@ export function Contact() {
       then: () => {
         div({
           style: {
-            color: "#2ecc71",
+            color: "#1a7f42",
             fontSize: "1.2rem",
             padding: "2rem",
             background: "#fff",
@@ -42,18 +42,23 @@ export function Contact() {
             boxShadow: "0 4px 6px rgba(0,0,0,0.1)"
           }
         }, () => {
-          h2("Message Sent! 🚀", { style: { margin: "0 0 1rem 0" } });
+          const heading = h2("Message Sent! 🚀", { tabIndex: -1, style: { margin: "0 0 1rem 0" } });
+          queueMicrotask(() => heading.focus()); // the form had focus, and is gone
           p("Thanks so much. We'll be in touch soon.");
           button("Send another", {
             style: {
               marginTop: "1rem",
               padding: "0.5rem 1rem",
-              border: "1px solid #ccc",
+              border: "1px solid #767676",
               background: "white",
               borderRadius: "4px",
               cursor: "pointer"
             }
-          }, () => sent.value = false);
+          }, () => {
+            sent.value = false;
+            const field = query("input#contact-email"); // this button is gone: go on where the form starts
+            if (field.ok) field.value.focus();
+          });
         });
       },
       else: () => {
@@ -81,10 +86,11 @@ export function Contact() {
             input({
               id: "contact-email",
               type: "email",
+              autocomplete: "email",
               placeholder: "hello@example.com",
               value: email, // bound: clears when the form resets email
               oninput: (e) => email.value = (e.currentTarget as HTMLInputElement).value, // Update signal
-              style: { padding: "0.8rem", borderRadius: "4px", border: "1px solid #ccc", fontSize: "1rem" }
+              style: { padding: "0.8rem", borderRadius: "4px", border: "1px solid #767676", fontSize: "1rem" }
             });
           });
 
@@ -95,7 +101,7 @@ export function Contact() {
               placeholder: "How can we help?",
               value: message,
               oninput: (e) => message.value = (e.currentTarget as HTMLTextAreaElement).value,
-              style: { padding: "0.8rem", borderRadius: "4px", border: "1px solid #ccc", minHeight: "100px", fontFamily: "inherit", fontSize: "1rem" }
+              style: { padding: "0.8rem", borderRadius: "4px", border: "1px solid #767676", minHeight: "100px", fontFamily: "inherit", fontSize: "1rem" }
             });
           });
 
@@ -116,7 +122,7 @@ export function Contact() {
 
           // Reactive preview
           p($((): string => email.value ? `Replying to: ${email.value}` : ""), {
-            style: { fontSize: "0.8rem", color: "#888", textAlign: "center", minHeight: "1.2em" }
+            style: { fontSize: "0.8rem", color: "#666", textAlign: "center", minHeight: "1.2em" }
           });
         });
       },

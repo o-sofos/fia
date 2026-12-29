@@ -28,6 +28,8 @@ export interface SessionCheckOptions {
   readonly strictErrors?: boolean;
   /** `"proven"`: report only the accessibility mistakes the source proves. */
   readonly accessibility?: "strict" | "proven";
+  /** Also ask about what only a person can judge. */
+  readonly review?: boolean;
 }
 
 /** A connection to the language server that checks files for Fia's mistakes. */
@@ -53,8 +55,9 @@ export interface FiaSession {
  */
 const FIA_MODULE = /^(.*\/)core\/reactivity\/reactivity(?:\.d)?\.ts$/;
 
-/** A session over an API connected to the language server. */
-export function createSession(api: LspApi, SyntaxKind: TsSyntaxKind): FiaSession {
+/** A session over an API connected to the language server. `readFile` gives the text of a CSS file, as the editor has it. */
+export function createSession(api: LspApi, SyntaxKind: TsSyntaxKind, readFile?: (file: string) => Promise<string>): FiaSession {
+  const reads = readFile !== undefined ? { readFile } : {};
   /** The files this session opened on the language server, to close when the editor does. */
   const opened = new Set<string>();
   /** Where Fia's own code is in each project (by tsconfig, or "" for the inferred project); none if it doesn't use Fia. */
@@ -68,9 +71,10 @@ export function createSession(api: LspApi, SyntaxKind: TsSyntaxKind): FiaSession
     return cache;
   };
   const check = (project: LspProject, file: string, options: SessionCheckOptions | undefined): Promise<CheckProblem[]> => checkFile({
-    project, SyntaxKind, file, cache: cacheOf(project),
+    project, SyntaxKind, file, cache: cacheOf(project), ...reads,
     ...(options?.strictErrors !== undefined && { strictErrors: options.strictErrors }),
     ...(options?.accessibility !== undefined && { accessibility: options.accessibility }),
+    ...(options?.review !== undefined && { review: options.review }),
   });
   /** One request at a time: a check that started on an older snapshot must not refresh the cache after a newer one. */
   let last: Promise<unknown> = Promise.resolve();
@@ -128,7 +132,7 @@ export function createSession(api: LspApi, SyntaxKind: TsSyntaxKind): FiaSession
       const project = await snapshot.getDefaultProjectForFile(file);
       if (project === undefined || !(await isAppFile(project, file))) return undefined;
       if ((await project.program.getSourceFile(file))?.text !== expect) return undefined;
-      return explain({ project, SyntaxKind, file, cache: cacheOf(project), line: line + 1, column: character + 1 });
+      return explain({ project, SyntaxKind, file, cache: cacheOf(project), ...reads, line: line + 1, column: character + 1 });
     }),
     checkOpenProjects: (optionsFor) => inTurn(async () => {
       const byFile = new Map<string, readonly CheckProblem[]>();

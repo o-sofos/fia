@@ -68,6 +68,15 @@ export interface Listener {
   readonly spot: Spot;
 }
 
+/** What it takes for something to be rendered, when nothing fails: the content of a `Catch` is there. */
+export const usual = (guards: readonly Guard[]): readonly Guard[] => guards.filter((g) => !(g.node.kind === "alt" && g.node.caught === true && g.branch === 0));
+
+/** Whether what `guards` leads to is there whenever what `own` leads to is, when nothing fails that hasn't for `own`. */
+export function thereWith(guards: readonly Guard[], own: readonly Guard[]): boolean {
+  const failed = (g: Guard): boolean => own.some((o) => o.node === g.node && o.branch !== g.branch);
+  return !guards.some(failed) && usual(guards).every((g) => own.some((o) => o.node === g.node && o.branch === g.branch));
+}
+
 /** Find every element's place. */
 export function layOut(nodes: readonly RenderNode[]): Place[] {
   const places: Place[] = [];
@@ -75,6 +84,7 @@ export function layOut(nodes: readonly RenderNode[]): Place[] {
     for (const n of list) {
       if (n.kind === "alt") n.branches.forEach((b, branch) => { go(b, around, hosts, onPage, [...guards, { node: n, branch }], mounted); });
       else if (n.kind === "opt" || n.kind === "repeat") go(n.body, around, hosts, onPage, [...guards, { node: n, branch: 0 }], mounted);
+      else if (n.kind === "detached" && n.onPage === true) go(n.body, around, hosts, true, guards, { by: n, portal: false });
       else if (n.kind === "detached") go(n.body, [], n.via === "Portal" ? [...around, ...hosts] : [], n.via === "mount", guards, n.via === "mount" ? { by: n, portal: false } : n.via === "Portal" && mounted !== undefined ? { by: mounted.by, portal: true } : undefined);
       else if (n.kind === "opaque") { if (n.why !== "recursion") for (const p of around) { p.known = false; p.holes.push(n); } }
       else {
@@ -366,7 +376,7 @@ export function events(places: readonly Place[], interpreter: Interpreter, found
   function idle(): void {
     for (const place of places) {
       const { el } = place;
-      if (!isTag(el, "button") || !place.onPage || el.open || el.escaped || hearsPage(interpreter)) continue;
+      if (!isTag(el, "button") || el.made === "markup" || !place.onPage || el.open || el.escaped || hearsPage(interpreter)) continue;
       if (place.ancestors.some((a) => a.escaped || a.open)) continue;
       if (["disabled", "hidden", "popovertarget", "commandfor", "command", "form", "inert", "id"].some((a) => present(el, a) !== false)) continue;
       if (place.ancestors.some((a) => present(a, "hidden") !== false || present(a, "inert") !== false)) continue;

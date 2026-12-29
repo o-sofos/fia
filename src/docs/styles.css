@@ -449,6 +449,12 @@ kbd {
   opacity: 1;
 }
 
+/* Boxes that scroll sideways: the frame around them would cut off an outline outside */
+.table-wrap:focus-visible,
+pre:focus-visible {
+  outline-offset: -2px;
+}
+
 .prose p,
 .prose ul,
 .prose ol {
@@ -599,6 +605,10 @@ kbd {
 
 .prose td {
   color: var(--text-2);
+}
+
+.prose thead td {
+  background: var(--bg-soft);
 }
 
 .prose tr:last-child td {
@@ -773,7 +783,7 @@ kbd {
   min-width: 0;
   height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--text-3);
   border-radius: 8px;
   background: var(--bg);
   color: var(--text);

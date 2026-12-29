@@ -124,6 +124,55 @@ describe("the extension in a (fake) editor on TypeScript 7.1's language server",
     await until(() => diagnosticsOf(doc)?.length === 0 ? true : undefined, "the diagnostic to clear");
   }, 30_000);
 
+  test("an edit to a CSS file, not saved yet, brings and clears the problems of the page that imports it", async () => {
+    state = freshState();
+    const restart = installTs7();
+    mkdirSync(join(dir, "styled"));
+    writeFileSync(join(dir, "styled/tsconfig.json"), JSON.stringify({ extends: "../app/tsconfig.json", include: ["*.ts"] }));
+    writeFileSync(join(dir, "styled/css.d.ts"), 'declare module "*.css";\n');
+    const css = join(dir, "styled/style.css");
+    const right = ".note { color: #333; background: #fff; }\n";
+    writeFileSync(css, right);
+    const page = join(dir, "styled/page.ts");
+    const text = `import "./style.css";\nimport { p } from "fia";\nexport const Note = () => p("A note", { class: "note" });\n`;
+    writeFileSync(page, text);
+    const doc = new TextDocument(page, text);
+    const sheet = new TextDocument(css, right);
+    state.documents.push(doc, sheet);
+    server!.open(page, text);
+    await start();
+    restart(sdk());
+    await until(() => diagnosticsOf(doc), "the first check");
+    expect(diagnosticsOf(doc)).toEqual([]);
+
+    sheet.edit(right.replace("#333", "#ccc"));
+    state.change.fire({ document: sheet, contentChanges: [{}] });
+    const [diagnostic] = await until(() => diagnosticsOf(doc)?.length ? diagnosticsOf(doc) : undefined, "the W224 diagnostic");
+    expect(diagnostic!.code?.value).toBe("W224");
+    expect(diagnostic!.message).toContain("style.css, line 1");
+
+    sheet.edit(right);
+    state.change.fire({ document: sheet, contentChanges: [{}] });
+    await until(() => diagnosticsOf(doc)?.length === 0 ? true : undefined, "the diagnostic to clear");
+  }, 30_000);
+
+  test("a question for a person shows as information, and fia.check.review turns it off", async () => {
+    const source = 'import { a, button } from "fia";\nexport function Links() { a("/r", "Click here"); button("", () => {}); }\n';
+    for (const [review, shown] of [[undefined, [["W276", 2], ["W203", 0]]], [false, [["W203", 0]]]] as const) {
+      state = freshState();
+      if (review !== undefined) state.settings.set("fia.check.review", review);
+      const restart = installTs7();
+      const doc = new TextDocument(app, source);
+      state.documents.push(doc);
+      server!.change(app, source);
+      await start();
+      restart(sdk());
+      const found = await until(() => diagnosticsOf(doc)?.length ? diagnosticsOf(doc) : undefined, "the diagnostics");
+      expect(found.map((d) => [d.code?.value, d.severity])).toEqual(shown.map((s) => [...s]));
+      for (const s of subscriptions) s.dispose();
+    }
+  }, 30_000);
+
   test("the severity settings apply, and closing the file removes its diagnostics", async () => {
     state = freshState();
     state.settings.set("fia.check.severity.mistakes", "error");
@@ -171,6 +220,29 @@ describe("the extension in a (fake) editor on TypeScript 7.1's language server",
       saved(`{ "rules": { "W104": "none" } }`);
       await until(() => state.messages.find((m) => m.includes("fia-analyzer.json has a mistake")), "the message");
       expect(diagnosticsOf(doc)?.map((d) => d.severity)).toEqual([0]);
+    } finally {
+      rmSync(config, { force: true });
+    }
+  }, 30_000);
+
+  test("the project's fia-analyzer.json says whether questions are asked, and whether one counts", async () => {
+    state = freshState();
+    const config = join(dir, "app/fia-analyzer.json");
+    const source = 'import { a } from "fia";\nexport function Links() { a("/r", "Click here"); }\n';
+    const restart = installTs7();
+    const doc = new TextDocument(app, source);
+    state.documents.push(doc);
+    server!.change(app, source);
+    try {
+      await start();
+      restart(sdk());
+      const severity = (): number | undefined => diagnosticsOf(doc)?.[0]?.severity;
+      await until(() => severity() === 2 ? true : undefined, "the question");
+      for (const [text, shown] of [[`{ "review": false }`, undefined], [`{ "review": true, "rules": { "W276": "error" } }`, 0], [`{ "review": true, "rules": { "W276": "warning" } }`, 1], ["{}", 2]] as const) {
+        writeFileSync(config, text);
+        state.save.fire(new TextDocument(config, text));
+        await until(() => diagnosticsOf(doc) !== undefined && severity() === shown ? true : undefined, `severity ${shown} with ${text}`);
+      }
     } finally {
       rmSync(config, { force: true });
     }

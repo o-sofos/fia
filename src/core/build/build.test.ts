@@ -37,7 +37,7 @@ function testDom(): PrerenderDom & { calls: string[] } {
 }
 
 const COUNTER = `
-import { $, Mut, html, head, body, title, meta, h1, button } from "FIA";
+import { $, Mut, html, head, body, title, main, meta, h1, button } from "FIA";
 import "./style.css";
 const count = $(Mut(2));
 const label = $(() => \`Clicked \${count.value} times\`);
@@ -47,8 +47,10 @@ html({ lang: "en" }, () => {
     meta({ name: "description", content: "A counter" });
   });
   body({ class: "counter" }, () => {
-    h1("Counter");
-    button({ textContent: label, onclick: () => count.value++ });
+    main(() => {
+      h1("Counter");
+      button({ textContent: label, onclick: () => count.value++ });
+    });
   });
 });
 `;
@@ -71,7 +73,7 @@ describe("build()", () => {
     expect(page).toContain('<title data-fia-head="">Clicked 2 times</title>');
     expect(page).toContain('<meta name="description" content="A counter" data-fia-head="">');
     // body() in the browser adopts these nodes: the marker tells it to
-    expect(page).toContain('<body class="counter" data-fia-hydrate=""><h1>Counter</h1><button>Clicked 2 times</button></body>');
+    expect(page).toContain('<body class="counter" data-fia-hydrate=""><main><h1>Counter</h1><button>Clicked 2 times</button></main></body>');
     expect(page).toMatch(/<script type="module" crossorigin src="\.\/[\w-]+\.js"><\/script>/);
     expect(page).toMatch(/<link rel="stylesheet" crossorigin href="\.\/[\w-]+\.css">/);
     expect(result.files.map((f) => f.path.slice(dir.length + 1)).sort()).toEqual(
@@ -91,7 +93,7 @@ head(() => {
 body(() => p("hi"));
 `,
     });
-    await build({ bun: Bun, dom: testDom(), cwd: dir });
+    await build({ bun: Bun, dom: testDom(), cwd: dir, audit: false });
     const page = readFileSync(join(dir, "dist/index.html"), "utf8");
     expect(page.match(/name="viewport"/g)).toHaveLength(1);
     expect(page).toContain('content="width=device-width" data-fia-head=""');
@@ -100,10 +102,10 @@ body(() => p("hi"));
 
   test("runs main.ts again on every build in the same process", async () => {
     const dir = project({ "main.ts": `import { body, p } from "FIA"; body(() => p(String(Date.now())));` });
-    await build({ bun: Bun, dom: testDom(), cwd: dir });
+    await build({ bun: Bun, dom: testDom(), cwd: dir, audit: false });
     const first = readFileSync(join(dir, "dist/index.html"), "utf8");
     await new Promise((r) => setTimeout(r, 5));
-    await build({ bun: Bun, dom: testDom(), cwd: dir });
+    await build({ bun: Bun, dom: testDom(), cwd: dir, audit: false });
     expect(readFileSync(join(dir, "dist/index.html"), "utf8")).not.toBe(first);
   });
 
@@ -123,10 +125,40 @@ body(() => p("hi"));
       "main.ts": `import { body, p } from "FIA"; body(() => p("root"));`,
       "app/page.ts": `import { body, p } from "FIA"; body(() => p("named"));`,
     });
-    await build({ bun: Bun, dom: testDom(), cwd: dir });
+    await build({ bun: Bun, dom: testDom(), cwd: dir, audit: false });
     expect(readFileSync(join(dir, "dist/index.html"), "utf8")).toContain("<p>src</p>");
-    await build({ bun: Bun, dom: testDom(), cwd: dir, entry: "./app/page.ts" });
+    await build({ bun: Bun, dom: testDom(), cwd: dir, entry: "./app/page.ts", audit: false });
     expect(readFileSync(join(dir, "dist/index.html"), "utf8")).toContain("<p>named</p>");
+  });
+
+  test("E107: a page with accessibility problems isn't built, and each problem is named", async () => {
+    const dir = project({
+      "main.ts": `import { body, head, html, img, main, title } from "FIA";
+html(() => { head(() => { title("Shop"); }); body(() => { main(() => { img({ src: "/a.png" } as never); }); }); });`,
+    });
+    const failed = await build({ bun: Bun, dom: testDom(), cwd: dir });
+    expect(failed.ok).toBe(false);
+    if (failed.ok) return;
+    expect(failed.error.code).toBe("E107");
+    expect([...failed.error.message.matchAll(/^ {2}\[Fia (W\d+)\]/gm)].map((m) => m[1])).toEqual(["W201", "W207", "W234"]);
+    expect(failed.error.message).toContain("3 accessibility problems");
+    expect(existsSync(join(dir, "dist"))).toBe(false);
+    // Some rules off, or all of them
+    expect((await build({ bun: Bun, dom: testDom(), cwd: dir, audit: { disable: ["W201", "html-lang", "W234"] } })).ok).toBe(true);
+    expect((await build({ bun: Bun, dom: testDom(), cwd: dir, audit: false })).ok).toBe(true);
+  });
+
+  test("the check leaves out what the build can't see: colors, and content rendered only in the browser", async () => {
+    const dir = project({
+      "main.ts": `import { body, h1, head, html, main, p, style, title } from "FIA";
+html({ lang: "en" }, () => {
+  head(() => { title("Shop"); style("p { color: #eee; background: #fff } :focus { outline: none }"); });
+  body(() => { main(() => { h1("Shop"); p("Pale"); }); });
+});`,
+      "late.ts": `import { head, html, title } from "FIA"; html({ lang: "en" }, () => { head(() => { title("Shop"); }); });`,
+    });
+    expect((await build({ bun: Bun, dom: testDom(), cwd: dir })).ok).toBe(true);
+    expect((await build({ bun: Bun, dom: testDom(), cwd: dir, entry: "late.ts" })).ok).toBe(true);
   });
 
   test("reports a failed bundle without throwing", async () => {
@@ -243,9 +275,17 @@ describe("run()", () => {
   test("build prints the files it wrote", async () => {
     const dir = project({ "main.ts": `import { body, p } from "FIA"; body(() => p("cli"));` });
     const io = capture();
-    expect(await run({ bun: Bun, dom: testDom(), cwd: dir, argv: ["build", "--outdir", "public"], ...io })).toBe(0);
+    expect(await run({ bun: Bun, dom: testDom(), cwd: dir, argv: ["build", "--outdir", "public", "--no-audit"], ...io })).toBe(0);
     expect(io.out.join("\n")).toContain("public/index.html");
     expect(readFileSync(join(dir, "public/index.html"), "utf8")).toContain("<p>cli</p>");
+  });
+
+  test("build stops at accessibility problems, unless --no-audit", async () => {
+    const dir = project({ "main.ts": `import { body, p } from "FIA"; body(() => p("cli"));` });
+    const io = capture();
+    expect(await run({ bun: Bun, dom: testDom(), cwd: dir, argv: ["build"], ...io })).toBe(1);
+    expect(io.err.join("\n")).toContain("[Fia E107]");
+    expect(await run({ bun: Bun, dom: testDom(), cwd: dir, argv: ["build", "--no-audit"], ...capture() })).toBe(0);
   });
 
   test("--no-prerender builds the empty shell", async () => {

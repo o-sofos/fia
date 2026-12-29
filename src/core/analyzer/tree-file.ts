@@ -25,7 +25,7 @@ const TIMER_FILE = /(?:^|\/)(?:bun-types\/globals|@types\/node\/(?:web-globals\/
 /** Types of a runtime outside the browser, whose functions put nothing on a page. */
 const RUNTIME_FILE = /\/(?:bun-types|undici-types|@types\/(?:node|bun))\//;
 const TIMERS = new Set(["setTimeout", "setInterval", "queueMicrotask"]);
-const CONTROL = new Set(["Show", "Each", "Match", "Portal"]);
+const CONTROL = new Set(["Show", "Each", "Match", "Catch", "Portal"]);
 const MOUNT = new Set(["mount", "hydrate"]);
 const HEAD_ONLY_FACTORIES = new Set(["TitleElementFactory", "BaseElementFactory", "LinkElementFactory", "MetaElementFactory"]);
 const SHARED_FACTORIES = new Set(["StyleElementFactory", "ScriptElementFactory", "TemplateElementFactory"]);
@@ -274,15 +274,19 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
   /** Whether `n` is the signal in `props.count.value`: W102 and W106 ask whether it is one, whatever `props` is. */
   const isSignalRead = (n: TsNode): boolean => n.parent?.kind === K.PropertyAccessExpression && (n.parent as Named).name?.getText(file) === "value";
   let setsTitle = false;
+  const made: TsNode[] = [];
+  const css: { specifier: string }[] = [];
   const visit = (n: TsNode): void => {
     switch (n.kind) {
       case K.BinaryExpression: {
         const { left, operatorToken } = n as TsNode & { readonly left: TsNode; readonly operatorToken: TsNode };
+        if (operatorToken.kind === K.EqualsToken && left.kind === K.PropertyAccessExpression && /\.(?:inner|outer)HTML$/.test(left.getText(file))) made.push(left);
         if (operatorToken.kind === K.EqualsToken && left.kind === K.PropertyAccessExpression && /^(?:window\.)?document\.title$/.test(left.getText(file))) setsTitle = true;
         break;
       }
       case K.CallExpression:
         calls.push(n as CallNode);
+        if (/\.(?:createElement(?:NS)?|insertAdjacentHTML|setHTML(?:Unsafe)?)$/.test((n as CallNode).expression.getText(file))) made.push(n);
         break;
       case K.Identifier: {
         const p = n.parent;
@@ -324,6 +328,14 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
         const p = n.parent;
         const inner = p !== undefined && (p.kind === K.PropertyAccessExpression || p.kind === K.ElementAccessExpression || p.kind === K.CallExpression) && (p as CallNode).expression === n;
         if (!inner || isSignalRead(n)) typed.push(n);
+        break;
+      }
+      case K.StringLiteral: {
+        // import "./style.css", or link({ rel: "stylesheet", href: "style.css" })
+        const start = n.getStart(file);
+        const before = file.text.slice(Math.max(0, start - 100), start);
+        const specifier = file.text.slice(start + 1, n.end - 1);
+        if (/\.css(?:\?.*)?$/.test(specifier) ? /(?:\bimport|\bhref\s*:)\s*$/.test(before) : /\bhref\s*:\s*$/.test(before) && /\brel\s*:\s*["']stylesheet["']/.test(n.parent?.parent?.getText(file) ?? "")) css.push({ specifier });
         break;
       }
       // A type's own nodes hold no values
@@ -408,5 +420,5 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     (plainCalls.length > 0 ? checker.getTypeAtLocation(plainCalls) : Promise.resolve([])).then((of) => Promise.all(plainCalls.map(async (c, i) => { types.set(c, await facts.valueOf(of[i])); }))),
   ]);
 
-  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, external, passed, setsTitle, decls, loads: loadsOf(calls, file, specifiers, moduleSymbols) }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
+  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, external, passed, setsTitle, made, css, decls, loads: loadsOf(calls, file, specifiers, moduleSymbols) }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
 }

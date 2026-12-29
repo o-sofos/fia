@@ -60,6 +60,11 @@
           "default": "strict",
           "description": "How sure an accessibility rule must be. The project's fia-analyzer.json comes first."
         },
+        "fia.check.review": {
+          "type": "boolean",
+          "default": true,
+          "description": "Also ask about what only a person can judge (W276 to W289), such as a link that says \"click here\", or a list whose buttons are all called \"Delete\". The project's fia-analyzer.json comes first."
+        },
         "fia.check.hover": {
           "type": "boolean",
           "default": true,
@@ -82,6 +87,12 @@
           "enum": ["error", "warning", "information", "hint"],
           "default": "information",
           "description": "How P3xx problems show: code that works but is measurably slow."
+        },
+        "fia.check.severity.review": {
+          "type": "string",
+          "enum": ["error", "warning", "information", "hint"],
+          "default": "information",
+          "description": "How W276 to W289 show: what a person should look at, and may be fine as it is."
         }
       }
     }

@@ -19,10 +19,12 @@ export interface SeveritySettings {
   readonly mistakes: Severity;
   /** P3xx: code that works but is measurably slow. */
   readonly performance: Severity;
+  /** What a person should look at, and no tool can call wrong (W276 to W289). */
+  readonly review: Severity;
 }
 
-/** The defaults: what keeps people out is an error, a mistake is a warning, a slow spot is information. */
-export const DEFAULT_SEVERITIES: SeveritySettings = { accessibility: "error", mistakes: "warning", performance: "information" };
+/** The defaults: what keeps people out is an error, a mistake is a warning, a slow spot or a question is information. */
+export const DEFAULT_SEVERITIES: SeveritySettings = { accessibility: "error", mistakes: "warning", performance: "information", review: "information" };
 
 /** A 0-based position, as editors count. */
 export interface Position {
@@ -91,7 +93,7 @@ export function toDiagnosticData(problem: CheckProblem, severities: SeveritySett
   const parts = MESSAGE.exec(problem.message);
   return {
     ...spanOf(problem),
-    severity: problem.code.startsWith("P") ? severities.performance : isAccessibility(problem) ? severities.accessibility : severities.mistakes,
+    severity: problem.review === true ? severities.review : problem.code.startsWith("P") ? severities.performance : isAccessibility(problem) ? severities.accessibility : severities.mistakes,
     message: inParagraphs(parts?.[1] ?? problem.message),
     code: problem.code,
     href: parts?.[2] ?? ERRORS_PAGE + problem.code.toLowerCase(),

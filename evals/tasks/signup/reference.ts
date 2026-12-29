@@ -30,9 +30,9 @@ export function App(props: { onSubmit: (data: { email: string; password: string 
   };
 
   return div(() => {
-    Show(() => done.email, {
-      then: (email) => p($(() => `Welcome, ${email.value}!`)),
-      else: () =>
+    // Always there, so screen readers read the welcome out
+    div({ role: "status" }, () => { Show(() => done.email, (email) => p($(() => `Welcome, ${email.value}!`))); });
+    Show(() => done.email === null, () =>
         form(
           {
             onsubmit: (e) => {
@@ -49,6 +49,6 @@ export function App(props: { onSubmit: (data: { email: string; password: string 
             button({ type: "submit", textContent: "Sign up", disabled: $(() => !valid.value) });
           },
         ),
-    });
+    );
   });
 }

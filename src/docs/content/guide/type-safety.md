@@ -7,7 +7,7 @@ Fia is designed so that the compiler catches UI mistakes: a typo in a prop, a wr
 Each element function knows its tag, so props are checked against that element's attributes and properties:
 
 ```ts
-input({ type: "email", ariaLabel: "Email", required: true, maxLength: 120 });
+input({ type: "email", ariaLabel: "Email", autocomplete: "email", required: true, maxLength: 120 });
 a({ href: "/docs", target: "_blank", rel: "noopener", textContent: "Docs" });
 
 // @ts-expect-error
@@ -304,19 +304,33 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W123](../errors.md#w123) | `className.includes("main")`, which finds text and not a class |
 | [W124](../errors.md#w124) | `query()`, `queryAll()` or `closest()` for an element, id or class nothing in the project creates |
 | [W125](../errors.md#w125) | `querySelector()`, `getElementById()` and the DOM's other lookups, whose `null` is easy to miss |
-| [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button or drawing with no text alternative, or with a file name as one |
+| [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button, drawing, `object` or `embed` with no text alternative, or with a file name as one |
+| [W251](../errors.md#w251) | alt text that repeats the link, button or caption it is in |
 | [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as `"Say what it does"` |
-| [W203](../errors.md#w203), [W204](../errors.md#w204) | a button or link that has, or may have, no accessible name |
+| [W203](../errors.md#w203), [W204](../errors.md#w204) | a button, `summary` or link that has, or may have, no accessible name |
 | [W205](../errors.md#w205) | a form field that has, or may have, no label |
 | [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
-| [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language |
+| [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language; for an app that calls `mount()`, its `index.html` |
+| [W215](../errors.md#w215), [W216](../errors.md#w216), [W220](../errors.md#w220), [W226](../errors.md#w226), [W229](../errors.md#w229) | in markup and elements made by hand, what the types reject in Fia's own: a role or ARIA attribute that doesn't exist, a role without its state, a positive `tabindex`, sound that starts by itself, `marquee` |
 | [W250](../errors.md#w250) | content of a page outside `main`, `header`, `nav`, `aside` and `footer` |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
-| [W213](../errors.md#w213), [W225](../errors.md#w225), [W227](../errors.md#w227), [W228](../errors.md#w228) | a table without headers, a video without captions, a page that can't be zoomed or refreshes itself |
+| [W213](../errors.md#w213), [W225](../errors.md#w225), [W227](../errors.md#w227), [W228](../errors.md#w228) | a table without headers or with an empty one, a video without captions, a page that can't be zoomed or refreshes itself |
 | [W214](../errors.md#w214), [W217](../errors.md#w217), [W241](../errors.md#w241) | an id used twice, a reference to an id nothing has, a label for nothing |
+| [W236](../errors.md#w236), [W242](../errors.md#w242) | a role the element can't have or ARIA has withdrawn, a link to nowhere or to an id nothing has |
 | [W218](../errors.md#w218) | a control that can take focus while hidden from screen readers |
-| [W222](../errors.md#w222), [W224](../errors.md#w224) | a style in the source that removes the focus outline, or makes text unreadable |
+| [W252](../errors.md#w252) | a box that scrolls and has nothing in it a keyboard can get to |
+| [W253](../errors.md#w253), [W254](../errors.md#w254) | a control that doesn't say whether it is on, or says it is disabled and still acts |
+| [W255](../errors.md#w255), [W256](../errors.md#w256) | a button that takes focus with it when it goes, a dialog that doesn't take focus or close on Escape |
+| [W257](../errors.md#w257), [W258](../errors.md#w258) | an error its field doesn't point at, a message no screen reader reads out |
+| [W259](../errors.md#w259), [W260](../errors.md#w260), [W261](../errors.md#w261) | Tab that doesn't leave an element, a timer that leaves the page or takes a control away, something that moves and can't be paused |
+| [W262](../errors.md#w262), [W263](../errors.md#w263) | a gesture for two fingers only, a field that leaves the page or sends the form on focus or change |
+| [W264](../errors.md#w264), [W265](../errors.md#w265) | a password that can't be pasted or filled in, something shown on hover that Escape doesn't close |
+| [W222](../errors.md#w222), [W224](../errors.md#w224) | CSS that removes the focus outline, or makes text unreadable |
+| [W266](../errors.md#w266), [W273](../errors.md#w273), [W274](../errors.md#w274) | content only `:hover` shows, controls shown in another order than Tab goes through them, a bar over what has focus |
+| [W267](../errors.md#w267), [W268](../errors.md#w268), [W275](../errors.md#w275) | a field whose edges can't be seen, a link in a text that only its color tells apart, something too small to press |
+| [W269](../errors.md#w269), [W270](../errors.md#w270), [W271](../errors.md#w271) | text that zooming doesn't make larger, a box wider than a small screen, text that is cut off |
+| [W272](../errors.md#w272) | an animation that flashes |
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
@@ -334,7 +348,7 @@ Fia validates HTML5 and SVG 2 structure at compile time without requiring explic
 
 - **Implicit `<head>` scopes (`W113`).** `title()`, `base()`, `meta()`, and `link()` are only valid inside `head(() => ...)` (microdata `itemProp` is allowed in `body()`), and `head()`, `body()`, and `html()` cannot be illegally nested. Extracted helper functions (e.g. `function seo() { title(...); }`) are inferred automatically via call-graph propagation, with no error on the helper itself.
 - **Parent–child, ancestor–descendant & namespace rules (`W114`, `W223`).** `fia-analyzer` enforces direct-child allowlists (`ul`/`ol`/`dl`/`table`/`tr`/`select`/`optgroup`/`picture`/`hgroup`/`head`/`svgFilter`/`svgClipPath`), orphan checks (`li`, `td`, `th`, `option`, `summary`, `legend`, `source`, `stop`, `feMergeNode`, …), phrasing-only and `<p>` auto-closing rules (including transparent `<a>`/`<ins>`/`<del>` pass-through), forbidden ancestors (`form`, `a`, `button`, headings, `label`, `header`/`footer`/`main`), nested interactive controls (`W223`), HTML↔SVG boundaries (`svg()` vs `svgForeignObject()`), and ordering/cardinality (`summary`, `legend`, `figcaption`, `source`/`img`, `caption`/`thead`/`tfoot`). Checks propagate through helper functions and reset cleanly at `Portal()`, `template()`, and `svgForeignObject()`.
-- **Project-wide heading order & single `<h1>` (`W210`, `W235`).** Tracks heading hierarchy across nested elements (`mount`, `body`, `main`, `div`, …), control flow (`Show`, `Match`, `Each`, `if/else`, `switch`, ternaries), static `role: "heading"` + `ariaLevel`, and imported helpers across files. Catches `h2`–`h6` before `h1`, skipped levels (`h1` → `h3`), and duplicate guaranteed `<h1>`s without flagging mutually exclusive branches.
+- **Project-wide heading order & single `<h1>` (`W210`, `W235`).** Tracks heading hierarchy across nested elements (`mount`, `body`, `main`, `div`, …), control flow (`Show`, `Match`, `Each`, `Catch`, `if/else`, `switch`, ternaries), static `role: "heading"` + `ariaLevel`, and imported helpers across files. Catches `h2`–`h6` before `h1`, skipped levels (`h1` → `h3`), and duplicate guaranteed `<h1>`s without flagging mutually exclusive branches.
 - **Strict element-level type locks.** `textarea`, `title`, `style`, and `script` reject child callbacks directly in `tsc`, `colgroup` rejects children when `span` is set, and `h1`–`h6` reject empty calls.
 
 Because invalid HTML is silently rewritten by the browser parser during SSR/prerendering, catching these at compile time prevents `W108` hydration mismatches, broken layouts, and inaccessible controls before the code runs.
@@ -352,7 +366,7 @@ ul({
     if (hit.ok) remove(hit.value.dataset["id"] ?? "");
   },
 }, () => {
-  Each(() => items, (id) => li(() => button("Delete", { "data-id": id })));
+  Each(() => items, (id) => li(() => button("Delete", { ariaLabel: `Delete ${id}`, "data-id": id })));
 });
 ```
 
@@ -405,6 +419,34 @@ button({ onclick: save }, (el) => iconFont(el));
 
 An `@fia-allow` with no reason, or with nothing left to allow, is an error itself ([W122](../errors.md#w122)). To adopt the rules step by step in an existing app, pass `accessibility: "proven"` to `check()`: it then reports only names that are certainly missing.
 
+### What only you can judge {#review}
+
+A tool can see that a link has text, and not whether "click here" helps anyone. With `"review": true` in [`fia-analyzer.json`](#fia-check-config), it also points at places where a person should look:
+
+| Code | Asks about |
+|---|---|
+| [W276](../errors.md#w276), [W277](../errors.md#w277), [W278](../errors.md#w278) | a link that says "click here", controls that all have the same name, a name that is only a symbol |
+| [W279](../errors.md#w279) | words in another language than the page |
+| [W280](../errors.md#w280), [W281](../errors.md#w281) | alt text that may not describe the image, a canvas, sound or video with no alternative |
+| [W282](../errors.md#w282), [W283](../errors.md#w283) | text that only looks like a heading or a list, choices with no question |
+| [W284](../errors.md#w284), [W285](../errors.md#w285) | a label and a field that disagree, a field that browsers could fill in |
+| [W286](../errors.md#w286), [W287](../errors.md#w287) | instructions that take seeing the page, a Tab stop at plain text |
+| [W288](../errors.md#w288), [W289](../errors.md#w289) | a message that is gone in seconds, a title any page could have |
+
+```text
+src/Files.ts:9:5 - review W277: [Fia W277] button() is called "Delete" for every item of a list, so by ear, or by voice, one can't be told from the next. ...
+```
+
+These are questions, never errors, so the check passes with them. Apps made with `bun create fia` have the setting on. To make one count, give its code a level in `rules`. If your own script calls `check()`, turn the option on and fail only on the rest:
+
+```ts nocheck
+const problems = await check({ api, SyntaxKind, project: "tsconfig.json", review: true });
+for (const problem of problems) console.error(formatProblem(problem, process.cwd()));
+if (problems.some((problem) => problem.review !== true)) process.exit(1);
+```
+
+When the answer is "it's fine", an `@fia-allow` comment with the reason settles the question for the next reader too.
+
 ### Roles, ids and pages {#structure}
 
 The same strictness holds for structure. A `tab` must be in a `tablist`, a `listbox` must have options, an ARIA attribute must fit its element's role, and everything `ariaControls`, `ariaDescribedBy` or `htmlFor` points at must exist. The rules come from [WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/) and [ARIA in HTML](https://www.w3.org/TR/html-aria/). Ids are compared by what they are made of, so tabs and their panels may come from two lists:
@@ -444,7 +486,7 @@ The same analysis finds actions that need a hover ([W244](../errors.md#w244)), a
 
 ### Colours and focus {#colours}
 
-Colours and focus outlines mostly live in CSS files, which the check doesn't read. There it reports only what the source itself proves wrong, and the [audit](accessibility.md) checks the rest in the rendered page.
+Colours, sizes and focus outlines mostly live in CSS. The check reads your `style` props, your `style()` rules, and the CSS files your app imports (`import "./style.css"`) or links to with a relative path, when your own script gives `check()` a `readFile`: the command always does. It works out what applies to each element: which rule wins, nesting, `@layer`, `@media`, custom properties and dark mode. An element with a class none of that CSS mentions, as with Tailwind, is left to the [audit](accessibility.md), which looks at the rendered page.
 
 ### Code that works but is slow {#fia-check-performance}
 
@@ -487,7 +529,7 @@ It ends with `0` when there are no errors, `1` when there are, and `2` when it c
 
 ### Settings {#fia-check-config}
 
-Without settings, every rule is an error. To change that, put a `fia-analyzer.json` next to your `tsconfig.json`. Its paths are relative to the folder it is in.
+Without settings, every rule is an error, and [questions](#review) aren't asked. To change that, put a `fia-analyzer.json` next to your `tsconfig.json`. Its paths are relative to the folder it is in.
 
 ```json
 {
@@ -503,6 +545,7 @@ Without settings, every rule is an error. To change that, put a `fia-analyzer.js
 | `projects` | `["tsconfig.json"]` | The projects to check |
 | `exclude` | `[]` | Files, folders and patterns to leave out. `*` stands for part of a name, `**` for any folders |
 | `accessibility` | `"strict"` | `"proven"` reports only the accessibility mistakes the source proves |
+| `review` | `false` | `true` also [asks about](#review) what only a person can judge. The questions are printed and never fail the check |
 | `strictErrors` | `true` | `false` allows `throw`, `try`/`catch` and the DOM's own lookups |
 | `pages` | `[]` | The HTML files your app is mounted into, so that `query()` may find their elements ([W124](../errors.md#w124)) |
 | `rules` | `{}` | `"error"`, `"warning"` or `"off"` for single codes. A warning is printed and doesn't fail the check |
@@ -549,18 +592,25 @@ The job needs the `security-events: write` permission. Run the command at the ro
 `checkProject()` gives you the problems themselves, for a tool the command doesn't cover:
 
 ```ts
+import { readFile } from "node:fs/promises";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { checkProject, formatProblem, formatSummary, type CheckCode } from "@fia/core/analyzer";
 
 const stale: CheckCode = "W104";
 const api = new API({ cwd: "." });
-const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json", exclude: (file) => file.includes("/legacy/") });
+const report = await checkProject({
+  api, SyntaxKind, project: "tsconfig.json",
+  exclude: (file) => file.includes("/legacy/"),
+  readFile: (file) => readFile(file, "utf8"), // the CSS files your app imports, and its index.html
+});
 await api.close();
 
 for (const problem of report.problems) if (problem.code === stale) console.error(formatProblem(problem));
 console.log(formatSummary(report));
 ```
+
+The command always reads those files. A script of your own that calls `checkProject()` without `readFile` keeps working, and doesn't check them until you add that line.
 
 ### What it didn't see {#fia-check-coverage}
 
@@ -571,7 +621,7 @@ fia-analyzer: no problems in 14 files
   not seen: the content of 2 calls the project's source doesn't show: Icon, Chart (first at src/App.ts:12:5)
 ```
 
-Lookups that only an HTML file, content set as `innerHTML` or a package could answer are listed too, as `not checked` ([W124](../errors.md#w124)). `report.lookups` has every one as a `CheckLookup`, and [`pages`](#fia-check-config) takes the HTML files your app is mounted into, so those are checked as well.
+Lookups that only an HTML file, content set as `innerHTML` or a package could answer are listed too, as `not checked` ([W124](../errors.md#w124)). `report.lookups` has every one as a `CheckLookup`, and [`pages`](#fia-check-config) takes the HTML files your app is mounted into, so those are checked as well. An element of an `index.html` the check finds by itself counts as created. A lookup that isn't answered there stays listed until you set `pages`, as only you know whether there are other pages.
 
 A call is listed when it may render something and its source isn't in the project, such as a component from a package, or when the components around it nest more than about sixty deep or render many thousands of elements. A mistake behind such a call isn't reported, so check that part in the running page with the [accessibility audit](accessibility.md). `report.unfollowed` has every one, with its place. `check()` returns the problems alone.
 
@@ -583,7 +633,7 @@ Fia doesn't depend on TypeScript: you pass in the compiler's API, which your pro
 
 ### In your editor {#fia-check-editor}
 
-The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information; settings change each. The project's [`fia-analyzer.json`](#fia-check-config) applies here too, so what is off for the command is off in the editor. Problems the baseline knows still show, since the file you have open is a good place to fix them.
+The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information, and so are [questions for you](#review); settings change each, and `fia.check.review` turns the questions off. The project's [`fia-analyzer.json`](#fia-check-config) applies here too, so what is off for the command is off in the editor. Problems the baseline knows still show, since the file you have open is a good place to fix them.
 
 - **Copy the answer**: the hover of a problem shows your own line with the fix in it, and the example from the code's entry on the [errors page](../errors.md), each with a **Copy** link.
 - **Quick fixes** write the change for you: pass the signal instead of its value, put an `li()` in a `ul()`, remove a listener with its component, move focus between tabs with the arrow keys. Where a fix needs your words, such as alt text, it puts the cursor on them, and the words it wrote are an error ([W249](../errors.md#w249)) until you replace them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.

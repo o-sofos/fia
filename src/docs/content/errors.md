@@ -22,6 +22,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E104](#e104) | Run time | Returned as a `Result` error when `{ window }` is omitted. Pass `{ window }` and the call is infallible. |
 | [E105](#e105) | Run time | Returned as a `Result` error because whether the entry file exists depends on the project's files. |
 | [E106](#e106) | Run time | Returned as a `Result` error because what the entry does outside the browser shows only when it runs. |
+| [E107](#e107) | Run time | Returned as a `Result` error for what `fia-analyzer` left out or was told to allow, and for values known only when the page renders. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
 | [W101](#w101) | `fia-analyzer` | At the top level of a module, in a timer, promise, event or computed callback, and after an `await`, also through the functions called there. One whose dispose function is kept, or that code the source doesn't show creates, is reported by fia/dev. |
@@ -49,40 +50,40 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W123](#w123) | `fia-analyzer` | When the source fixes every class the element gets. `classList.contains()` with a class it never has is a compiler error. |
 | [W124](#w124) | `fia-analyzer` | When the source shows everything the project renders. A tag that doesn't exist (`"buton"`) and a broken selector are compiler errors. |
 | [W125](#w125) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`. |
-| [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. The audit reports images built by hand. |
+| [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. |
 | [W202](#w202) | `fia-analyzer` | For alt text written in the source. The audit reports the rest. |
 | [W203](#w203) | `fia-analyzer` | `button()` with no arguments is a compiler error. |
 | [W204](#w204) | `fia-analyzer` | `a()` and `a(href)` are compiler errors. |
 | [W205](#w205) | `fia-analyzer` | Follows ids and labels through components and lists. |
 | [W206](#w206) | `fia-analyzer` | `iframe` without `title` is a compiler error. |
-| [W207](#w207) | Compiler | `html()` requires `lang`, and a language written there is checked. The audit reports a page with its own HTML file. |
-| [W208](#w208) | Compiler | For a `lang` written in the source. The audit reports the rest. |
-| [W209](#w209) | `fia-analyzer` | When the source has a `head()`. The audit reports a page with its own HTML file. |
+| [W207](#w207) | Compiler | `html()` requires `lang`, and a language written there is checked. `fia-analyzer` reports an `index.html` without one. |
+| [W208](#w208) | Compiler | For a `lang` written in the source. `fia-analyzer` reports one in an `index.html`, and the audit the rest. |
+| [W209](#w209) | `fia-analyzer` | When the source has a `head()`, or an `index.html`. |
 | [W210](#w210) | `fia-analyzer` | In the headings one component renders, with the components it calls. The audit reports the whole page. |
 | [W211](#w211) | `fia-analyzer` | `h1()` to `h6()` with no arguments are compiler errors. |
 | [W212](#w212) | Audit | `fia-analyzer` reports the same mistakes as W114. |
 | [W213](#w213) | `fia-analyzer` | Including rows that components and lists render. |
 | [W214](#w214) | `fia-analyzer` | Including an id a list repeats. |
-| [W215](#w215) | Compiler | Values from outside the program are checked by the audit. |
-| [W216](#w216) | Compiler | When the role is written in the element's props. |
+| [W215](#w215) | Compiler | Values from outside the program are checked by the audit. `fia-analyzer` compares a value with its range, and checks markup and `setAttribute()`. |
+| [W216](#w216) | Compiler | When the role is written in the element's props. `fia-analyzer` checks markup and `setAttribute()`. |
 | [W217](#w217) | `fia-analyzer` | Follows ids through components, lists and portals. |
 | [W218](#w218) | `fia-analyzer` | Including a region that is hidden only at times. |
 | [W219](#w219) | `fia-analyzer` | Runs each handler for every element its event can start on. The audit reports elements built by hand. |
-| [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. |
+| [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. `fia-analyzer` checks markup and `setAttribute()`. |
 | [W221](#w221) | `fia-analyzer` | Through components and `aria-activedescendant`. |
-| [W222](#w222) | `fia-analyzer` | For a rule in `style()`. The audit reads CSS files. |
+| [W222](#w222) | `fia-analyzer` | For CSS in `style`, `style()` and the CSS files your app imports. |
 | [W223](#w223) | `fia-analyzer` | Including through components. |
-| [W224](#w224) | `fia-analyzer` | For colours in one element's `style`. The audit reads CSS files. |
+| [W224](#w224) | `fia-analyzer` | For colours in `style`, `style()` and the CSS files your app imports, in light and dark mode. |
 | [W225](#w225) | `fia-analyzer` |  |
-| [W226](#w226) | Compiler | `autoplay` requires `muted`. |
+| [W226](#w226) | Compiler | `autoplay` requires `muted`. `fia-analyzer` checks markup and elements made by hand. |
 | [W227](#w227) | `fia-analyzer` | The audit reports a page with its own HTML file. |
 | [W228](#w228) | `fia-analyzer` |  |
-| [W229](#w229) | Audit |  |
+| [W229](#w229) | `fia-analyzer` | Fia has no `marquee()` or `blink()`: it is about markup and elements made by hand. |
 | [W230](#w230) | Compiler | For a value written in the source. The audit reports the rest. |
-| [W231](#w231) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
+| [W231](#w231) | `fia-analyzer` | When the source has a `body()`, or an `index.html` it mounts the app into. |
 | [W232](#w232) | `fia-analyzer` | The types require a name on roles such as `dialog` and `listbox`. |
 | [W233](#w233) | `fia-analyzer` | When the source shows the name and the visible text. |
-| [W234](#w234) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
+| [W234](#w234) | `fia-analyzer` | When the source has a `body()`, or an `index.html` it mounts the app into. |
 | [W235](#w235) | `fia-analyzer` | When both headings are always on the page together. The audit reports the rest. |
 | [W236](#w236) | `fia-analyzer` | The types reject it first, where they know the element's props. |
 | [W237](#w237) | `fia-analyzer` | The types reject it first, where they know the element's props. |
@@ -99,10 +100,49 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W248](#w248) | `fia-analyzer` | For custom widgets. Native controls have their keys. |
 | [W249](#w249) | `fia-analyzer` | For the exact words Fia's quick fixes write. |
 | [W250](#w250) | `fia-analyzer` | When the source has a `body()` with a `main()` in it, for content that is certainly outside. The audit reports the rest. |
+| [W251](#w251) | `fia-analyzer` | In a link, a button or a figure. |
+| [W252](#w252) | `fia-analyzer` | For a height and an `overflow` in `style`, `style()` or a CSS file. The audit measures the page. |
+| [W253](#w253) | `fia-analyzer` | For a click that turns one signal or store property on and off. A name that changes with it counts as saying so. |
+| [W254](#w254) | `fia-analyzer` | The audit reports `required`, `disabled` and `readOnly` with an ARIA twin that says no. |
+| [W255](#w255) | `fia-analyzer` | For a control in a `Show` or `Match`, or with `hidden`, when nothing in its component moves focus. |
+| [W256](#w256) | `fia-analyzer` | For a modal `role: "dialog"`, and a `dialog` opened with `open`, when nothing in the component moves focus or handles Escape. |
+| [W257](#w257) | `fia-analyzer` | When the field and its error follow the same signal, or the field points at an `alert`. |
+| [W258](#w258) | `fia-analyzer` | For messages that are only text, after a submit, a timer or something awaited. |
+| [W259](#w259) | `fia-analyzer` | For a handler that stops Tab every time, when it doesn't look at Shift and nothing handles Escape. |
+| [W260](#w260) | `fia-analyzer` | For a delay written in the source, when nothing can stop the timer. A message that is only text isn't reported. |
+| [W261](#w261) | `fia-analyzer` | For an interval of 30 seconds or less that makes the next value from the last one, a `video` with `autoplay` and `loop`, and a CSS animation of something with text that never ends. A clock and a countdown aren't reported. |
+| [W262](#w262) | `fia-analyzer` | When one finger does nothing in the handler, and no button or key makes the same change. |
+| [W263](#w263) | `fia-analyzer` | For `location`, `history`, `window.open()`, and forms no handler keeps on the page. A field with `ariaDescribedBy` isn't reported: it may say so. |
+| [W264](#w264) | `fia-analyzer` | The audit reports `autocomplete: "off"` on a password. |
+| [W265](#w265) | `fia-analyzer` | For a tooltip, menu, dialog or list, or something with `position: "absolute"` or `"fixed"` in its own `style`. |
+| [W266](#w266) | `fia-analyzer` | For `display`, `visibility` and `opacity`, when no rule for focus, and no class or state, shows it too. |
+| [W267](#w267) | `fia-analyzer` | For a border on all sides, from `style`, `style()` or a CSS file. A shadow, an outline or a border on one side isn't judged. |
+| [W268](#w268) | `fia-analyzer` | For a link in a paragraph, list item, table cell or the like, when nothing else about it differs. The audit reports the rest. |
+| [W269](#w269) | `fia-analyzer` | For a `font-size` with no unit but the window's (`vw`, `vh`, `vmin`…). |
+| [W270](#w270) | `fia-analyzer` | For a `width` or `min-width` in fixed units, outside boxes that scroll, rows that shrink it, tables and media. |
+| [W271](#w271) | `fia-analyzer` | For text written in the source, by an estimate of the room it takes. One line with `white-space: nowrap` isn't reported. |
+| [W272](#w272) | `fia-analyzer` | For keyframes that change `opacity`, `visibility`, `color` or `background-color`. |
+| [W273](#w273) | `fia-analyzer` | For `flex-direction: *-reverse` and `order`, when two or more children have controls. |
+| [W274](#w274) | `fia-analyzer` | For a `header`, a `footer`, or a bar as wide as the page, when nothing in the project sets `scroll-padding` or `scroll-margin`. |
+| [W275](#w275) | `fia-analyzer` | For a `width` or `height` in fixed units, without the margin or gap that makes up for it. The audit measures the page. |
+| [W276](#w276) | `fia-analyzer`, to review | A list of common phrases, in English and a few other languages. |
+| [W277](#w277) | `fia-analyzer`, to review | For buttons, links and fields in a list, and links and frames with one name and different addresses written in the source. |
+| [W278](#w278) | `fia-analyzer`, to review | For names of symbols or emoji only, words such as "button", and the icon names of Material Icons. |
+| [W279](#w279) | `fia-analyzer`, to review | For words in another script than the page's language uses, such as Greek on an English page. Two languages in one script aren't told apart. |
+| [W280](#w280) | `fia-analyzer`, to review | For alt text written in the source. |
+| [W281](#w281) | `fia-analyzer`, to review | For what the component shows. A transcript on another page isn't known. |
+| [W282](#w282) | `fia-analyzer`, to review | For large bold text, lines that start with a bullet or a number, and `br()` twice in a row. |
+| [W283](#w283) | `fia-analyzer`, to review | For radio buttons with one `name`, and a `fieldset()` with nothing that names it. |
+| [W284](#w284) | `fia-analyzer`, to review | For labels and `ariaLabel`s written in the source. |
+| [W285](#w285) | `fia-analyzer`, to review | For the types `email` and `tel`, and common names of fields. |
+| [W286](#w286) | `fia-analyzer`, to review | English only. |
+| [W287](#w287) | `fia-analyzer`, to review | For elements that only hold text, with no handler, role or scrolling. |
+| [W288](#w288) | `fia-analyzer`, to review | For a timer under five seconds that nothing stops. |
+| [W289](#w289) | `fia-analyzer`, to review | A list of common titles. |
 | [P301](#p301) | `fia-analyzer` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported, and neither is any read when something the loop runs could write a signal. |
 
-**Compiler** means `tsc` rejects the code. **`fia-analyzer`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)). **Audit** means the [accessibility audit](guide/accessibility.md) finds it in the rendered page, while you develop and in tests.
+**Compiler** means `tsc` rejects the code. **`fia-analyzer`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. Those marked **to review** are [questions](#review): it shows them, and never fails on them. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)). **Audit** means the [accessibility audit](guide/accessibility.md) finds it in the rendered page, while you develop and in tests.
 
 Fia's tests hold this table to the truth: each Compiler row has a test whose failing line the type checker must reject and the runtime must reject with the same code, each `fia-analyzer` row has a test that runs the TypeScript compiler on code with that mistake, and each Audit row has a test on a page with that mistake.
 
@@ -206,6 +246,17 @@ div((el, onMount) => {
 ```
 
 Or build without prerendering: `bun run build --no-prerender`. The page then starts empty and fills in when the script runs.
+
+### E107
+
+**The page `fia build` prerendered has accessibility problems.** Returned inside an `Err<FiaError<"E107">>` from `build()`, before anything is written to `dist/`. The message lists each one with its `W2xx` code, the element and the fix:
+
+```text
+[Fia E107] the page /app/src/main.ts renders has an accessibility problem. Fix it, or build with --no-audit.
+  [Fia W201] <img src="/logo.png"> has no alt text. ...
+```
+
+The build runs the [audit](guide/accessibility.md#running-the-audit-yourself) on the page as it is before any script runs, so it sees what [`fia-analyzer`](guide/type-safety.md#names) can't: text loaded while building, markup from a package, and rules you allowed in the source. Fix each problem as its entry below says. To leave a rule out, pass `audit: { disable: ["W231"] }` to `build()`; `--no-audit` or `audit: false` skips the check.
 
 ## Warnings
 
@@ -385,7 +436,7 @@ setTimeout(() => { ready.value = true; }, 100);
 main(() => {
   h1("Dashboard");
   Show(ready, () => h2("Late")); // ✅ inside main
-  button("Details", () => { open.value = !open.value; });
+  button("Details", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
   Show(open, () => p("More")); // ✅ and gone when it closes
 });
 ```
@@ -717,7 +768,7 @@ body(() => {
         if (hit.ok) remove(hit.value.dataset["id"] ?? "");
       },
     }, () => {
-      for (const id of items) li(() => button("Delete", { class: "remove", "data-id": id }));
+      for (const id of items) li(() => button("Delete", { class: "remove", ariaLabel: `Delete ${id}`, "data-id": id }));
     });
     button("Clear all", { class: "clear", onclick: () => items.forEach(remove) });
   });
@@ -735,7 +786,7 @@ ul({
     if (hit.ok) remove(hit.value.dataset["id"] ?? "");
   },
 }, () => {
-  for (const id of files) li(() => button("Delete", { class: "remove", "data-id": id }));
+  for (const id of files) li(() => button("Delete", { class: "remove", ariaLabel: `Delete ${id}`, "data-id": id }));
 });
 ```
 
@@ -957,9 +1008,11 @@ The `W2xx` codes are accessibility problems, held against WCAG 2.2 AA. [`fia-ana
 
 ### W201
 
-**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this for images built by hand, cast, or given `role="img"` with no name.
+**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this for images in markup or made with `document.createElement()`, and for `role="img"` with no name.
 
 A drawing (`svg`) needs a decision too, because nothing in it says whether it matters: hide decoration with `ariaHidden: true`, and give a drawing that shows something `role: "img"` and a name. Inside a button or a link that has its own name, a drawing needs neither.
+
+An `object` or `embed` needs a `title` that says what it holds. An `object` can have content instead, which people get when the browser can't show the file.
 
 ```ts
 svg({ viewBox: "0 0 8 8", ariaHidden: true }, () => svgCircle({ cx: 4, cy: 4, r: 4 })); // decorative
@@ -967,6 +1020,7 @@ svg({ viewBox: "0 0 8 8", role: "img", ariaLabel: "Online" }, () => svgCircle({ 
 img({ src: "/team.jpg", alt: "The team at the 2025 offsite" });
 img({ src: "/divider.svg", alt: "" }); // decorative
 span({ role: "img", ariaLabel: "4 out of 5 stars" }, () => span("★★★★☆"));
+object({ data: "/prices.pdf", type: "application/pdf", title: "Price list 2026" });
 ```
 
 ### W202
@@ -979,7 +1033,7 @@ img({ src: "/q3.png", alt: "Revenue doubled from Q2 to Q3" });
 
 ### W203
 
-**A button has no accessible name** (WCAG 4.1.2), so screen readers announce only "button". Give it text, or an `ariaLabel` if it shows only an icon:
+**A button has no accessible name** (WCAG 4.1.2), so screen readers announce only "button". Give it text, or an `ariaLabel` if it shows only an icon. The same goes for a `summary`, the button that opens a `details`:
 
 ```ts
 button("Save", () => {});
@@ -1027,7 +1081,7 @@ html({ lang: "en" }, () => {
 });
 ```
 
-or in `index.html`, if the app has one: `<html lang="en">`.
+or in `index.html`, if the app has one: `<html lang="en">`. `fia-analyzer` reports an `index.html` without it, unless the app sets `document.documentElement.lang`.
 
 ### W208
 
@@ -1039,12 +1093,12 @@ p("Bonjour tout le monde", { lang: "fr" });
 
 ### W209
 
-**The page has no `<title>`** (WCAG 2.4.2). The title is the first thing a screen reader says and what tabs and history show. Add one with `head(() => title("My app"))` in `main.ts`, or in `index.html`. In a single-page app, keep it current as the view changes: `title()` takes a signal.
+**The page has no `<title>`** (WCAG 2.4.2). The title is the first thing a screen reader says and what tabs and history show. Add one with `head(() => title("Prices | Acme"))` in `main.ts`, or in `index.html`. In a single-page app, keep it current as the view changes: `title()` takes a signal.
 
 ```ts
 html({ lang: "en" }, () => {
-  head(() => title("My app"));
-  body(() => main(() => h1("My app")));
+  head(() => title("Prices | Acme"));
+  body(() => main(() => h1("Prices")));
 });
 ```
 
@@ -1078,10 +1132,15 @@ ul(() => {
 
 ### W213
 
-**A data table has no header cells** (WCAG 1.3.1), so screen readers can't say which column a cell is in. Use `th`, with `scope` where it helps. A table used only for layout should have `role: "presentation"`. Also reported for a `scope` other than `col`, `row`, `colgroup` or `rowgroup`.
+**A data table has no header cells** (WCAG 1.3.1), so screen readers can't say which column a cell is in. Use `th`, with `scope` where it helps. A table used only for layout should have `role: "presentation"`. Also reported:
+
+- a `scope` other than `col`, `row`, `colgroup` or `rowgroup`
+- a `th` with nothing in it. Say what the column is for (`th("Actions")`), or use `td()` for a corner that heads nothing
+- a title written as a cell across the first row. Use `caption()`, which gives the table its name
 
 ```ts
 table(() => {
+  caption("The team");
   thead(() => tr(() => { th("Name", { scope: "col" }); th("Role", { scope: "col" }); }));
   tbody(() => tr(() => { td("Ada"); td("Engineer"); }));
 });
@@ -1114,7 +1173,13 @@ setTimeout(() => {
 
 ### W215
 
-**A role or ARIA attribute doesn't exist, or has a value it doesn't accept** (WCAG 4.1.2): `role="buton"`, `aria-labeledby` (the attribute is `aria-labelledby`), `aria-pressed="yes"`. Fia's ARIA types reject these at compile time; the warning catches markup that crossed the type checker. Prefer the native element to an ARIA role wherever one exists.
+**A role or ARIA attribute doesn't exist, or has a value it doesn't accept** (WCAG 4.1.2): `role="buton"`, `aria-labeledby` (the attribute is `aria-labelledby`), `aria-pressed="yes"`. Fia's ARIA types reject these in props, and `fia-analyzer` in a string of HTML and in `setAttribute()`. Prefer the native element to an ARIA role wherever one exists.
+
+A value outside its range is reported too: `ariaValueNow` must be between `ariaValueMin` and `ariaValueMax`, which are 0 and 100 when a progress bar, meter or slider doesn't set them.
+
+```ts
+div({ role: "progressbar", ariaLabel: "Upload", ariaValueNow: 150, ariaValueMax: 200 });
+```
 
 ### W216
 
@@ -1132,9 +1197,11 @@ label(() => {
 
 **An ARIA reference or `label for` points at an id that doesn't exist** (WCAG 1.3.1): `aria-labelledby`, `aria-describedby`, `aria-controls` and the rest. Point it at an element on the page, or render the target before the element that refers to it. A closed popup may be missing: `aria-controls` isn't checked while the element says `aria-expanded="false"` or `aria-selected="false"`.
 
+The `headers` of a table cell are checked too: each must be the id of another cell in the same table. Most tables don't need them, only `scope`.
+
 ```ts
 label("Email", { htmlFor: "contact-email" });
-input({ id: "contact-email", type: "email", ariaDescribedBy: "email-help" });
+input({ id: "contact-email", type: "email", autocomplete: "email", ariaDescribedBy: "email-help" });
 p("We only use it for receipts.", { id: "email-help" });
 ```
 
@@ -1179,6 +1246,7 @@ These are fine for the same reason: a backdrop that closes a `dialog` (Escape do
 - One item of the list has no control inside, or has it only some of the time.
 - The handler is on a card, and the only control inside is a Delete button: pressing it opens the card *and* deletes. Make the title a button or a link too.
 - The handler is for `mousedown` or `dblclick`, which no key fires.
+- The only key that does the same is a shortcut that isn't there with it: a `keydown` listener on `document` that another page, another route or the other branch of a `Show` adds. One in the layout around it counts, and so does one a file adds for the whole page.
 
 ```ts
 interface Project { id: string; name: string } // @hide
@@ -1188,7 +1256,7 @@ declare function remove(id: string): void; // @hide
 Each(projects, (project) => {
   article({ onclick: () => open(project.id) }, () => {
     h3(() => button(project.name)); // Enter here opens the project, like a click on the card
-    button("Delete", (e) => { e.stopPropagation(); remove(project.id); });
+    button("Delete", { ariaLabel: `Delete ${project.name}`, onclick: (e) => { e.stopPropagation(); remove(project.id); } });
   });
 });
 ```
@@ -1198,6 +1266,10 @@ If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `
 ### W220
 
 **An element has a positive `tabindex`** (WCAG 2.4.3). It jumps ahead of everything else in the tab order, which is rarely what a keyboard user expects. Use `tabIndex: 0` to make something focusable in reading order, and reorder the DOM if the order is wrong.
+
+```ts
+div({ role: "region", ariaLabel: "Log", tabIndex: 0, style: { overflow: "auto", maxHeight: "20rem" } }, () => p("Started"));
+```
 
 ### W221
 
@@ -1215,7 +1287,7 @@ div({
 
 ### W222
 
-**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. An inline `outline: none` passes when a stylesheet's `:focus` or `:focus-visible` rule for that element shows focus another way (a shadow, border or background); a border that is always there doesn't count. Keep the outline, or style a clear indicator for `:focus-visible`:
+**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. An inline `outline: none` passes when a stylesheet's `:focus` or `:focus-visible` rule for that element shows focus another way (a shadow, border or background); a border that is always there doesn't count. `fia-analyzer` compares how each control looks with focus and without, in your `style` props, your `style()` rules and the CSS files your app imports. It says nothing about text fields, where the caret shows focus. Keep the outline, or style a clear indicator for `:focus-visible`:
 
 ```css
 button:focus-visible {
@@ -1238,7 +1310,9 @@ div(() => {
 
 ### W224
 
-**Text doesn't contrast enough with its background** (WCAG 1.4.3). AA needs 4.5:1 for normal text and 3:1 for large text (24px, or 18.66px bold); with `level: "AAA"` the audit holds you to 7:1 and 4.5:1 (WCAG 1.4.6). The message gives the measured ratio and both colours. Darken the text, or lighten what is behind it:
+**Text doesn't contrast enough with its background** (WCAG 1.4.3). AA needs 4.5:1 for normal text and 3:1 for large text (24px, or 18.66px bold); with `level: "AAA"` the audit holds you to 7:1 and 4.5:1 (WCAG 1.4.6). The message gives the measured ratio and both colours. Darken the text, or lighten what is behind it.
+
+`fia-analyzer` works out both colours from your `style` props, your `style()` rules and the CSS files your app imports: which rule wins, custom properties, what an element takes from those around it, light and dark mode, and the colours under the pointer. A placeholder counts as text. It holds text to 4.5:1 when its size is known to be small, and to 3:1 when it can't tell. When a colour can't be known (a class no stylesheet here mentions, a picture behind the text), it says nothing, and the audit measures the page.
 
 ```ts
 p("Updated today", { style: { color: "#595959", backgroundColor: "#ffffff" } }); // 7:1
@@ -1269,6 +1343,12 @@ video({ src: "/talk.mp4", controls: true }, () => {
 
 **Audio or video plays sound by itself** (WCAG 1.4.2). Sound that starts on page load talks over screen readers. Add `muted` (people can unmute), or don't autoplay.
 
+```ts
+video({ src: "/tour.mp4", autoplay: true, muted: true, controls: true }, () => {
+  track({ kind: "captions", src: "/tour.vtt", srclang: "en", label: "English" });
+});
+```
+
 ### W227
 
 **The viewport blocks zoom** with `user-scalable=no` or a `maximum-scale` below 2 (WCAG 1.4.4). People with low vision zoom to read. Use:
@@ -1294,6 +1374,10 @@ button("Load new results", () => location.reload()); // people choose when
 ### W229
 
 **A `marquee` or `blink` element** moves with no way to stop it (WCAG 2.2.2). Remove it. If motion matters, animate with CSS, give people a pause control, and respect `prefers-reduced-motion`.
+
+```ts
+p("The sale ends today.", { class: "notice" });
+```
 
 ### W230
 
@@ -1366,7 +1450,9 @@ main(() => {
 
 ### W236
 
-**An element has a role it can't have.** The role replaces what the element is, and some replacements make no sense: a `main` with `role: "button"` hides the page's content behind a control. [ARIA in HTML](https://www.w3.org/TR/html-aria/) lists the roles each element may have. Remove the role, or put it on a `div`, or use the element made for it:
+**An element has a role it can't have.** The role replaces what the element is, and some replacements make no sense: a `main` with `role: "button"` hides the page's content behind a control. [ARIA in HTML](https://www.w3.org/TR/html-aria/) lists the roles each element may have. Remove the role, or put it on a `div`, or use the element made for it.
+
+Also reported: `role: "directory"`, which ARIA has withdrawn (use `list`), and `role: "none"` or `"presentation"` on something that takes focus, where browsers ignore it.
 
 ```ts
 declare function save(): void; // @hide
@@ -1425,17 +1511,21 @@ nav({ ariaLabel: "Main" }, () => {
 
 ```ts
 label("Email", { htmlFor: "work-email" });
-input({ id: "work-email", type: "email" });
+input({ id: "work-email", type: "email", autocomplete: "email" });
 ```
 
 ### W242
 
-**A link that goes nowhere.** `href: "#"` jumps to the top of the page and a `javascript:` address isn't a place, but screen readers still announce a link, and people try to open it in a new tab. Use `button()` for an action, and `"#top"` when the top of the page is really meant:
+**A link that goes nowhere.** `href: "#"` jumps to the top of the page and a `javascript:` address isn't a place, but screen readers still announce a link, and people try to open it in a new tab. Use `button()` for an action, and `"#top"` when the top of the page is really meant.
+
+A link to a place in the page, such as `"#content"`, needs an element with that id. `fia-analyzer` checks this when the page's `body()` is in the source, except in an app that reads the hash itself (`location.hash`, `hashchange`, `popstate` or `navigation`), where `#about` may be a route. The audit checks the link people get to first with Tab, which is where a "Skip to content" link goes:
 
 ```ts
 declare function openHelp(): void; // @hide
 button("Help", openHelp);
 a("#top", "Back to top");
+a("#content", "Skip to content");
+main({ id: "content" }, () => h1("Orders"));
 ```
 
 ### W243
@@ -1496,8 +1586,8 @@ ul(() => {
   Each(tasks, (task, i) => {
     li({ draggable: true, ondragover: (e) => e.preventDefault(), ondrop: (e) => move(e.dataTransfer?.getData("text") ?? "", i) }, () => {
       span(task.title);
-      button("Move up", () => move(task.id, i - 1));
-      button("Move down", () => move(task.id, i + 1));
+      button("Move up", { ariaLabel: `Move up: ${task.title}`, onclick: () => move(task.id, i - 1) });
+      button("Move down", { ariaLabel: `Move down: ${task.title}`, onclick: () => move(task.id, i + 1) });
     });
   });
 });
@@ -1554,3 +1644,533 @@ body(() => {
 ```
 
 Some content is fine outside: a "Skip to content" link before `main()`, dialogs, menus and tooltips, and messages that are announced by themselves (`role: "status"`, `ariaLive`, `output()`). `fia-analyzer` reports only content that is certainly outside, on a page whose `body()` is in the source, so a component on its own is never reported for where it might end up. A page with no `main()` at all gets [W231](#w231) instead.
+
+### W251
+
+**Alt text repeats the text next to it** (best practice, WCAG 1.1.1). In a link or button that shows an image and its name, or a figure whose caption is the same as its `alt`, screen readers say the words twice. Next to its name, the image is decoration: give it an empty `alt`. In a figure, say what the image shows, which the caption doesn't:
+
+```ts
+a({ href: "/home" }, () => {
+  img({ src: "/house.svg", alt: "Home" }); // ❌ W251: "Home" twice
+  span("Home");
+});
+```
+
+```ts
+a({ href: "/home" }, () => {
+  img({ src: "/house.svg", alt: "" });
+  span("Home");
+});
+figure(() => {
+  img({ src: "/team.jpg", alt: "Six people on a roof, with Athens behind them" });
+  figcaption("Our team");
+});
+```
+
+### W252
+
+**A box that scrolls has nothing in it that takes focus** (WCAG 2.1.1). A mouse can scroll it, but not every browser lets a keyboard get to it, so some people can't read the rest. Let it take focus, and give it a role and a name so screen readers can say what it is:
+
+```ts
+div({ style: { overflow: "auto", height: "200px" } }, () => p("Terms and conditions...")); // ❌ W252: no way in with a keyboard
+div({ tabIndex: 0, role: "group", ariaLabel: "Terms", style: { overflow: "auto", height: "200px" } }, () => p("Terms and conditions...")); // ✅
+```
+
+A box with a link, a button or a field in it passes: focus moves into it, and it scrolls. `fia-analyzer` reports a box whose own `style` has both a height and an `overflow` of `auto` or `scroll`. The audit measures the page and reports only boxes with something to scroll, so what it finds can depend on the size of the window.
+
+### W253
+
+**A control turns something on and off, and doesn't say which it is** (WCAG 4.1.2). People who see the page see the panel open or the button change colour. A screen reader says only what the button tells it. Pass the same signal to the attribute that fits:
+
+- `ariaExpanded` when the button shows and hides something
+- `ariaPressed` when it is a setting that is on or off
+- `ariaChecked` for `role: "switch"`
+
+```ts
+const open = $(Mut(false));
+button("Filters", () => { open.value = !open.value; }); // ❌ W253: open or closed?
+Show(open, () => p("Filters"));
+```
+
+```ts
+const open = $(Mut(false));
+button("Filters", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
+Show(open, () => p("Filters"));
+```
+
+It is also reported when the attribute is there but never changes, or says the opposite of what is shown. A button whose name says what it does next ("Show filters", then "Hide filters") needs no attribute.
+
+### W254
+
+**ARIA says the opposite of what the element does** (WCAG 4.1.2). ARIA changes what screen readers say and nothing else. A button with `ariaDisabled: true` is announced as disabled and still works when it is pressed, so its handler must return early. And `required: true` with `ariaRequired: "false"` says two things at once: leave the ARIA attribute out, because the native one says it already.
+
+```ts
+declare function pay(): void; // @hide
+const ready = $(Mut(false));
+button("Pay", { disabled: $(() => !ready.value), onclick: pay }); // can't be pressed, or reached with Tab
+button("Pay", { // can be reached, so people can find out why it doesn't work yet
+  ariaDisabled: $(() => !ready.value),
+  onclick: () => { if (ready.value) pay(); },
+});
+```
+
+### W255
+
+**A button is gone once it is pressed, and focus with it** (WCAG 2.4.3). When the element that has focus leaves the page, focus goes back to the page itself. People who use a keyboard or a screen reader lose their place and may have to start from the top. Move focus to what takes the button's place:
+
+```ts
+const editing = $(Mut(false));
+Show(editing, {
+  then: () => {
+    label("Name", { htmlFor: "name" });
+    const field = input({ id: "name", type: "text", autocomplete: "name" });
+    queueMicrotask(() => field.focus());
+  },
+  else: () => { button("Edit", () => { editing.value = true; }); },
+});
+```
+
+When something closes, focus belongs on what opened it. A `dialog()` opened with `showModal()` does that by itself.
+
+### W256
+
+**A dialog opens without what `showModal()` does** (WCAG 2.4.3). `role: "dialog"` with `ariaModal: "true"` only says that it is a modal dialog. Focus stays on the page behind it, and Escape does nothing, until you write both. The `open` attribute of a `dialog()` has the same gap. `showModal()` moves focus in, keeps it there, closes on Escape, and gives focus back:
+
+```ts
+const sure = dialog({ ariaLabelledBy: "sure" }, () => {
+  h2("Delete the file?", { id: "sure" });
+  button("Cancel", () => { sure.close(); });
+});
+button("Delete", () => { sure.showModal(); });
+```
+
+### W257
+
+**A field and its error don't know of each other** (WCAG 3.3.1). Someone who tabs back to a field hears its label and whether it is wrong, and nothing else on the page. Two attributes tell them the rest: `ariaInvalid` says that it is wrong, and `ariaDescribedBy` reads the error out with the field.
+
+```ts
+const failed = $(Mut(false));
+label("Email", { htmlFor: "email" });
+input({ id: "email", type: "email", autocomplete: "email", ariaInvalid: failed, ariaDescribedBy: $(() => (failed.value ? "email-error" : undefined)) });
+Show(failed, () => p("Enter an email like ana@example.org", { id: "email-error", role: "alert" }));
+```
+
+### W258
+
+**A message comes up and nothing reads it out** (WCAG 4.1.3). "Saved", "12 results" and "Name is required" are for people to notice without going to look for them. Screen readers read out changes inside an element with `role: "status"`, or `role: "alert"` for something urgent, and it must be on the page before its text is. So render it always, and put the `Show` inside:
+
+```ts
+declare function save(): Promise<void>; // @hide
+const saved = $(Mut(false));
+button("Save", async () => { await save(); saved.value = true; });
+div({ role: "status" }, () => { Show(saved, () => p("Saved")); });
+```
+
+It is reported for a message that is only text and comes up after a form is sent, or after something was waited for, and for a `status` that is added together with its text. It isn't reported when the component moves focus, because people then hear what focus lands on.
+
+### W259
+
+**Tab doesn't leave an element** (WCAG 2.1.2). Tab is how people who use a keyboard move on. A handler that calls `preventDefault()` on it, to indent code for example, keeps them there. Let Escape give Tab back, and say so next to the field:
+
+```ts
+const code = $(Mut(""));
+const indents = $(Mut(true));
+label("Code", { htmlFor: "code" });
+textarea({
+  id: "code", ariaDescribedBy: "code-help",
+  onfocus: () => { indents.value = true; },
+  onkeydown: (e) => {
+    if (e.key === "Escape") indents.value = false;
+    if (e.key === "Tab" && indents.value) { e.preventDefault(); code.value += "  "; }
+  },
+});
+p("Tab indents. Press Escape, then Tab, to move on.", { id: "code-help" });
+```
+
+A handler that moves focus itself, like one that keeps it inside a dialog, isn't reported.
+
+### W260
+
+**A timer leaves the page, or takes a control away** (WCAG 2.2.1). People who read with a screen reader, type with one hand or were called away need more time than you do. When the page reloads or goes elsewhere after five minutes, their work is gone. When "Undo" is there for five seconds, they never reach it. Leave a message with a control in it until people close it, and let them ask for more time:
+
+```ts
+const asks = $(Mut(false));
+const leave = () => { location.href = "/signed-out"; };
+let timer = setTimeout(leave, 20 * 60_000);
+setTimeout(() => { asks.value = true; }, 18 * 60_000);
+div({ role: "alert" }, () => {
+  Show(asks, () => p("You will be signed out in 2 minutes."));
+});
+button("Stay signed in", () => { clearTimeout(timer); timer = setTimeout(leave, 20 * 60_000); asks.value = false; });
+```
+
+A timer that something else than `onCleanup` can clear isn't reported, nor one of 20 hours or more, nor a redirect in less than a second.
+
+### W261
+
+**Something moves by itself and can't be stopped** (WCAG 2.2.2). Slides that change every few seconds, blinking text and a video in a loop pull the eyes away from what people try to read, and some can't read on at all. Give them a button that pauses it:
+
+```ts
+const slide = $(Mut(0));
+const paused = $(Mut(false));
+const timer = setInterval(() => { if (!paused.value) slide.value = (slide.value + 1) % 3; }, 6000);
+onCleanup(() => clearInterval(timer));
+button("Pause", { ariaPressed: paused, onclick: () => { paused.value = !paused.value; } });
+p($(() => `Slide ${slide.value + 1} of 3`));
+```
+
+A `video()` that starts by itself and loops needs `controls: true`, or a button that calls `pause()`.
+
+The same goes for a CSS animation of text that never ends. Give it a number of times to run, turn it off under `@media (prefers-reduced-motion: reduce)`, or let a button set `animation-play-state: paused`.
+
+### W262
+
+**Only two fingers can do it** (WCAG 2.5.1). A pinch or a two-finger turn is impossible with a mouse, a head pointer or one finger. Keep the gesture, and add buttons that make the same change:
+
+```ts
+const zoom = $(Mut(1));
+div({
+  role: "img", ariaLabel: "Map of the centre",
+  ontouchmove: (e) => { if (e.touches.length === 2) zoom.value = Math.abs(e.touches[0]!.clientX - e.touches[1]!.clientX) / 100; },
+});
+button("Zoom in", () => { zoom.value += 0.5; });
+button("Zoom out", () => { zoom.value -= 0.5; });
+```
+
+### W263
+
+**A field leaves the page, or sends the form, on focus or change** (WCAG 3.2.1 and 3.2.2). In a closed `select()`, arrow keys change the choice at each press on some systems, so people who use a keyboard end up at the first country in the list. On focus it is worse: they can't Tab past the field. Let the field hold the choice, and a button act on it:
+
+```ts
+const country = $(Mut("/gr"));
+label("Country", { htmlFor: "country" });
+select({ id: "country", onchange: (e) => { country.value = e.currentTarget.value; } }, () => {
+  option("Greece", { value: "/gr" });
+  option("France", { value: "/fr" });
+});
+button("Go", () => { location.href = country.value; });
+```
+
+A form whose `onsubmit` calls `preventDefault()` saves without leaving the page, so sending it on a change isn't reported.
+
+### W264
+
+**A password can't be pasted or filled in** (WCAG 3.3.8). Remembering a password and typing it without a mistake is a memory test, and many people can't pass it. Password managers do it for them, unless `onpaste` stops them or `autocomplete: "off"` asks them to stay away. Name what the field wants instead:
+
+```ts
+label("Password", { htmlFor: "password" });
+input({ id: "password", type: "password", autocomplete: "current-password" });
+```
+
+Use `"new-password"` where people choose one, which makes the manager offer a strong one.
+
+### W265
+
+**Something shown on hover is in the way, or out of reach** (WCAG 1.4.13). People who zoom in see a small part of the page, and a tooltip may cover all of it. They must be able to close it with Escape, without moving the pointer, and to move the pointer onto it to read it. Put the handlers around both the control and what it shows:
+
+```ts
+declare function pay(): void; // @hide
+const tip = $(Mut(false));
+const show = () => { tip.value = true; };
+const hide = () => { tip.value = false; };
+div({ onmouseenter: show, onmouseleave: hide }, () => {
+  button("Total", {
+    ariaDescribedBy: "vat", onclick: pay, onfocus: show, onblur: hide,
+    onkeydown: (e) => { if (e.key === "Escape") hide(); },
+  });
+  div({ id: "vat", role: "tooltip", hidden: $(() => !tip.value), textContent: "With 24% VAT" });
+});
+```
+
+With `popover: "auto"`, the browser closes it on Escape.
+
+### W266
+
+**Only a pointer shows this** (WCAG 2.1.1). A menu or a row of buttons that appears on `:hover` isn't there for people who use a keyboard, a screen reader or a touch screen. With `opacity: 0` it is worse: Tab gets to buttons nobody sees. Show it on focus too:
+
+```css
+.menu:hover .links,
+.menu:focus-within .links { display: block; }
+```
+
+Something in or around it must take focus for `:focus-within` to work. A button with `ariaExpanded` that opens the menu works for everyone, on touch screens too:
+
+```ts
+const open = $(Mut(false));
+button("Products", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
+ul({ hidden: $(() => !open.value) }, () => { li(() => a("/shoes", "Shoes")); });
+```
+
+### W267
+
+**People can't see where a field is** (WCAG 1.4.11). A pale border on a pale background leaves nothing to aim at. The border must have 3:1 against what is inside or around it, or the field's own background must have that against the page. On white, `#949494` is the lightest gray that does.
+
+```ts
+label("City", { htmlFor: "city" });
+input({ id: "city", type: "text", style: { border: "1px solid #767676", backgroundColor: "#ffffff" } });
+```
+
+A border only at the bottom is fine when it has the contrast, and so is a shadow. Disabled fields are exempt.
+
+### W268
+
+**Only its color tells a link from the text around it** (WCAG 1.4.1). About one man in twelve doesn't see colors well, and in bright sun nobody does. Keep the underline that browsers draw:
+
+```ts
+p(() => {
+  span("By signing up you agree to the ");
+  a("/terms", "terms", { style: { color: "#1a5fb4" } }); // underlined
+});
+```
+
+Without one, the link's color must have 3:1 against the text's, and the underline must come back on `:hover` and `:focus-visible`. A bold link or one with a border passes, and links in a `nav` aren't checked: their place says what they are.
+
+### W269
+
+**Zooming in doesn't make this text larger** (WCAG 1.4.4). A size such as `4vw` depends on the window alone, and zooming doesn't change the window. Add a part that grows with the text size:
+
+```css
+h1 { font-size: calc(1rem + 3vw); }
+h2 { font-size: clamp(1.25rem, 1rem + 2vw, 2.5rem); }
+```
+
+### W270
+
+**This is wider than a small screen** (WCAG 1.4.10). At 400% zoom a page is 320 pixels wide, as on a small phone. A fixed width beyond that makes people scroll sideways and back for every line they read. Set the most it may be, not what it is:
+
+```ts
+div({ style: { maxWidth: "900px" } }, () => { p("Takes the room there is, up to 900 pixels."); });
+```
+
+Or set the width only where there is room for it, in `@media (min-width: 900px)`. Tables, pictures and code may be wider: put them in a box of their own with `overflow-x: auto`.
+
+### W271
+
+**Text is cut off when it takes more room** (WCAG 1.4.12). People set wider letter, word and line spacing to be able to read, and on a small screen text takes more lines. With a fixed height and `overflow: hidden`, what doesn't fit is gone. Give it a `min-height` instead, and let it grow:
+
+```ts
+p("Orders placed before noon are sent the same day.", { style: { minHeight: "3rem" } });
+```
+
+`fia-analyzer` estimates the room the text needs at 320 pixels with that spacing. One line that ends in an ellipsis isn't reported: make sure the whole text is somewhere people can get to.
+
+### W272
+
+**This flashes more than three times a second** (WCAG 2.3.1). Flashing light can cause seizures in people with photosensitive epilepsy, and it takes only a moment. `prefers-reduced-motion` is no excuse here, as people can be hurt before they set it. Fade slowly, or change once:
+
+```css
+.sale { animation: glow 3s 3; }
+@keyframes glow { 50% { background: #fff3c4; } }
+```
+
+### W273
+
+**Tab goes through these controls in another order than people see** (WCAG 2.4.3). `flex-direction: row-reverse` and `order` move things on the screen only. Tab and screen readers keep to the source, so focus jumps right, then left, then right again. Write them in the order people see:
+
+```ts
+declare function back(): void; // @hide
+declare function next(): void; // @hide
+div({ style: { display: "flex", justifyContent: "end", gap: "0.5rem" } }, () => {
+  button("Back", back);
+  button("Next", next);
+});
+```
+
+### W274
+
+**A bar covers what has focus** (WCAG 2.4.11). When people Tab back up a page, the browser scrolls just far enough to show the control, and a `header` with `position: sticky` or `fixed` is then on top of it. Tell the browser how much room the bar takes:
+
+```css
+html { scroll-padding-top: 5rem; }
+```
+
+For a bar at the bottom, set `scroll-padding-bottom`.
+
+### W275
+
+**This is too small to press** (WCAG 2.5.8). People with shaking hands, large fingers or a bumpy ride miss a target of 16 pixels. Make it at least 24 by 24. Padding counts, so an icon can stay small:
+
+```ts
+declare function close(): void; // @hide
+button({ ariaLabel: "Close", style: { padding: "0.5rem" }, onclick: close }, () => {
+  svg({ ariaHidden: true, width: 16, height: 16 });
+});
+```
+
+A smaller one passes when it has enough room around it: a circle of 24 pixels on its middle must not touch another target. Links in a line of text are exempt, and so is a checkbox in a `label`, which people can press as well.
+
+## To review {#review}
+
+These codes are questions, not errors. Correct code can have any of them, so no tool can say they are wrong, and only a person can tell whether they help. [`fia-analyzer`](guide/type-safety.md#review) prints them as `review` and never fails on them. When the answer is that it's fine as it is, say why in a comment on the line above, and the question is gone: `// @fia-allow W281: this drawing is only decoration`.
+
+### W276
+
+**A link says only "click here" or "read more"** (WCAG 2.4.4). Screen reader users often go through a list of a page's links, where the text around them is missing. Say where the link goes:
+
+```ts
+a("/pricing", "Click here"); // ❌ W276: for what?
+```
+
+```ts
+a("/pricing", "See the prices"); // ✅
+```
+
+When the design needs a short link, `ariaLabel: "Read more about prices"` gives it a longer name. Keep the words people see in it ([W233](#w233)).
+
+### W277
+
+**Several controls have the same name and do different things** (WCAG 2.4.6 and 2.4.4). In a list where every row has a "Delete" button, someone who can't see the row hears "Delete, Delete, Delete", and someone who says "click Delete" gets ten answers. Put the item in the name:
+
+```ts
+declare const files: readonly { id: string; name: string }[]; // @hide
+declare function remove(id: string): void; // @hide
+ul(() => {
+  Each(files, (file) => li(() => {
+    span(file.name);
+    button("Delete", { ariaLabel: `Delete ${file.name}`, onclick: () => remove(file.id) });
+  }));
+});
+```
+
+A group with the item's name around the controls does the same: `div({ role: "group", ariaLabel: file.name }, ...)`. The code also asks about two links with one name and different addresses, and about two frames with one title.
+
+### W278
+
+**A name says nothing** (WCAG 2.4.6). A button called "×" is read as "multiplication sign", an emoji by its official name, and an icon font's `delete_forever` as those words. "Button" or "Label" says only what the role says already. Give it a name that says what it does:
+
+```ts
+declare function close(): void; // @hide
+button("×", { ariaLabel: "Close", onclick: close });
+```
+
+### W279
+
+**Words are in another language than the page** (WCAG 3.1.2). A screen reader reads Greek with an English voice as noise, or skips it. Say which language it is:
+
+```ts
+html({ lang: "en" }, () => {
+  head(() => title("Languages | Acme"));
+  body(() => main(() => {
+    h1("Languages");
+    a("/el", "Ελληνικά", { lang: "el" });
+  }));
+});
+```
+
+The letters give it away, so it is asked only where the two languages use different scripts. A proper name can stay as it is.
+
+### W280
+
+**Alt text may not say what the image shows** (WCAG 1.1.1). It is asked when:
+
+- it starts with "image of" or "picture of", which screen readers say themselves
+- it is longer than 150 characters, which is read in one go, with no way to stop and go back
+- every image of a list has the same one
+- two different images have the same one
+
+```ts
+img({ src: "/team.jpg", alt: "The team on a hike in Pelion" });
+```
+
+### W281
+
+**A picture, sound or video may have no alternative** (WCAG 1.1.1, 1.2.1 and 1.2.2). It is asked about:
+
+- a `canvas()` with no name and nothing in it. If it shows something, say what. If it is decoration, add `ariaHidden: true`.
+- `audio()` with controls, and nothing called a transcript near it
+- a `video()` that starts muted, but whose controls turn the sound on, with no captions
+- a caption `track()` that doesn't say its language in `srclang`
+
+```ts
+canvas({ role: "img", ariaLabel: "Sales by month: they doubled from May to June" });
+audio({ src: "/episode-1.mp3", controls: true });
+a("/episode-1.txt", "Transcript of episode 1");
+```
+
+### W282
+
+**Text looks like a heading, a list or paragraphs, and isn't one** (WCAG 1.3.1). Large bold text, lines that start with "•" and two `br()`s in a row show structure only to people who see it. Screen reader users move by headings, and hear how long a list is. Use the elements:
+
+```ts
+h2("Why Acme");
+ul(() => {
+  li("Fast");
+  li("Small");
+});
+p("One paragraph.");
+p("And another.");
+```
+
+### W283
+
+**A group of choices doesn't say what they are for** (WCAG 1.3.1). "Basic, radio button, 1 of 2" leaves out the question. Put the choices in a `fieldset()` that starts with a `legend()`:
+
+```ts
+fieldset(() => {
+  legend("Which plan?");
+  for (const plan of ["Basic", "Pro"]) {
+    label(() => { input({ type: "radio", name: "plan", value: plan }); span(plan); });
+  }
+});
+```
+
+A `fieldset()` with no `legend()` is asked about too, unless it has `disabled`, which people use to turn off a whole form.
+
+### W284
+
+**A field and its label say different things** (WCAG 3.3.2 and 2.5.3). It is asked when:
+
+- the label has a star or "(required)", and the field has no `required` or `ariaRequired`
+- the field's `ariaLabel` leaves out the label people see
+- a field has two labels: some screen readers read only one
+
+```ts
+label("Name *", { htmlFor: "full-name" });
+input({ id: "full-name", type: "text", autocomplete: "name", required: true });
+```
+
+### W285
+
+**A field asks for something about a person, and doesn't tell browsers so** (WCAG 1.3.5). With `autocomplete`, browsers fill it in, which matters most to people for whom typing or remembering is hard. It applies to fields about the person who fills them in, not to a friend's email address:
+
+```ts
+label("Email", { htmlFor: "your-email" });
+input({ id: "your-email", type: "email", autocomplete: "email" });
+```
+
+### W286
+
+**Instructions take seeing the page** (WCAG 1.3.3). "Press the green button on the right" means nothing to someone who hears the page, and little to someone who doesn't see green. Name the thing too:
+
+```ts
+p("Press Save, the green button on the right.");
+```
+
+### W287
+
+**Tab stops at plain text** (WCAG 2.4.3). Screen readers read text without `tabIndex`, so the stop only gives people who use a keyboard one more key to press. Leave it out:
+
+```ts
+p("Orders are sent within two days.");
+```
+
+A box that scrolls needs one ([W252](#w252)), and so does a custom widget. For an element that a script gives focus, use `tabIndex: -1`.
+
+### W288
+
+**A message is gone after a few seconds** (WCAG 2.2.1). People who read slowly, or who see only a part of the screen because they zoom in, may miss it. If it matters, leave it there until people close it, or until the next message:
+
+```ts
+const saved = $(Mut(false)); // @hide
+div({ role: "status" }, () => {
+  Show(saved, () => p("Your changes are saved."));
+});
+```
+
+### W289
+
+**The page's title fits any page** (WCAG 2.4.2). The title is how people find a tab, and the first thing a screen reader says. "Home" or "My app" doesn't tell pages or sites apart. Say the page, then the site:
+
+```ts
+head(() => title("Prices | Acme"));
+```

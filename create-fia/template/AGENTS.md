@@ -100,7 +100,39 @@ is the click handler — use `button(props, () => ...)` for child elements.
   them (`W238`), `ariaLabel` only on elements that can be named, so not a plain
   `div` or `span` (`W237`), and every id you point at exists (`W217`) and is
   unique, also in lists (`W214`). Links go somewhere: no `href: "#"` (`W242`).
-- A page has one `main`, one `h1` and a `title` (`W231`, `W234`, `W209`), and its content is in `main`, `header`, `nav`, `aside` or `footer` (`W250`). Use `role: "status"` for live updates.
+- A page has one `main`, one `h1` and a `title` (`W231`, `W234`, `W209`), and its content is in `main`, `header`, `nav`, `aside` or `footer` (`W250`).
+- Build elements with Fia, not with `innerHTML` or `document.createElement()`:
+  `fia-analyzer` holds markup in strings to the same rules, and the types can't
+  help there. An app that calls `mount()` needs `lang`, a `<title>` and a `main`
+  in its `index.html` or its components. `fia build` stops at accessibility
+  problems in the page it prerenders (`E107`): fix them.
+- Tell screen readers what a click changes. A button that shows and hides
+  something has `ariaExpanded: open` and an on/off setting `ariaPressed`
+  (`W253`). Use `dialog()` with `showModal()` (`W256`). When a pressed button
+  goes away, focus what replaces it (`W255`). A wrong field has `ariaInvalid`,
+  and `ariaDescribedBy` pointing at its error (`W257`). Put messages in a
+  `role: "status"` (or `"alert"`) element that is always rendered, with the
+  `Show` inside it (`W258`).
+- Leave people their time and their keys. Never stop Tab without a way out
+  (`W259`), leave the page or take away a control on a timer (`W260`), or move
+  things nobody can pause (`W261`). Navigate or send a form from a button, not
+  from `onfocus` or `onchange` (`W263`). A pinch has buttons too (`W262`).
+  Passwords can be pasted and have `autocomplete: "current-password"` or
+  `"new-password"` (`W264`). Escape closes what hovering shows (`W265`).
+- Let everyone see and reach it. Text has a contrast of 4.5:1, in dark mode too
+  (`W224`), and the edges of a field 3:1 (`W267`). Keep the focus outline
+  (`W222`) and the underline of links in text (`W268`). What `:hover` shows,
+  `:focus-within` shows too (`W266`). Anything to press is 24 by 24 pixels or
+  more (`W275`). Size text in `rem`, not `vw` alone (`W269`), and boxes with
+  `max-width` and `min-height`, not fixed sizes (`W270`, `W271`). Don't reorder
+  controls with `row-reverse` or `order` (`W273`). With a sticky header, set
+  `scroll-padding-top` (`W274`). Nothing flashes (`W272`).
+- `review` lines from `fia-analyzer` are questions, not errors: read each one and
+  improve the code when it is right. Links say where they go, not "click here"
+  (`W276`); a button in a list names its item: ``ariaLabel: `Delete ${file.name}` ``
+  (`W277`); no name is only a symbol (`W278`); text in another language has `lang`
+  (`W279`); radio buttons are in a `fieldset` with a `legend` (`W283`); fields
+  about the user have `autocomplete` (`W285`); the `title` names the page (`W289`).
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).

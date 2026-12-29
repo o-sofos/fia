@@ -8,9 +8,9 @@ Small, complete patterns. Each one type-checks against the current version of Fi
 const count = $(Mut(0));
 
 div(() => {
-  button("−", () => count.value--);
+  button("−", { ariaLabel: "One less", onclick: () => count.value-- });
   span(count);
-  button("+", () => count.value++);
+  button("+", { ariaLabel: "One more", onclick: () => count.value++ });
 });
 ```
 
@@ -45,6 +45,7 @@ const active = $(Mut(false));
 button({
   textContent: "Toggle",
   class: { btn: true, active },
+  ariaPressed: active,
   onclick: () => (active.value = !active.value),
 });
 ```
@@ -64,9 +65,9 @@ form(
   },
   () => {
     label("Email", { htmlFor: "email" });
-    input({ id: "email", type: "email", value: $(() => form$.email), oninput: (e) => (form$.email = e.currentTarget.value) });
+    input({ id: "email", type: "email", autocomplete: "email", value: $(() => form$.email), oninput: (e) => (form$.email = e.currentTarget.value) });
     label("Password", { htmlFor: "password" });
-    input({ id: "password", type: "password", value: $(() => form$.password), oninput: (e) => (form$.password = e.currentTarget.value) });
+    input({ id: "password", type: "password", autocomplete: "current-password", value: $(() => form$.password), oninput: (e) => (form$.password = e.currentTarget.value) });
     button({ type: "submit", textContent: "Sign in", disabled: $(() => !valid.value) });
   },
 );

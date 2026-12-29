@@ -10,10 +10,10 @@ import { TITLES, type CheckCode } from "./codes";
 /** A page of the docs. A URI may hold one `#`, so the one before the heading is written `%23`. */
 const docs = (page: string, heading: string): string => `https://o-sofos.github.io/fia/#/${page}%23${heading}`;
 
-/** A problem, and how much it counts. `"known"`: it is in the baseline. */
+/** A problem, and how much it counts. `"known"`: it is in the baseline. `"review"`: it is a question, and never fails the check. */
 export interface Leveled {
   readonly problem: CheckProblem;
-  readonly level: "error" | "warning" | "known";
+  readonly level: "error" | "warning" | "review" | "known";
 }
 
 /** `nameOf` gives a file's path from the folder the check ran in. */
@@ -43,7 +43,7 @@ export function toSarif(found: readonly Leveled[], nameOf: (file: string) => str
       results: found.map(({ problem, level }) => ({
         ruleId: problem.code,
         ruleIndex: codes.indexOf(problem.code),
-        level: level === "known" ? "note" : level,
+        level: level === "known" || level === "review" ? "note" : level,
         message: { text: problem.message },
         locations: [location(problem)],
         ...(problem.related !== undefined && problem.related.length > 0 && {

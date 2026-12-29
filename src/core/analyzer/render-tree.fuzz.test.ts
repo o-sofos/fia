@@ -82,6 +82,7 @@ class Writer {
       [1, () => `Each(() => NAMES, (item) => { p(item);\n${this.block(depth, own, locals)}\n});`],
       [1, () => `Show(on, ${r.bool() ? inner() : `{ then: ${inner()}, else: ${inner()} }`});`],
       [1, () => `Match(view, { a: ${inner()}, b: () => b(${this.str()}) });`],
+      [1, () => `Catch(${r.bool() ? inner() : `() => {\n${this.block(depth, own, locals)}\nif (${this.cond()}) throw new Error("failed");\n${this.block(depth, own, locals)}\n}`}, (error${r.bool() ? ", again" : ""}) => { b(${this.str()});${r.bool() ? " em(String(error));" : ""}\n${this.block(depth, own, locals)}\n});`],
       [1, () => `switch (n) {\ncase 1: span("one"); break;\ncase 2: { em(${this.str()}); break; }\ndefault: b("many");\n}`],
       [2, () => {
         const name = `Local${this.id++}`;
@@ -97,7 +98,7 @@ class Writer {
   }
   write(core: string): string {
     const parts = [
-      `import { $, Mut, Each, Match, Show, fragment, div, section, article, main, span, p, b, em, h2, type WritableSignal } from "${core}";`,
+      `import { $, Mut, Catch, Each, Match, Show, fragment, div, section, article, main, span, p, b, em, h2, type WritableSignal } from "${core}";`,
       `const LABELS = { title: "Labels" } as const;`,
       `const NAMES = ["Ada", "Grace"];`,
       `const DEBUG = false;`,
@@ -181,7 +182,7 @@ const timers: (() => void)[] = [];
 /** Run a program and return its exports. Not imported as a file: it would count as source in the coverage report. */
 function run(source: string): Record<string, unknown> {
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(source.replace(/^import .*$/m, "").replace(/^export /gm, ""));
-  return new Function("fia", "setTimeout", `const { $, Mut, Each, Match, Show, fragment, div, section, article, main, span, p, b, em, h2 } = fia;\n${js}\nreturn { C0, connect };`)(fia, (fn: () => void) => { timers.push(fn); }) as Record<string, unknown>;
+  return new Function("fia", "setTimeout", `const { $, Mut, Catch, Each, Match, Show, fragment, div, section, article, main, span, p, b, em, h2 } = fia;\n${js}\nreturn { C0, connect };`)(fia, (fn: () => void) => { timers.push(fn); }) as Record<string, unknown>;
 }
 
 const opaque = (nodes: readonly RenderNode[]): string[] => nodes.flatMap((n) =>

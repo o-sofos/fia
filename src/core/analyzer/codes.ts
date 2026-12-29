@@ -6,11 +6,16 @@
 
 /** The code of a mistake `fia-analyzer` finds; see the errors page. */
 export type CheckCode =
-  | "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119"
-  | "W120" | "W121" | "W122" | "W123" | "W124" | "W125"
-  | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219"
-  | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239"
-  | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250"
+  | "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W123" | "W124" | "W125"
+  | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209"
+  | "W210" | "W211" | "W213" | "W214" | "W215" | "W216" | "W217" | "W218" | "W219"
+  | "W220" | "W221" | "W222" | "W223" | "W224" | "W225" | "W226" | "W227" | "W228" | "W229"
+  | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239"
+  | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249"
+  | "W250" | "W251" | "W252" | "W253" | "W254" | "W255" | "W256" | "W257" | "W258" | "W259"
+  | "W260" | "W261" | "W262" | "W263" | "W264" | "W265" | "W266" | "W267" | "W268" | "W269"
+  | "W270" | "W271" | "W272" | "W273" | "W274" | "W275" | "W276" | "W277" | "W278" | "W279"
+  | "W280" | "W281" | "W282" | "W283" | "W284" | "W285" | "W286" | "W287" | "W288" | "W289"
   | "P301" | "P302";
 
 /** What each code is about. */
@@ -50,16 +55,21 @@ export const TITLES: Readonly<Record<CheckCode, string>> = {
   W211: "A heading with no text",
   W213: "A data table with no header cells",
   W214: "An id used twice",
+  W215: "A role or ARIA attribute that doesn't exist, or a value it doesn't accept",
+  W216: "A role without a state it requires",
   W217: "A reference to an id nothing has",
   W218: "Something focusable that is hidden from screen readers",
   W219: "Something a mouse can do and a keyboard can't",
+  W220: "A positive tabindex",
   W221: "A widget role on an element that can't take focus",
   W222: "A focus outline removed with nothing in its place",
   W223: "An interactive element inside a button or a link",
   W224: "Text without enough contrast",
   W225: "A video with no captions",
+  W226: "Sound that plays by itself",
   W227: "A page that can't be zoomed",
   W228: "A page that refreshes itself",
+  W229: "A marquee or blink element",
   W230: "An autocomplete value browsers don't know",
   W231: "A page with no main landmark",
   W232: "A dialog or widget with no accessible name",
@@ -81,6 +91,45 @@ export const TITLES: Readonly<Record<CheckCode, string>> = {
   W248: "A custom widget without its keys",
   W249: "Words a quick fix wrote, still there",
   W250: "Content outside every landmark",
+  W251: "Alt text that repeats the text next to it",
+  W252: "A box that scrolls and no keyboard can get to",
+  W253: "A control that doesn't say whether it is on",
+  W254: "ARIA that says the opposite of what the element does",
+  W255: "A button that is gone once it is pressed, and focus with it",
+  W256: "A dialog without what showModal() does",
+  W257: "A field and its error that don't know of each other",
+  W258: "A message nothing reads out",
+  W259: "An element Tab doesn't leave",
+  W260: "A timer that leaves the page or takes a control away",
+  W261: "Movement nobody can stop",
+  W262: "Something only two fingers can do",
+  W263: "A field that leaves the page or sends the form on focus or change",
+  W264: "A password that can't be pasted or filled in",
+  W265: "Something shown on hover that is in the way or out of reach",
+  W266: "Something only a pointer shows",
+  W267: "A field whose edges people can't see",
+  W268: "A link only its color tells apart",
+  W269: "Text that zooming in doesn't make larger",
+  W270: "Something wider than a small screen",
+  W271: "Text that is cut off when it takes more room",
+  W272: "Something that flashes more than three times a second",
+  W273: "Controls Tab goes through in another order than people see",
+  W274: "A bar that covers what has focus",
+  W275: "Something too small to press",
+  W276: 'A link that says only "click here" or "read more"',
+  W277: "Several controls with the same name that do different things",
+  W278: "A name that says nothing",
+  W279: "Words in another language than the page",
+  W280: "Alt text that may not say what the image shows",
+  W281: "A picture, sound or video that may have no alternative",
+  W282: "Text that looks like a heading, a list or paragraphs, and isn't one",
+  W283: "A group of choices that doesn't say what they are for",
+  W284: "A field and its label that say different things",
+  W285: "A field about a person that doesn't tell browsers so",
+  W286: "Instructions that take seeing the page",
+  W287: "A Tab stop at plain text",
+  W288: "A message that is gone after a few seconds",
+  W289: "A page title that fits any page",
   P301: "delete on a declared property",
   P302: "A signal read on every iteration of a loop",
 };

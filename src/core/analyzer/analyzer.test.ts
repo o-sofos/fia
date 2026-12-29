@@ -25,6 +25,83 @@ export const stop = root((dispose) => { $e(() => console.log(count.value)); retu
 const mounted = mount(() => p(count), "#app");
 if (!mounted.ok) console.error(mounted.error.message);
 `,
+  "catch.ts": `
+import { $, Catch, Each, Mut, Show, a, article, button, div, footer, form, h1, h2, h3, input, label, li, main, p, section, span, ul, type WritableSignal } from "fia";
+declare const users: readonly { readonly id: string; readonly name: string }[];
+declare function save(): void;
+declare function open(id: string): void;
+declare function report(error: unknown): void;
+declare function fail(error: unknown): never;
+Catch(() => p("loose"), () => p("failed")); // W103
+// Correct code, as people write it
+export function Page() {
+  main(() => {
+    h1("Users");
+    Catch(() => {
+      h2("Everyone");
+      ul(() => { Each(() => users, (u) => { li(u.name); }); });
+      h3("Details");
+    }, (error, reset) => {
+      report(error);
+      p(\`The list failed: \${String(error)}\`, { role: "alert" });
+      button("Try again", reset);
+    });
+    h3("After what the list shows");
+  });
+}
+export function SameInBoth() {
+  Catch(() => { h1("Users"); section({ id: "list" }, () => { p("Ada"); }); }, () => { h1("Users"); section({ id: "list" }, () => { p("Failed"); }); });
+}
+export function NamedFromInside() {
+  section({ ariaLabelledBy: "team" }, () => { Catch(() => { h2("Team", { id: "team" }); }, () => { p("Failed"); }); });
+  label("Email", { htmlFor: "mail" });
+  Catch(() => { input({ id: "mail", type: "email" }); }, () => { p("Failed"); });
+}
+export function ControlInside(user: { id: string; name: string }) {
+  article({ onclick: () => open(user.id) }, () => { p("Active today"); Catch(() => { h3(() => { button(user.name); }); }, () => { h3(() => { button(user.name); }); }); });
+  article(() => { p("Active today"); Catch(() => { button(user.name, () => open(user.id)); }, () => { p("Failed"); }); });
+  div({ onclick: () => open(user.id) }, () => { p("Active today"); });
+}
+export function Nested() {
+  Catch(() => { Catch(() => { p("Inner"); }, (e) => { fail(e); }); }, (_, reset) => { p("Outer failed"); button("Again", { onclick: () => reset() }); });
+}
+export function Named(content: () => void) {
+  const failed = (_: unknown, reset: () => void) => { p("Failed"); button("Again", reset); };
+  Catch(content, failed);
+  Catch(() => { fail("always"); }, failed);
+}
+export function Submits() {
+  const sent = $(Mut(false));
+  form({ onsubmit: (e) => { e.preventDefault(); sent.value = true; } }, () => { Catch(() => { button("Send"); }, () => { p("Failed"); }); });
+  Show(sent, () => { p("Sent", { role: "alert" }); });
+}
+// Mistakes in the content, in the fallback, and between one of them and what is around it
+export function Wrong(count: WritableSignal<number>) {
+  h1("Users");
+  Catch(() => {
+    div("Save", { onclick: () => save() }); // W219
+    h3("Skips a level"); // W210
+    button(() => { span(""); }); // W203
+    p(count.value); // W104
+  }, (_, reset) => {
+    div("Try again", { onclick: reset }); // W219
+    input({ type: "text" }); // W205
+  });
+  p(() => { Catch(() => { div("In a paragraph"); }, () => { span("Fine"); }); }); // W114
+  a({ href: "/x", ariaLabel: "Fine" }, () => { Catch(() => { span("Fine"); }, () => { button("Fine", () => report("link")); }); }); // W223
+}
+export function Twice() {
+  h1("Users");
+  footer({ id: "same" }, () => { p("x"); });
+  Catch(() => { h1("Again"); }, () => { p("Failed", { id: "same" }); }); // W235 W214
+}
+export function OnlyUntilItFails() {
+  article({ onclick: () => open("1") }, () => { Catch(() => { h3(() => { button("Ada"); }); }, () => { p("Failed"); }); }); // W219
+}
+export function OnlyWhenItFails() {
+  div({ onclick: () => save() }, () => { Catch(() => { span("Save"); }, () => { button("Save"); }); }); // W219
+}
+`,
   "owner-lib.ts": `
 import { $, $e, Mut } from "fia";
 export const theme = $(Mut("light"));
@@ -53,7 +130,7 @@ const stop = watch(log); // W101
 batch(() => { start(); }); // W101
 batch(() => { $e(log); }); // W101
 untrack(() => start()); // W101
-if (location.hash === "") start(); // W101
+if (location.search === "") start(); // W101
 export const theme = createTheme(); // W101
 each(() => { $e(log); }); // W101
 each(start); // W101
@@ -74,7 +151,7 @@ export { stop };
 `,
   // A component owns what it creates while it renders, and nothing else
   "owner-later.ts": `
-import { $, $e, batch, button, div, Each, h2, Match, Mut, onCleanup, p, Portal, root, selector, Show, untrack } from "fia";
+import { $, $e, batch, button, Catch, div, Each, h2, Match, Mut, onCleanup, p, Portal, root, selector, Show, untrack } from "fia";
 import { follow, load, soon, watch } from "./owner-lib";
 const count = $(Mut(0));
 const log = () => { console.log(count.value); };
@@ -90,6 +167,7 @@ export function Rendering() {
   Each(() => [count.value], () => { $e(log); p("x"); });
   Match(count, { 0: () => { start(); }, _: () => { $e(log); } });
   Portal(document.body, () => { start(); });
+  Catch(() => { $e(log); }, () => { start(); });
   $e(() => { start(); });
   const safe = $(() => { root(() => start()); return 1; });
   setTimeout(() => { root(() => start()); }, 10);
@@ -108,6 +186,8 @@ export function Later() {
   void Promise.resolve(1).then(() => {}).finally(start); // W101
   button("Track", () => { $e(log); }); // W101
   button("Start", start); // W101
+  Catch(() => { button("Track", () => { $e(log); }); }, () => { start(); }); // W101
+  Catch(() => { start(); }, () => { button("Track", () => { start(); }); }); // W101
   button({ onclick: start }, () => { p("Start"); }); // W101
   button("Later", () => { setTimeout(() => { start(); }, 5); }); // W101
   Press({ press: () => { start(); } }); // W101
@@ -157,7 +237,7 @@ export function Kept() {
 `,
   // Elements made where nothing is being rendered: at the top level through a helper, in handlers, in onMount, after an await
   "loose.ts": `
-import { $, $e, a, batch, button, div, Each, fragment, li, mount, Mut, p, Portal, root, Show, span } from "fia";
+import { $, $e, a, batch, button, Catch, div, Each, fragment, li, mount, Mut, p, Portal, root, Show, span } from "fia";
 import { Note, Rows } from "./loose-parts";
 declare function load(): Promise<string>;
 declare const host: HTMLElement;
@@ -172,7 +252,7 @@ root(() => card("x")); // W103
 fragment(() => { Note(); }); // W103
 each(() => { p("x"); }); // W103
 each(Note); // W103
-if (location.hash === "") card("y"); // W103
+if (location.search === "") card("y"); // W103
 // One problem: in a component the effect has an owner too
 tracked(); // W103
 each(() => { host.append(li("placed")); });
@@ -190,11 +270,12 @@ export function Handlers() {
   button("i", () => { tracked(); }); // W103
   button("j", async () => { await load(); p("x"); }); // W103
   button("k", () => { if (open.peek()) p("x"); }); // W103
+  button("s", () => { Catch(() => { p("x"); }, () => { p("y"); }); }); // W103
   Press({ press: () => { card("x"); } }); // W103
   matchMedia("print").addEventListener("change", () => { p("x"); }); // W103
   div("Box").addEventListener("scroll", () => { Rows(["a"]); }); // W103
   // The handler gives it a place, or writes state that does
-  button("l", () => { open.value = !open.value; });
+  button("l", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
   button("m", () => { host.append(p("x")); });
   button("n", () => { const row = li("x"); host.prepend(row); });
   button("o", () => { mount(() => p("x"), host); });
@@ -211,6 +292,9 @@ export function Mounted() {
     onMount(Note); // W103
     onMount(() => { el.append(p("x")); });
     onMount(() => { el.append(...["a"].map((text) => p(text))); });
+    onMount(() => { el.append(document.hidden ? p("x") : span("y")); });
+    onMount(() => { const box = document.createElement("div"); box.append(p("x")); el.append(box); });
+    onMount(() => { const box = document.createElement("div"); el.append(box); p("x"); }); // W103
   });
 }
 export async function Late() {
@@ -1424,7 +1508,7 @@ export function Shortcuts() {
   });
 }
 export function startRouter() {
-  window.addEventListener("hashchange", log); // for as long as the page is open
+  window.addEventListener("storage", log); // for as long as the page is open
 }
 `,
   "names.ts": `
@@ -1548,11 +1632,287 @@ export function Never(props: { label?: string }) { button({ ariaLabel: props.lab
 export function NoOne() { input({ type: "text" }); } // W205
 export function Both() { NoOne(); }
 `,
+  "looks.ts": `
+import { $, Mut, Show, a, button, div, h2, header, img, input, label, li, nav, p, span, style, svg, ul } from "fia";
+declare function go(): void;
+const open = $(Mut(false));
+export function Rules() {
+  style(".faint { color: #bbb; background: #fff } .ok { color: #333; background: #fff } .late.faint { color: #222 } :root { --soft: #ccc } .soft { color: var(--soft); background-color: white }");
+  p("Faint", { class: "faint" }); // W224
+  p("The same rule again", { class: "faint" });
+  p("Fine", { class: "ok" });
+  p("A rule that weighs more", { class: "late faint" });
+  p("From a custom property", { class: "soft" }); // W224
+  p("Its style wins", { class: "faint", style: { color: "#111" } });
+  p("Only at times", { class: { faint: open } });
+  p("From CSS that isn't here", { class: "faint other" });
+}
+export function Objects() {
+  style({ ".typed": { color: "#bbbbbb", backgroundColor: "#ffffff" }, ".typed-ok": { color: "#333333", backgroundColor: "#ffffff" } });
+  p("Typed rules", { class: "typed" }); // W224
+  p("Typed rules", { class: "typed-ok" });
+  style({ ".bare:focus": { outline: "none" } }, { media: "screen" });
+  button("Save", { class: "bare", onclick: go }); // W222
+}
+export function Themes() {
+  style("body { background: #fff; color: #111 } .note { color: #555 } @media (prefers-color-scheme: dark) { body { background: #111; color: #eee } }");
+  p("Dark on dark", { class: "note" }); // W224
+  p("Follows the page");
+}
+export function Hovered() {
+  style(".cta { color: #fff; background: #0b57d0; } .cta:hover { background: #a8c7fa } .fine { color: #fff; background: #0b57d0 } .fine:hover { background: #0842a0 }");
+  button("Buy", { class: "cta", onclick: go }); // W224
+  button("Buy", { class: "fine", onclick: go });
+}
+export function Placeholders() {
+  style("input { background: #fff } input::placeholder { color: #ddd } .ok::placeholder { color: #666 }");
+  input({ type: "search", ariaLabel: "Search", placeholder: "Try shoes" }); // W224
+  input({ type: "search", ariaLabel: "Search", placeholder: "Try shoes", class: "ok" });
+}
+export function Outlines() {
+  style("button { outline: none } .ring:focus-visible { outline: 2px solid } .shade:focus { background: gold } .group:focus-within { box-shadow: 0 0 0 2px }");
+  button("Save", go); // W222
+  button("Save", { class: "ring", onclick: go });
+  button("Save", { class: "shade", onclick: go });
+  div({ class: "group" }, () => { button("Save", go); });
+}
+export function Hover() {
+  style(".sub, .tip { display: none } .item:hover .sub { display: block } .tip.on, .item:focus-within .tip, .item:hover .tip { display: block } .act { opacity: 0 } .item:hover .act { opacity: 1 }");
+  div({ class: "item" }, () => { span("Products"); div({ class: "sub" }, () => { a("/a", "Shoes"); }); }); // W266
+  div({ class: "item" }, () => { button("Products", go); div({ class: "tip" }, () => { a("/a", "Shoes"); }); });
+  div({ class: "item" }, () => { button("Delete", { class: "act", onclick: go }); }); // W266
+}
+export function Fields() {
+  label("City", { htmlFor: "city" });
+  input({ id: "city", type: "text", style: { border: "1px solid #dddddd", backgroundColor: "#ffffff" } }); // W267
+  input({ ariaLabel: "City", type: "text", style: { border: "1px solid #767676", backgroundColor: "#ffffff" } });
+  input({ ariaLabel: "City", type: "text", style: { border: "1px solid #dddddd", backgroundColor: "#ffffff", boxShadow: "0 0 0 1px #555" } });
+  input({ ariaLabel: "City", type: "text", style: { borderBottom: "2px solid #333333" } });
+  div({ style: { backgroundColor: "#222222" } }, () => { input({ ariaLabel: "City", type: "text", style: { border: "1px solid #eeeeee", backgroundColor: "#ffffff" } }); });
+  input({ ariaLabel: "City", type: "text" });
+}
+export function Links() {
+  p({ style: { color: "#333333" } }, () => { span("Read the "); a("/t", "terms", { style: { textDecoration: "none", color: "#1a5fb4" } }); }); // W268
+  p({ style: { color: "#333333" } }, () => { span("Read the "); a("/t", "terms", { style: { color: "#1a5fb4" } }); });
+  p({ style: { color: "#333333" } }, () => { span("Read the "); a("/t", "terms", { style: { textDecoration: "none", color: "#1a5fb4", fontWeight: "bold" } }); });
+  p({ style: { color: "#333333" } }, () => { a("/t", "terms", { style: { textDecoration: "none", color: "#1a5fb4" } }); });
+  nav(() => { ul(() => { li(() => { span("1. "); a("/t", "terms", { style: { textDecoration: "none", color: "#1a5fb4" } }); }); }); });
+}
+export function Sizes() {
+  h2("Sale", { style: { fontSize: "5vw" } }); // W269
+  h2("Sale", { style: { fontSize: "calc(1rem + 3vw)" } });
+  div({ style: { width: "900px" } }, () => { p("Wide"); }); // W270
+  div({ style: { minWidth: 600 } }, () => { p("Wide"); }); // W270
+  div({ style: { width: "900px", maxWidth: "100%" } }, () => { p("Narrows"); });
+  div({ style: { overflowX: "auto" } }, () => { div({ style: { width: "900px" } }, () => { a("/a", "Scrolls in its box"); }); });
+  div({ style: { display: "flex" } }, () => { div({ style: { width: "900px" } }, () => { p("Shrinks"); }); });
+  div({ style: { width: "300px" } }, () => { p("Narrow"); });
+  img({ src: "/a.png", alt: "A lake", style: { width: "900px" } });
+  style(".wide { width: 100% } @media (min-width: 900px) { .wide { width: 800px } }");
+  div({ class: "wide" }, () => { p("Only where there is room"); });
+}
+export function Cuts() {
+  p("A long paragraph that wraps when people raise the size or the spacing.", { style: { height: "20px", overflow: "hidden" } }); // W271
+  p("A long paragraph that wraps when people raise the size or the spacing.", { style: { minHeight: "20px", overflow: "hidden" } });
+  p("A long paragraph that ends in an ellipsis when there is no room for it.", { style: { height: "20px", overflow: "hidden", whiteSpace: "nowrap" } });
+  p("Short", { style: { height: "40px", overflow: "hidden" } });
+}
+export function Moves() {
+  style("@keyframes spin { to { rotate: 360deg } } @keyframes blink { 50% { opacity: 0 } } @keyframes soft { 50% { opacity: .95 } } .spin { animation: spin 2s linear infinite } .thrice { animation: spin 2s 3 } .fast { animation: blink .2s infinite } .calm { animation: soft .2s 9 } .held { animation: spin 2s infinite } .held:hover, .held:focus { animation-play-state: paused }");
+  p("News", { class: "spin" }); // W261
+  p("News", { class: "thrice" });
+  p("News", { class: "held", tabIndex: 0 });
+  p("Sale", { class: "fast" }); // W272
+  p("Sale", { class: "calm" });
+  div({ class: "spin" }, () => { svg({ ariaHidden: true }); });
+  div({ role: "status" }, () => { Show(open, () => { p("Loading", { class: "spin" }); }); });
+}
+export function Order() {
+  div({ style: { display: "flex", flexDirection: "row-reverse" } }, () => { button("Next", go); button("Back", go); }); // W273
+  div({ style: { display: "flex", flexDirection: "row-reverse" } }, () => { p("One thing"); button("Back", go); });
+  div({ style: { display: "flex" } }, () => { button("Next", { style: { order: 2 }, onclick: go }); button("Back", go); }); // W273
+  div({ style: { display: "flex" } }, () => { button("Back", { style: { order: 1 }, onclick: go }); button("Next", { style: { order: 2 }, onclick: go }); });
+}
+export function CoversNothing() {
+  div({ style: { position: "sticky", top: 0 } }, () => { p("A side bar, next to the text"); });
+  header(() => { p("Scrolls away"); });
+  a("/a", "Shoes");
+}
+export function Targets() {
+  button("×", { ariaLabel: "Close", style: { width: "16px", height: "16px" }, onclick: go }); // W275
+  button("×", { ariaLabel: "Close", style: { width: "24px", height: "24px" }, onclick: go });
+  button("×", { ariaLabel: "Close", style: { width: "16px", height: "16px", margin: "4px" }, onclick: go });
+  div({ style: { display: "flex", gap: "8px" } }, () => { button("1", { ariaLabel: "Page 1", style: { width: 16, height: 16 }, onclick: go }); button("2", { ariaLabel: "Page 2", style: { width: 16, height: 16 }, onclick: go }); });
+  label(() => { input({ type: "checkbox", style: { width: "16px", height: "16px" } }); span("I agree"); });
+  p(() => { span("See "); a("/t", "terms", { style: { height: "16px" } }); });
+}
+`,
+  "limits.ts": `
+import { $, $e, Each, Match, Mut, Show, a, button, div, form, h2, img, input, label, li, onCleanup, option, p, progress, section, select, span, textarea, ul, video } from "fia";
+declare function save(): void;
+declare function ago(d: Date): string;
+declare function zoom(n: number): void;
+declare const images: string[];
+const open = $(Mut(false));
+const index = $(Mut(0));
+const query = $(Mut(""));
+const paused = $(Mut(false));
+const tick = $(Mut(0));
+const left = $(Mut(30));
+const LIMIT = 10_000;
+// What people can't leave, stop or do
+export function AllKeysStopped() { label("Pin", { htmlFor: "a1" }); input({ id: "a1", type: "text", onkeydown: (e) => { e.preventDefault(); query.value += e.key; } }); } // W259
+export function SwitchTab() { textarea({ ariaLabel: "Code", onkeydown: (e) => { switch (e.key) { case "Tab": e.preventDefault(); query.value += "\\t"; break; } } }); } // W259
+export function TabRangeText() { textarea({ ariaLabel: "Code", onkeydown: (e) => { if (e.key !== "Tab") return; e.preventDefault(); e.currentTarget.setRangeText("  "); } }); } // W259
+export function TabAround() { div({ onkeydown: (e) => { if (e.code === "Tab") e.preventDefault(); } }, () => { button("Save", save); }); } // W259
+export function MountRedirect() { $e(() => { const t = setTimeout(() => location.assign("/bye"), 5 * 60 * 1000); onCleanup(() => clearTimeout(t)); }); p("Hi"); } // W260
+export function AutoReload() { setInterval(() => location.reload(), 60_000); p("Scores"); } // W260
+export function NamedLimit() { const go = () => { window.location.replace("/x"); }; setTimeout(go, LIMIT); p("Hi"); } // W260
+export function CountdownRedirect() { const left = $(Mut(5)); setInterval(() => { left.value--; if (left.value === 0) location.href = "/new"; }, 1000); p($(() => \`Moving in \${left.value}\`)); } // W260
+export function UndoToast() { const shown = $(Mut(false)); button("Delete", () => { save(); shown.value = true; setTimeout(() => { shown.value = false; }, 5000); }); div({ role: "status" }, () => { Show(shown, () => { p("Deleted"); button("Undo", save); }); }); } // W260
+export function UndoToastCleanup() { const shown = $(Mut(true)); Show(shown, () => { const t = setTimeout(() => { shown.value = false; }, 5000); onCleanup(() => clearTimeout(t)); p("Deleted"); button("Undo", save); }); } // W260
+export function ImageCarousel() { const at = $(Mut(0)); const t = setInterval(() => { at.value = (at.value + 1) % images.length; }, 4000); onCleanup(() => clearInterval(t)); img({ src: $(() => images[at.value] ?? ""), alt: "Our shop" }); } // W261
+export function ClassCarousel() { const at = $(Mut(0)); $e(() => { const t = setInterval(() => at((at.value + 1) % 3), 4000); onCleanup(() => clearInterval(t)); }); ul(() => { for (let i = 0; i < 3; i++) li({ class: $(() => (at.value === i ? "on" : "")), textContent: "Slide" }); }); } // W261
+export function MatchCarousel() { const next = () => { index.value = index.value + 1; }; setInterval(next, 6000); Show($(() => index.value === 0), () => { p("One"); }); button("Next", next); } // W261
+export function Blinking() { const on = $(Mut(true)); setInterval(() => { on.value = !on.value; }, 500); p("Sale", { style: { visibility: $(() => (on.value ? "visible" : "hidden")) } }); } // W261
+export function LoopingVideo() { video({ src: "/b.mp4", autoplay: true, muted: true, loop: true }); } // W261
+export function BackgroundVideo() { section(() => { video({ autoplay: true, muted: true, loop: true, playsInline: true, ariaHidden: true, src: "/b.mp4" }); h2("Shop"); }); } // W261
+export function PinchSwipe() { const z = $(Mut(1)); div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { const [a, b] = e.touches; if (a === undefined || b === undefined) return; z.value = Math.abs(a.clientX - b.clientX); } }); } // W262
+export function LanguageMenu() { label("Language", { htmlFor: "b1" }); select({ id: "b1", onchange: (e) => { if (e.currentTarget.value !== "") location.assign(e.currentTarget.value); } }, () => { option("Greek", { value: "/el" }); }); } // W263
+export function SortSends() { form({ action: "/list", method: "get" }, () => { label("Sort", { htmlFor: "b2" }); select({ id: "b2", name: "s", onchange: (e) => { e.currentTarget.form?.submit(); } }, () => { option("Name", { value: "n" }); }); }); } // W263
+export function FormDelegates() { form({ action: "/list", method: "get", onchange: (e) => { e.currentTarget.requestSubmit(); } }, () => { label(() => { input({ type: "checkbox", name: "x" }); span("New only"); }); }); } // W263
+export function FocusOpens() { label("Date", { htmlFor: "b3" }); input({ id: "b3", type: "text", onfocus: () => { window.open("/calendar"); } }); } // W263
+export function PasteAlert() { label("Password", { htmlFor: "b4" }); input({ id: "b4", type: "password", autocomplete: "current-password", onpaste: (e) => { e.preventDefault(); alert("No pasting"); } }); } // W264
+export function PasteFalse() { label("User", { htmlFor: "b5" }); input({ id: "b5", type: "text", autocomplete: "username", onpaste: (e) => e.preventDefault() }); } // W264
+export function RevealOff() { const show = $(Mut(false)); label("Password", { htmlFor: "b6" }); input({ id: "b6", type: $(() => (show.value ? "text" : "password")), autocomplete: "off" }); } // W264
+export function MenuOnHover() { const m = $(Mut(false)); div({ onmouseenter: () => { m.value = true; }, onmouseleave: () => { m.value = false; }, onfocusin: () => { m.value = true; }, onfocusout: () => { m.value = false; } }, () => { a("/p", "Products"); Show(m, () => { div({ style: { position: "absolute" } }, () => { a("/a", "Shoes"); }); }); }); } // W265
+export function TipSlips() { const tip = $(Mut(false)); button("Info", { ariaDescribedBy: "tipB", onfocus: () => { tip.value = true; }, onblur: () => { tip.value = false; }, onmouseenter: () => { tip.value = true; }, onmouseleave: () => { tip.value = false; }, onkeydown: (e) => { if (e.key === "Escape") tip.value = false; }, onclick: save }); div({ id: "tipB", role: "tooltip", hidden: $(() => !tip.value), textContent: "With VAT" }); } // W265
+export function PinchAtOne() { const z = $(Mut(1)); div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { const second = e.touches[1]; if (!second) return; z.value = second.clientX; } }); } // W262
+export function FormBang() { form({ action: "/l", method: "get" }, () => { label("Sort", { htmlFor: "b9" }); input({ id: "b9", name: "q", type: "search", oninput: (e) => { e.currentTarget.form!.requestSubmit(); } }); }); } // W263
+// In a function of its own, and in a component that is used elsewhere
+function useLogout(ms: number) { setTimeout(() => { location.href = "/out"; }, ms); }
+export function UsesLogout() { useLogout(600_000); p("Hi"); } // W260
+function SlideShow() { setInterval(() => { index.value++; }, 5000); p($(() => \`Slide \${index.value}\`)); } // W261
+export function Home() { h2("Shop"); SlideShow(); }
+// The same things, done right
+export function MarksOnly() { const t = $(Mut(false)); button("Bold", { ariaPressed: t, onclick: () => { t.value = !t.value; } }); }
+export function LocalOpen() { const location = $({ href: "" }, "href"); label("Go", { htmlFor: "lo" }); input({ id: "lo", type: "text", oninput: (e) => { location.href = e.currentTarget.value; } }); }
+export function Described() { p("Choosing a country opens its page.", { id: "de" }); label("Country", { htmlFor: "dc" }); select({ id: "dc", ariaDescribedBy: "de", onchange: (e) => { location.href = e.currentTarget.value; } }, () => { option("Greece", { value: "/gr" }); }); }
+export function EscapeOnPage() { const tip = $(Mut(false)); const key = (e: KeyboardEvent) => { if (e.key === "Escape") tip.value = false; }; document.addEventListener("keydown", key); onCleanup(() => document.removeEventListener("keydown", key)); div({ onmouseenter: () => { tip.value = true; }, onmouseleave: () => { tip.value = false; } }, () => { button("Info", { ariaDescribedBy: "tipC", onfocus: () => { tip.value = true; }, onblur: () => { tip.value = false; }, onclick: save }); div({ id: "tipC", role: "tooltip", hidden: $(() => !tip.value), textContent: "With VAT" }); }); }
+export function TakesTimer(run: () => void) { setTimeout(run, 5000); p("Hi"); }
+export function HoverHint() { const h = $(Mut(false)); div({ onmouseenter: () => { h.value = true; }, onmouseleave: () => { h.value = false; } }, () => { button("Plan", { onfocus: () => { h.value = true; }, onblur: () => { h.value = false; }, onclick: save }); Show(h, () => { p("Best for teams"); }); }); }
+export function IndentWithEscape() { const on = $(Mut(true)); textarea({ ariaLabel: "Code", onkeydown: (e) => { if (e.key === "Escape") { on.value = false; return; } if (e.key === "Tab" && on.value) { e.preventDefault(); query.value += "  "; } } }); }
+export function IndentNoShift() { textarea({ ariaLabel: "Code", onkeydown: (e) => { if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); query.value += "  "; } } }); }
+export function CompleteOnTab() { const hint = $(Mut("")); label("City", { htmlFor: "c1" }); input({ id: "c1", type: "text", onkeydown: (e) => { if (e.key === "Tab" && hint.value !== "") { e.preventDefault(); query.value = hint.value; hint.value = ""; } } }); }
+export function FocusLoop() { let first: HTMLButtonElement; div({ role: "dialog", ariaModal: "true", ariaLabel: "Edit", onkeydown: (e) => { if (e.key === "Escape") open.value = false; if (e.key === "Tab") { e.preventDefault(); first.focus(); } } }, () => { first = button("Save", save); }); }
+export function EnterOnly() { label("Tag", { htmlFor: "t1" }); input({ id: "t1", type: "text", onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); query.value = ""; } } }); }
+export function ArrowKeys() { textarea({ ariaLabel: "Code", onkeydown: (e) => { switch (e.key) { case "ArrowUp": e.preventDefault(); index.value--; break; case "ArrowDown": e.preventDefault(); index.value++; break; } } }); }
+export function RedirectNow() { setTimeout(() => { location.href = "/x"; }, 0); p("Moved"); }
+export function SessionWithExtend() { const warn = $(Mut(false)); let t = setTimeout(logoutNow, 15 * 60_000); function logoutNow() { location.href = "/out"; } button("Stay signed in", () => { clearTimeout(t); t = setTimeout(logoutNow, 15 * 60_000); warn.value = false; }); }
+export function LongSession() { setTimeout(() => { location.href = "/out"; }, 24 * 60 * 60 * 1000); p("Hi"); }
+export function RedirectIfIdle() { let last = Date.now(); setInterval(() => { if (Date.now() - last > 900_000) location.href = "/out"; }, 10_000); div({ onpointermove: () => { last = Date.now(); } }, () => { p("Hi"); }); }
+export function CopiedLabel() { const copied = $(Mut(false)); button($(() => (copied.value ? "Copied" : "Copy")), () => { copied.value = true; setTimeout(() => { copied.value = false; }, 1500); }); }
+export function SavedToast() { const saved = $(Mut(false)); button("Save", () => { save(); saved.value = true; setTimeout(() => { saved.value = false; }, 4000); }); div({ role: "status" }, () => { Show(saved, () => { p("Saved"); }); }); }
+export function ToastPausable() { const shown = $(Mut(false)); let t: ReturnType<typeof setTimeout> | undefined; button("Delete", () => { save(); shown.value = true; t = setTimeout(() => { shown.value = false; }, 8000); }); div({ role: "status" }, () => { Show(shown, () => { div({ onmouseenter: () => clearTimeout(t), onfocusin: () => clearTimeout(t) }, () => { p("Deleted"); button("Undo", save); }); }); }); }
+export function DisabledForAWhile() { const wait = $(Mut(false)); button("Send code again", { disabled: wait, onclick: () => { save(); wait.value = true; setTimeout(() => { wait.value = false; }, 30_000); } }); }
+export function DelayedOffer() { const there = $(Mut(false)); setTimeout(() => { there.value = true; }, 2000); Show(there, () => { h2("Examples"); a("/e", "See them"); }); }
+export function PausableCarousel() { setInterval(() => { if (!paused.value) index.value = (index.value + 1) % 3; }, 5000); p($(() => \`Slide \${index.value}\`)); button("Pause", { ariaPressed: paused, onclick: () => { paused.value = !paused.value; } }); }
+export function ClearedCarousel() { const t = setInterval(() => { index.value = (index.value + 1) % 3; }, 5000); onCleanup(() => clearInterval(t)); img({ src: $(() => images[index.value] ?? ""), alt: "Shop" }); button("Stop", () => { clearInterval(t); }); }
+export function EffectCarousel() { $e(() => { if (paused.value) return; const t = setInterval(() => { index.value = (index.peek() + 1) % 3; }, 5000); onCleanup(() => clearInterval(t)); }); p($(() => \`Slide \${index.value}\`)); }
+export function Clock() { const now = $(Mut("")); const t = setInterval(() => { now.value = new Date().toLocaleTimeString(); }, 1000); onCleanup(() => clearInterval(t)); p(now); }
+export function Stopwatch() { const s = $(Mut(0)); const t = setInterval(() => { s.value++; }, 1000); onCleanup(() => clearInterval(t)); p($(() => \`\${s.value} s\`)); }
+export function Countdown() { setInterval(() => { left.value = left.value - 1; }, 5000); p($(() => \`\${left.value} left\`)); }
+export function TimeAgo() { const d = new Date(); setInterval(() => { tick.value++; }, 10_000); p($(() => (tick.value, ago(d)))); }
+export function TimeAgoBlock() { const d = new Date(); setInterval(() => { tick.value++; }, 10_000); p($(() => { tick.value; return ago(d); })); }
+export function Poll() { const n = $(Mut(0)); setInterval(async () => { const r = await fetch("/n"); n.value = Number(await r.text()); }, 10_000); p($(() => \`\${n.value} new\`)); }
+export function Loading() { const done = $(Mut(0)); setInterval(() => { done.value += 10; }, 2000); progress({ ariaLabel: "Upload", max: 100, value: done }); }
+export function VideoControls() { video({ src: "/b.mp4", autoplay: true, muted: true, loop: true, controls: true }); }
+export function VideoOnce() { video({ src: "/b.mp4", autoplay: true, muted: true }); }
+export function StopInHook() { const { stop } = every(5000); p($(() => \`Slide \${index.value}\`)); button("Stop", stop); }
+function every(ms: number) { const t = setInterval(() => { index.value++; }, 5000); return { stop: () => clearInterval(t) }; }
+export function PinchAndButtons() { const z = $(Mut(1)); div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { if (e.touches.length === 2) { z.value = e.touches[0]!.clientX; } } }); button("Zoom in", () => { z.value = z.value + 1; }); }
+export function OneFinger() { div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { if (e.touches.length > 1) return; zoom(e.touches[0]!.clientX); } }); button("Move", () => zoom(1)); }
+export function SelectFilters() { label("Sort", { htmlFor: "s1" }); select({ id: "s1", onchange: (e) => { query.value = e.currentTarget.value; } }, () => { option("Name", { value: "n" }); }); }
+export function SelectWithGo() { let to = "/gr"; label("Country", { htmlFor: "s2" }); select({ id: "s2", onchange: (e) => { to = e.currentTarget.value; } }, () => { option("Greece", { value: "/gr" }); }); button("Go", () => { location.href = to; }); }
+export function AutoSave() { form({ onsubmit: (e) => { e.preventDefault(); save(); } }, () => { label(() => { input({ type: "checkbox", onchange: (e) => { e.currentTarget.form?.requestSubmit(); } }); span("I agree"); }); }); }
+export function FilePick() { form({ action: "/up", method: "post" }, () => { label("Photo", { htmlFor: "f1" }); input({ id: "f1", type: "file", name: "f", onchange: (e) => { e.currentTarget.form?.requestSubmit(); } }); }); }
+export function OpenSignal() { label("Q", { htmlFor: "s4" }); input({ id: "s4", type: "search", onfocus: () => { open(true); }, oninput: () => { open.value = true; } }); }
+export function PasteCleans() { label("Code", { htmlFor: "p1" }); input({ id: "p1", type: "text", autocomplete: "one-time-code", onpaste: (e) => { e.preventDefault(); query.value = e.clipboardData?.getData("text").replaceAll(" ", "") ?? ""; } }); }
+export function PasteInEditor() { div({ contentEditable: "true", role: "textbox", ariaLabel: "Note", onpaste: (e) => { e.preventDefault(); } }); }
+export function SearchOff() { label("Coupon", { htmlFor: "p2" }); input({ id: "p2", type: "text", autocomplete: "off" }); }
+export function TipWithEscape() { const tip = $(Mut(false)); div({ onmouseenter: () => { tip.value = true; }, onmouseleave: () => { tip.value = false; } }, () => { button("Info", { ariaDescribedBy: "tipA", onfocus: () => { tip.value = true; }, onblur: () => { tip.value = false; }, onkeydown: (e) => { if (e.key === "Escape") tip.value = false; }, onclick: save }); div({ id: "tipA", role: "tooltip", hidden: $(() => !tip.value), textContent: "With VAT" }); }); }
+export function HoverLook() { const hot = $(Mut(false)); button("Save", { class: $(() => (hot.value ? "hot" : "")), onmouseenter: () => { hot.value = true; }, onmouseleave: () => { hot.value = false; }, onfocus: () => { hot.value = true; }, onblur: () => { hot.value = false; }, onclick: save }); }
+export function HoverPreload() { a("/big", "Big page", { onmouseenter: () => save(), onfocus: () => save() }); }
+export function PanOrPinch() { const z = $(Mut(1)); div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { if (e.touches.length === 1) { index.value = e.touches[0]!.clientX; } else { z.value = 2; } } }); button("Left", () => { index.value = 0; }); }
+`,
+  "state.ts": `
+import { $, $e, Each, Match, Mut, Show, a, button, batch, details, dialog, div, form, h2, input, label, li, nav, output, p, span, summary, svg, svgPath, ul, type WritableSignal } from "fia";
+declare function save(): Promise<string>;
+declare function track(name: string): void;
+const open = $(Mut(false));
+// What a click changes, and nothing says
+export function LooseError() { label("Email", { htmlFor: "l" }); input({ id: "l", type: "email", autocomplete: "email", ariaInvalid: open }); Show(open, () => { p("Enter a valid email", { role: "alert" }); }); } // W257
+export function LooseText() { const err = $(Mut<string | null>(null)); label("Email", { htmlFor: "m" }); input({ id: "m", type: "email", autocomplete: "email", ariaInvalid: $(() => err.value !== null) }); Show(err, (m) => { p(m, { role: "alert" }); }); button("x", () => { err.value = "bad"; }); } // W257
+export function StoreToggle() { const state = $({ open: false }, "open"); button("Menu", { onclick: () => { state.open = !state.open; } }); Show(() => state.open, () => { p("Panel"); }); } // W253
+export function HiddenToggle() { const toggle = () => { open.value = !open.value; }; button("Menu", toggle); div({ hidden: $(() => !open.value) }, () => { p("x"); }); } // W253
+export function IfToggle() { button("Menu", () => { if (open.value) open.value = false; else open.value = true; }); Show(open, () => { p("x"); }); } // W253
+function BareToggle(p: { on: WritableSignal<boolean>; name: string }) { return button(p.name, { onclick: () => { p.on.value = !p.on.value; } }); }
+export function PassedToggle() { const more = $(Mut(false)); BareToggle({ on: more, name: "More" }); Show(more, () => { p("More text"); }); } // W253
+export function WrongWay() { const shut = $(() => !open.value); button("Menu", { ariaExpanded: shut, onclick: () => { open.value = !open.value; } }); Show(open, () => { p("x"); }); } // W253
+export function RowToggle() { ul(() => { Each(() => [{ id: 1, name: "a" }], (row) => { const more = $(Mut(false)); li(() => { button(row.name, { onclick: () => { more.value = !more.value; } }); Show(more, () => { p("d"); }); }); }); }); } // W253
+export function IconToggle() { button({ ariaLabel: "Mute", onclick: () => { open.value = !open.value; } }, () => { svg({ ariaHidden: true }, () => { Show(open, { then: () => { svgPath({ d: "M0 0" }); }, else: () => { svgPath({ d: "M1 1" }); } }); }); }); } // W253
+export function CallToggle() { button("Menu", () => open(!open())); Show(open, () => { p("x"); }); } // W253
+export function Wizard() { const step = $(Mut<"one" | "two">("one")); Match(step, { one: () => { button("Next", () => { step.value = "two"; }); }, two: () => { p("Done"); } }); } // W255
+export function Dismiss() { Show(open, () => { p("Hello"); button("Dismiss", () => { open.value = false; }); }); } // W255
+export function AwaitedText() { const msg = $(Mut("")); button("Save", async () => { msg.value = await save(); }); Show(msg, (m) => { p(m); }); } // W258
+export function FilledText() { const msg = $(Mut("")); form({ onsubmit: (e) => { e.preventDefault(); msg.value = "Name is required"; } }, () => { button("Send", { type: "submit" }); }); p(msg); } // W258
+export function Copied() { button("Copy", () => { setTimeout(() => { open.value = true; }, 100); }); Show(open, () => { span("Copied"); }); } // W258
+export function NoFocusNoEscape() { Show(open, () => { div({ role: "alertdialog", ariaModal: "true", ariaLabel: "Sure?" }, () => { button("Yes", () => { track("yes"); }); }); }); } // W256
+export function IgnoresDisabled() { const ok = $(Mut(false)); const n = $(Mut(0)); button("Pay", { ariaDisabled: $(() => !ok.value), onclick: () => { n.value = 1; } }); button("ok", () => { ok.value = true; }); p($(() => \`\${n.value}\`), { role: "status" }); } // W254
+export function LateStatus() { Show(open, () => { output("Saved"); }); } // W258
+export function AlwaysDisabled() { button("Pay", { ariaDisabled: true, onclick: save }); } // W254
+export function NeverSaysSwitch() { button("Dark", { role: "switch", ariaChecked: false, onclick: () => { open.value = !open.value; } }); } // W253
+export function OpenAttribute() { button("Open", () => { open.value = true; }); dialog({ open, ariaLabel: "Sure?" }, () => { p("Sure?"); }); } // W256
+export function NeverInvalid() { label("Email", { htmlFor: "ni" }); input({ id: "ni", type: "email", autocomplete: "email", ariaDescribedBy: "nie" }); p($(() => (open.value ? "Enter a valid email" : "")), { id: "nie", role: "alert" }); } // W257
+export function Contradicts() { label("Name", { htmlFor: "co" }); input({ id: "co", type: "text", autocomplete: "name", required: true, ariaRequired: "false" }); } // W254
+export function PastMaximum() { div({ role: "progressbar", ariaLabel: "Upload", ariaValueNow: 150 }); } // W215
+export function EmptyRange() { div({ role: "meter", ariaLabel: "Disk", ariaValueNow: 5, ariaValueMin: 10, ariaValueMax: 0 }); } // W215
+// Correct code
+export function NamedByState() { button($(() => (open.value ? "Hide" : "Show")), () => { open.value = !open.value; }); Show(open, () => { p("Panel"); }); }
+export function NamedByShow() { button({ onclick: () => { open.value = !open.value; } }, () => { Show(open, { then: () => { span("Hide filters"); }, else: () => { span("Show filters"); } }); }); Show(open, () => { p("Panel"); }); }
+export function SaysExpanded() { button({ ariaExpanded: $(() => (open.value ? "true" : "false")), onclick: () => { open.value = !open.value; } }, () => { span("Menu"); }); nav({ ariaLabel: "Main", hidden: $(() => !open.value) }, () => { a("/a", "A"); }); }
+export function StoreExpanded() { const state = $({ open: false }, "open"); button("Menu", { ariaExpanded: $(() => state.open), onclick: () => { state.open = !state.open; } }); Show(() => state.open, () => { p("Panel"); }); }
+export function SaysPressed() { button("Menu", { ariaPressed: open, onclick: () => open.value = !open.peek() }); Show(open, () => { p("Panel"); }); }
+export function IconAndName() { const label = $(() => open.value ? "Close" : "Open"); button({ ariaLabel: label, onclick: () => { open.value = !open.value; } }, () => { svg({ ariaHidden: true }, () => { Show(open, { then: () => { svgPath({ d: "M0 0" }); }, else: () => { svgPath({ d: "M1 1" }); } }); }); }); Show(open, () => { p("Panel"); }); }
+export function DarkMode() { const dark = $(Mut(false)); $e(() => { document.documentElement.classList.toggle("dark", dark.value); }); button("Dark mode", { ariaPressed: dark, class: $(() => dark.value ? "on" : ""), onclick: () => { dark.value = !dark.value; } }); }
+export function OnlyOpens() { button("Delete", () => { open.value = true; }); Show(open, () => { p("Sure?"); button("Yes", { onclick: () => { track("x"); } }); }); }
+export function NamedHandler() { const toggle = () => { open.value = !open.value; }; button({ ariaExpanded: open, ariaControls: "p9", onclick: toggle }, () => { span("Menu"); }); div({ id: "p9", style: { display: $(() => open.value ? "block" : "none") } }, () => { p("x"); }); }
+function Toggle(p: { on: WritableSignal<boolean>; name: string }) { return button(p.name, { ariaExpanded: p.on, onclick: () => { p.on.value = !p.on.value; } }); }
+export function ThroughProps() { const more = $(Mut(false)); Toggle({ on: more, name: "More" }); Show(more, () => { p("More text"); }); }
+export function FocusMoves() { const editing = $(Mut(false)); Show(editing, { then: () => { const f = input({ ariaLabel: "Name", type: "text", autocomplete: "name" }); queueMicrotask(() => f.focus()); }, else: () => { button("Edit", () => { editing.value = true; }); } }); }
+export function Steps() { const step = $(Mut(0)); button("Next", { disabled: $(() => step.value === 3), onclick: () => { step.value++; } }); p($(() => \`Step \${step.value}\`), { role: "status" }); }
+export function ModalDialog() { const d = dialog({ ariaLabelledBy: "c1" }, () => { h2("T", { id: "c1" }); button("Close", () => { d.close(); open.value = false; }); }); $e(() => { if (open.value) d.showModal(); else d.close(); }); button("Open", () => { open.value = true; }); }
+export function AlwaysOpenDialog() { dialog({ open: true, ariaLabel: "News" }, () => { p("Hello"); }); }
+export function SaysSaved() { const sending = $(Mut(false)); const msg = $(Mut("")); form({ onsubmit: async (e) => { e.preventDefault(); sending.value = true; msg.value = await save(); sending.value = false; } }, () => { label("Name", { htmlFor: "d1" }); input({ id: "d1", type: "text", autocomplete: "name" }); button("Send", { type: "submit", disabled: sending }); }); p(msg, { role: "status" }); }
+export function SaysError() { const error = $(Mut<string | null>(null)); form({ onsubmit: (e) => { e.preventDefault(); error.value = "Required"; } }, () => { label("Name", { htmlFor: "d2" }); input({ id: "d2", type: "text", autocomplete: "name", ariaInvalid: $(() => error.value !== null), ariaDescribedBy: "d2e" }); button("Send", { type: "submit" }); div({ id: "d2e", role: "alert" }, () => { Show(error, (m) => { p(m); }); }); }); }
+export function LoadsList() { const data = $({ list: [] as readonly string[] }, "list"); button("Load", async () => { const r = await fetch("/x"); data.list = await r.json() as string[]; }); ul(() => { Each(() => data.list, (x) => { li(x); }); }); }
+export function LoadsAtStart() { const loading = $(Mut(true)); void fetch("/x").then(() => { loading.value = false; }); Show(loading, () => { p("Loading"); }); }
+export function ReturnsEarly() { const ok = $(Mut(false)); button("Pay", { ariaDisabled: $(() => !ok.value), onclick: () => { if (!ok.value) return; track("pay"); } }); button("ok", () => { ok.value = true; }); }
+export function SaysWhyNot() { const ok = $(Mut(false)); const hint = $(Mut("")); button("Pay", { ariaDisabled: $(() => !ok.value), onclick: () => { if (!ok.value) { hint.value = "Fill in the form"; return; } track("pay"); } }); p(hint, { role: "status" }); button("ok", () => { ok.value = true; }); }
+export function InRange() { div({ role: "progressbar", ariaLabel: "x", ariaValueNow: 5, ariaValueMax: 10 }); div({ role: "slider", tabIndex: 0, ariaLabel: "t", ariaValueNow: -5, ariaValueMin: -10, ariaValueMax: 10, onkeydown: (e) => { if (e.key === "ArrowUp" || e.key === "ArrowRight") track("+"); if (e.key === "ArrowDown" || e.key === "ArrowLeft") track("-"); } }); }
+export function Native() { details(() => { summary("More"); p("x"); }); }
+export function ExpandedRows() { ul(() => { Each(() => [{ id: 1, name: "a" }], (row) => { const more = $(Mut(false)); li(() => { button(\`\${row.name} details\`, { ariaExpanded: more, onclick: () => { more.value = !more.value; } }); Show(more, () => { p("d"); }); }); }); }); }
+export function ViewSwitch() { const view = $(Mut<"list" | "grid">("list")); button("List", { ariaPressed: $(() => view.value === "list"), onclick: () => { view.value = "list"; } }); button("Grid", { ariaPressed: $(() => view.value === "grid"), onclick: () => { view.value = "grid"; } }); Match(view, { list: () => { p("L"); }, grid: () => { p("G"); } }); }
+export function SaysPlaying() { button("Play", { class: $(() => open.value ? "on" : ""), onclick: () => { open.value = !open.value; } }); p($(() => open.value ? "Playing" : "Paused"), { role: "status" }); }
+export function HomemadeModal(props: { children: () => void; onClose: () => void }) { const el = div({ role: "dialog", ariaModal: "true", ariaLabel: "x", tabIndex: -1, onkeydown: (e) => { if (e.key === "Escape") props.onClose(); } }, () => { props.children(); }); queueMicrotask(() => el.focus()); return el; }
+export function Counts() { const n = $(Mut(0)); button("More", () => { batch(() => { n.value++; }); }); Show(() => n.value > 3, () => { p("Many"); }); }
+`,
   "structure.ts": `
 import {
   img, script, search,
   $, Mut, Each, Match, Portal, Show, a, article, aside, button, dialog, div, footer, h1, h2, header, input, label, li, main, map, mount, nav, ol, option, p, section, select,
   span, style, svg, svgPath, table, tbody, td, th, thead, title, body, head, html, meta, tr, track, ul, video, output,
+  caption, details, embed, figcaption, figure, object, summary,
 } from "fia";
 import { Frame, Panel, Tab, Tabs } from "./structure-parts";
 declare const tabs: readonly { id: string; name: string }[];
@@ -1766,9 +2126,108 @@ export function Media() {
   p("Bonjour", { lang: "fr" });
   p("Grey", { style: { color: "#999999", backgroundColor: "#ffffff" } }); // W224
   p("Grey", { style: { color: "#555555", backgroundColor: "#ffffff" } });
+  p("Grey", { style: { color: "#888888", backgroundColor: "#ffffff", fontSize: "14px" } }); // W224
+  p("Grey", { style: { color: "#888888", backgroundColor: "#ffffff", fontSize: 18, fontWeight: 400 } }); // W224
+  p("Large", { style: { color: "#888888", backgroundColor: "#ffffff", fontSize: 24 } });
+  p("Large, bold", { style: { color: "#888888", backgroundColor: "#ffffff", fontSize: 20, fontWeight: 700 } });
+  p("Size from CSS", { style: { color: "#888888", backgroundColor: "#ffffff" } });
+  p("Shorthand", { style: { color: "#bbbbbb", background: "#ffffff" } }); // W224
+  p("At times", { style: { backgroundColor: "#ffffff", color: $(() => (open.value ? "#cccccc" : "#111111")) } }); // W224
+  p("Both change", { style: { backgroundColor: $(() => (open.value ? "#ffffff" : "#111111")), color: $(() => (open.value ? "#111111" : "#ffffff")) } });
+  div({ style: { backgroundColor: "#ffffff" } }, () => {
+    p("On its parent", { style: { color: "#bbbbbb" } }); // W224
+    section(() => { p("Further up", { style: { color: "#bbbbbb" } }); }); // W224
+    p("Its class may say", { class: "note", style: { color: "#bbbbbb" } });
+    div({ class: "dark" }, () => { p("The class may say", { style: { color: "#bbbbbb" } }); });
+    div({ style: { backgroundImage: "url(/a.png)" } }, () => { p("On a picture", { style: { color: "#bbbbbb" } }); });
+    div({ style: { position: "absolute" } }, () => { p("Somewhere else", { style: { color: "#bbbbbb" } }); });
+    p("Fine", { style: { color: "#333333" } });
+  });
+  div({ style: { color: "#bbbbbb" } }, () => { p("Takes the color", { style: { backgroundColor: "#ffffff" } }); }); // W224
   style("button:focus { outline: none; }"); // W222
   style("button:focus { outline: none; box-shadow: 0 0 0 2px blue; }");
   style(".card { outline: none; }");
+}
+export function FocusInStyle() {
+  button("Save", { style: { outline: "none" } }, go); // W222
+  button("Save", { style: { color: "#111111", outlineWidth: 0 } }, go); // W222
+  a("/", "Home", { style: { outline: "none", color: "#111111" } }); // W222
+  button("Save", { style: { outline: "none", boxShadow: "0 0 0 2px blue" } }, go);
+  button("Save", { style: { outline: "2px solid blue" } }, go);
+  button("Save", { tabIndex: -1, style: { outline: "none" } }, go);
+  input({ type: "text", ariaLabel: "City", style: { outline: "none" } });
+  p("Not a control", { style: { outline: "none" } });
+}
+export function FocusInCss() {
+  style(".cta:focus-visible { box-shadow: 0 0 0 2px blue; }");
+  button("Save", { class: "cta", style: { outline: "none" } }, go);
+  button("Save", { class: "other", style: { outline: "none" } }, go); // W222
+}
+export function Scrolls() {
+  div({ style: { overflow: "auto", height: "200px" } }, () => { Each(words, (w) => { p(w); }); }); // W252
+  div({ style: { overflowY: "scroll", maxHeight: 200 } }, () => { p("Terms"); }); // W252
+  div({ tabIndex: 0, role: "group", ariaLabel: "Terms", style: { overflow: "auto", height: "200px" } }, () => { p("Terms"); });
+  div({ style: { overflow: "auto", height: "200px" } }, () => { a("/", "Home"); });
+  div({ style: { overflow: "auto" } }, () => { p("As tall as its content"); });
+  div({ style: { overflow: "hidden", height: "200px" } }, () => { p("x"); });
+  div({ style: { overflow: "auto", height: "200px" } }, (el) => { lib(el); });
+}
+export function Repeats() {
+  a({ href: "/" }, () => { img({ src: "/home.svg", alt: "Home" }); span("Home"); }); // W251
+  button({ onclick: go }, () => { img({ src: "/x.svg", alt: "delete" }); span("Delete"); }); // W251
+  a({ href: "/" }, () => { img({ src: "/me.jpg", alt: user.id }); span(user.id); }); // W251
+  figure(() => { img({ src: "/t.jpg", alt: "Our team" }); figcaption("Our team"); }); // W251
+  figure(() => { img({ src: "/t.jpg", alt: "Six people at a long table" }); figcaption("Our team"); });
+  a({ href: "/" }, () => { img({ src: "/home.svg", alt: "" }); span("Home"); });
+  a({ href: "/" }, () => { img({ src: "/logo.svg", alt: "Acme" }); span("Home"); });
+  a({ href: "/" }, () => { img({ src: "/logo.svg", alt: "Acme" }); });
+  div(() => { img({ src: "/logo.svg", alt: "Acme" }); p("Acme"); });
+}
+export function Holds() {
+  object({ data: "/prices.pdf", type: "application/pdf" }); // W201
+  object({ data: "/prices.pdf", type: "application/pdf", title: "Price list" });
+  object({ data: "/prices.pdf", type: "application/pdf" }, () => { a("/prices.pdf", "Price list (PDF)"); });
+  embed({ src: "/prices.pdf", type: "application/pdf" }); // W201
+  embed({ src: "/prices.pdf", type: "application/pdf", title: "Price list" });
+  details(() => { summary(() => { svg({ ariaHidden: true }); }); p("x"); }); // W203
+  details(() => { summary("Delivery times"); p("x"); });
+}
+export function Cells() {
+  table(() => {
+    thead(() => { tr(() => { th("", { scope: "col" }); th("Price", { scope: "col" }); th({ scope: "col" }, () => { button("Sort", go); }); }); }); // W213
+    tbody(() => { tr(() => { th("A", { scope: "row" }); td("5"); td("6"); }); });
+  });
+  table(() => {
+    tbody(() => {
+      tr(() => { td("Prices 2026", { colSpan: 2 }); }); // W213
+      tr(() => { th("Name"); th("Price"); });
+      tr(() => { td("A"); td("5"); });
+    });
+  });
+  table(() => {
+    caption("Prices 2026");
+    tbody(() => {
+      tr(() => { td(""); th("Price", { id: "price" }); });
+      tr(() => { th("A", { id: "row-a" }); td("5", { headers: "price row-a" }); });
+      tr(() => { th("B"); td("6", { headers: "cost" }); }); // W217
+    });
+  });
+}
+export function OldRoles() {
+  ul({ role: "directory" }, () => { li("x"); }); // W236
+  ul({ role: "none", tabIndex: 0 }, () => { li("x"); }); // W236
+  ul({ role: "none" }, () => { li("x"); });
+}
+export function LostLinks(hash: string) {
+  html({ lang: "en" }, () => {
+    head(() => { title("Links"); });
+    body(() => {
+      a("#content", "Skip to content"); // W242
+      a("#start", "Skip to the start");
+      nav(() => { a("#prices", "Prices"); a("#row-7", "Row 7"); a("#/guide", "Guide"); a("#top", "Top"); a(\`#\${hash}\`, "Here"); a("#later", "Later", { onclick: go }); });
+      main({ id: "start" }, () => { h1("Links"); h2("Prices", { id: "prices" }); Each(words, (w) => { p(w, { id: \`row-\${w}\` }); }); });
+    });
+  });
 }
 export function BadPage() {
   html({ lang: "english!" as string }, () => { // W207
@@ -2020,7 +2479,7 @@ export function Custom() {
   span("Save", { role: "button", onclick: () => act("160") }); // W219
   span("Save", { role: "button" }); // W221
   span("Docs", { role: "link", tabIndex: 0, onclick: () => act("161"), onkeydown: (e) => { if (e.key === "Enter") act("161"); } });
-  div({ role: "switch", tabIndex: 0, ariaLabel: "Dark", ariaChecked: "true", onclick: () => { open.value = !open.value; }, onkeydown: (e) => { if (e.key === " ") open.value = !open.value; } });
+  div({ role: "switch", tabIndex: 0, ariaLabel: "Dark", ariaChecked: open, onclick: () => { open.value = !open.value; }, onkeydown: (e) => { if (e.key === " ") open.value = !open.value; } });
   div({ role: "switch", tabIndex: 0, ariaLabel: "Dark", ariaChecked: "true", onclick: () => { current.value = "s"; }, onkeydown: (e) => { if (e.key === "Enter") current.value = "s"; } }); // W219
 }
 
@@ -2580,6 +3039,96 @@ export function crossMixed() {
   div("body");
 }
 `,
+  // Elements made without Fia: by hand, and in strings of HTML
+  "made.ts": `
+import { $, Mut, Show, button, div, input, p, ul } from "fia";
+
+declare const names: readonly string[];
+declare const flag: boolean;
+declare function save(): void;
+declare function md(text: string): string;
+const on = $(Mut(false));
+
+export function Mistakes(name: string) {
+  div().innerHTML = '<img src="/a.png">'; // W201
+  const icon = document.createElement("img"); // W201
+  icon.src = "/a.png";
+  div().append(icon);
+  const box = button("Go", save); // W215
+  box.setAttribute("aria-expanded", "banana");
+  div().innerHTML = '<div role="buton">x</div>'; // W215
+  input({ type: "search", title: "Search" }).setAttribute("aria-labeledby", "x"); // W215
+  div().innerHTML = '<div role="checkbox" tabindex="0">News</div>'; // W216
+  const check = document.createElement("div"); // W216
+  check.setAttribute("role", "checkbox");
+  check.tabIndex = 0;
+  check.append("News");
+  div().append(check);
+  div().innerHTML = '<input tabindex="5" title="Search">'; // W220
+  div().innerHTML = '<audio src="/a.mp3" autoplay controls></audio>'; // W226
+  div().innerHTML = "<marquee>Sale</marquee>"; // W229
+  ul().innerHTML = names.map((n) => \`<li>\${n}<button></button></li>\`).join(""); // W203
+  const row = (label: string): string => \`<li>\${label}</li>\`;
+  div().innerHTML = row(name); // W114
+  // Reported on the line it is on
+  const list = ul();
+  list.insertAdjacentHTML("beforeend", \`
+    <li>\${name}</li>
+    <li><button type="button"></button></li> // W203
+  \`);
+  const some = document.createElement("button"); // W203
+  if (flag) some.textContent = name;
+  div().append(some);
+  const cleared = document.createElement("button"); // W203
+  cleared.textContent = "Save";
+  cleared.textContent = "";
+  div().append(cleared);
+}
+/** Each way sets the name, so it is always there. */
+export function Branches(name: string | undefined) {
+  const b = document.createElement("button");
+  if (flag) b.textContent = "On"; else b.innerHTML = "<b>Off</b>";
+  const i = document.createElement("img");
+  i.alt = "";
+  if (name !== undefined) i.alt = "Photo of the shop"; else i.setAttribute("alt", "");
+  flag ? b.setAttribute("title", "On") : b.removeAttribute("title");
+  div().append(b, i);
+}
+/** What returns early drops the button it made. */
+export function Early(name: string | undefined) {
+  const b = document.createElement("button");
+  const item = document.createElement("li");
+  item.append(b);
+  if (name === undefined) return;
+  b.textContent = "Remove from the list";
+  ul().append(item);
+}
+function make(name: string | undefined): HTMLElement | null {
+  const b = document.createElement("button");
+  if (name === undefined) return null;
+  b.append("Remove from the list");
+  return b;
+}
+export function Loops() {
+  const made = make("x");
+  if (made !== null) div().append(made);
+  const list = ul();
+  for (const n of names) {
+    const item = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.addEventListener("click", save);
+    if (n === "") continue;
+    b.textContent = "Open the page";
+    item.append(b);
+    list.append(item);
+  }
+  Show(on, () => { div().innerHTML = '<p>Saved <!-- <img> --> at &lt;img&gt;</p>'; });
+  p().innerHTML = md("**hi**");
+  div().innerHTML = \`<table><tr><th scope="col">Name</th></tr>\${names.map((n) => \`<tr><td>\${n}</td></tr>\`).join("")}</table>\`;
+  div().innerHTML = '<svg viewBox="0 0 1 1" role="img" aria-label="Up 4%"><linearGradient id="fade"></linearGradient></svg>';
+}
+`,
 };
 
 /**
@@ -2898,10 +3447,60 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W247: something only dragging does", () => expect(found("W247")).toEqual(expected("W247")));
   test("W248: a widget without its keys", () => expect(found("W248")).toEqual(expected("W248")));
   test("W250: content outside every landmark of a page", () => expect(found("W250")).toEqual(expected("W250")));
+  test("W251: alt text that repeats the text next to it", () => expect(found("W251")).toEqual(expected("W251")));
+  test("W252: a box only a pointer can scroll", () => expect(found("W252")).toEqual(expected("W252")));
+  test("W215: a value outside its range, a role or attribute ARIA doesn't have", () => expect(found("W215")).toEqual(expected("W215")));
+  test("W216: a role without its state, in markup or set by hand", () => expect(found("W216")).toEqual(expected("W216")));
+  test("W220: a positive tabindex in markup", () => expect(found("W220")).toEqual(expected("W220")));
+  test("W226: a sound that starts by itself, in markup", () => expect(found("W226")).toEqual(expected("W226")));
+  test("W229: text that moves by itself, in markup", () => expect(found("W229")).toEqual(expected("W229")));
+  test("W253: a control that doesn't say whether it is on", () => expect(found("W253")).toEqual(expected("W253")));
+  test("W254: ARIA that says the opposite of what the element does", () => expect(found("W254")).toEqual(expected("W254")));
+  test("W255: a control that is gone once it is pressed", () => expect(found("W255")).toEqual(expected("W255")));
+  test("W256: a dialog without what showModal() does", () => expect(found("W256")).toEqual(expected("W256")));
+  test("W257: a field and its error that don't know of each other", () => expect(found("W257")).toEqual(expected("W257")));
+  test("W258: a message nothing reads out", () => expect(found("W258")).toEqual(expected("W258")));
+  test("W259: a handler that keeps Tab from leaving", () => expect(found("W259")).toEqual(expected("W259")));
+  test("W260: a timer that leaves the page, or takes a control away", () => expect(found("W260")).toEqual(expected("W260")));
+  test("W261: something that moves by itself and can't be stopped", () => expect(found("W261")).toEqual(expected("W261")));
+  test("W262: a gesture that takes two fingers", () => expect(found("W262")).toEqual(expected("W262")));
+  test("W263: a field that leaves the page on focus or change", () => expect(found("W263")).toEqual(expected("W263")));
+  test("W264: a password that can't be pasted or filled in", () => expect(found("W264")).toEqual(expected("W264")));
+  test("W265: something shown on hover that people can't close or point at", () => expect(found("W265")).toEqual(expected("W265")));
+  test("W266: content only :hover shows", () => expect(found("W266")).toEqual(expected("W266")));
+  test("W267: a field whose edges can't be seen", () => expect(found("W267")).toEqual(expected("W267")));
+  test("W268: a link in a text that only its color tells apart", () => expect(found("W268")).toEqual(expected("W268")));
+  test("W269: text sized by the window alone", () => expect(found("W269")).toEqual(expected("W269")));
+  test("W270: a box wider than a small screen", () => expect(found("W270")).toEqual(expected("W270")));
+  test("W271: text that is cut off once it takes more room", () => expect(found("W271")).toEqual(expected("W271")));
+  test("W272: an animation that flashes", () => expect(found("W272")).toEqual(expected("W272")));
+  test("W273: controls that show in another order", () => expect(found("W273")).toEqual(expected("W273")));
+  test("W274: a bar over what has focus, in a project of its own, as it needs all the CSS of a page", async () => {
+    mkdirSync(join(dir, "bar"));
+    writeFileSync(join(dir, "bar.tsconfig.json"), JSON.stringify({ extends: "./tsconfig.json", include: ["bar/*.ts"] }));
+    const bars = async (css: string): Promise<string[]> => {
+      writeFileSync(join(dir, "bar/app.ts"), `import { a, body, h1, head, header, html, main, p, style, title } from "fia";
+html({ lang: "en" }, () => { head(() => { title("Shop"); style(${JSON.stringify(css)}); }); body(() => {
+  header({ class: "top" }, () => { a("/", "Home"); });
+  main(() => { h1("Shop"); p(() => { a("/terms", "Terms"); }); });
+}); });
+`);
+      const own = new API({ cwd: dir });
+      try {
+        return (await check({ api: own, SyntaxKind, project: join(dir, "bar.tsconfig.json") })).map((p) => p.code);
+      } finally {
+        await own.close();
+      }
+    };
+    const bar = ".top { position: sticky; top: 0; height: 4rem; background: #fff }";
+    expect(await bars(bar)).toEqual(["W274"]);
+    expect(await bars(`html { scroll-padding-top: 5rem } ${bar}`)).toEqual([]);
+  }, 30_000);
+  test("W275: something small to press", () => expect(found("W275")).toEqual(expected("W275")));
   test("W249: the words of a quick fix, left in place", () => expect(found("W249")).toEqual(expected("W249")));
   test("nothing else is reported: correct code passes", () => {
     const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W125", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
-      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250"];
+      "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250", "W251", "W252", "W215", "W253", "W254", "W255", "W256", "W257", "W258", "W259", "W260", "W261", "W262", "W263", "W264", "W265", "W266", "W267", "W268", "W269", "W270", "W271", "W272", "W273", "W274", "W275", "W216", "W220", "W226", "W229"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);
@@ -3042,8 +3641,8 @@ describe("fia-analyzer on TypeScript 7.1, and checkFile() for editors", () => {
 });
 
 /** The codes with a fix: for at least one shape of the mistake, the source shows what to write. */
-const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248", "W250"];
-const SECOND_FIXES: readonly CheckProblem["code"][] = ["W114", "W115", "W201", "W202", "W205", "W219", "W225", "W230", "W250"];
+const FIRST_FIXES: readonly CheckProblem["code"][] = ["P301", "P302", "W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W201", "W202", "W203", "W204", "W205", "W206", "W207", "W208", "W209", "W210", "W211", "W213", "W214", "W217", "W218", "W219", "W221", "W222", "W223", "W224", "W225", "W227", "W228", "W230", "W231", "W232", "W233", "W234", "W235", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W245", "W246", "W248", "W250", "W251", "W252", "W253", "W254", "W261", "W264", "W268"];
+const SECOND_FIXES: readonly CheckProblem["code"][] = ["W114", "W115", "W201", "W202", "W205", "W219", "W225", "W230", "W250", "W264"];
 
 describe("the changes fia-analyzer offers", () => {
   /** Problems whose fixes don't touch the same code or declare the same name, so they can be applied at once. */

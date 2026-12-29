@@ -5,6 +5,11 @@
 // fix and a link: https://o-sofos.github.io/fia/#/errors
 // The last lines say how many files it checked and what it couldn't see.
 //
+// It reads the CSS the app imports too, for contrast, focus outlines and sizes,
+// and the index.html of an app that calls mount(). Lines that say `review` are
+// questions only a person can answer, such as whether "click here" says enough.
+// They never fail the check; "review" in fia-analyzer.json turns them on.
+//
 // `bun run analyze --fix` makes the changes that are safe to make, and
 // `bun run analyze --help` lists the rest. Settings go in fia-analyzer.json:
 // https://o-sofos.github.io/fia/#/guide/type-safety#fia-check-config

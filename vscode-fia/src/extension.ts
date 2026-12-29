@@ -29,6 +29,12 @@ const SELECTOR = [...LANGUAGES].map((language) => ({ scheme: "file", language })
 const FIX_ALL = vscode.CodeActionKind.SourceFixAll.append("fia");
 /** Saving one of these can add or remove Fia from a project, or change what is checked. */
 const PROJECT_FILE = /(?:^|[\\/])(?:package\.json|fia-analyzer\.json|jsr\.json|deno\.jsonc?|[tj]sconfig[^\\/]*\.json)$/;
+/** A CSS file's text, with the changes that aren't saved yet. */
+const readText = async (file: string): Promise<string> => {
+  const uri = vscode.Uri.file(file);
+  const open = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
+  return open?.getText() ?? new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+};
 
 const SEVERITY: Readonly<Record<Severity, vscode.DiagnosticSeverity>> = {
   error: vscode.DiagnosticSeverity.Error,
@@ -62,6 +68,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const options = ({ config: project }: FileConfig): SessionCheckOptions => ({
     strictErrors: project.strictErrors ?? config().get<boolean>("strictErrors", true),
     accessibility: project.accessibility ?? (config().get<string>("accessibility", "strict") === "proven" ? "proven" : "strict"),
+    review: project.review ?? config().get<boolean>("review", true),
   });
   const projectConfig = async (file: string): Promise<FileConfig> => {
     const found = await configFor(file, async (path) => {
@@ -81,12 +88,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     accessibility: readSeverity(config().get<unknown>("severity.accessibility"), DEFAULT_SEVERITIES.accessibility),
     mistakes: readSeverity(config().get<unknown>("severity.mistakes"), DEFAULT_SEVERITIES.mistakes),
     performance: readSeverity(config().get<unknown>("severity.performance"), DEFAULT_SEVERITIES.performance),
+    review: readSeverity(config().get<unknown>("severity.review"), DEFAULT_SEVERITIES.review),
   });
   const toDiagnostics = (problems: readonly CheckProblem[], { config: project }: FileConfig): vscode.Diagnostic[] => {
     const chosen = severities();
     return problems.map((problem) => {
       const data = toDiagnosticData(problem, chosen);
-      const severity = data.severity === "error" && levelOf(project, problem.code) === "warning" ? "warning" : data.severity;
+      const level = levelOf(project, problem.code);
+      // A question shows as one, unless the project makes it count
+      const counts = problem.review === true && (level === "error" || level === "warning");
+      const severity = counts ? level : data.severity === "error" && level === "warning" ? "warning" : data.severity;
       const diagnostic = new vscode.Diagnostic(rangeOf(data), data.message, SEVERITY[severity]);
       diagnostic.relatedInformation = data.related.map((r) => new vscode.DiagnosticRelatedInformation(new vscode.Location(vscode.Uri.file(r.file), rangeOf(r)), r.message));
       diagnostic.source = "fia";
@@ -283,7 +294,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (!isApiModule(apiModule)) throw new Error("typescript/async has no language-server API (TypeScript 7.1 or later is needed)");
     if (!isAstModule(astModule)) throw new Error("typescript/ast has no SyntaxKind enum");
     const pipe = await sdk.initializeAPIConnection();
-    return createSession(await apiModule.API.fromLSPConnection({ pipe }), astModule.SyntaxKind);
+    return createSession(await apiModule.API.fromLSPConnection({ pipe }), astModule.SyntaxKind, readText);
   }
 
   /** Show a message once per kind, per window. */

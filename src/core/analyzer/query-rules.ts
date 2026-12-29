@@ -16,6 +16,7 @@
 import type { TsNode, TsSyntaxKind } from "./analyzer";
 import { layOut, type Place } from "./event-rules";
 import { editAt, type CheckFix } from "./fixes";
+import { importedBy, withoutEnding } from "./loads";
 import { ANY_NUMBER, ANY_TEXT, LOOKUPS, alternatives, attrName, lit, type CallNode, type FnNode, type Interpreter, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 import { current, matches, meet, parseSelector, type Changed, type Described, type Selector } from "./selectors";
 import type { PlacedFinding, TreeRules } from "./tree-rules";
@@ -296,15 +297,19 @@ export interface CheckedLookups {
 export class Lookups {
   private readonly interpreter: Interpreter;
   private readonly rules: TreeRules;
+  /** The text of every page there is; undefined when nobody said. */
   private readonly pages: readonly string[] | undefined;
+  /** The text of the pages that were found: there may be others. */
+  private readonly found: readonly string[];
   private world: World | undefined;
   private changes: readonly Changes[] | undefined;
   private readonly checked = new Map<TreeFile, CheckedLookups>();
 
-  constructor(interpreter: Interpreter, rules: TreeRules, pages: readonly string[] | undefined) {
+  constructor(interpreter: Interpreter, rules: TreeRules, pages: readonly string[] | undefined, found: readonly string[]) {
     this.interpreter = interpreter;
     this.rules = rules;
     this.pages = pages;
+    this.found = found;
   }
 
   /** What the code of each file changes. */
@@ -373,10 +378,10 @@ export class Lookups {
     // The handlers were run only for the elements they create: the summary is about what is rendered
     for (const call of interpreter.unfollowed.keys()) if (!before.has(call)) interpreter.unfollowed.delete(call);
 
-    const html = (this.pages ?? []).map(readHtml);
+    const html = (this.pages ?? this.found).map(readHtml);
     const spots: Spot[] = html.flat().map(({ el, ancestors }) => ({ el, ancestors, whole: true, call: undefined, inside: new Set() }));
     const seen = new Set<CallNode>();
-    let page = html.length > 0;
+    let page = this.pages !== undefined && html.length > 0;
     let mounts = false;
     const places = trees.map(layOut);
     const rendered = places.flat();
@@ -424,7 +429,6 @@ export class Lookups {
     const { files } = this.interpreter;
     if (entries.length === 0) return undefined;
     const project = [...files.values()];
-    const withoutEnding = (name: string): string => name.replace(/\.[cm]?[jt]sx?$/, "");
     const next = [...entries];
     let started = false;
     for (const { el } of spots) {
@@ -446,11 +450,8 @@ export class Lookups {
     for (let file = next.pop(); file !== undefined; file = next.pop()) {
       if (loaded.has(file)) continue;
       loaded.add(file);
-      const { files: named, unresolved, computed } = file.loads;
-      if (computed) return undefined;
-      const from = file.file.fileName;
-      const paths = unresolved.map((name) => withoutEnding(new URL(name, `file://${from}`).pathname));
-      next.push(...named.flatMap((name) => files.get(name) ?? []), ...project.filter((f) => paths.includes(withoutEnding(new URL(`file://${f.file.fileName}`).pathname))));
+      if (file.loads.computed) return undefined;
+      next.push(...importedBy(file, files));
     }
     // document.createElement("script") may load any file
     return this.changed.some((c) => loaded.has(c.file) && c.made.includes("html:script")) ? undefined : loaded;
@@ -468,10 +469,10 @@ export class Lookups {
     const own = place.ancestors;
     if (own.some((a) => a.tag === "html:html")) return [{ ancestors: own, whole: true }];
     if (place.el.tag === "html:body" || own.some((a) => a.tag === "html:body")) return [{ ancestors: [...own, HTML], whole: true }];
-    const target = place.mounted !== undefined && !place.mounted.portal ? place.mounted.by.target : undefined;
-    if (target === "body") return [{ ancestors: [...own, BODY, HTML], whole: true }];
-    if (typeof target === "string" && target.startsWith("selector ")) {
-      const selector = parseSelector(target.slice(9));
+    const by = place.mounted !== undefined && !place.mounted.portal ? place.mounted.by : undefined;
+    if (by?.target === "body") return [{ ancestors: [...own, BODY, HTML], whole: true }];
+    if (by?.selector !== undefined) {
+      const selector = parseSelector(by.selector);
       const hosts = selector === undefined ? [] : html.flat().filter((h) => matches(h.el, h.ancestors, selector, true) !== false);
       if (hosts.length > 0) return hosts.map((h) => ({ ancestors: [...own, h.el, ...h.ancestors], whole: true }));
     }
@@ -483,7 +484,7 @@ export class Lookups {
     const { spots, changed, moves } = world;
     return !spots.some((s) => {
       if (from !== undefined && !moves && s.whole && ![...s.inside].some((c) => from.has(c))) return false;
-      return matches(s.el, moves ? [] : s.ancestors, selector, s.whole && !moves, changed) !== false;
+      return matches(s.el, moves ? [] : s.ancestors, selector, s.whole && !moves, undefined, changed) !== false;
     });
   }
 

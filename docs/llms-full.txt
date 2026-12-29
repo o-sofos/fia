@@ -793,7 +793,7 @@ button("Save", { type: "button" }, (e) => {
 Elements that can't have children (`input`, `img`, `br`, `hr`, `meta`, `link`, …) take props only:
 
 ```ts
-input({ type: "email", ariaLabel: "Email", required: true });
+input({ type: "email", ariaLabel: "Email", autocomplete: "email", required: true });
 img({ src: "/photo.jpg", alt: "A photo", loading: "lazy" });
 hr();
 ```
@@ -914,7 +914,7 @@ All eight elements valid inside `<head>` are strictly typed and narrowed:
 
 ```ts
 head(() => {
-  title("My app"); // text-only, required (WCAG 2.4.2)
+  title("Prices | Acme"); // text-only, required (WCAG 2.4.2)
   base("https://example.com/", { target: "_blank" });
   link({ rel: "stylesheet", href: "/app.css" });
   link({ rel: "preload", as: "font", href: "/inter.woff2", crossOrigin: "anonymous" });
@@ -1594,6 +1594,7 @@ Catch(
 - The nearest boundary handles the error. An error thrown by a fallback goes to the next `Catch` up.
 - Without a boundary, an error thrown during an update propagates to the code that wrote the signal, as before.
 - Event handlers, timers and promise callbacks run outside the render tree, so `Catch` doesn't see their errors. Handle those where they happen; for requests, [`resource`](reactivity.md#async-data) turns failures into its `error` state.
+- [`fia-analyzer`](type-safety.md) checks the content and the fallback, and takes them for two states of the page that are never there together. What has to be there always, such as a label or the button in a clickable card, may be in the content, but then the fallback needs its own.
 
 ## Portal
 
@@ -1701,9 +1702,9 @@ function Counter(props: { onChange?: (n: number) => void }) {
     props.onChange?.(n);
   };
   return div({ class: "counter" }, () => {
-    button("−", () => set(count.value - 1));
+    button("−", { ariaLabel: "One less", onclick: () => set(count.value - 1) });
     span(count);
-    button("+", () => set(count.value + 1));
+    button("+", { ariaLabel: "One more", onclick: () => set(count.value + 1) });
   });
 }
 ```
@@ -1798,6 +1799,7 @@ Fia checks accessibility at every stage: the types reject inaccessible markup as
 | Writing code | The types | Images without `alt`, frames without a title, pages without a language, roles and ARIA props an element can't have, invalid ARIA values, roles missing a required name or state |
 | Writing code | [`fia-analyzer`](type-safety.md#names) | Buttons, links, fields, headings and dialogs that aren't sure to have a name, through your components |
 | Developing | `enableDiagnostics()` from `fia/dev` | Every rule below, live in the console, after each DOM change |
+| Building | [`fia build`](dev-and-build.md#fia-build) | Most rules below, on the prerendered page: the build stops |
 | Testing | `expectAccessible()` from `fia/testing` | Every rule below, as a failing test |
 | Anywhere | `audit()` from `fia/a11y` | Every rule below, as data |
 
@@ -1841,6 +1843,19 @@ button("Details", { role: "heading", ariaLevel: 2 });
 ## At compile time
 
 Types see one call at a time. Whether a field has a label often depends on the component around it, so [`fia-analyzer`](type-safety.md#names) works out what your components render and checks it there: names and labels, roles and what belongs in them, ids and what points at them, headings, tables, landmarks, the page itself, and whether everything [a mouse can do](type-safety.md#keyboard) works from the keyboard too. It rejects what it can't prove: a button whose only text may be empty, or is there only some of the time, is an error, and the message says which value to fix. Apps made with `bun create fia` run it in `bun run check`, and the [VS Code extension](type-safety.md#fia-check-editor) shows its errors as you type.
+
+It also checks what isn't written with Fia's functions:
+
+- **Markup in strings**, in `innerHTML` and `insertAdjacentHTML()`: templates, `rows.map(...).join("")`, and functions of your project that return markup. A problem is reported at the tag, inside the string.
+- **Elements made by hand**, with `document.createElement()`, `append()` and `setAttribute()`.
+- **The `index.html` your app is mounted into.** It is found by itself, next to the entry, above it, or in `public/`, and checked with the app inside, so `main` can be in either file. `<!-- @fia-allow W231: reason -->` on the line above allows a rule there.
+
+```ts
+const list = ul();
+list.innerHTML = `<li><button><svg viewBox="0 0 8 8"></svg></button></li>`; // ❌ W203: the button has no name
+```
+
+What it can't follow is markup from somewhere else, such as a Markdown renderer or a package's component. The audit covers those when they are on the page.
 
 ## While you develop
 
@@ -1922,9 +1937,9 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 
 | Code | Rule | WCAG | What it requires |
 |---|---|---|---|
-| [W201](../errors.md#w201) | `img-alt` | 1.1.1 A | Images, image buttons, image-map areas and `role="img"` have a text alternative; drawings have one or are hidden |
+| [W201](../errors.md#w201) | `img-alt` | 1.1.1 A | Images, image buttons, image-map areas, objects, embeds and `role="img"` have a text alternative; drawings have one or are hidden |
 | [W202](../errors.md#w202) | `alt-text-quality` | 1.1.1 A | Alt text isn't a file name or a placeholder word |
-| [W203](../errors.md#w203) | `button-name` | 4.1.2 A | Buttons have an accessible name |
+| [W203](../errors.md#w203) | `button-name` | 4.1.2 A | Buttons and `summary` have an accessible name |
 | [W204](../errors.md#w204) | `link-name` | 2.4.4 A | Links have an accessible name |
 | [W205](../errors.md#w205) | `form-label` | 3.3.2 A | Form fields have a label; a placeholder isn't one |
 | [W206](../errors.md#w206) | `frame-title` | 4.1.2 A | Frames have a title |
@@ -1934,11 +1949,11 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W210](../errors.md#w210) | `heading-order` | 1.3.1, best practice | Heading levels go down one at a time |
 | [W211](../errors.md#w211) | `empty-heading` | 2.4.6 AA | Headings have text |
 | [W212](../errors.md#w212) | `list-structure` | 1.3.1 A | Lists contain list items, and list items sit in lists |
-| [W213](../errors.md#w213) | `table-headers` | 1.3.1 A | Data tables have header cells with valid scope |
+| [W213](../errors.md#w213) | `table-headers` | 1.3.1 A | Data tables have header cells with text and a valid scope, and a `caption` for a title |
 | [W214](../errors.md#w214) | `duplicate-id` | 4.1.2 A | Ids are unique |
 | [W215](../errors.md#w215) | `aria-valid` | 4.1.2 A | Roles and ARIA attributes exist and have valid values |
 | [W216](../errors.md#w216) | `aria-required` | 4.1.2 A | Roles have the states they require |
-| [W217](../errors.md#w217) | `aria-idref` | 1.3.1 A | ARIA and `label for` references point at existing ids |
+| [W217](../errors.md#w217) | `aria-idref` | 1.3.1 A | ARIA, `label for` and `headers` references point at existing ids |
 | [W218](../errors.md#w218) | `aria-hidden-focus` | 4.1.2 A | Content hidden from screen readers can't take focus |
 | [W219](../errors.md#w219) | `keyboard-click` | 2.1.1 A | Anything with a click handler is a control, or contains one |
 | [W220](../errors.md#w220) | `tabindex-positive` | 2.4.3 A | No positive `tabindex` |
@@ -1957,15 +1972,23 @@ Each rule links to its entry on the [errors page](../errors.md#accessibility), w
 | [W233](../errors.md#w233) | `label-in-name` | 2.5.3 A | A control's accessible name contains its visible label |
 | [W234](../errors.md#w234) | `page-has-heading-one` | 1.3.1, best practice | The page has a level-1 heading |
 | [W235](../errors.md#w235) | `multiple-h1` | 1.3.1, best practice | The page has at most one level-1 heading |
-| [W236](../errors.md#w236) | `aria-allowed-role` | 4.1.2, best practice | Elements have a role they may have |
+| [W236](../errors.md#w236) | `aria-allowed-role` | 4.1.2, best practice | Elements have a role they may have, and one ARIA still has |
 | [W237](../errors.md#w237) | `aria-name-allowed` | 4.1.2 A | Only elements that can have a name are given one |
 | [W238](../errors.md#w238) | `aria-allowed-attr` | 4.1.2 A | ARIA attributes fit the element's role |
 | [W239](../errors.md#w239) | `aria-required-parent` | 1.3.1 A | Roles such as `tab` and `option` are inside the role they belong to |
 | [W240](../errors.md#w240) | `aria-required-children` | 1.3.1 A | Roles such as `tablist` and `menu` contain what they are made of |
 | [W241](../errors.md#w241) | `label-control` | 1.3.1 A | Labels label a control |
-| [W242](../errors.md#w242) | `link-href` | 4.1.2, best practice | Links go somewhere |
+| [W242](../errors.md#w242) | `link-href` | 4.1.2, best practice | Links go somewhere, a skip link too |
 | [W243](../errors.md#w243) | `landmark-unique` | 1.3.1, best practice | Landmarks of a kind have different names |
 | [W250](../errors.md#w250) | `landmark-content` | 1.3.1, best practice | Content is in a landmark |
+| [W251](../errors.md#w251) | `alt-repeats-text` | 1.1.1, best practice | Alt text doesn't repeat the text next to it |
+| [W252](../errors.md#w252) | `scroll-focus` | 2.1.1 A | A keyboard can scroll what scrolls |
+| [W254](../errors.md#w254) | `aria-conflict` | 4.1.2 A | ARIA doesn't contradict the element |
+| [W264](../errors.md#w264) | `password-manager` | 3.3.8 AA | Password managers can fill in passwords |
+| [W267](../errors.md#w267) | `field-contrast` | 1.4.11 AA | People can see where a field is |
+| [W268](../errors.md#w268) | `link-in-text` | 1.4.1 A | More than color tells links in text apart |
+| [W273](../errors.md#w273) | `visual-order` | 2.4.3 A | Tab follows the order people see |
+| [W275](../errors.md#w275) | `target-size` | 2.5.8 AA | What people press is large enough |
 
 These depend on what a handler does, which the rendered page doesn't show. `fia-analyzer` reads it from the source:
 
@@ -1976,6 +1999,30 @@ These depend on what a handler does, which the rendered page doesn't show. `fia-
 | [W246](../errors.md#w246) | 2.1.4 A | One-character shortcuts for the whole page can be turned off |
 | [W247](../errors.md#w247) | 2.5.7 AA | What dragging does, a button or key does too |
 | [W248](../errors.md#w248) | 2.1.1, best practice | Custom widgets have the keys their role promises |
+| [W253](../errors.md#w253) | 4.1.2 A | A control that turns something on and off says which it is |
+| [W254](../errors.md#w254) | 4.1.2 A | A control that says it is disabled doesn't act |
+| [W255](../errors.md#w255) | 2.4.3 A | A button that is gone once pressed hands focus on |
+| [W256](../errors.md#w256) | 2.4.3 A | Dialogs take focus and close on Escape |
+| [W257](../errors.md#w257) | 3.3.1 A | A field says when it is wrong, and points at its error |
+| [W258](../errors.md#w258) | 4.1.3 AA | Messages that come up are read out |
+| [W259](../errors.md#w259) | 2.1.2 A | Tab leaves every element |
+| [W260](../errors.md#w260) | 2.2.1 A | No timer leaves the page, or takes a control away |
+| [W261](../errors.md#w261) | 2.2.2 A | What moves by itself can be paused |
+| [W262](../errors.md#w262) | 2.5.1 A | What two fingers do, a button does too |
+| [W263](../errors.md#w263) | 3.2.1 and 3.2.2 A | Focus and changes don't leave the page |
+| [W264](../errors.md#w264) | 3.3.8 AA | Passwords can be pasted and filled in |
+| [W265](../errors.md#w265) | 1.4.13 AA | What shows on hover can be closed and pointed at |
+
+And these it reads from your CSS, in `style`, `style()` and the files your app imports. The page shows them only at some sizes or in some states:
+
+| Code | WCAG | What it requires |
+|---|---|---|
+| [W266](../errors.md#w266) | 2.1.1 A | What `:hover` shows, focus shows too |
+| [W269](../errors.md#w269) | 1.4.4 AA | Text grows when people zoom in |
+| [W270](../errors.md#w270) | 1.4.10 AA | Content fits a screen of 320 pixels |
+| [W271](../errors.md#w271) | 1.4.12 AA | Text isn't cut off when it takes more room |
+| [W272](../errors.md#w272) | 2.3.1 A | Nothing flashes more than three times a second |
+| [W274](../errors.md#w274) | 2.4.11 AA | Bars don't cover what has focus |
 
 It also reports the words a quick fix left for you to replace, which on the page look like any other text:
 
@@ -1983,20 +2030,39 @@ It also reports the words a quick fix left for you to replace, which on the page
 |---|---|---|
 | [W249](../errors.md#w249) | 2.4.6 AA, 1.1.1 A | Names, labels and headings are your words, not a quick fix's |
 
+Last, it [asks about](type-safety.md#review) what no tool can judge. These are questions for you, and never fail a build:
+
+| Code | WCAG | What it asks for |
+|---|---|---|
+| [W276](../errors.md#w276) | 2.4.4 A | Links say where they go |
+| [W277](../errors.md#w277) | 2.4.6 AA, 2.4.4 A | Controls that do different things have different names |
+| [W278](../errors.md#w278) | 2.4.6 AA | Names are words that say what a control does |
+| [W279](../errors.md#w279) | 3.1.2 AA | Words in another language say which |
+| [W280](../errors.md#w280) | 1.1.1 A | Alt text says what the image shows |
+| [W281](../errors.md#w281) | 1.1.1, 1.2.1 and 1.2.2 A | Drawings, sound and video have an alternative |
+| [W282](../errors.md#w282) | 1.3.1 A | What looks like a heading, list or paragraph is one |
+| [W283](../errors.md#w283) | 1.3.1 A | Choices say what they are for |
+| [W284](../errors.md#w284) | 3.3.2 and 2.5.3 A | A field and its label agree |
+| [W285](../errors.md#w285) | 1.3.5 AA | Browsers can fill in what they know about people |
+| [W286](../errors.md#w286) | 1.3.3 A | Instructions don't take seeing the page |
+| [W287](../errors.md#w287) | 2.4.3 A | Tab stops only where there is something to do |
+| [W288](../errors.md#w288) | 2.2.1 A | People have time to read messages |
+| [W289](../errors.md#w289) | 2.4.2 A | Titles tell pages apart |
+
 Content that is hidden (`hidden`, `display: none`, `aria-hidden="true"`, `inert`) is skipped wherever the rule allows. Fia registers every `on*` handler itself, so the audit knows which elements react to clicks (W219). A handler on a container that holds a real control is [event delegation](../errors.md#w219), and passes.
 
 ## What no tool can check {#by-hand}
 
 An automated audit catches the mistakes a machine can see. Many WCAG criteria need a person's judgement, and passing the audit is where testing starts, not where it ends. Before you ship, check by hand:
 
-- **Alt text is accurate.** The audit can tell that alt text exists, not that it describes the image.
+- **Alt text is accurate.** The audit can tell that alt text exists, not that it describes the image. `fia-analyzer` [asks](type-safety.md#review) when it has a reason to doubt it.
 - **Keyboard flow.** Tab through every screen: the order follows the reading order, focus is always visible, nothing traps it, and dialogs move focus in and give it back when they close.
 - **Screen reader.** Use the main tasks with VoiceOver, NVDA or TalkBack. Listen for changes that happen silently, and announce them with `role: "status"` or `ariaLive: "polite"`.
 - **Zoom and reflow.** At 200% zoom and at a 320px-wide viewport, nothing is cut off and nothing needs scrolling in two directions.
 - **Colour alone.** Errors, required fields and states are not shown by colour alone.
 - **Motion.** Animations respect `prefers-reduced-motion`.
 - **Errors and help.** Form errors say what is wrong and how to fix it, next to the field, and link to it with `ariaDescribedBy`.
-- **Contrast the audit can't measure**, such as text over images and gradients, and the contrast of icons, borders and focus rings against what's next to them (3:1, WCAG 1.4.11).
+- **Contrast the audit can't measure**, such as text over images and gradients, and the contrast of icons and focus rings against what's next to them (3:1, WCAG 1.4.11).
 
 ## Patterns
 
@@ -2043,7 +2109,7 @@ const count = $(Mut(0));
 
 div(() => {
   p($(() => `Count: ${count.value}`)); // the only thing that updates
-  button("+", () => count.value++);    // created once, never touched again
+  button("Add one", () => count.value++); // created once, never touched again
 });
 ```
 
@@ -2117,7 +2183,7 @@ Fia is designed so that the compiler catches UI mistakes: a typo in a prop, a wr
 Each element function knows its tag, so props are checked against that element's attributes and properties:
 
 ```ts
-input({ type: "email", ariaLabel: "Email", required: true, maxLength: 120 });
+input({ type: "email", ariaLabel: "Email", autocomplete: "email", required: true, maxLength: 120 });
 a({ href: "/docs", target: "_blank", rel: "noopener", textContent: "Docs" });
 
 img({ src: "/a.png", href: "/b" }); // ❌ img has no href
@@ -2393,19 +2459,33 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W123](../errors.md#w123) | `className.includes("main")`, which finds text and not a class |
 | [W124](../errors.md#w124) | `query()`, `queryAll()` or `closest()` for an element, id or class nothing in the project creates |
 | [W125](../errors.md#w125) | `querySelector()`, `getElementById()` and the DOM's other lookups, whose `null` is easy to miss |
-| [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button or drawing with no text alternative, or with a file name as one |
+| [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button, drawing, `object` or `embed` with no text alternative, or with a file name as one |
+| [W251](../errors.md#w251) | alt text that repeats the link, button or caption it is in |
 | [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as `"Say what it does"` |
-| [W203](../errors.md#w203), [W204](../errors.md#w204) | a button or link that has, or may have, no accessible name |
+| [W203](../errors.md#w203), [W204](../errors.md#w204) | a button, `summary` or link that has, or may have, no accessible name |
 | [W205](../errors.md#w205) | a form field that has, or may have, no label |
 | [W206](../errors.md#w206), [W211](../errors.md#w211), [W232](../errors.md#w232) | a frame, heading, dialog or custom widget that has, or may have, no name |
-| [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language |
+| [W207](../errors.md#w207)–[W209](../errors.md#w209), [W231](../errors.md#w231), [W234](../errors.md#w234) | a page without a title, `main` or `h1`, or a `lang` that isn't a language; for an app that calls `mount()`, its `index.html` |
+| [W215](../errors.md#w215), [W216](../errors.md#w216), [W220](../errors.md#w220), [W226](../errors.md#w226), [W229](../errors.md#w229) | in markup and elements made by hand, what the types reject in Fia's own: a role or ARIA attribute that doesn't exist, a role without its state, a positive `tabindex`, sound that starts by itself, `marquee` |
 | [W250](../errors.md#w250) | content of a page outside `main`, `header`, `nav`, `aside` and `footer` |
 | [W210](../errors.md#w210) | heading order (`h2`–`h6` before `h1`, or skipped levels like `h1` → `h3`), across nested elements, control flow, and imported helpers |
 | [W223](../errors.md#w223) | an interactive control nested inside `<a>` or `<button>`, directly or through helper functions |
-| [W213](../errors.md#w213), [W225](../errors.md#w225), [W227](../errors.md#w227), [W228](../errors.md#w228) | a table without headers, a video without captions, a page that can't be zoomed or refreshes itself |
+| [W213](../errors.md#w213), [W225](../errors.md#w225), [W227](../errors.md#w227), [W228](../errors.md#w228) | a table without headers or with an empty one, a video without captions, a page that can't be zoomed or refreshes itself |
 | [W214](../errors.md#w214), [W217](../errors.md#w217), [W241](../errors.md#w241) | an id used twice, a reference to an id nothing has, a label for nothing |
+| [W236](../errors.md#w236), [W242](../errors.md#w242) | a role the element can't have or ARIA has withdrawn, a link to nowhere or to an id nothing has |
 | [W218](../errors.md#w218) | a control that can take focus while hidden from screen readers |
-| [W222](../errors.md#w222), [W224](../errors.md#w224) | a style in the source that removes the focus outline, or makes text unreadable |
+| [W252](../errors.md#w252) | a box that scrolls and has nothing in it a keyboard can get to |
+| [W253](../errors.md#w253), [W254](../errors.md#w254) | a control that doesn't say whether it is on, or says it is disabled and still acts |
+| [W255](../errors.md#w255), [W256](../errors.md#w256) | a button that takes focus with it when it goes, a dialog that doesn't take focus or close on Escape |
+| [W257](../errors.md#w257), [W258](../errors.md#w258) | an error its field doesn't point at, a message no screen reader reads out |
+| [W259](../errors.md#w259), [W260](../errors.md#w260), [W261](../errors.md#w261) | Tab that doesn't leave an element, a timer that leaves the page or takes a control away, something that moves and can't be paused |
+| [W262](../errors.md#w262), [W263](../errors.md#w263) | a gesture for two fingers only, a field that leaves the page or sends the form on focus or change |
+| [W264](../errors.md#w264), [W265](../errors.md#w265) | a password that can't be pasted or filled in, something shown on hover that Escape doesn't close |
+| [W222](../errors.md#w222), [W224](../errors.md#w224) | CSS that removes the focus outline, or makes text unreadable |
+| [W266](../errors.md#w266), [W273](../errors.md#w273), [W274](../errors.md#w274) | content only `:hover` shows, controls shown in another order than Tab goes through them, a bar over what has focus |
+| [W267](../errors.md#w267), [W268](../errors.md#w268), [W275](../errors.md#w275) | a field whose edges can't be seen, a link in a text that only its color tells apart, something too small to press |
+| [W269](../errors.md#w269), [W270](../errors.md#w270), [W271](../errors.md#w271) | text that zooming doesn't make larger, a box wider than a small screen, text that is cut off |
+| [W272](../errors.md#w272) | an animation that flashes |
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
@@ -2423,7 +2503,7 @@ Fia validates HTML5 and SVG 2 structure at compile time without requiring explic
 
 - **Implicit `<head>` scopes (`W113`).** `title()`, `base()`, `meta()`, and `link()` are only valid inside `head(() => ...)` (microdata `itemProp` is allowed in `body()`), and `head()`, `body()`, and `html()` cannot be illegally nested. Extracted helper functions (e.g. `function seo() { title(...); }`) are inferred automatically via call-graph propagation, with no error on the helper itself.
 - **Parent–child, ancestor–descendant & namespace rules (`W114`, `W223`).** `fia-analyzer` enforces direct-child allowlists (`ul`/`ol`/`dl`/`table`/`tr`/`select`/`optgroup`/`picture`/`hgroup`/`head`/`svgFilter`/`svgClipPath`), orphan checks (`li`, `td`, `th`, `option`, `summary`, `legend`, `source`, `stop`, `feMergeNode`, …), phrasing-only and `<p>` auto-closing rules (including transparent `<a>`/`<ins>`/`<del>` pass-through), forbidden ancestors (`form`, `a`, `button`, headings, `label`, `header`/`footer`/`main`), nested interactive controls (`W223`), HTML↔SVG boundaries (`svg()` vs `svgForeignObject()`), and ordering/cardinality (`summary`, `legend`, `figcaption`, `source`/`img`, `caption`/`thead`/`tfoot`). Checks propagate through helper functions and reset cleanly at `Portal()`, `template()`, and `svgForeignObject()`.
-- **Project-wide heading order & single `<h1>` (`W210`, `W235`).** Tracks heading hierarchy across nested elements (`mount`, `body`, `main`, `div`, …), control flow (`Show`, `Match`, `Each`, `if/else`, `switch`, ternaries), static `role: "heading"` + `ariaLevel`, and imported helpers across files. Catches `h2`–`h6` before `h1`, skipped levels (`h1` → `h3`), and duplicate guaranteed `<h1>`s without flagging mutually exclusive branches.
+- **Project-wide heading order & single `<h1>` (`W210`, `W235`).** Tracks heading hierarchy across nested elements (`mount`, `body`, `main`, `div`, …), control flow (`Show`, `Match`, `Each`, `Catch`, `if/else`, `switch`, ternaries), static `role: "heading"` + `ariaLevel`, and imported helpers across files. Catches `h2`–`h6` before `h1`, skipped levels (`h1` → `h3`), and duplicate guaranteed `<h1>`s without flagging mutually exclusive branches.
 - **Strict element-level type locks.** `textarea`, `title`, `style`, and `script` reject child callbacks directly in `tsc`, `colgroup` rejects children when `span` is set, and `h1`–`h6` reject empty calls.
 
 Because invalid HTML is silently rewritten by the browser parser during SSR/prerendering, catching these at compile time prevents `W108` hydration mismatches, broken layouts, and inaccessible controls before the code runs.
@@ -2440,7 +2520,7 @@ ul({
     if (hit.ok) remove(hit.value.dataset["id"] ?? "");
   },
 }, () => {
-  Each(() => items, (id) => li(() => button("Delete", { "data-id": id })));
+  Each(() => items, (id) => li(() => button("Delete", { ariaLabel: `Delete ${id}`, "data-id": id })));
 });
 ```
 
@@ -2488,6 +2568,34 @@ button({ onclick: save }, (el) => iconFont(el));
 
 An `@fia-allow` with no reason, or with nothing left to allow, is an error itself ([W122](../errors.md#w122)). To adopt the rules step by step in an existing app, pass `accessibility: "proven"` to `check()`: it then reports only names that are certainly missing.
 
+### What only you can judge {#review}
+
+A tool can see that a link has text, and not whether "click here" helps anyone. With `"review": true` in [`fia-analyzer.json`](#fia-check-config), it also points at places where a person should look:
+
+| Code | Asks about |
+|---|---|
+| [W276](../errors.md#w276), [W277](../errors.md#w277), [W278](../errors.md#w278) | a link that says "click here", controls that all have the same name, a name that is only a symbol |
+| [W279](../errors.md#w279) | words in another language than the page |
+| [W280](../errors.md#w280), [W281](../errors.md#w281) | alt text that may not describe the image, a canvas, sound or video with no alternative |
+| [W282](../errors.md#w282), [W283](../errors.md#w283) | text that only looks like a heading or a list, choices with no question |
+| [W284](../errors.md#w284), [W285](../errors.md#w285) | a label and a field that disagree, a field that browsers could fill in |
+| [W286](../errors.md#w286), [W287](../errors.md#w287) | instructions that take seeing the page, a Tab stop at plain text |
+| [W288](../errors.md#w288), [W289](../errors.md#w289) | a message that is gone in seconds, a title any page could have |
+
+```text
+src/Files.ts:9:5 - review W277: [Fia W277] button() is called "Delete" for every item of a list, so by ear, or by voice, one can't be told from the next. ...
+```
+
+These are questions, never errors, so the check passes with them. Apps made with `bun create fia` have the setting on. To make one count, give its code a level in `rules`. If your own script calls `check()`, turn the option on and fail only on the rest:
+
+```ts
+const problems = await check({ api, SyntaxKind, project: "tsconfig.json", review: true });
+for (const problem of problems) console.error(formatProblem(problem, process.cwd()));
+if (problems.some((problem) => problem.review !== true)) process.exit(1);
+```
+
+When the answer is "it's fine", an `@fia-allow` comment with the reason settles the question for the next reader too.
+
 ### Roles, ids and pages {#structure}
 
 The same strictness holds for structure. A `tab` must be in a `tablist`, a `listbox` must have options, an ARIA attribute must fit its element's role, and everything `ariaControls`, `ariaDescribedBy` or `htmlFor` points at must exist. The rules come from [WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/) and [ARIA in HTML](https://www.w3.org/TR/html-aria/). Ids are compared by what they are made of, so tabs and their panels may come from two lists:
@@ -2522,7 +2630,7 @@ The same analysis finds actions that need a hover ([W244](../errors.md#w244)), a
 
 ### Colours and focus {#colours}
 
-Colours and focus outlines mostly live in CSS files, which the check doesn't read. There it reports only what the source itself proves wrong, and the [audit](accessibility.md) checks the rest in the rendered page.
+Colours, sizes and focus outlines mostly live in CSS. The check reads your `style` props, your `style()` rules, and the CSS files your app imports (`import "./style.css"`) or links to with a relative path, when your own script gives `check()` a `readFile`: the command always does. It works out what applies to each element: which rule wins, nesting, `@layer`, `@media`, custom properties and dark mode. An element with a class none of that CSS mentions, as with Tailwind, is left to the [audit](accessibility.md), which looks at the rendered page.
 
 ### Code that works but is slow {#fia-check-performance}
 
@@ -2565,7 +2673,7 @@ It ends with `0` when there are no errors, `1` when there are, and `2` when it c
 
 ### Settings {#fia-check-config}
 
-Without settings, every rule is an error. To change that, put a `fia-analyzer.json` next to your `tsconfig.json`. Its paths are relative to the folder it is in.
+Without settings, every rule is an error, and [questions](#review) aren't asked. To change that, put a `fia-analyzer.json` next to your `tsconfig.json`. Its paths are relative to the folder it is in.
 
 ```json
 {
@@ -2581,6 +2689,7 @@ Without settings, every rule is an error. To change that, put a `fia-analyzer.js
 | `projects` | `["tsconfig.json"]` | The projects to check |
 | `exclude` | `[]` | Files, folders and patterns to leave out. `*` stands for part of a name, `**` for any folders |
 | `accessibility` | `"strict"` | `"proven"` reports only the accessibility mistakes the source proves |
+| `review` | `false` | `true` also [asks about](#review) what only a person can judge. The questions are printed and never fail the check |
 | `strictErrors` | `true` | `false` allows `throw`, `try`/`catch` and the DOM's own lookups |
 | `pages` | `[]` | The HTML files your app is mounted into, so that `query()` may find their elements ([W124](../errors.md#w124)) |
 | `rules` | `{}` | `"error"`, `"warning"` or `"off"` for single codes. A warning is printed and doesn't fail the check |
@@ -2627,18 +2736,25 @@ The job needs the `security-events: write` permission. Run the command at the ro
 `checkProject()` gives you the problems themselves, for a tool the command doesn't cover:
 
 ```ts
+import { readFile } from "node:fs/promises";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { checkProject, formatProblem, formatSummary, type CheckCode } from "@fia/core/analyzer";
 
 const stale: CheckCode = "W104";
 const api = new API({ cwd: "." });
-const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json", exclude: (file) => file.includes("/legacy/") });
+const report = await checkProject({
+  api, SyntaxKind, project: "tsconfig.json",
+  exclude: (file) => file.includes("/legacy/"),
+  readFile: (file) => readFile(file, "utf8"), // the CSS files your app imports, and its index.html
+});
 await api.close();
 
 for (const problem of report.problems) if (problem.code === stale) console.error(formatProblem(problem));
 console.log(formatSummary(report));
 ```
+
+The command always reads those files. A script of your own that calls `checkProject()` without `readFile` keeps working, and doesn't check them until you add that line.
 
 ### What it didn't see {#fia-check-coverage}
 
@@ -2649,7 +2765,7 @@ fia-analyzer: no problems in 14 files
   not seen: the content of 2 calls the project's source doesn't show: Icon, Chart (first at src/App.ts:12:5)
 ```
 
-Lookups that only an HTML file, content set as `innerHTML` or a package could answer are listed too, as `not checked` ([W124](../errors.md#w124)). `report.lookups` has every one as a `CheckLookup`, and [`pages`](#fia-check-config) takes the HTML files your app is mounted into, so those are checked as well.
+Lookups that only an HTML file, content set as `innerHTML` or a package could answer are listed too, as `not checked` ([W124](../errors.md#w124)). `report.lookups` has every one as a `CheckLookup`, and [`pages`](#fia-check-config) takes the HTML files your app is mounted into, so those are checked as well. An element of an `index.html` the check finds by itself counts as created. A lookup that isn't answered there stays listed until you set `pages`, as only you know whether there are other pages.
 
 A call is listed when it may render something and its source isn't in the project, such as a component from a package, or when the components around it nest more than about sixty deep or render many thousands of elements. A mistake behind such a call isn't reported, so check that part in the running page with the [accessibility audit](accessibility.md). `report.unfollowed` has every one, with its place. `check()` returns the problems alone.
 
@@ -2661,7 +2777,7 @@ Fia doesn't depend on TypeScript: you pass in the compiler's API, which your pro
 
 ### In your editor {#fia-check-editor}
 
-The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information; settings change each. The project's [`fia-analyzer.json`](#fia-check-config) applies here too, so what is off for the command is off in the editor. Problems the baseline knows still show, since the file you have open is a good place to fix them.
+The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-fia) shows the same problems as you type. Each one is underlined on the exact code, with the fix in the hover and the code linking to its errors-page entry. Accessibility problems are errors, mistakes are warnings and slow spots are information, and so are [questions for you](#review); settings change each, and `fia.check.review` turns the questions off. The project's [`fia-analyzer.json`](#fia-check-config) applies here too, so what is off for the command is off in the editor. Problems the baseline knows still show, since the file you have open is a good place to fix them.
 
 - **Copy the answer**: the hover of a problem shows your own line with the fix in it, and the example from the code's entry on the [errors page](../errors.md), each with a **Copy** link.
 - **Quick fixes** write the change for you: pass the signal instead of its value, put an `li()` in a `ul()`, remove a listener with its component, move focus between tabs with the arrow keys. Where a fix needs your words, such as alt text, it puts the cursor on them, and the words it wrote are an error ([W249](../errors.md#w249)) until you replace them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
@@ -2703,7 +2819,7 @@ A Fia app needs no HTML file. `html()`, `head()` and `body()` at the top level o
 import { body, h1, head, html, main, title } from "fia";
 
 html({ lang: "en" }, () => {
-  head(() => title("My app"));
+  head(() => title("Hello | Acme"));
   body(() => main(() => h1("Hello, Fia!")));
 });
 ```
@@ -2757,11 +2873,14 @@ Hot reload needs a file watcher from the system. When none is left (Bun reports 
 bun run build                  # into dist/
 bun run build --outdir public
 bun run build --no-prerender
+bun run build --no-audit
 ```
 
 The build runs `main.ts` once in happy-dom, as [server rendering](server-rendering.md) does, and writes what `html()`, `head()` and `body()` rendered into `dist/index.html`: the language, the title and metadata that search engines and link previews read, and the content, there before any script loads. Then Bun bundles and minifies the script, CSS and assets next to it.
 
 While it prerenders, event handlers aren't registered and `onMount` callbacks don't run, and `resource` data is awaited (up to `timeout`, 10 seconds by default). Code that needs a real browser, like layout reads, belongs in `onMount`; if `main.ts` throws while prerendering, the build stops with [E106](../errors.md#e106).
+
+The build then checks the prerendered page with the [accessibility audit](accessibility.md#the-rules), and stops with [E107](../errors.md#e107) and the list of problems when it finds any. The rules about colors, focus styles, sizes and the order on the screen need a real browser, so they don't run here. `--no-audit` skips the check.
 
 In the browser, `main.ts` runs again and takes over: `head()` replaces the tags the build wrote (it marks them `data-fia-head`), and `body()` [hydrates](server-rendering.md#on-the-client) the prerendered content (the build marks the body `data-fia-hydrate`). It keeps the page's nodes and attaches handlers and bindings to them, and text typed into a field before the script loaded stays. Where `main.ts` renders something else in the browser, the rest of that element is rendered fresh, with a [W108](../errors.md#w108) warning. With `--no-prerender` the page starts empty, and `body()` renders it.
 
@@ -2786,7 +2905,7 @@ if (built.ok) {
 ```
 
 - `DevOptions`: `bun`, `cwd`, and optionally `entry`, `port`, `hmr`, and `warn` to print [W002](../errors.md#w002) somewhere other than `console.warn`. `dev` returns a `Result<DevServer, FiaError<"E105">>` whose `DevServer` holds `url`, `hmr` (whether hot reload is on) and `stop()`.
-- `BuildOptions`: `bun`, `cwd`, `dom`, and optionally `entry`, `outdir`, `prerender`, `url` (what `location` says while prerendering) and `timeout`. `build` returns a `Result<BuildResult, FiaError<"E105" | "E106">>`, where `BuildResult` holds `success`, the `files` written, and the bundler's `logs`. A failed bundle doesn't throw; check `success`.
+- `BuildOptions`: `bun`, `cwd`, `dom`, and optionally `entry`, `outdir`, `prerender`, `audit` (`false`, or the [options](accessibility.md#running-the-audit-yourself) of the audit, such as `{ disable: ["W231"] }`), `url` (what `location` says while prerendering) and `timeout`. `build` returns a `Result<BuildResult, FiaError<"E105" | "E106" | "E107">>`, where `BuildResult` holds `success`, the `files` written, and the bundler's `logs`. A failed bundle doesn't throw; check `success`.
 - `RunOptions`: those of `build`, plus `argv`, and `log` and `error` to print somewhere other than the console.
 
 With no entry file, `dev` and `build` return an [E105](../errors.md#e105) `Result` and `run` prints it and returns `1`.
@@ -2912,7 +3031,7 @@ function Counter() {
   const count = $(Mut(0));
   return div(() => {
     span({ class: "count", textContent: count });
-    button("+", () => count.value++);
+    button("Add one", () => count.value++);
   });
 }
 
@@ -3017,7 +3136,7 @@ Two development-only entry points help you see what the reactive runtime is doin
 
 `enableDiagnostics()` warns, once per call site and with a stack, when an effect has no owner (W101), a computed writes state (W102), an element has no parent (W103), a writable signal is read once while rendering (W104), a deprecated call shape is used (W105), an effect writes a signal it read (W106), or `Show`/`Each`/`Match` is given something that never changes (W107). The [errors page](../errors.md#dev-diagnostics) explains each warning and its fix.
 
-It also audits the page for accessibility after every DOM change and warns about each problem once per element (W201–W233), against WCAG 2.2 AA. Pass `a11y: false` to turn that off, or audit options such as `{ a11y: { level: "AAA" } }`. See [Accessibility](accessibility.md#while-you-develop).
+It also audits the page for accessibility after every DOM change and warns about each problem once per element (the [W2xx codes](accessibility.md#the-rules)), against WCAG 2.2 AA. Pass `a11y: false` to turn that off, or audit options such as `{ a11y: { level: "AAA" } }`. See [Accessibility](accessibility.md#while-you-develop).
 
 ```ts
 import { enableDiagnostics } from "fia/dev";
@@ -3381,7 +3500,39 @@ is the click handler — use `button(props, () => ...)` for child elements.
   them (`W238`), `ariaLabel` only on elements that can be named, so not a plain
   `div` or `span` (`W237`), and every id you point at exists (`W217`) and is
   unique, also in lists (`W214`). Links go somewhere: no `href: "#"` (`W242`).
-- A page has one `main`, one `h1` and a `title` (`W231`, `W234`, `W209`), and its content is in `main`, `header`, `nav`, `aside` or `footer` (`W250`). Use `role: "status"` for live updates.
+- A page has one `main`, one `h1` and a `title` (`W231`, `W234`, `W209`), and its content is in `main`, `header`, `nav`, `aside` or `footer` (`W250`).
+- Build elements with Fia, not with `innerHTML` or `document.createElement()`:
+  `fia-analyzer` holds markup in strings to the same rules, and the types can't
+  help there. An app that calls `mount()` needs `lang`, a `<title>` and a `main`
+  in its `index.html` or its components. `fia build` stops at accessibility
+  problems in the page it prerenders (`E107`): fix them.
+- Tell screen readers what a click changes. A button that shows and hides
+  something has `ariaExpanded: open` and an on/off setting `ariaPressed`
+  (`W253`). Use `dialog()` with `showModal()` (`W256`). When a pressed button
+  goes away, focus what replaces it (`W255`). A wrong field has `ariaInvalid`,
+  and `ariaDescribedBy` pointing at its error (`W257`). Put messages in a
+  `role: "status"` (or `"alert"`) element that is always rendered, with the
+  `Show` inside it (`W258`).
+- Leave people their time and their keys. Never stop Tab without a way out
+  (`W259`), leave the page or take away a control on a timer (`W260`), or move
+  things nobody can pause (`W261`). Navigate or send a form from a button, not
+  from `onfocus` or `onchange` (`W263`). A pinch has buttons too (`W262`).
+  Passwords can be pasted and have `autocomplete: "current-password"` or
+  `"new-password"` (`W264`). Escape closes what hovering shows (`W265`).
+- Let everyone see and reach it. Text has a contrast of 4.5:1, in dark mode too
+  (`W224`), and the edges of a field 3:1 (`W267`). Keep the focus outline
+  (`W222`) and the underline of links in text (`W268`). What `:hover` shows,
+  `:focus-within` shows too (`W266`). Anything to press is 24 by 24 pixels or
+  more (`W275`). Size text in `rem`, not `vw` alone (`W269`), and boxes with
+  `max-width` and `min-height`, not fixed sizes (`W270`, `W271`). Don't reorder
+  controls with `row-reverse` or `order` (`W273`). With a sticky header, set
+  `scroll-padding-top` (`W274`). Nothing flashes (`W272`).
+- `review` lines from `fia-analyzer` are questions, not errors: read each one and
+  improve the code when it is right. Links say where they go, not "click here"
+  (`W276`); a button in a list names its item: ``ariaLabel: `Delete ${file.name}` ``
+  (`W277`); no name is only a symbol (`W278`); text in another language has `lang`
+  (`W279`); radio buttons are in a `fieldset` with a `legend` (`W283`); fields
+  about the user have `autocomplete` (`W285`); the `title` names the page (`W289`).
 - Keep headings non-empty and in order (`h1` → `h2` → `h3`; never jump from `h1` to `h3` or place `h2` before `h1`, `W210`; one `h1` per page, `W234`).
 - Match visible text and `ariaLabel` / `aria-label`: when an element has visible
   text, its accessible name must contain that text (`W233`, Label in Name).
@@ -3518,9 +3669,9 @@ Small, complete patterns. Each one type-checks against the current version of Fi
 const count = $(Mut(0));
 
 div(() => {
-  button("−", () => count.value--);
+  button("−", { ariaLabel: "One less", onclick: () => count.value-- });
   span(count);
-  button("+", () => count.value++);
+  button("+", { ariaLabel: "One more", onclick: () => count.value++ });
 });
 ```
 
@@ -3555,6 +3706,7 @@ const active = $(Mut(false));
 button({
   textContent: "Toggle",
   class: { btn: true, active },
+  ariaPressed: active,
   onclick: () => (active.value = !active.value),
 });
 ```
@@ -3574,9 +3726,9 @@ form(
   },
   () => {
     label("Email", { htmlFor: "email" });
-    input({ id: "email", type: "email", value: $(() => form$.email), oninput: (e) => (form$.email = e.currentTarget.value) });
+    input({ id: "email", type: "email", autocomplete: "email", value: $(() => form$.email), oninput: (e) => (form$.email = e.currentTarget.value) });
     label("Password", { htmlFor: "password" });
-    input({ id: "password", type: "password", value: $(() => form$.password), oninput: (e) => (form$.password = e.currentTarget.value) });
+    input({ id: "password", type: "password", autocomplete: "current-password", value: $(() => form$.password), oninput: (e) => (form$.password = e.currentTarget.value) });
     button({ type: "submit", textContent: "Sign in", disabled: $(() => !valid.value) });
   },
 );
@@ -4014,18 +4166,19 @@ Exported from `fia/server` · [Source](https://github.com/o-sofos/fia/blob/main/
 ### `build` {#build}
 
 ```ts
-async function build(options: BuildOptions): Promise<Result<BuildResult, FiaError<"E105" | "E106">>>;
+async function build(options: BuildOptions): Promise<Result<BuildResult, FiaError<"E105" | "E106" | "E107">>>;
 ```
 
 Build the app for production into `dist/`: prerender the page by running
 the entry once in `dom` (so the HTML has its title, metadata and content
-before any script runs), then bundle and minify it with Bun.
+before any script runs), check that page with the accessibility audit, then
+bundle and minify it with Bun.
 
 **Parameters**
 
 - `options`: `Bun`, the project folder, the DOM to prerender in, and optionally the entry and output folder
 
-**Returns** A Result of the build output, or `E105` / `E106`
+**Returns** A Result of the build output, or `E105` (no entry), `E106` (the entry threw) or `E107` (the page has accessibility problems)
 
 ```ts
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -4043,7 +4196,7 @@ const built = await build({ bun: Bun, cwd: process.cwd(), prerender: false, outd
 if (built.ok) for (const file of built.value.files) console.log(file.path, file.size);
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L362)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L394)
 
 
 ### `dev` {#dev}
@@ -4078,7 +4231,7 @@ if (!started.ok) console.error(started.error.message);
 else started.value.stop(); // stops serving when the script is done
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L288)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L319)
 
 
 ### `run` {#run}
@@ -4111,7 +4264,7 @@ import { run } from "@fia/core/build";
 process.exitCode = await run({ bun: Bun, cwd: process.cwd(), argv: ["build", "--no-prerender"] });
 ```
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L414)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L447)
 
 
 ## Reactivity {#reactivity}
@@ -5173,7 +5326,7 @@ import { A11Y_RULES } from "fia/a11y";
 const titles = A11Y_RULES.map((r) => `${r.code}: ${r.title}`);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1283)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1429)
 
 
 ### `accessibleName` {#accessibleName}
@@ -5205,7 +5358,7 @@ const logo = img({ src: "/logo.svg", alt: "Fia logo" });
 accessibleName(logo); // "Fia logo"
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L497)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L501)
 
 
 ### `andThen` {#andThen}
@@ -5269,7 +5422,7 @@ function fixSafely(source: string, problems: readonly CheckProblem[]): string {
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L860)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L945)
 
 
 ### `audit` {#audit}
@@ -5311,7 +5464,7 @@ const report = audit(document, { level: "AAA", disable: ["color-contrast"] });
 console.log(`${report.length} problems`);
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1333)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L1479)
 
 
 ### `check` {#check}
@@ -5391,19 +5544,62 @@ run time. The accessibility rules ask for proof instead, unless
   (`ariaLabel: user.nickname ?? ""`). What a component
   leaves to its caller is reported at the call that doesn't settle it.
 - **W233**: an accessible name that leaves out the visible text.
+- **W251**: alt text that repeats the text next to the image.
 - **W213**, **W214**, **W217**, **W218**, **W225** and **W236** to **W243**:
   roles, ARIA attributes, ids, tables, media, links and landmarks.
+- **W252**: a box that scrolls, with nothing in it a keyboard can get to.
+- **W253**: a control that turns something on and off and doesn't say which it is.
+- **W254**: ARIA that says the opposite of what the element is or does.
+- **W255**: a control that is gone once it is pressed, and focus with it.
+- **W256**: a dialog that opens without taking focus, or that Escape doesn't close.
+- **W257**: a field and its error that don't point at each other.
+- **W258**: a message that comes up and no screen reader reads out.
+- **W259**: a handler that keeps Tab from leaving an element.
+- **W260**: a timer that leaves the page, or takes a control away.
+- **W261**: something that moves or changes by itself, and can't be paused.
+- **W262**: a gesture that takes two fingers, with nothing else that does it.
+- **W263**: a field that leaves the page or sends the form on focus or change.
+- **W264**: a password that can't be pasted or filled in.
+- **W265**: something shown on hover that Escape doesn't close, or that
+  goes away when the pointer moves onto it.
+- **W266**: content only `:hover` shows.
+- **W267**: a field whose edges can't be seen.
+- **W268**: a link in a line of text that only its color tells apart.
+- **W269**: text sized by the window alone, which zooming doesn't make larger.
+- **W270**: a box wider than a small screen.
+- **W271**: a height that cuts off text when it takes more room.
+- **W272**: an animation that flashes more than three times a second.
+- **W273**: controls that show in another order than Tab goes through them.
+- **W274**: a bar that stays on the screen, over what has focus.
+- **W275**: something to press that is smaller than 24 by 24 pixels.
 - **W207** to **W209**, **W227**, **W228**, **W231** and **W234**: the page's
-  language, title, zoom, `main` and `h1`.
+  language, title, zoom, `main` and `h1`. For an app that calls `mount()`,
+  `readFile` reads its `index.html`, which is checked with the app in it.
+- **W215**, **W216**, **W220**, **W226** and **W229**: in strings of HTML and
+  elements made with `document.createElement()`, what the types reject in
+  Fia's own: roles and ARIA attributes that don't exist, a role without its
+  state, a positive `tabindex`, sound that starts by itself, `marquee`.
 - **W250**: content of a page that is certainly outside every landmark.
 - **W219**, **W221** and **W244** to **W248**: what a mouse can do and a
   keyboard can't, from running each handler for every element its event can
   start on: event delegation passes.
-- **W222** and **W224**: a focus outline or a contrast that a style in the
-  source certainly breaks.
+- **W222** and **W224**: a focus outline or a contrast that CSS breaks: in
+  a `style`, a `style()`, or a CSS file the project imports, which
+  `readFile` reads.
 - **W249**: words a quick fix wrote for you to replace, still there.
 - **W122**: a `// @fia-allow W203: reason` comment, which allows one
   accessibility rule on the next line, without a reason or a problem.
+
+With `review: true` it also asks about what only a person can judge, marked
+{@link CheckProblem.review}: a link that says only "click here" (**W276**),
+controls with the same name (**W277**), a name that is only a symbol
+(**W278**), words in another language (**W279**), alt text (**W280**), a
+canvas, sound or video with no alternative (**W281**), text that only looks
+like a heading or a list (**W282**), choices with no question (**W283**), a
+field and a label that disagree (**W284**), a field browsers could fill in
+(**W285**), instructions by color or place (**W286**), a Tab stop at plain
+text (**W287**), a message gone in seconds (**W288**), and a title any page
+could have (**W289**).
 
 **Parameters**
 
@@ -5434,7 +5630,7 @@ await api.close();
 console.log(`${proven.length} problems the source proves`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L486)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L557)
 
 
 ### `CheckCache` {#CheckCache}
@@ -5447,6 +5643,8 @@ class CheckCache {
   /** The text of every file of the project itself. */
   private texts = new Map<string, string>();
   private names = "";
+  /** @internal The CSS files, as they were last read. */
+  readonly sheets: SheetCache = new Map();
 
   /** @internal The facts that still hold, after dropping those of files that changed or import one that did. */
   async refresh(project: TsProject, K: TsSyntaxKind, fileNames: readonly string[]): Promise<ReadonlyMap<string, ReadFile>> {
@@ -5476,8 +5674,6 @@ class CheckCache {
       else moved.set(fileName, keys);
     }
     if (!all && moved.size > 0) {
-      for (const [name, { read, text }] of [...this.entries]) {
-        const now = relocate(read, moved);
   // … see source
     return new Map([...this.entries].map(([name, { read }]) => [name, read]));
 ```
@@ -5510,7 +5706,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/cache.ts#L70)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/cache.ts#L71)
 
 
 ### `checkFile` {#checkFile}
@@ -5564,7 +5760,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L639)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L722)
 
 
 ### `checkProject` {#checkProject}
@@ -5612,7 +5808,7 @@ await api.close();
 for (const { selector, why } of report.lookups) console.log(`not checked: ${selector} (${why})`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L529)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L600)
 
 
 ### `closest` {#closest}
@@ -5693,7 +5889,7 @@ const brand = contrastRatio("#0b5cad", "#f4f4f4");
 if (brand !== undefined && brand >= 4.5) console.log("body text passes AA");
 ```
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L527)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L531)
 
 
 ### `err` {#err}
@@ -5772,13 +5968,13 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L707)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L790)
 
 
 ### `formatProblem` {#formatProblem}
 
 ```ts
-function formatProblem(problem: CheckProblem, cwd?: string, level: "error" | "warning" = "error"): string;
+function formatProblem(problem: CheckProblem, cwd?: string, level: "error" | "warning" | "review" = problem.review === true ? "review" : "error"): string;
 ```
 
 Format a problem the way compilers do, `file:line:column - error W104: message`,
@@ -5822,7 +6018,7 @@ console.error(formatProblem(problem, "/project"));
 //   fix: Pass the signal itself: count
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L762)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L845)
 
 
 ### `formatSummary` {#formatSummary}
@@ -5832,7 +6028,8 @@ function formatSummary(report: CheckReport, cwd?: string): string;
 ```
 
 Say how much a check covered, in a line for people to read after the
-problems: how many files, how many problems, and what it couldn't follow.
+problems: how many files, how many problems, how many questions to review,
+and what it couldn't follow.
 
 **Parameters**
 
@@ -5861,7 +6058,7 @@ const report = { problems: [], files: ["/project/src/App.ts"], unfollowed: [], l
 console.log(formatSummary(report, "/project")); // fia-analyzer: no problems in 1 file
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L802)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L886)
 
 
 ### `isErr` {#isErr}
@@ -6798,7 +6995,7 @@ interface DiagnosticsOptions {
    */
   untrackedReads?: boolean;
   /**
-   * Audit the page for accessibility problems (W201–W233) after each render
+   * Audit the page for accessibility problems (W2xx) after each render
    * and DOM change, against WCAG 2.2 AA. Default `true`. Pass audit options
    * to change the level or skip rules: `{ a11y: { level: "AAA" } }`, or
    * `false` to turn it off.
@@ -6843,7 +7040,7 @@ Turn on dev-mode warnings (`[Fia W1xx]`) for common mistakes:
 - **W112**: a `<button>` has no behavior on itself or its wrapping context
   (no handler, no associated form for `submit`/`reset`, not `disabled`, no
   `popovertarget`/`commandfor`).
-- **W201–W233**: accessibility problems in the rendered page, checked against
+- **W2xx**: accessibility problems in the rendered page, checked against
   WCAG 2.2 AA after every DOM change (see `audit` in `fia/a11y`). Each is
   reported once per element, with the element as the diagnostic's `subject`.
 
@@ -7062,7 +7259,7 @@ interface A11yRule {
 
 What an audit rule checks.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L60)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L64)
 
 
 ### `A11yViolation` {#A11yViolation}
@@ -7086,7 +7283,7 @@ interface A11yViolation {
 
 One accessibility problem found by {@link audit}.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L74)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L78)
 
 
 ### `AnchorElementFactory` {#AnchorElementFactory}
@@ -7165,7 +7362,7 @@ interface AuditOptions {
 
 Options for {@link audit}.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L90)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L94)
 
 
 ### `BaseElementFactory` {#BaseElementFactory}
@@ -7229,6 +7426,14 @@ interface BuildOptions {
   readonly outdir?: string;
   /** Run `main.ts` once at build time and put its head and body in the HTML. Default true when `dom` is given. */
   readonly prerender?: boolean;
+  /**
+   * Check the prerendered page with the accessibility audit (`fia/a11y`),
+   * and stop with `E107` when it finds something. Default true. Pass the
+   * audit's options to change what it checks (`{ disable: ["W231"] }`), or
+   * `false` to skip it. The rules about colors, focus styles, sizes and
+   * order on the screen need a real browser, so they don't run here.
+   */
+  readonly audit?: boolean | AuditOptions;
   /** The page's URL while prerendering (what `location` says). Default `http://localhost/`. */
   readonly url?: string;
   /** Give up waiting for `resource` data while prerendering after this many milliseconds. Default 10000. */
@@ -7238,7 +7443,7 @@ interface BuildOptions {
 
 Options for {@link build}.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L83)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L85)
 
 
 ### `BuildResult` {#BuildResult}
@@ -7256,7 +7461,7 @@ interface BuildResult {
 
 What {@link build} produced.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L103)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L113)
 
 
 ### `BuildRuntime` {#BuildRuntime}
@@ -7285,7 +7490,7 @@ interface BuildRuntime {
 The part of the `Bun` global the dev server and build use. Typed
 structurally so Fia needs no Bun types: pass `Bun` itself.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L27)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L29)
 
 
 ### `ByVariant` {#ByVariant}
@@ -7310,11 +7515,16 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 
 ```ts
 type CheckCode =
-  | "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119"
-  | "W120" | "W121" | "W122" | "W123" | "W124" | "W125"
-  | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209" | "W210" | "W211" | "W213" | "W214" | "W217" | "W218" | "W219"
-  | "W221" | "W222" | "W223" | "W224" | "W225" | "W227" | "W228" | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239"
-  | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249" | "W250"
+  | "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W123" | "W124" | "W125"
+  | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209"
+  | "W210" | "W211" | "W213" | "W214" | "W215" | "W216" | "W217" | "W218" | "W219"
+  | "W220" | "W221" | "W222" | "W223" | "W224" | "W225" | "W226" | "W227" | "W228" | "W229"
+  | "W230" | "W231" | "W232" | "W233" | "W234" | "W235" | "W236" | "W237" | "W238" | "W239"
+  | "W240" | "W241" | "W242" | "W243" | "W244" | "W245" | "W246" | "W247" | "W248" | "W249"
+  | "W250" | "W251" | "W252" | "W253" | "W254" | "W255" | "W256" | "W257" | "W258" | "W259"
+  | "W260" | "W261" | "W262" | "W263" | "W264" | "W265" | "W266" | "W267" | "W268" | "W269"
+  | "W270" | "W271" | "W272" | "W273" | "W274" | "W275" | "W276" | "W277" | "W278" | "W279"
+  | "W280" | "W281" | "W282" | "W283" | "W284" | "W285" | "W286" | "W287" | "W288" | "W289"
   | "P301" | "P302";
 ```
 
@@ -7394,6 +7604,14 @@ interface CheckFileOptions {
   /** What to keep from one check to the next, so that a check after a keystroke is fast. */
   readonly cache?: CheckCache;
   /**
+   * Reads a text file by its absolute path, for the CSS files the project
+   * imports or links to and the `index.html` its app is mounted into:
+   * `(file) => readFile(file, "utf8")`. It rejects for a file that isn't
+   * there. Without it, the check knows only the CSS in `style` and `style()`
+   * and no HTML file, and leaves out what those could change.
+   */
+  readonly readFile?: (fileName: string) => Promise<string>;
+  /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
    * and `try`/`catch` statements (W111), and the DOM's own lookups (W125).
    * Default `true`; set to `false` to opt out.
@@ -7403,12 +7621,14 @@ interface CheckFileOptions {
   readonly pages?: readonly string[];
   /** As in {@link CheckOptions.accessibility}. */
   readonly accessibility?: "strict" | "proven";
+  /** As in {@link CheckOptions.review}. */
+  readonly review?: boolean;
 }
 ```
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L570)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L643)
 
 
 ### `CheckFix` {#CheckFix}
@@ -7451,7 +7671,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L653)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L736)
 
 
 ### `CheckLookup` {#CheckLookup}
@@ -7480,7 +7700,7 @@ interface CheckLookup {
 
 A `query()`, `queryAll()` or `closest()` that {@link checkProject} couldn't check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L315)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L343)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -7501,6 +7721,14 @@ interface CheckOptions {
   /** Which of those files to leave out: `(file) => file.includes("/legacy/")`. */
   readonly exclude?: (fileName: string) => boolean;
   /**
+   * Reads a text file by its absolute path, for the CSS files the project
+   * imports or links to and the `index.html` its app is mounted into:
+   * `(file) => readFile(file, "utf8")`. It rejects for a file that isn't
+   * there. Without it, the check knows only the CSS in `style` and `style()`
+   * and no HTML file, and leaves out what those could change.
+   */
+  readonly readFile?: (fileName: string) => Promise<string>;
+  /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
    * and `try`/`catch` statements (W111) in app code. A `throw` the types
    * prove unreachable (`default: throw new Error(String(x))` with every case
@@ -7514,22 +7742,15 @@ interface CheckOptions {
    * The text of each HTML file the app is mounted into: `[await readFile("index.html", "utf8")]`.
    * A `query()` may find an element of it, so without them a lookup that
    * nothing in the source matches is listed as unchecked instead of reported
-   * (W124). An app whose page is `body()` needs none.
-   */
-  readonly pages?: readonly string[];
-  /**
-   * How sure an accessibility rule (`W2xx`) must be. `"strict"`, the default,
-   * also reports what the source leaves open, such as a label that may be
-   * `undefined`, so what passes is proven. `"proven"` reports only what the
-   * source shows to be wrong.
-   */
-  readonly accessibility?: "strict" | "proven";
+   * (W124). Pass them even when {@link CheckOptions.readFile} finds the
+   * `index.html`: this also says that there are no other pages. An app whose
+  // … see source
 }
 ```
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L219)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L223)
 
 
 ### `CheckProblem` {#CheckProblem}
@@ -7543,6 +7764,12 @@ interface CheckProblem {
    * mistake, reported only here.
    */
   readonly code: CheckCode;
+  /**
+   * It asks a person to look, rather than report a mistake: correct code may
+   * have it, so a build shouldn't fail on it. Only with
+   * {@link CheckOptions.review}.
+   */
+  readonly review?: true;
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -7564,7 +7791,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L260)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L282)
 
 
 ### `CheckRelated` {#CheckRelated}
@@ -7588,7 +7815,7 @@ interface CheckRelated {
 
 Code a {@link CheckProblem} is about, besides the place it is reported at.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L287)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L315)
 
 
 ### `CheckReport` {#CheckReport}
@@ -7608,7 +7835,7 @@ interface CheckReport {
 
 What {@link checkProject} found, and how much of the project it saw.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L303)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L331)
 
 
 ### `CheckUnfollowed` {#CheckUnfollowed}
@@ -7634,7 +7861,7 @@ interface CheckUnfollowed {
 
 A call {@link checkProject} couldn't follow to what it renders.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L336)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L364)
 
 
 ### `Child` {#Child}
@@ -7795,7 +8022,7 @@ interface DevOptions {
 
 Options for {@link dev}.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L64)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L66)
 
 
 ### `DevServer` {#DevServer}
@@ -7813,7 +8040,7 @@ interface DevServer {
 
 A running dev server.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L113)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L123)
 
 
 ### `DistributiveOmit` {#DistributiveOmit}
@@ -8127,7 +8354,7 @@ interface HtmlBundle {
 
 What importing an HTML file gives in Bun (`HTMLBundle`): a page `serve` can route to.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L47)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L49)
 
 
 ### `HtmlElementFactory` {#HtmlElementFactory}
@@ -8460,7 +8687,7 @@ interface PrerenderDom {
 A DOM to prerender in, installed as globals while `main.ts` runs once:
 `GlobalRegistrator` from `@happy-dom/global-registrator`.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L56)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L58)
 
 
 ### `QueryError` {#QueryError}
@@ -8627,7 +8854,7 @@ interface RunOptions extends BuildOptions {
 
 Options for {@link run}: those of {@link build} plus the command line.
 
-Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L123)
+Exported from `fia/build` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/build/build.ts#L133)
 
 
 ### `ScriptElementFactory` {#ScriptElementFactory}
@@ -9214,7 +9441,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L187)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L191)
 
 
 ### `TsApi70` {#TsApi70}
@@ -9228,7 +9455,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L175)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L179)
 
 
 ### `TsApi71` {#TsApi71}
@@ -9242,7 +9469,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L181)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L185)
 
 
 ### `TsChecker` {#TsChecker}
@@ -9266,7 +9493,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L138)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L142)
 
 
 ### `TsIntersectionType` {#TsIntersectionType}
@@ -9280,7 +9507,7 @@ interface TsIntersectionType extends TsType {
 
 An intersection type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L132)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L136)
 
 
 ### `TsNode` {#TsNode}
@@ -9304,7 +9531,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L58)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L62)
 
 
 ### `TsProject` {#TsProject}
@@ -9325,7 +9552,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L154)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L158)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -9341,7 +9568,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L167)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L171)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -9361,7 +9588,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L74)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L78)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -9379,7 +9606,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L86)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L90)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -9399,7 +9626,7 @@ type TsSyntaxKind = Readonly<
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
     | "FunctionDeclaration" | "MethodDeclaration" | "Constructor" | "GetAccessor" | "SetAccessor"
     | "PropertyDeclaration" | "EqualsToken" | "FirstCompoundAssignment" | "LastCompoundAssignment"
-    | "PlusPlusToken" | "MinusMinusToken" | "DeleteExpression" | "ElementAccessExpression" | "StringLiteral"
+    | "PlusPlusToken" | "MinusMinusToken" | "AsteriskToken" | "DeleteExpression" | "ElementAccessExpression" | "StringLiteral"
     | "ForStatement" | "ForInStatement" | "ForOfStatement" | "WhileStatement" | "DoStatement"
     | "VariableDeclaration" | "Parameter" | "BindingElement" | "Block" | "IfStatement"
     | "SwitchStatement" | "TryStatement" | "ConditionalExpression" | "BreakStatement"
@@ -9416,7 +9643,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L190)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L194)
 
 
 ### `TsType` {#TsType}
@@ -9454,7 +9681,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L96)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L100)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -9468,7 +9695,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L126)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L130)
 
 
 ### `TypedEvent` {#TypedEvent}
@@ -9536,7 +9763,7 @@ type WcagLevel = "A" | "AA" | "AAA";
 
 A WCAG conformance level.
 
-Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L57)
+Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L61)
 
 
 ### `WritableSignal` {#WritableSignal}
@@ -9617,6 +9844,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [E104](#e104) | Run time | Returned as a `Result` error when `{ window }` is omitted. Pass `{ window }` and the call is infallible. |
 | [E105](#e105) | Run time | Returned as a `Result` error because whether the entry file exists depends on the project's files. |
 | [E106](#e106) | Run time | Returned as a `Result` error because what the entry does outside the browser shows only when it runs. |
+| [E107](#e107) | Run time | Returned as a `Result` error for what `fia-analyzer` left out or was told to allow, and for values known only when the page renders. |
 | [W001](#w001) | Run time | Keys come from the list's data. |
 | [W002](#w002) | Run time | Whether the system has a file watcher left shows only when the dev server starts. |
 | [W101](#w101) | `fia-analyzer` | At the top level of a module, in a timer, promise, event or computed callback, and after an `await`, also through the functions called there. One whose dispose function is kept, or that code the source doesn't show creates, is reported by fia/dev. |
@@ -9644,40 +9872,40 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W123](#w123) | `fia-analyzer` | When the source fixes every class the element gets. `classList.contains()` with a class it never has is a compiler error. |
 | [W124](#w124) | `fia-analyzer` | When the source shows everything the project renders. A tag that doesn't exist (`"buton"`) and a broken selector are compiler errors. |
 | [W125](#w125) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`. |
-| [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. The audit reports images built by hand. |
+| [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. |
 | [W202](#w202) | `fia-analyzer` | For alt text written in the source. The audit reports the rest. |
 | [W203](#w203) | `fia-analyzer` | `button()` with no arguments is a compiler error. |
 | [W204](#w204) | `fia-analyzer` | `a()` and `a(href)` are compiler errors. |
 | [W205](#w205) | `fia-analyzer` | Follows ids and labels through components and lists. |
 | [W206](#w206) | `fia-analyzer` | `iframe` without `title` is a compiler error. |
-| [W207](#w207) | Compiler | `html()` requires `lang`, and a language written there is checked. The audit reports a page with its own HTML file. |
-| [W208](#w208) | Compiler | For a `lang` written in the source. The audit reports the rest. |
-| [W209](#w209) | `fia-analyzer` | When the source has a `head()`. The audit reports a page with its own HTML file. |
+| [W207](#w207) | Compiler | `html()` requires `lang`, and a language written there is checked. `fia-analyzer` reports an `index.html` without one. |
+| [W208](#w208) | Compiler | For a `lang` written in the source. `fia-analyzer` reports one in an `index.html`, and the audit the rest. |
+| [W209](#w209) | `fia-analyzer` | When the source has a `head()`, or an `index.html`. |
 | [W210](#w210) | `fia-analyzer` | In the headings one component renders, with the components it calls. The audit reports the whole page. |
 | [W211](#w211) | `fia-analyzer` | `h1()` to `h6()` with no arguments are compiler errors. |
 | [W212](#w212) | Audit | `fia-analyzer` reports the same mistakes as W114. |
 | [W213](#w213) | `fia-analyzer` | Including rows that components and lists render. |
 | [W214](#w214) | `fia-analyzer` | Including an id a list repeats. |
-| [W215](#w215) | Compiler | Values from outside the program are checked by the audit. |
-| [W216](#w216) | Compiler | When the role is written in the element's props. |
+| [W215](#w215) | Compiler | Values from outside the program are checked by the audit. `fia-analyzer` compares a value with its range, and checks markup and `setAttribute()`. |
+| [W216](#w216) | Compiler | When the role is written in the element's props. `fia-analyzer` checks markup and `setAttribute()`. |
 | [W217](#w217) | `fia-analyzer` | Follows ids through components, lists and portals. |
 | [W218](#w218) | `fia-analyzer` | Including a region that is hidden only at times. |
 | [W219](#w219) | `fia-analyzer` | Runs each handler for every element its event can start on. The audit reports elements built by hand. |
-| [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. |
+| [W220](#w220) | Compiler | `tabIndex` is `0` or `-1`. `fia-analyzer` checks markup and `setAttribute()`. |
 | [W221](#w221) | `fia-analyzer` | Through components and `aria-activedescendant`. |
-| [W222](#w222) | `fia-analyzer` | For a rule in `style()`. The audit reads CSS files. |
+| [W222](#w222) | `fia-analyzer` | For CSS in `style`, `style()` and the CSS files your app imports. |
 | [W223](#w223) | `fia-analyzer` | Including through components. |
-| [W224](#w224) | `fia-analyzer` | For colours in one element's `style`. The audit reads CSS files. |
+| [W224](#w224) | `fia-analyzer` | For colours in `style`, `style()` and the CSS files your app imports, in light and dark mode. |
 | [W225](#w225) | `fia-analyzer` |  |
-| [W226](#w226) | Compiler | `autoplay` requires `muted`. |
+| [W226](#w226) | Compiler | `autoplay` requires `muted`. `fia-analyzer` checks markup and elements made by hand. |
 | [W227](#w227) | `fia-analyzer` | The audit reports a page with its own HTML file. |
 | [W228](#w228) | `fia-analyzer` |  |
-| [W229](#w229) | Audit |  |
+| [W229](#w229) | `fia-analyzer` | Fia has no `marquee()` or `blink()`: it is about markup and elements made by hand. |
 | [W230](#w230) | Compiler | For a value written in the source. The audit reports the rest. |
-| [W231](#w231) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
+| [W231](#w231) | `fia-analyzer` | When the source has a `body()`, or an `index.html` it mounts the app into. |
 | [W232](#w232) | `fia-analyzer` | The types require a name on roles such as `dialog` and `listbox`. |
 | [W233](#w233) | `fia-analyzer` | When the source shows the name and the visible text. |
-| [W234](#w234) | `fia-analyzer` | When the source has a `body()`. The audit reports a page with its own HTML file. |
+| [W234](#w234) | `fia-analyzer` | When the source has a `body()`, or an `index.html` it mounts the app into. |
 | [W235](#w235) | `fia-analyzer` | When both headings are always on the page together. The audit reports the rest. |
 | [W236](#w236) | `fia-analyzer` | The types reject it first, where they know the element's props. |
 | [W237](#w237) | `fia-analyzer` | The types reject it first, where they know the element's props. |
@@ -9694,10 +9922,49 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W248](#w248) | `fia-analyzer` | For custom widgets. Native controls have their keys. |
 | [W249](#w249) | `fia-analyzer` | For the exact words Fia's quick fixes write. |
 | [W250](#w250) | `fia-analyzer` | When the source has a `body()` with a `main()` in it, for content that is certainly outside. The audit reports the rest. |
+| [W251](#w251) | `fia-analyzer` | In a link, a button or a figure. |
+| [W252](#w252) | `fia-analyzer` | For a height and an `overflow` in `style`, `style()` or a CSS file. The audit measures the page. |
+| [W253](#w253) | `fia-analyzer` | For a click that turns one signal or store property on and off. A name that changes with it counts as saying so. |
+| [W254](#w254) | `fia-analyzer` | The audit reports `required`, `disabled` and `readOnly` with an ARIA twin that says no. |
+| [W255](#w255) | `fia-analyzer` | For a control in a `Show` or `Match`, or with `hidden`, when nothing in its component moves focus. |
+| [W256](#w256) | `fia-analyzer` | For a modal `role: "dialog"`, and a `dialog` opened with `open`, when nothing in the component moves focus or handles Escape. |
+| [W257](#w257) | `fia-analyzer` | When the field and its error follow the same signal, or the field points at an `alert`. |
+| [W258](#w258) | `fia-analyzer` | For messages that are only text, after a submit, a timer or something awaited. |
+| [W259](#w259) | `fia-analyzer` | For a handler that stops Tab every time, when it doesn't look at Shift and nothing handles Escape. |
+| [W260](#w260) | `fia-analyzer` | For a delay written in the source, when nothing can stop the timer. A message that is only text isn't reported. |
+| [W261](#w261) | `fia-analyzer` | For an interval of 30 seconds or less that makes the next value from the last one, a `video` with `autoplay` and `loop`, and a CSS animation of something with text that never ends. A clock and a countdown aren't reported. |
+| [W262](#w262) | `fia-analyzer` | When one finger does nothing in the handler, and no button or key makes the same change. |
+| [W263](#w263) | `fia-analyzer` | For `location`, `history`, `window.open()`, and forms no handler keeps on the page. A field with `ariaDescribedBy` isn't reported: it may say so. |
+| [W264](#w264) | `fia-analyzer` | The audit reports `autocomplete: "off"` on a password. |
+| [W265](#w265) | `fia-analyzer` | For a tooltip, menu, dialog or list, or something with `position: "absolute"` or `"fixed"` in its own `style`. |
+| [W266](#w266) | `fia-analyzer` | For `display`, `visibility` and `opacity`, when no rule for focus, and no class or state, shows it too. |
+| [W267](#w267) | `fia-analyzer` | For a border on all sides, from `style`, `style()` or a CSS file. A shadow, an outline or a border on one side isn't judged. |
+| [W268](#w268) | `fia-analyzer` | For a link in a paragraph, list item, table cell or the like, when nothing else about it differs. The audit reports the rest. |
+| [W269](#w269) | `fia-analyzer` | For a `font-size` with no unit but the window's (`vw`, `vh`, `vmin`…). |
+| [W270](#w270) | `fia-analyzer` | For a `width` or `min-width` in fixed units, outside boxes that scroll, rows that shrink it, tables and media. |
+| [W271](#w271) | `fia-analyzer` | For text written in the source, by an estimate of the room it takes. One line with `white-space: nowrap` isn't reported. |
+| [W272](#w272) | `fia-analyzer` | For keyframes that change `opacity`, `visibility`, `color` or `background-color`. |
+| [W273](#w273) | `fia-analyzer` | For `flex-direction: *-reverse` and `order`, when two or more children have controls. |
+| [W274](#w274) | `fia-analyzer` | For a `header`, a `footer`, or a bar as wide as the page, when nothing in the project sets `scroll-padding` or `scroll-margin`. |
+| [W275](#w275) | `fia-analyzer` | For a `width` or `height` in fixed units, without the margin or gap that makes up for it. The audit measures the page. |
+| [W276](#w276) | `fia-analyzer`, to review | A list of common phrases, in English and a few other languages. |
+| [W277](#w277) | `fia-analyzer`, to review | For buttons, links and fields in a list, and links and frames with one name and different addresses written in the source. |
+| [W278](#w278) | `fia-analyzer`, to review | For names of symbols or emoji only, words such as "button", and the icon names of Material Icons. |
+| [W279](#w279) | `fia-analyzer`, to review | For words in another script than the page's language uses, such as Greek on an English page. Two languages in one script aren't told apart. |
+| [W280](#w280) | `fia-analyzer`, to review | For alt text written in the source. |
+| [W281](#w281) | `fia-analyzer`, to review | For what the component shows. A transcript on another page isn't known. |
+| [W282](#w282) | `fia-analyzer`, to review | For large bold text, lines that start with a bullet or a number, and `br()` twice in a row. |
+| [W283](#w283) | `fia-analyzer`, to review | For radio buttons with one `name`, and a `fieldset()` with nothing that names it. |
+| [W284](#w284) | `fia-analyzer`, to review | For labels and `ariaLabel`s written in the source. |
+| [W285](#w285) | `fia-analyzer`, to review | For the types `email` and `tel`, and common names of fields. |
+| [W286](#w286) | `fia-analyzer`, to review | English only. |
+| [W287](#w287) | `fia-analyzer`, to review | For elements that only hold text, with no handler, role or scrolling. |
+| [W288](#w288) | `fia-analyzer`, to review | For a timer under five seconds that nothing stops. |
+| [W289](#w289) | `fia-analyzer`, to review | A list of common titles. |
 | [P301](#p301) | `fia-analyzer` | Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already. |
 | [P302](#p302) | `fia-analyzer` | In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported, and neither is any read when something the loop runs could write a signal. |
 
-**Compiler** means `tsc` rejects the code. **`fia-analyzer`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)). **Audit** means the [accessibility audit](guide/accessibility.md) finds it in the rendered page, while you develop and in tests.
+**Compiler** means `tsc` rejects the code. **`fia-analyzer`** means it type-checks, but [Fia's check](guide/type-safety.md#fia-check) fails the build on it: apps made with `bun create fia` run it in `bun run check`, and the [Fia extension for VS Code](guide/type-safety.md#fia-check-editor) underlines it as you type. Those marked **to review** are [questions](#review): it shows them, and never fails on them. **Run time** means only the running app can see it; `enableDiagnostics()` from `fia/dev` warns about it while you develop (see [Dev diagnostics](#dev-diagnostics)). **Audit** means the [accessibility audit](guide/accessibility.md) finds it in the rendered page, while you develop and in tests.
 
 Fia's tests hold this table to the truth: each Compiler row has a test whose failing line the type checker must reject and the runtime must reject with the same code, each `fia-analyzer` row has a test that runs the TypeScript compiler on code with that mistake, and each Audit row has a test on a page with that mistake.
 
@@ -9799,6 +10066,17 @@ div((el, onMount) => {
 ```
 
 Or build without prerendering: `bun run build --no-prerender`. The page then starts empty and fills in when the script runs.
+
+### E107
+
+**The page `fia build` prerendered has accessibility problems.** Returned inside an `Err<FiaError<"E107">>` from `build()`, before anything is written to `dist/`. The message lists each one with its `W2xx` code, the element and the fix:
+
+```text
+[Fia E107] the page /app/src/main.ts renders has an accessibility problem. Fix it, or build with --no-audit.
+  [Fia W201] <img src="/logo.png"> has no alt text. ...
+```
+
+The build runs the [audit](guide/accessibility.md#running-the-audit-yourself) on the page as it is before any script runs, so it sees what [`fia-analyzer`](guide/type-safety.md#names) can't: text loaded while building, markup from a package, and rules you allowed in the source. Fix each problem as its entry below says. To leave a rule out, pass `audit: { disable: ["W231"] }` to `build()`; `--no-audit` or `audit: false` skips the check.
 
 ## Warnings
 
@@ -9978,7 +10256,7 @@ setTimeout(() => { ready.value = true; }, 100);
 main(() => {
   h1("Dashboard");
   Show(ready, () => h2("Late")); // ✅ inside main
-  button("Details", () => { open.value = !open.value; });
+  button("Details", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
   Show(open, () => p("More")); // ✅ and gone when it closes
 });
 ```
@@ -10300,7 +10578,7 @@ body(() => {
         if (hit.ok) remove(hit.value.dataset["id"] ?? "");
       },
     }, () => {
-      for (const id of items) li(() => button("Delete", { class: "remove", "data-id": id }));
+      for (const id of items) li(() => button("Delete", { class: "remove", ariaLabel: `Delete ${id}`, "data-id": id }));
     });
     button("Clear all", { class: "clear", onclick: () => items.forEach(remove) });
   });
@@ -10316,7 +10594,7 @@ ul({
     if (hit.ok) remove(hit.value.dataset["id"] ?? "");
   },
 }, () => {
-  for (const id of files) li(() => button("Delete", { class: "remove", "data-id": id }));
+  for (const id of files) li(() => button("Delete", { class: "remove", ariaLabel: `Delete ${id}`, "data-id": id }));
 });
 ```
 
@@ -10529,9 +10807,11 @@ The `W2xx` codes are accessibility problems, held against WCAG 2.2 AA. [`fia-ana
 
 ### W201
 
-**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this for images built by hand, cast, or given `role="img"` with no name.
+**An image has no text alternative** (WCAG 1.1.1). Screen readers read out the file name, or nothing. Say what the image shows or does; if it is purely decorative, give it an empty `alt` so screen readers skip it. `img` requires `alt` at the type level, so you see this for images in markup or made with `document.createElement()`, and for `role="img"` with no name.
 
 A drawing (`svg`) needs a decision too, because nothing in it says whether it matters: hide decoration with `ariaHidden: true`, and give a drawing that shows something `role: "img"` and a name. Inside a button or a link that has its own name, a drawing needs neither.
+
+An `object` or `embed` needs a `title` that says what it holds. An `object` can have content instead, which people get when the browser can't show the file.
 
 ```ts
 svg({ viewBox: "0 0 8 8", ariaHidden: true }, () => svgCircle({ cx: 4, cy: 4, r: 4 })); // decorative
@@ -10539,6 +10819,7 @@ svg({ viewBox: "0 0 8 8", role: "img", ariaLabel: "Online" }, () => svgCircle({ 
 img({ src: "/team.jpg", alt: "The team at the 2025 offsite" });
 img({ src: "/divider.svg", alt: "" }); // decorative
 span({ role: "img", ariaLabel: "4 out of 5 stars" }, () => span("★★★★☆"));
+object({ data: "/prices.pdf", type: "application/pdf", title: "Price list 2026" });
 ```
 
 ### W202
@@ -10551,7 +10832,7 @@ img({ src: "/q3.png", alt: "Revenue doubled from Q2 to Q3" });
 
 ### W203
 
-**A button has no accessible name** (WCAG 4.1.2), so screen readers announce only "button". Give it text, or an `ariaLabel` if it shows only an icon:
+**A button has no accessible name** (WCAG 4.1.2), so screen readers announce only "button". Give it text, or an `ariaLabel` if it shows only an icon. The same goes for a `summary`, the button that opens a `details`:
 
 ```ts
 button("Save", () => {});
@@ -10599,7 +10880,7 @@ html({ lang: "en" }, () => {
 });
 ```
 
-or in `index.html`, if the app has one: `<html lang="en">`.
+or in `index.html`, if the app has one: `<html lang="en">`. `fia-analyzer` reports an `index.html` without it, unless the app sets `document.documentElement.lang`.
 
 ### W208
 
@@ -10611,12 +10892,12 @@ p("Bonjour tout le monde", { lang: "fr" });
 
 ### W209
 
-**The page has no `<title>`** (WCAG 2.4.2). The title is the first thing a screen reader says and what tabs and history show. Add one with `head(() => title("My app"))` in `main.ts`, or in `index.html`. In a single-page app, keep it current as the view changes: `title()` takes a signal.
+**The page has no `<title>`** (WCAG 2.4.2). The title is the first thing a screen reader says and what tabs and history show. Add one with `head(() => title("Prices | Acme"))` in `main.ts`, or in `index.html`. In a single-page app, keep it current as the view changes: `title()` takes a signal.
 
 ```ts
 html({ lang: "en" }, () => {
-  head(() => title("My app"));
-  body(() => main(() => h1("My app")));
+  head(() => title("Prices | Acme"));
+  body(() => main(() => h1("Prices")));
 });
 ```
 
@@ -10650,10 +10931,15 @@ ul(() => {
 
 ### W213
 
-**A data table has no header cells** (WCAG 1.3.1), so screen readers can't say which column a cell is in. Use `th`, with `scope` where it helps. A table used only for layout should have `role: "presentation"`. Also reported for a `scope` other than `col`, `row`, `colgroup` or `rowgroup`.
+**A data table has no header cells** (WCAG 1.3.1), so screen readers can't say which column a cell is in. Use `th`, with `scope` where it helps. A table used only for layout should have `role: "presentation"`. Also reported:
+
+- a `scope` other than `col`, `row`, `colgroup` or `rowgroup`
+- a `th` with nothing in it. Say what the column is for (`th("Actions")`), or use `td()` for a corner that heads nothing
+- a title written as a cell across the first row. Use `caption()`, which gives the table its name
 
 ```ts
 table(() => {
+  caption("The team");
   thead(() => tr(() => { th("Name", { scope: "col" }); th("Role", { scope: "col" }); }));
   tbody(() => tr(() => { td("Ada"); td("Engineer"); }));
 });
@@ -10684,7 +10970,13 @@ setTimeout(() => {
 
 ### W215
 
-**A role or ARIA attribute doesn't exist, or has a value it doesn't accept** (WCAG 4.1.2): `role="buton"`, `aria-labeledby` (the attribute is `aria-labelledby`), `aria-pressed="yes"`. Fia's ARIA types reject these at compile time; the warning catches markup that crossed the type checker. Prefer the native element to an ARIA role wherever one exists.
+**A role or ARIA attribute doesn't exist, or has a value it doesn't accept** (WCAG 4.1.2): `role="buton"`, `aria-labeledby` (the attribute is `aria-labelledby`), `aria-pressed="yes"`. Fia's ARIA types reject these in props, and `fia-analyzer` in a string of HTML and in `setAttribute()`. Prefer the native element to an ARIA role wherever one exists.
+
+A value outside its range is reported too: `ariaValueNow` must be between `ariaValueMin` and `ariaValueMax`, which are 0 and 100 when a progress bar, meter or slider doesn't set them.
+
+```ts
+div({ role: "progressbar", ariaLabel: "Upload", ariaValueNow: 150, ariaValueMax: 200 });
+```
 
 ### W216
 
@@ -10702,9 +10994,11 @@ label(() => {
 
 **An ARIA reference or `label for` points at an id that doesn't exist** (WCAG 1.3.1): `aria-labelledby`, `aria-describedby`, `aria-controls` and the rest. Point it at an element on the page, or render the target before the element that refers to it. A closed popup may be missing: `aria-controls` isn't checked while the element says `aria-expanded="false"` or `aria-selected="false"`.
 
+The `headers` of a table cell are checked too: each must be the id of another cell in the same table. Most tables don't need them, only `scope`.
+
 ```ts
 label("Email", { htmlFor: "contact-email" });
-input({ id: "contact-email", type: "email", ariaDescribedBy: "email-help" });
+input({ id: "contact-email", type: "email", autocomplete: "email", ariaDescribedBy: "email-help" });
 p("We only use it for receipts.", { id: "email-help" });
 ```
 
@@ -10749,12 +11043,13 @@ These are fine for the same reason: a backdrop that closes a `dialog` (Escape do
 - One item of the list has no control inside, or has it only some of the time.
 - The handler is on a card, and the only control inside is a Delete button: pressing it opens the card *and* deletes. Make the title a button or a link too.
 - The handler is for `mousedown` or `dblclick`, which no key fires.
+- The only key that does the same is a shortcut that isn't there with it: a `keydown` listener on `document` that another page, another route or the other branch of a `Show` adds. One in the layout around it counts, and so does one a file adds for the whole page.
 
 ```ts
 Each(projects, (project) => {
   article({ onclick: () => open(project.id) }, () => {
     h3(() => button(project.name)); // Enter here opens the project, like a click on the card
-    button("Delete", (e) => { e.stopPropagation(); remove(project.id); });
+    button("Delete", { ariaLabel: `Delete ${project.name}`, onclick: (e) => { e.stopPropagation(); remove(project.id); } });
   });
 });
 ```
@@ -10764,6 +11059,10 @@ If it really must stay a `div`, it needs a widget `role`, `tabIndex: 0` and an `
 ### W220
 
 **An element has a positive `tabindex`** (WCAG 2.4.3). It jumps ahead of everything else in the tab order, which is rarely what a keyboard user expects. Use `tabIndex: 0` to make something focusable in reading order, and reorder the DOM if the order is wrong.
+
+```ts
+div({ role: "region", ariaLabel: "Log", tabIndex: 0, style: { overflow: "auto", maxHeight: "20rem" } }, () => p("Started"));
+```
 
 ### W221
 
@@ -10780,7 +11079,7 @@ div({
 
 ### W222
 
-**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. An inline `outline: none` passes when a stylesheet's `:focus` or `:focus-visible` rule for that element shows focus another way (a shadow, border or background); a border that is always there doesn't count. Keep the outline, or style a clear indicator for `:focus-visible`:
+**The focus outline is removed with no replacement** (WCAG 2.4.7), by an inline `outline: none` or a stylesheet rule like `button:focus { outline: none }`. Keyboard users then can't see where they are. An inline `outline: none` passes when a stylesheet's `:focus` or `:focus-visible` rule for that element shows focus another way (a shadow, border or background); a border that is always there doesn't count. `fia-analyzer` compares how each control looks with focus and without, in your `style` props, your `style()` rules and the CSS files your app imports. It says nothing about text fields, where the caret shows focus. Keep the outline, or style a clear indicator for `:focus-visible`:
 
 ```css
 button:focus-visible {
@@ -10802,7 +11101,9 @@ div(() => {
 
 ### W224
 
-**Text doesn't contrast enough with its background** (WCAG 1.4.3). AA needs 4.5:1 for normal text and 3:1 for large text (24px, or 18.66px bold); with `level: "AAA"` the audit holds you to 7:1 and 4.5:1 (WCAG 1.4.6). The message gives the measured ratio and both colours. Darken the text, or lighten what is behind it:
+**Text doesn't contrast enough with its background** (WCAG 1.4.3). AA needs 4.5:1 for normal text and 3:1 for large text (24px, or 18.66px bold); with `level: "AAA"` the audit holds you to 7:1 and 4.5:1 (WCAG 1.4.6). The message gives the measured ratio and both colours. Darken the text, or lighten what is behind it.
+
+`fia-analyzer` works out both colours from your `style` props, your `style()` rules and the CSS files your app imports: which rule wins, custom properties, what an element takes from those around it, light and dark mode, and the colours under the pointer. A placeholder counts as text. It holds text to 4.5:1 when its size is known to be small, and to 3:1 when it can't tell. When a colour can't be known (a class no stylesheet here mentions, a picture behind the text), it says nothing, and the audit measures the page.
 
 ```ts
 p("Updated today", { style: { color: "#595959", backgroundColor: "#ffffff" } }); // 7:1
@@ -10833,6 +11134,12 @@ video({ src: "/talk.mp4", controls: true }, () => {
 
 **Audio or video plays sound by itself** (WCAG 1.4.2). Sound that starts on page load talks over screen readers. Add `muted` (people can unmute), or don't autoplay.
 
+```ts
+video({ src: "/tour.mp4", autoplay: true, muted: true, controls: true }, () => {
+  track({ kind: "captions", src: "/tour.vtt", srclang: "en", label: "English" });
+});
+```
+
 ### W227
 
 **The viewport blocks zoom** with `user-scalable=no` or a `maximum-scale` below 2 (WCAG 1.4.4). People with low vision zoom to read. Use:
@@ -10858,6 +11165,10 @@ button("Load new results", () => location.reload()); // people choose when
 ### W229
 
 **A `marquee` or `blink` element** moves with no way to stop it (WCAG 2.2.2). Remove it. If motion matters, animate with CSS, give people a pause control, and respect `prefers-reduced-motion`.
+
+```ts
+p("The sale ends today.", { class: "notice" });
+```
 
 ### W230
 
@@ -10930,7 +11241,9 @@ main(() => {
 
 ### W236
 
-**An element has a role it can't have.** The role replaces what the element is, and some replacements make no sense: a `main` with `role: "button"` hides the page's content behind a control. [ARIA in HTML](https://www.w3.org/TR/html-aria/) lists the roles each element may have. Remove the role, or put it on a `div`, or use the element made for it:
+**An element has a role it can't have.** The role replaces what the element is, and some replacements make no sense: a `main` with `role: "button"` hides the page's content behind a control. [ARIA in HTML](https://www.w3.org/TR/html-aria/) lists the roles each element may have. Remove the role, or put it on a `div`, or use the element made for it.
+
+Also reported: `role: "directory"`, which ARIA has withdrawn (use `list`), and `role: "none"` or `"presentation"` on something that takes focus, where browsers ignore it.
 
 ```ts
 div({ role: "group", ariaLabel: "Formatting" }, () => { button("Bold", save); });
@@ -10985,16 +11298,20 @@ nav({ ariaLabel: "Main" }, () => {
 
 ```ts
 label("Email", { htmlFor: "work-email" });
-input({ id: "work-email", type: "email" });
+input({ id: "work-email", type: "email", autocomplete: "email" });
 ```
 
 ### W242
 
-**A link that goes nowhere.** `href: "#"` jumps to the top of the page and a `javascript:` address isn't a place, but screen readers still announce a link, and people try to open it in a new tab. Use `button()` for an action, and `"#top"` when the top of the page is really meant:
+**A link that goes nowhere.** `href: "#"` jumps to the top of the page and a `javascript:` address isn't a place, but screen readers still announce a link, and people try to open it in a new tab. Use `button()` for an action, and `"#top"` when the top of the page is really meant.
+
+A link to a place in the page, such as `"#content"`, needs an element with that id. `fia-analyzer` checks this when the page's `body()` is in the source, except in an app that reads the hash itself (`location.hash`, `hashchange`, `popstate` or `navigation`), where `#about` may be a route. The audit checks the link people get to first with Tab, which is where a "Skip to content" link goes:
 
 ```ts
 button("Help", openHelp);
 a("#top", "Back to top");
+a("#content", "Skip to content");
+main({ id: "content" }, () => h1("Orders"));
 ```
 
 ### W243
@@ -11051,8 +11368,8 @@ ul(() => {
   Each(tasks, (task, i) => {
     li({ draggable: true, ondragover: (e) => e.preventDefault(), ondrop: (e) => move(e.dataTransfer?.getData("text") ?? "", i) }, () => {
       span(task.title);
-      button("Move up", () => move(task.id, i - 1));
-      button("Move down", () => move(task.id, i + 1));
+      button("Move up", { ariaLabel: `Move up: ${task.title}`, onclick: () => move(task.id, i - 1) });
+      button("Move down", { ariaLabel: `Move down: ${task.title}`, onclick: () => move(task.id, i + 1) });
     });
   });
 });
@@ -11109,6 +11426,526 @@ body(() => {
 ```
 
 Some content is fine outside: a "Skip to content" link before `main()`, dialogs, menus and tooltips, and messages that are announced by themselves (`role: "status"`, `ariaLive`, `output()`). `fia-analyzer` reports only content that is certainly outside, on a page whose `body()` is in the source, so a component on its own is never reported for where it might end up. A page with no `main()` at all gets [W231](#w231) instead.
+
+### W251
+
+**Alt text repeats the text next to it** (best practice, WCAG 1.1.1). In a link or button that shows an image and its name, or a figure whose caption is the same as its `alt`, screen readers say the words twice. Next to its name, the image is decoration: give it an empty `alt`. In a figure, say what the image shows, which the caption doesn't:
+
+```ts
+a({ href: "/home" }, () => {
+  img({ src: "/house.svg", alt: "Home" }); // ❌ W251: "Home" twice
+  span("Home");
+});
+```
+
+```ts
+a({ href: "/home" }, () => {
+  img({ src: "/house.svg", alt: "" });
+  span("Home");
+});
+figure(() => {
+  img({ src: "/team.jpg", alt: "Six people on a roof, with Athens behind them" });
+  figcaption("Our team");
+});
+```
+
+### W252
+
+**A box that scrolls has nothing in it that takes focus** (WCAG 2.1.1). A mouse can scroll it, but not every browser lets a keyboard get to it, so some people can't read the rest. Let it take focus, and give it a role and a name so screen readers can say what it is:
+
+```ts
+div({ style: { overflow: "auto", height: "200px" } }, () => p("Terms and conditions...")); // ❌ W252: no way in with a keyboard
+div({ tabIndex: 0, role: "group", ariaLabel: "Terms", style: { overflow: "auto", height: "200px" } }, () => p("Terms and conditions...")); // ✅
+```
+
+A box with a link, a button or a field in it passes: focus moves into it, and it scrolls. `fia-analyzer` reports a box whose own `style` has both a height and an `overflow` of `auto` or `scroll`. The audit measures the page and reports only boxes with something to scroll, so what it finds can depend on the size of the window.
+
+### W253
+
+**A control turns something on and off, and doesn't say which it is** (WCAG 4.1.2). People who see the page see the panel open or the button change colour. A screen reader says only what the button tells it. Pass the same signal to the attribute that fits:
+
+- `ariaExpanded` when the button shows and hides something
+- `ariaPressed` when it is a setting that is on or off
+- `ariaChecked` for `role: "switch"`
+
+```ts
+const open = $(Mut(false));
+button("Filters", () => { open.value = !open.value; }); // ❌ W253: open or closed?
+Show(open, () => p("Filters"));
+```
+
+```ts
+const open = $(Mut(false));
+button("Filters", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
+Show(open, () => p("Filters"));
+```
+
+It is also reported when the attribute is there but never changes, or says the opposite of what is shown. A button whose name says what it does next ("Show filters", then "Hide filters") needs no attribute.
+
+### W254
+
+**ARIA says the opposite of what the element does** (WCAG 4.1.2). ARIA changes what screen readers say and nothing else. A button with `ariaDisabled: true` is announced as disabled and still works when it is pressed, so its handler must return early. And `required: true` with `ariaRequired: "false"` says two things at once: leave the ARIA attribute out, because the native one says it already.
+
+```ts
+const ready = $(Mut(false));
+button("Pay", { disabled: $(() => !ready.value), onclick: pay }); // can't be pressed, or reached with Tab
+button("Pay", { // can be reached, so people can find out why it doesn't work yet
+  ariaDisabled: $(() => !ready.value),
+  onclick: () => { if (ready.value) pay(); },
+});
+```
+
+### W255
+
+**A button is gone once it is pressed, and focus with it** (WCAG 2.4.3). When the element that has focus leaves the page, focus goes back to the page itself. People who use a keyboard or a screen reader lose their place and may have to start from the top. Move focus to what takes the button's place:
+
+```ts
+const editing = $(Mut(false));
+Show(editing, {
+  then: () => {
+    label("Name", { htmlFor: "name" });
+    const field = input({ id: "name", type: "text", autocomplete: "name" });
+    queueMicrotask(() => field.focus());
+  },
+  else: () => { button("Edit", () => { editing.value = true; }); },
+});
+```
+
+When something closes, focus belongs on what opened it. A `dialog()` opened with `showModal()` does that by itself.
+
+### W256
+
+**A dialog opens without what `showModal()` does** (WCAG 2.4.3). `role: "dialog"` with `ariaModal: "true"` only says that it is a modal dialog. Focus stays on the page behind it, and Escape does nothing, until you write both. The `open` attribute of a `dialog()` has the same gap. `showModal()` moves focus in, keeps it there, closes on Escape, and gives focus back:
+
+```ts
+const sure = dialog({ ariaLabelledBy: "sure" }, () => {
+  h2("Delete the file?", { id: "sure" });
+  button("Cancel", () => { sure.close(); });
+});
+button("Delete", () => { sure.showModal(); });
+```
+
+### W257
+
+**A field and its error don't know of each other** (WCAG 3.3.1). Someone who tabs back to a field hears its label and whether it is wrong, and nothing else on the page. Two attributes tell them the rest: `ariaInvalid` says that it is wrong, and `ariaDescribedBy` reads the error out with the field.
+
+```ts
+const failed = $(Mut(false));
+label("Email", { htmlFor: "email" });
+input({ id: "email", type: "email", autocomplete: "email", ariaInvalid: failed, ariaDescribedBy: $(() => (failed.value ? "email-error" : undefined)) });
+Show(failed, () => p("Enter an email like ana@example.org", { id: "email-error", role: "alert" }));
+```
+
+### W258
+
+**A message comes up and nothing reads it out** (WCAG 4.1.3). "Saved", "12 results" and "Name is required" are for people to notice without going to look for them. Screen readers read out changes inside an element with `role: "status"`, or `role: "alert"` for something urgent, and it must be on the page before its text is. So render it always, and put the `Show` inside:
+
+```ts
+const saved = $(Mut(false));
+button("Save", async () => { await save(); saved.value = true; });
+div({ role: "status" }, () => { Show(saved, () => p("Saved")); });
+```
+
+It is reported for a message that is only text and comes up after a form is sent, or after something was waited for, and for a `status` that is added together with its text. It isn't reported when the component moves focus, because people then hear what focus lands on.
+
+### W259
+
+**Tab doesn't leave an element** (WCAG 2.1.2). Tab is how people who use a keyboard move on. A handler that calls `preventDefault()` on it, to indent code for example, keeps them there. Let Escape give Tab back, and say so next to the field:
+
+```ts
+const code = $(Mut(""));
+const indents = $(Mut(true));
+label("Code", { htmlFor: "code" });
+textarea({
+  id: "code", ariaDescribedBy: "code-help",
+  onfocus: () => { indents.value = true; },
+  onkeydown: (e) => {
+    if (e.key === "Escape") indents.value = false;
+    if (e.key === "Tab" && indents.value) { e.preventDefault(); code.value += "  "; }
+  },
+});
+p("Tab indents. Press Escape, then Tab, to move on.", { id: "code-help" });
+```
+
+A handler that moves focus itself, like one that keeps it inside a dialog, isn't reported.
+
+### W260
+
+**A timer leaves the page, or takes a control away** (WCAG 2.2.1). People who read with a screen reader, type with one hand or were called away need more time than you do. When the page reloads or goes elsewhere after five minutes, their work is gone. When "Undo" is there for five seconds, they never reach it. Leave a message with a control in it until people close it, and let them ask for more time:
+
+```ts
+const asks = $(Mut(false));
+const leave = () => { location.href = "/signed-out"; };
+let timer = setTimeout(leave, 20 * 60_000);
+setTimeout(() => { asks.value = true; }, 18 * 60_000);
+div({ role: "alert" }, () => {
+  Show(asks, () => p("You will be signed out in 2 minutes."));
+});
+button("Stay signed in", () => { clearTimeout(timer); timer = setTimeout(leave, 20 * 60_000); asks.value = false; });
+```
+
+A timer that something else than `onCleanup` can clear isn't reported, nor one of 20 hours or more, nor a redirect in less than a second.
+
+### W261
+
+**Something moves by itself and can't be stopped** (WCAG 2.2.2). Slides that change every few seconds, blinking text and a video in a loop pull the eyes away from what people try to read, and some can't read on at all. Give them a button that pauses it:
+
+```ts
+const slide = $(Mut(0));
+const paused = $(Mut(false));
+const timer = setInterval(() => { if (!paused.value) slide.value = (slide.value + 1) % 3; }, 6000);
+onCleanup(() => clearInterval(timer));
+button("Pause", { ariaPressed: paused, onclick: () => { paused.value = !paused.value; } });
+p($(() => `Slide ${slide.value + 1} of 3`));
+```
+
+A `video()` that starts by itself and loops needs `controls: true`, or a button that calls `pause()`.
+
+The same goes for a CSS animation of text that never ends. Give it a number of times to run, turn it off under `@media (prefers-reduced-motion: reduce)`, or let a button set `animation-play-state: paused`.
+
+### W262
+
+**Only two fingers can do it** (WCAG 2.5.1). A pinch or a two-finger turn is impossible with a mouse, a head pointer or one finger. Keep the gesture, and add buttons that make the same change:
+
+```ts
+const zoom = $(Mut(1));
+div({
+  role: "img", ariaLabel: "Map of the centre",
+  ontouchmove: (e) => { if (e.touches.length === 2) zoom.value = Math.abs(e.touches[0]!.clientX - e.touches[1]!.clientX) / 100; },
+});
+button("Zoom in", () => { zoom.value += 0.5; });
+button("Zoom out", () => { zoom.value -= 0.5; });
+```
+
+### W263
+
+**A field leaves the page, or sends the form, on focus or change** (WCAG 3.2.1 and 3.2.2). In a closed `select()`, arrow keys change the choice at each press on some systems, so people who use a keyboard end up at the first country in the list. On focus it is worse: they can't Tab past the field. Let the field hold the choice, and a button act on it:
+
+```ts
+const country = $(Mut("/gr"));
+label("Country", { htmlFor: "country" });
+select({ id: "country", onchange: (e) => { country.value = e.currentTarget.value; } }, () => {
+  option("Greece", { value: "/gr" });
+  option("France", { value: "/fr" });
+});
+button("Go", () => { location.href = country.value; });
+```
+
+A form whose `onsubmit` calls `preventDefault()` saves without leaving the page, so sending it on a change isn't reported.
+
+### W264
+
+**A password can't be pasted or filled in** (WCAG 3.3.8). Remembering a password and typing it without a mistake is a memory test, and many people can't pass it. Password managers do it for them, unless `onpaste` stops them or `autocomplete: "off"` asks them to stay away. Name what the field wants instead:
+
+```ts
+label("Password", { htmlFor: "password" });
+input({ id: "password", type: "password", autocomplete: "current-password" });
+```
+
+Use `"new-password"` where people choose one, which makes the manager offer a strong one.
+
+### W265
+
+**Something shown on hover is in the way, or out of reach** (WCAG 1.4.13). People who zoom in see a small part of the page, and a tooltip may cover all of it. They must be able to close it with Escape, without moving the pointer, and to move the pointer onto it to read it. Put the handlers around both the control and what it shows:
+
+```ts
+const tip = $(Mut(false));
+const show = () => { tip.value = true; };
+const hide = () => { tip.value = false; };
+div({ onmouseenter: show, onmouseleave: hide }, () => {
+  button("Total", {
+    ariaDescribedBy: "vat", onclick: pay, onfocus: show, onblur: hide,
+    onkeydown: (e) => { if (e.key === "Escape") hide(); },
+  });
+  div({ id: "vat", role: "tooltip", hidden: $(() => !tip.value), textContent: "With 24% VAT" });
+});
+```
+
+With `popover: "auto"`, the browser closes it on Escape.
+
+### W266
+
+**Only a pointer shows this** (WCAG 2.1.1). A menu or a row of buttons that appears on `:hover` isn't there for people who use a keyboard, a screen reader or a touch screen. With `opacity: 0` it is worse: Tab gets to buttons nobody sees. Show it on focus too:
+
+```css
+.menu:hover .links,
+.menu:focus-within .links { display: block; }
+```
+
+Something in or around it must take focus for `:focus-within` to work. A button with `ariaExpanded` that opens the menu works for everyone, on touch screens too:
+
+```ts
+const open = $(Mut(false));
+button("Products", { ariaExpanded: open, onclick: () => { open.value = !open.value; } });
+ul({ hidden: $(() => !open.value) }, () => { li(() => a("/shoes", "Shoes")); });
+```
+
+### W267
+
+**People can't see where a field is** (WCAG 1.4.11). A pale border on a pale background leaves nothing to aim at. The border must have 3:1 against what is inside or around it, or the field's own background must have that against the page. On white, `#949494` is the lightest gray that does.
+
+```ts
+label("City", { htmlFor: "city" });
+input({ id: "city", type: "text", style: { border: "1px solid #767676", backgroundColor: "#ffffff" } });
+```
+
+A border only at the bottom is fine when it has the contrast, and so is a shadow. Disabled fields are exempt.
+
+### W268
+
+**Only its color tells a link from the text around it** (WCAG 1.4.1). About one man in twelve doesn't see colors well, and in bright sun nobody does. Keep the underline that browsers draw:
+
+```ts
+p(() => {
+  span("By signing up you agree to the ");
+  a("/terms", "terms", { style: { color: "#1a5fb4" } }); // underlined
+});
+```
+
+Without one, the link's color must have 3:1 against the text's, and the underline must come back on `:hover` and `:focus-visible`. A bold link or one with a border passes, and links in a `nav` aren't checked: their place says what they are.
+
+### W269
+
+**Zooming in doesn't make this text larger** (WCAG 1.4.4). A size such as `4vw` depends on the window alone, and zooming doesn't change the window. Add a part that grows with the text size:
+
+```css
+h1 { font-size: calc(1rem + 3vw); }
+h2 { font-size: clamp(1.25rem, 1rem + 2vw, 2.5rem); }
+```
+
+### W270
+
+**This is wider than a small screen** (WCAG 1.4.10). At 400% zoom a page is 320 pixels wide, as on a small phone. A fixed width beyond that makes people scroll sideways and back for every line they read. Set the most it may be, not what it is:
+
+```ts
+div({ style: { maxWidth: "900px" } }, () => { p("Takes the room there is, up to 900 pixels."); });
+```
+
+Or set the width only where there is room for it, in `@media (min-width: 900px)`. Tables, pictures and code may be wider: put them in a box of their own with `overflow-x: auto`.
+
+### W271
+
+**Text is cut off when it takes more room** (WCAG 1.4.12). People set wider letter, word and line spacing to be able to read, and on a small screen text takes more lines. With a fixed height and `overflow: hidden`, what doesn't fit is gone. Give it a `min-height` instead, and let it grow:
+
+```ts
+p("Orders placed before noon are sent the same day.", { style: { minHeight: "3rem" } });
+```
+
+`fia-analyzer` estimates the room the text needs at 320 pixels with that spacing. One line that ends in an ellipsis isn't reported: make sure the whole text is somewhere people can get to.
+
+### W272
+
+**This flashes more than three times a second** (WCAG 2.3.1). Flashing light can cause seizures in people with photosensitive epilepsy, and it takes only a moment. `prefers-reduced-motion` is no excuse here, as people can be hurt before they set it. Fade slowly, or change once:
+
+```css
+.sale { animation: glow 3s 3; }
+@keyframes glow { 50% { background: #fff3c4; } }
+```
+
+### W273
+
+**Tab goes through these controls in another order than people see** (WCAG 2.4.3). `flex-direction: row-reverse` and `order` move things on the screen only. Tab and screen readers keep to the source, so focus jumps right, then left, then right again. Write them in the order people see:
+
+```ts
+div({ style: { display: "flex", justifyContent: "end", gap: "0.5rem" } }, () => {
+  button("Back", back);
+  button("Next", next);
+});
+```
+
+### W274
+
+**A bar covers what has focus** (WCAG 2.4.11). When people Tab back up a page, the browser scrolls just far enough to show the control, and a `header` with `position: sticky` or `fixed` is then on top of it. Tell the browser how much room the bar takes:
+
+```css
+html { scroll-padding-top: 5rem; }
+```
+
+For a bar at the bottom, set `scroll-padding-bottom`.
+
+### W275
+
+**This is too small to press** (WCAG 2.5.8). People with shaking hands, large fingers or a bumpy ride miss a target of 16 pixels. Make it at least 24 by 24. Padding counts, so an icon can stay small:
+
+```ts
+button({ ariaLabel: "Close", style: { padding: "0.5rem" }, onclick: close }, () => {
+  svg({ ariaHidden: true, width: 16, height: 16 });
+});
+```
+
+A smaller one passes when it has enough room around it: a circle of 24 pixels on its middle must not touch another target. Links in a line of text are exempt, and so is a checkbox in a `label`, which people can press as well.
+
+## To review {#review}
+
+These codes are questions, not errors. Correct code can have any of them, so no tool can say they are wrong, and only a person can tell whether they help. [`fia-analyzer`](guide/type-safety.md#review) prints them as `review` and never fails on them. When the answer is that it's fine as it is, say why in a comment on the line above, and the question is gone: `// @fia-allow W281: this drawing is only decoration`.
+
+### W276
+
+**A link says only "click here" or "read more"** (WCAG 2.4.4). Screen reader users often go through a list of a page's links, where the text around them is missing. Say where the link goes:
+
+```ts
+a("/pricing", "Click here"); // ❌ W276: for what?
+```
+
+```ts
+a("/pricing", "See the prices"); // ✅
+```
+
+When the design needs a short link, `ariaLabel: "Read more about prices"` gives it a longer name. Keep the words people see in it ([W233](#w233)).
+
+### W277
+
+**Several controls have the same name and do different things** (WCAG 2.4.6 and 2.4.4). In a list where every row has a "Delete" button, someone who can't see the row hears "Delete, Delete, Delete", and someone who says "click Delete" gets ten answers. Put the item in the name:
+
+```ts
+ul(() => {
+  Each(files, (file) => li(() => {
+    span(file.name);
+    button("Delete", { ariaLabel: `Delete ${file.name}`, onclick: () => remove(file.id) });
+  }));
+});
+```
+
+A group with the item's name around the controls does the same: `div({ role: "group", ariaLabel: file.name }, ...)`. The code also asks about two links with one name and different addresses, and about two frames with one title.
+
+### W278
+
+**A name says nothing** (WCAG 2.4.6). A button called "×" is read as "multiplication sign", an emoji by its official name, and an icon font's `delete_forever` as those words. "Button" or "Label" says only what the role says already. Give it a name that says what it does:
+
+```ts
+button("×", { ariaLabel: "Close", onclick: close });
+```
+
+### W279
+
+**Words are in another language than the page** (WCAG 3.1.2). A screen reader reads Greek with an English voice as noise, or skips it. Say which language it is:
+
+```ts
+html({ lang: "en" }, () => {
+  head(() => title("Languages | Acme"));
+  body(() => main(() => {
+    h1("Languages");
+    a("/el", "Ελληνικά", { lang: "el" });
+  }));
+});
+```
+
+The letters give it away, so it is asked only where the two languages use different scripts. A proper name can stay as it is.
+
+### W280
+
+**Alt text may not say what the image shows** (WCAG 1.1.1). It is asked when:
+
+- it starts with "image of" or "picture of", which screen readers say themselves
+- it is longer than 150 characters, which is read in one go, with no way to stop and go back
+- every image of a list has the same one
+- two different images have the same one
+
+```ts
+img({ src: "/team.jpg", alt: "The team on a hike in Pelion" });
+```
+
+### W281
+
+**A picture, sound or video may have no alternative** (WCAG 1.1.1, 1.2.1 and 1.2.2). It is asked about:
+
+- a `canvas()` with no name and nothing in it. If it shows something, say what. If it is decoration, add `ariaHidden: true`.
+- `audio()` with controls, and nothing called a transcript near it
+- a `video()` that starts muted, but whose controls turn the sound on, with no captions
+- a caption `track()` that doesn't say its language in `srclang`
+
+```ts
+canvas({ role: "img", ariaLabel: "Sales by month: they doubled from May to June" });
+audio({ src: "/episode-1.mp3", controls: true });
+a("/episode-1.txt", "Transcript of episode 1");
+```
+
+### W282
+
+**Text looks like a heading, a list or paragraphs, and isn't one** (WCAG 1.3.1). Large bold text, lines that start with "•" and two `br()`s in a row show structure only to people who see it. Screen reader users move by headings, and hear how long a list is. Use the elements:
+
+```ts
+h2("Why Acme");
+ul(() => {
+  li("Fast");
+  li("Small");
+});
+p("One paragraph.");
+p("And another.");
+```
+
+### W283
+
+**A group of choices doesn't say what they are for** (WCAG 1.3.1). "Basic, radio button, 1 of 2" leaves out the question. Put the choices in a `fieldset()` that starts with a `legend()`:
+
+```ts
+fieldset(() => {
+  legend("Which plan?");
+  for (const plan of ["Basic", "Pro"]) {
+    label(() => { input({ type: "radio", name: "plan", value: plan }); span(plan); });
+  }
+});
+```
+
+A `fieldset()` with no `legend()` is asked about too, unless it has `disabled`, which people use to turn off a whole form.
+
+### W284
+
+**A field and its label say different things** (WCAG 3.3.2 and 2.5.3). It is asked when:
+
+- the label has a star or "(required)", and the field has no `required` or `ariaRequired`
+- the field's `ariaLabel` leaves out the label people see
+- a field has two labels: some screen readers read only one
+
+```ts
+label("Name *", { htmlFor: "full-name" });
+input({ id: "full-name", type: "text", autocomplete: "name", required: true });
+```
+
+### W285
+
+**A field asks for something about a person, and doesn't tell browsers so** (WCAG 1.3.5). With `autocomplete`, browsers fill it in, which matters most to people for whom typing or remembering is hard. It applies to fields about the person who fills them in, not to a friend's email address:
+
+```ts
+label("Email", { htmlFor: "your-email" });
+input({ id: "your-email", type: "email", autocomplete: "email" });
+```
+
+### W286
+
+**Instructions take seeing the page** (WCAG 1.3.3). "Press the green button on the right" means nothing to someone who hears the page, and little to someone who doesn't see green. Name the thing too:
+
+```ts
+p("Press Save, the green button on the right.");
+```
+
+### W287
+
+**Tab stops at plain text** (WCAG 2.4.3). Screen readers read text without `tabIndex`, so the stop only gives people who use a keyboard one more key to press. Leave it out:
+
+```ts
+p("Orders are sent within two days.");
+```
+
+A box that scrolls needs one ([W252](#w252)), and so does a custom widget. For an element that a script gives focus, use `tabIndex: -1`.
+
+### W288
+
+**A message is gone after a few seconds** (WCAG 2.2.1). People who read slowly, or who see only a part of the screen because they zoom in, may miss it. If it matters, leave it there until people close it, or until the next message:
+
+```ts
+div({ role: "status" }, () => {
+  Show(saved, () => p("Your changes are saved."));
+});
+```
+
+### W289
+
+**The page's title fits any page** (WCAG 2.4.2). The title is how people find a tab, and the first thing a screen reader says. "Home" or "My app" doesn't tell pages or sites apart. Say the page, then the site:
+
+```ts
+head(() => title("Prices | Acme"));
+```
 
 ---
 

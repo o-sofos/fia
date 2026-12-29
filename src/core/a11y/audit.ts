@@ -17,9 +17,9 @@ import { fiaMessage } from "../errors";
 import { hasHandler } from "../events/events";
 import {
   ARIA_ATTRS,
+  DEPRECATED_ROLES,
   FOCUS_ROLES,
   GROUPS,
-  INT,
   LABELABLE,
   LABELLED_ROLES,
   LANDMARKS,
@@ -29,7 +29,6 @@ import {
   LANG,
   NAMED_ROLES,
   NAME_FROM_CONTENT,
-  NUM,
   REQUIRED_ATTRS,
   ROLES,
   WIDGET_ROLES,
@@ -38,18 +37,23 @@ import {
   blocksZoom,
   cantBeNamed,
   contextOf,
+  drawsNoOutline,
   goesNowhere,
   implicitRoleOf,
   isCaptions,
   isSkipLink,
   isTransparent,
+  outOfRange,
   ownsOf,
   poorAlt,
   refreshDelay,
   refuses,
   supports,
+  targetInPage,
   validAutofill,
+  unknownRole,
   words,
+  wrongAria,
 } from "./aria-data";
 import { blend, hex, parseColor, ratio, type RGBA } from "./color";
 
@@ -239,9 +243,6 @@ function showsSomething(el: Element): boolean {
   return [...el.childNodes].some((n) => n.nodeType === 3 && clean(n.textContent ?? "") !== "");
 }
 
-/** An `outline` that draws nothing. */
-const REMOVED_OUTLINE = /(?:^|\s)(?:none|0(?:px)?)(?:\s|$)/;
-
 /** Whether a `:focus` rule changes something other than the outline that people can see. */
 function indicatesFocus(style: CSSStyleDeclaration): boolean {
   return !!(style.boxShadow || style.borderColor || style.borderStyle || style.border || style.backgroundColor || style.textDecoration);
@@ -281,6 +282,9 @@ function focusStyled(ctx: Ctx, el: Element): boolean {
 
 /** Containers that are often empty until data arrives. */
 const EMPTY_CONTAINERS = words("ul ol menu dl table tbody thead tfoot tr select datalist");
+
+/** Inputs that aren't a box to type in. */
+const NOT_A_BOX = words("button checkbox color file hidden image radio range reset submit");
 
 const NATIVE_CONTROLS = words("button input select textarea");
 
@@ -572,6 +576,8 @@ const RULES: readonly RuleDef[] = [
           ctx.report(el, 'is an image button with no alt text. Add alt naming the action: input({ type: "image", src, alt: "Search" }).');
         } else if (name === "area" && has(el, "href") && !accessibleName(el)) {
           ctx.report(el, "is an image-map area with no alt text. Add alt naming where it links.");
+        } else if ((name === "embed" || (name === "object" && !el.textContent?.trim() && el.querySelector("img[alt]:not([alt=''])") === null)) && (explicitRole(el) ?? "img") === "img" && !accessibleName(el)) {
+          ctx.report(el, 'has no text alternative. Say what it holds: title: "Price list 2026 (PDF)".');
         } else if (explicitRole(el) === "img" && !accessibleName(el)) {
           ctx.report(el, 'has role="img" but no name. Add aria-label (or a <title> child for SVG), or aria-hidden: "true" if it is decorative.');
         } else if (name === "svg" && undecidedDrawing(el)) {
@@ -597,9 +603,10 @@ const RULES: readonly RuleDef[] = [
     code: "W203", id: "button-name", wcag: "4.1.2", level: "A",
     title: "Buttons have an accessible name",
     check(ctx) {
-      each(ctx, (el) => roleOf(el) === "button" && tag(el) !== "summary" && !(tag(el) === "input" && attr(el, "type") === "image"), (el) => {
+      each(ctx, (el) => roleOf(el) === "button" && !(tag(el) === "input" && attr(el, "type") === "image"), (el) => {
         if (!accessibleName(el)) {
-          ctx.report(el, 'has no accessible name, so screen readers announce only "button". Give it text (button("Save", onSave)), or an aria-label for an icon-only button: button({ "aria-label": "Close" }, () => icon()).');
+          if (tag(el) === "summary") ctx.report(el, 'has no accessible name, so screen readers can\'t say what it opens. Give it text: summary("Delivery times").');
+          else ctx.report(el, 'has no accessible name, so screen readers announce only "button". Give it text (button("Save", onSave)), or an aria-label for an icon-only button: button({ "aria-label": "Close" }, () => icon()).');
         }
       });
     },
@@ -742,6 +749,18 @@ const RULES: readonly RuleDef[] = [
           ctx.report(el, `has scope="${q(scope)}". Use "col", "row", "colgroup" or "rowgroup".`);
         }
       });
+      each(ctx, (el) => tag(el) === "th" && ["columnheader", "rowheader"].includes(roleHere(el)), (el) => {
+        if (!accessibleName(el) && ![...el.querySelectorAll("*")].some(focusable)) {
+          ctx.report(el, 'is a header cell with nothing in it, so screen readers announce a column or row with no name. Say what it is for (th("Actions")), or use td() for a corner that heads nothing.');
+        }
+      });
+      each(ctx, (el) => tag(el) === "table" && roleOf(el) === "table", (el) => {
+        const { rows, caption } = el as HTMLTableElement;
+        const [first] = rows;
+        const [cell, more] = first?.cells ?? [];
+        if (caption || cell === undefined || more !== undefined || tag(cell) !== "td" || !(Number(attr(cell, "colspan")) > 1) || !clean(cell.textContent ?? "")) return;
+        if ([...rows].slice(1).some((r) => r.cells.length > 1)) ctx.report(cell, 'is the title of the table, written as a cell across its first row, so screen readers read it as data and the table has no name. Use caption("...") first in table().');
+      });
     },
   },
   {
@@ -765,29 +784,14 @@ const RULES: readonly RuleDef[] = [
     check(ctx) {
       for (const el of ctx.elements) {
         const role = attr(el, "role");
-        if (role !== null && role.trim() && !explicitRole(el)) {
-          ctx.report(el, `has role="${q(role)}", which isn't a WAI-ARIA role. Use a real role (button, dialog, tab, ...) or, better, the native element.`);
-        }
+        const unknown = role !== null ? unknownRole(role) : undefined;
+        if (unknown !== undefined) ctx.report(el, `has ${unknown}`);
         for (const { name, value } of el.attributes) {
-          if (!name.startsWith("aria-")) continue;
-          const allowed = ARIA_ATTRS[name];
-          if (allowed === undefined) {
-            ctx.report(el, `has ${name}, which isn't an ARIA attribute. Check the spelling (aria-labelledby, aria-describedby, ...).`);
-            continue;
-          }
-          const v = value.trim();
-          if (!v) continue;
-          if (Array.isArray(allowed)) {
-            const tokens = name === "aria-relevant" ? v.split(/\s+/) : [v.toLowerCase()];
-            if (!tokens.every((t) => allowed.includes(t))) {
-              ctx.report(el, `has ${name}="${q(v)}". Allowed values: ${allowed.join(", ")}.`);
-            }
-          } else if (allowed === INT && !/^-?\d+$/.test(v)) {
-            ctx.report(el, `has ${name}="${q(v)}", which must be a whole number.`);
-          } else if (allowed === NUM && Number.isNaN(Number(v))) {
-            ctx.report(el, `has ${name}="${q(v)}", which must be a number.`);
-          }
+          const wrong = wrongAria(name, value);
+          if (wrong !== undefined) ctx.report(el, `has ${wrong}`);
         }
+        const out = outOfRange((name) => attr(el, name) ?? undefined, roleOf(el));
+        if (out !== undefined) ctx.report(el, `has ${out}.`);
       }
     },
   },
@@ -822,6 +826,12 @@ const RULES: readonly RuleDef[] = [
             ctx.report(el, `has ${name}="${q(value)}", but no element has id="${q(missing)}". Point it at an element on the page, or render the target first.`);
           }
         }
+        const heads = tag(el) === "td" || tag(el) === "th" ? attr(el, "headers")?.trim() : undefined;
+        const table = heads ? el.closest("table") : null;
+        if (!heads || table === null) continue;
+        const cells = new Set([...table.querySelectorAll("td, th")].filter((c) => c !== el && c.closest("table") === table).map((c) => attr(c, "id")));
+        const lost = heads.split(/\s+/).find((id) => !cells.has(id));
+        if (lost !== undefined) ctx.report(el, `has headers="${q(heads)}", but no other cell of its table has id="${q(lost)}", so screen readers can't say what heads it. Give the header cell that id, or remove headers: th({ scope: "col" }) is enough in most tables.`);
       }
     },
   },
@@ -891,14 +901,14 @@ const RULES: readonly RuleDef[] = [
       each(ctx, (el) => tabbable(el) && "style" in el, (el) => {
         const s = (el as HTMLElement).style;
         const outline = `${s.outline} ${s.outlineStyle} ${s.outlineWidth}`.trim();
-        if (REMOVED_OUTLINE.test(outline) && !s.boxShadow && !focusStyled(ctx, el)) {
+        if (drawsNoOutline(outline) && !s.boxShadow && !focusStyled(ctx, el)) {
           ctx.report(el, "removes its focus outline (outline: none) with no replacement, so keyboard users can't see where they are. Keep the outline, or show another indicator with :focus-visible in CSS.");
         }
       });
       if (!ctx.whole) return;
       for (const { sheet, rule } of focusRules(ctx.doc)) {
         const { selectorText: sel, style: st } = rule;
-        const removes = REMOVED_OUTLINE.test(`${st.outline} ${st.outlineStyle} ${st.outlineWidth}`.trim());
+        const removes = drawsNoOutline(`${st.outline} ${st.outlineStyle} ${st.outlineWidth}`);
         if (!removes || indicatesFocus(st)) continue;
         const owner =
           sheet.ownerNode ??
@@ -957,7 +967,7 @@ const RULES: readonly RuleDef[] = [
     code: "W225", id: "media-captions", wcag: "1.2.2", level: "A",
     title: "Videos have captions",
     check(ctx) {
-      each(ctx, (el) => tag(el) === "video" && !has(el, "muted"), (el) => {
+      each(ctx, (el) => tag(el) === "video" && !has(el, "muted") && !(el as HTMLVideoElement).muted, (el) => {
         const tracks = el.querySelectorAll("track");
         if (![...tracks].some((t) => isCaptions(attr(t, "kind") ?? undefined))) {
           ctx.report(el, 'is a video with no captions. Add a captions track inside it: track({ kind: "captions", src: "talk.vtt", srclang: "en", label: "English" }); mark a silent or decorative video muted.');
@@ -1091,6 +1101,15 @@ const RULES: readonly RuleDef[] = [
     check(ctx) {
       each(ctx, (el) => ROLES.has(explicitRole(el) ?? "") && el.namespaceURI === "http://www.w3.org/1999/xhtml", (el) => {
         const role = explicitRole(el)!;
+        const now = DEPRECATED_ROLES[role];
+        if (now !== undefined) {
+          ctx.report(el, `has role="${role}", which ARIA has withdrawn, so screen readers may ignore it. Use ${implicitRole(el) === now ? "no role: it is one already" : `role: "${now}"`}.`);
+          return;
+        }
+        if (isTransparent(role) && role !== "generic" && focusable(el)) {
+          ctx.report(el, `has role="${role}", which says it means nothing, but it takes focus, so browsers ignore the role. Remove the role, or what makes it take focus.`);
+          return;
+        }
         const allowed = allowedRoles(tag(el), reader(el), roleAround(el));
         if (allowed === undefined || allowed.has(role) || implicitRole(el) === role) return;
         ctx.report(el, `has role="${role}", which a <${tag(el)}> can't have${allowed.size > 0 ? ` (it can be ${[...allowed].join(", ")})` : ""}. The role hides what the element is and does. Remove it, or put it on a div or the element made for it.`);
@@ -1170,6 +1189,12 @@ const RULES: readonly RuleDef[] = [
         const why = goesNowhere(attr(el, "href")!);
         if (why !== undefined) ctx.report(el, `is a link with ${why}. Screen readers announce a link, and people expect to go somewhere: give it a real address (#top for the top of the page), or use button() for an action.`);
       });
+      // A skip link: the first thing people get to with Tab. Other `#names` may be routes
+      const [first] = ctx.whole ? ctx.elements.filter((el) => tabbable(el) && ctx.exposed(el)) : [];
+      if (first === undefined || tag(first) !== "a" || hasClickHandler(first)) return;
+      const id = targetInPage(attr(first, "href") ?? "");
+      if (id === undefined || byId(first, id) !== null || ctx.elements.some((el) => tag(el) === "a" && attr(el, "name") === id)) return;
+      ctx.report(first, `goes to "#${q(id)}", but nothing on the page has that id, so following it does nothing. Give the main content id: "${q(id)}".`);
     },
   },
   {
@@ -1207,6 +1232,127 @@ const RULES: readonly RuleDef[] = [
         return "both";
       };
       visit(ctx.doc.body);
+    },
+  },
+  {
+    code: "W251", id: "alt-repeats-text", wcag: "1.1.1", level: "best-practice",
+    title: "Alt text doesn't repeat the text next to it",
+    check(ctx) {
+      each(ctx, (el) => tag(el) === "img" && explicitRole(el) === undefined && !!attr(el, "alt")?.trim(), (el) => {
+        let around = el.parentElement;
+        while (around !== null && tag(around) !== "figure" && !LABELLED_ROLES.has(roleOf(around))) around = around.parentElement;
+        if (around === null) return;
+        const captions = tag(around) === "figure" ? around.querySelectorAll("figcaption") : undefined;
+        const text = captions === undefined ? visibleLabel(around, ctx) : captions.length === 1 ? visibleLabel(captions[0]!, ctx) : "";
+        const alt = clean(attr(el, "alt")!);
+        if (clean(text).toLowerCase() !== alt.toLowerCase()) return;
+        ctx.report(el, `has alt="${q(alt)}", which the ${captions === undefined ? roleOf(around) : "caption"} around it says already, so screen readers say it twice. ${captions === undefined ? "Use" : "Describe what the image shows, or use"} alt: "".`.replace("the caption around it", "its caption"));
+      });
+    },
+  },
+  {
+    code: "W252", id: "scroll-focus", wcag: "2.1.1", level: "A",
+    title: "A keyboard can scroll what scrolls",
+    check(ctx) {
+      each(ctx, (el) => !focusable(el) && !["body", "html", "select", "textarea"].includes(tag(el)), (el) => {
+        const s = ctx.style(el);
+        const scrolls = (overflow: string | undefined, size: number, room: number): boolean => (overflow === "auto" || overflow === "scroll") && room > 0 && size > room + 14;
+        if (!scrolls(s?.overflowY, el.scrollHeight, el.clientHeight) && !scrolls(s?.overflowX, el.scrollWidth, el.clientWidth)) return;
+        if ([...el.querySelectorAll("*")].some((c) => tabbable(c) && ctx.exposed(c))) return;
+        ctx.report(el, 'scrolls, but nothing in it takes focus, and not every browser lets people get to it with a keyboard. Let it take focus and give it a name: tabIndex: 0, role: "group", ariaLabel: "Order history".');
+      });
+    },
+  },
+  {
+    code: "W254", id: "aria-conflict", wcag: "4.1.2", level: "A",
+    title: "ARIA doesn't contradict the element",
+    check(ctx) {
+      for (const name of ["required", "disabled", "readonly"]) {
+        each(ctx, (el) => has(el, name) && attr(el, `aria-${name}`)?.trim().toLowerCase() === "false" && ["input", "select", "textarea", "button", "fieldset"].includes(tag(el)), (el) => {
+          ctx.report(el, `has ${name} and aria-${name}="false", which say the opposite, so screen readers disagree about it. Remove aria-${name}: ${name} says it already.`);
+        });
+      }
+    },
+  },
+  {
+    code: "W264", id: "password-manager", wcag: "3.3.8", level: "AA",
+    title: "Password managers can fill in passwords",
+    check(ctx) {
+      each(ctx, (el) => tag(el) === "input" && attr(el, "type")?.toLowerCase() === "password" && attr(el, "autocomplete")?.trim().toLowerCase() === "off", (el) => {
+        ctx.report(el, 'has autocomplete="off", which asks browsers and password managers not to fill it in, so people have to remember and type the password. Use "current-password", or "new-password" where people choose one.');
+      });
+    },
+  },
+  {
+    code: "W267", id: "field-contrast", wcag: "1.4.11", level: "AA",
+    title: "People can see where a field is",
+    check(ctx) {
+      each(ctx, (el) => ["input", "select", "textarea"].includes(tag(el)) && !has(el, "disabled") && !NOT_A_BOX.has((attr(el, "type") ?? "text").toLowerCase()), (el) => {
+        const s = ctx.style(el);
+        const inside = backgroundOf(el, ctx);
+        const around = el.parentElement !== null ? backgroundOf(el.parentElement, ctx) : undefined;
+        // Any other line or shadow may show it
+        if (!s || !inside || !around || !s.borderTopStyle || (s.boxShadow && s.boxShadow !== "none") || (s.outlineStyle && s.outlineStyle !== "none")) return;
+        const edges = [[s.borderTopStyle, s.borderTopWidth, s.borderTopColor], [s.borderRightStyle, s.borderRightWidth, s.borderRightColor], [s.borderBottomStyle, s.borderBottomWidth, s.borderBottomColor], [s.borderLeftStyle, s.borderLeftWidth, s.borderLeftColor]]
+          .filter(([style, width]) => style !== "none" && style !== "hidden" && Number.parseFloat(width ?? "") !== 0).map(([, , color]) => parseColor(color ?? ""));
+        if (edges.some((c) => c === undefined)) return;
+        const best = Math.max(ratio(inside, around), ...edges.flatMap((c) => [ratio(blend(c!, inside), inside), ratio(blend(c!, around), around)]));
+        if (best < 3) ctx.report(el, `has edges with a contrast of ${best.toFixed(2)}:1, so people with low vision can't see where to type. Its border, or its background against the page, needs at least 3:1: #949494 is the lightest gray on white.`);
+      });
+    },
+  },
+  {
+    code: "W268", id: "link-in-text", wcag: "1.4.1", level: "A",
+    title: "More than color tells links in text apart",
+    check(ctx) {
+      each(ctx, (el) => tag(el) === "a" && has(el, "href") && clean(el.textContent ?? "") !== "" && el.closest("nav") === null, (el) => {
+        const text = el.closest("p, li, dd, td, blockquote, figcaption");
+        if (text === null || clean(text.textContent ?? "").length <= clean(el.textContent ?? "").length + 1 || ![...text.querySelectorAll("*"), text].some((n) => n !== el && !el.contains(n) && n.closest("a, button") === null && [...n.childNodes].some((c) => c.nodeType === 3 && /\p{L}/u.test(c.textContent ?? "")))) return;
+        const s = ctx.style(el);
+        const t = ctx.style(text);
+        if (!s || !t || !/\bnone\b/.test(s.textDecorationLine || s.textDecoration) || s.fontWeight !== t.fontWeight || s.fontStyle !== t.fontStyle || el.querySelector("img, svg") !== null) return;
+        if (s.display !== "inline" || Number.parseFloat(s.borderBottomWidth) > 0 || (s.boxShadow && s.boxShadow !== "none") || (s.backgroundImage && s.backgroundImage !== "none") || (parseColor(s.backgroundColor || "transparent")?.[3] ?? 1) > 0) return;
+        const [a, b] = [parseColor(s.color), parseColor(t.color)];
+        if (!a || !b || ratio(a, b) >= 3) return;
+        ctx.report(el, `is a link in a line of text with no underline, and its color, ${hex(a)}, is ${ratio(a, b).toFixed(2)}:1 against the ${hex(b)} of the text, so people who don't see colors well can't tell it is a link. Keep the underline, or make the colors differ by 3:1 and show the underline on :hover and :focus-visible.`);
+      });
+    },
+  },
+  {
+    code: "W273", id: "visual-order", wcag: "2.4.3", level: "A",
+    title: "Tab follows the order people see",
+    check(ctx) {
+      each(ctx, (el) => el.children.length > 1, (el) => {
+        const s = ctx.style(el);
+        if (!s || !/^(?:inline-)?(?:flex|grid)$/.test(s.display)) return;
+        const controls = [...el.children].filter((c) => ctx.exposed(c) && [c, ...c.querySelectorAll("*")].some(tabbable));
+        if (controls.length < 2) return;
+        const orders = controls.map((c) => Number(ctx.style(c)?.order || 0));
+        const back = s.display.endsWith("flex") && s.flexDirection.endsWith("-reverse");
+        if (!back && !orders.some((o, i) => i > 0 && o < orders[i - 1]!)) return;
+        ctx.report(el, `shows its controls in another order than they are in: ${back ? `flex-direction: ${s.flexDirection}` : "order"} moves them on the screen, but Tab and screen readers keep to the source, so focus jumps back and forth. Write them in the order people see.`);
+      });
+    },
+  },
+  {
+    code: "W275", id: "target-size", wcag: "2.5.8", level: "AA",
+    title: "What people press is large enough",
+    check(ctx) {
+      const targets = ctx.elements.filter((el) => tabbable(el) && ctx.exposed(el) && interactive(el)).map((el) => ({ el, box: el.getBoundingClientRect() }));
+      for (const { el, box } of targets) {
+        if (box.width <= 1 || box.height <= 1 || Math.min(box.width, box.height) >= 24) continue;
+        // In a line of text the text sets its size; a label is part of what people press
+        if (ctx.style(el)?.display === "inline" || el.closest("label") !== null || ((el as HTMLInputElement).labels?.length ?? 0) > 0) continue;
+        const middle = (b: DOMRect): readonly [number, number] => [b.left + b.width / 2, b.top + b.height / 2];
+        const [x, y] = middle(box);
+        const near = targets.find((o) => {
+          if (o.el === el || o.el.contains(el) || el.contains(o.el) || o.box.width <= 1) return false;
+          const [ox, oy] = middle(o.box);
+          if (Math.min(o.box.width, o.box.height) < 24 && Math.hypot(ox - x, oy - y) < 24) return true;
+          return Math.hypot(Math.max(o.box.left - x, 0, x - o.box.right), Math.max(o.box.top - y, 0, y - o.box.bottom)) < 12;
+        });
+        if (near !== undefined) ctx.report(el, `is ${Math.round(box.width)} by ${Math.round(box.height)} pixels, right next to ${describe(near.el)}, so it is hard to hit with a finger or a shaking hand. Make it at least 24 by 24 (padding counts), or leave that much room around it.`);
+      }
     },
   },
 ];
