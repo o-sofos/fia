@@ -25,6 +25,9 @@ import accessibility from "./guide/accessibility.md" with { type: "text" };
 import performance from "./guide/performance.md" with { type: "text" };
 import typeSafety from "./guide/type-safety.md" with { type: "text" };
 import svg from "./guide/svg.md" with { type: "text" };
+import fromReact from "./migrate/from-react.md" with { type: "text" };
+import fromVue from "./migrate/from-vue.md" with { type: "text" };
+import fromSolid from "./migrate/from-solid.md" with { type: "text" };
 import bestPractices from "./best-practices.md" with { type: "text" };
 import agents from "./agents.md" with { type: "text" };
 import errors from "./errors.md" with { type: "text" };
@@ -82,6 +85,14 @@ export const SECTIONS: SectionDef[] = [
       { slug: "guide/testing", source: testing },
       { slug: "guide/debugging", source: debugging },
       { slug: "guide/svg", source: svg },
+    ],
+  },
+  {
+    title: "Migrating",
+    pages: [
+      { slug: "migrate/from-react", source: fromReact },
+      { slug: "migrate/from-vue", source: fromVue },
+      { slug: "migrate/from-solid", source: fromSolid },
     ],
   },
   {

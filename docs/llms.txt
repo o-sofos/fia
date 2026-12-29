@@ -35,6 +35,12 @@ Before writing Fia code, read the best practices page: it lists the idioms and t
 - [Debugging](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/debugging.md): Two development-only entry points help you see what the reactive runtime is doing. Neither is in the main `fia` import, so production bundles leave them out.
 - [SVG](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/guide/svg.md): SVG elements live in their own entry point, `fia/svg`, because several SVG tag names (`a`, `title`, …) clash with HTML ones. They're created in the SVG namespace and take typed SVG attributes. Most are exported under their tag names; five carry an `svg` prefix even here: `svgTitle`, `svgMask`, `svgFilter`, `svgSwitch` and `svgSet`.
 
+## Migrating
+
+- [Migrate from React](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/migrate/from-react.md): For people who know React and want to move a component, or a whole app, to Fia. The React code here is React 19 with hooks.
+- [Migrate from Vue](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/migrate/from-vue.md): For people who know Vue and want to move a component, or a whole app, to Fia. The Vue code here is Vue 3 with `<script setup>`. If yours uses the Options API, see Options API first.
+- [Migrate from Solid](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/migrate/from-solid.md): For people who know Solid and want to move a component, or a whole app, to Fia. It covers Solid 2 and Solid 1: where they differ, both names are given.
+
 ## Best practices
 
 - [Best practices](https://raw.githubusercontent.com/o-sofos/fia/main/src/docs/content/best-practices.md): The conventions that keep Fia apps fast, typed and free of leaks. Most of them follow from two rules: **state is read-only unless you say otherwise**, and **component code runs once**.
