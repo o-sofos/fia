@@ -273,6 +273,9 @@ async function strayLines(program: Program, reported: Lines): Promise<Lines> {
       for (const fn of helpers()) { void fia.mount(() => fia.div(() => { fn(); })); await drain(); }
       document.body.replaceChildren();
     }
+    // A long chain of awaits may still run: it must end while its lines are the ones kept here, not the next program's
+    await new Promise((done) => setTimeout(done, 0));
+    document.body.replaceChildren();
   } finally {
     // happy-dom keeps what it looked up in the page until <head> changes: gigabytes, over CI's many programs
     document.head.replaceChildren("");
