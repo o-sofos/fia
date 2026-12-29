@@ -6,7 +6,7 @@ A Fia app needs no HTML file. `html()`, `head()` and `body()` at the top level o
 import { body, h1, head, html, main, title } from "fia";
 
 html({ lang: "en" }, () => {
-  head(() => title("My app"));
+  head(() => title("Hello | Acme"));
   body(() => main(() => h1("Hello, Fia!")));
 });
 ```
@@ -65,11 +65,14 @@ Hot reload needs a file watcher from the system. When none is left (Bun reports 
 bun run build                  # into dist/
 bun run build --outdir public
 bun run build --no-prerender
+bun run build --no-audit
 ```
 
 The build runs `main.ts` once in happy-dom, as [server rendering](server-rendering.md) does, and writes what `html()`, `head()` and `body()` rendered into `dist/index.html`: the language, the title and metadata that search engines and link previews read, and the content, there before any script loads. Then Bun bundles and minifies the script, CSS and assets next to it.
 
 While it prerenders, event handlers aren't registered and `onMount` callbacks don't run, and `resource` data is awaited (up to `timeout`, 10 seconds by default). Code that needs a real browser, like layout reads, belongs in `onMount`; if `main.ts` throws while prerendering, the build stops with [E106](../errors.md#e106).
+
+The build then checks the prerendered page with the [accessibility audit](accessibility.md#the-rules), and stops with [E107](../errors.md#e107) and the list of problems when it finds any. The rules about colors, focus styles, sizes and the order on the screen need a real browser, so they don't run here. `--no-audit` skips the check.
 
 In the browser, `main.ts` runs again and takes over: `head()` replaces the tags the build wrote (it marks them `data-fia-head`), and `body()` [hydrates](server-rendering.md#on-the-client) the prerendered content (the build marks the body `data-fia-hydrate`). It keeps the page's nodes and attaches handlers and bindings to them, and text typed into a field before the script loaded stays. Where `main.ts` renders something else in the browser, the rest of that element is rendered fresh, with a [W108](../errors.md#w108) warning. With `--no-prerender` the page starts empty, and `body()` renders it.
 
@@ -96,7 +99,7 @@ if (built.ok) {
 ```
 
 - `DevOptions`: `bun`, `cwd`, and optionally `entry`, `port`, `hmr`, and `warn` to print [W002](../errors.md#w002) somewhere other than `console.warn`. `dev` returns a `Result<DevServer, FiaError<"E105">>` whose `DevServer` holds `url`, `hmr` (whether hot reload is on) and `stop()`.
-- `BuildOptions`: `bun`, `cwd`, `dom`, and optionally `entry`, `outdir`, `prerender`, `url` (what `location` says while prerendering) and `timeout`. `build` returns a `Result<BuildResult, FiaError<"E105" | "E106">>`, where `BuildResult` holds `success`, the `files` written, and the bundler's `logs`. A failed bundle doesn't throw; check `success`.
+- `BuildOptions`: `bun`, `cwd`, `dom`, and optionally `entry`, `outdir`, `prerender`, `audit` (`false`, or the [options](accessibility.md#running-the-audit-yourself) of the audit, such as `{ disable: ["W231"] }`), `url` (what `location` says while prerendering) and `timeout`. `build` returns a `Result<BuildResult, FiaError<"E105" | "E106" | "E107">>`, where `BuildResult` holds `success`, the `files` written, and the bundler's `logs`. A failed bundle doesn't throw; check `success`.
 - `RunOptions`: those of `build`, plus `argv`, and `log` and `error` to print somewhere other than the console.
 
 With no entry file, `dev` and `build` return an [E105](../errors.md#e105) `Result` and `run` prints it and returns `1`.

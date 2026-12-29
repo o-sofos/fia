@@ -36,7 +36,7 @@ if (!mounted.ok) console.error(mounted.error.message);
 - **A typed DOM.** Props, attributes, ARIA, CSS values, narrowed `<head>` elements (`title`, `base`, `link`, `meta`, `style`, `script`), non-empty headings (`h1`–`h6`), `textarea`, `colgroup({ span })`, and events are typed per element.
 - **Zero-overhead compile-time validation.** `fia-analyzer` and the VS Code extension catch reactive bugs (`W101`–`W111`), invalid `<head>`/`body()`/`html()` placement (`W113`), HTML5/SVG parent–child nesting (`W114`), heading order (`W210`), nested interactive controls (`W223`), and slow patterns (`P301`–`P302`) — even across helper functions — with **0 bytes** of runtime overhead.
 - **Exhaustive `Match`.** Forgetting a case of a union is a compile error.
-- **Accessible by default.** Types reject images without `alt`, empty headings, and invalid ARIA; dev builds audit every render against WCAG 2.2 AA (`W201`–`W234`); `expectAccessible()` makes it a test. See [Accessibility](https://o-sofos.github.io/fia/#/guide/accessibility).
+- **Accessible by default.** Types reject images without `alt`, empty headings, and invalid ARIA; dev builds audit every render against WCAG 2.2 AA (the `W2xx` codes); `expectAccessible()` makes it a test. See [Accessibility](https://o-sofos.github.io/fia/#/guide/accessibility).
 - **Small.** Zero dependencies, about 14.5 KB gzipped in full and 2.95 KB for signals alone.
 
 ## Install

@@ -136,7 +136,7 @@ export function strays(file: TreeFile, straysOf: (file: TreeFile) => readonly St
   const wrong = (what: Missing["what"], isWrong: (s: Stray) => boolean): ReturnType<typeof inFile<Stray>> =>
     inFile(file, (f) => straysOf(f).filter((s) => s.in.what === what && isWrong(s)), (s) => placeOf(s, interpreter), (s) => [...framesFrom(s.frame), ...framesAround(s.in)]);
   // Code that has a reference to an element may place it
-  const loose = wrong("parent", ({ el }) => el === undefined || !(el.escaped || interpreter.returned.has(el) || PLACES_ITSELF.has(el.tag)))
+  const loose = wrong("parent", ({ el }) => el === undefined || !(el.escaped || interpreter.placed.has(el) || interpreter.returned.has(el) || PLACES_ITSELF.has(el.tag)))
     // (p() itself at the top level: the check reports it there, whatever is done with it)
     .filter(({ node, of }) => !(of[0]!.in.why === "module" && of.some((s) => s.node === node) && !isInFunction(node, interpreter)));
   // At the top level root() is as short as keeping the dispose function, and says how long the effect lives

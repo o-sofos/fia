@@ -49,6 +49,9 @@ interface FileData {
   readonly listeners: readonly (Omit<GlobalListener, "call"> & { readonly call: number })[];
   readonly passed: readonly QualTag[];
   readonly setsTitle: boolean;
+  /** Where it makes elements without Fia, and the CSS files it imports. */
+  readonly made: readonly number[];
+  readonly css: readonly string[];
   readonly loads: { readonly files: readonly number[]; readonly computed: boolean };
 }
 
@@ -335,6 +338,7 @@ export function writeSummary({ K, root, versions, files, exports }: SummarySourc
       decls: [...file.decls.values()].flatMap((n) => ids.get(n) ?? []),
       listeners: file.globalListeners.flatMap(({ call, ...listener }) => { const id = ids.get(call); return id === undefined ? [] : [{ ...listener, call: id }]; }),
       passed: [...file.passed], setsTitle: file.setsTitle,
+      made: file.made.flatMap((n) => ids.get(n) ?? []), css: file.css.map(({ specifier }) => specifier),
       loads: { files: file.loads.files.flatMap((name) => order.get(name) ?? []), computed: file.loads.computed },
     };
   });
@@ -430,6 +434,7 @@ function revive(summary: SummaryData, root: string, K: TsSyntaxKind): PackageSum
       decls: new Map(data.decls.map((id) => [declKey(file, at(id)), at(id)])),
       globalListeners: data.listeners.map((l) => ({ ...l, type: l.type, call: callAt(l.call) })),
       passed: new Set(data.passed), setsTitle: data.setsTitle,
+      made: data.made.map(at), css: data.css.map((specifier) => ({ specifier })),
       loads: { files: data.loads.files.map((f) => trees[f]!.file.fileName), unresolved: [], computed: data.loads.computed },
     };
   });

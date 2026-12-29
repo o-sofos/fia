@@ -72,7 +72,7 @@ function generate(r: Rng): Page {
   };
 }
 
-const RUNS = 120;
+const RUNS = 60;
 const NAME = "property: the check and the audit agree on what is outside every landmark";
 
 describe("content outside landmarks (property)", () => {

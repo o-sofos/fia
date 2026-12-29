@@ -217,6 +217,30 @@ startTheme(); // W101
   });
 });
 
+describe("the CSS a package's components import", () => {
+  const ICON_STYLED = `import "./icon.css";\n${ICON}`;
+  const APP = `import "./app.css";
+import { p } from "fia";
+import { IconButton } from "@acme/icons";
+export function App(): void { p("Hello", { class: "note" }); IconButton("Save"); }
+`;
+  /** What is reported about the grey note, whose colour the package's CSS may change. */
+  const noteWith = async (icons: Folder, css: string | undefined): Promise<readonly string[]> => {
+    const app = folderWith({ "src/app.ts": APP, "src/app.css": ".note { color: #ccc; background: #fff }\n" });
+    install(app, "@acme/icons", icons, { ...ICON_TYPES, ...(css !== undefined && { "src/icon.css": css }) });
+    return (await app.problems()).found.map((f) => f.split(" ")[1]!);
+  };
+
+  test("is on the app's page too", async () => {
+    const icons = await kit("@acme/icons", "1.0.0", ICON_STYLED, { "src/icon.css": "" });
+    expect(await noteWith(icons, ".icon { color: #000 }")).toEqual(["W224"]);
+    expect(await noteWith(icons, ".note.note { color: #000 }")).toEqual([]);
+    // Not shipped, it is like one of the app's own that can't be read: the rules that were read still count
+    expect(await noteWith(icons, undefined)).toEqual(["W224"]);
+    expect(await noteWith(await kit("@acme/icons", "1.0.0", ICON), undefined)).toEqual(["W224"]);
+  });
+});
+
 describe("a lookup in the app", () => {
   test("finds what a package's component renders, and what neither has is reported instead of left open", async () => {
     const source = (selector: string): string => `import { body, closest, h1, html, head, main, query, title } from "fia";

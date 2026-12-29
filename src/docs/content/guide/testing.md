@@ -39,7 +39,7 @@ function Counter() {
   const count = $(Mut(0));
   return div(() => {
     span({ class: "count", textContent: count });
-    button("+", () => count.value++);
+    button("Add one", () => count.value++);
   });
 }
 

@@ -2098,12 +2098,12 @@ export const rt = /*#__PURE__*/ createTextElement("rt") as TextElementFactory<"r
  *
  * @example
  * ```ts
- * div(() => { label("Email", { for: "email" }); input({ id: "email", type: "email" }) })
+ * div(() => { label("Email", { for: "email" }); input({ id: "email", type: "email", autocomplete: "email" }) })
  * ```
  *
  * @example
  * ```ts
- * div(() => { label({ for: "email" }, () => { span("Email") }); input({ id: "email", type: "email" }) })
+ * div(() => { label({ for: "email" }, () => { span("Email") }); input({ id: "email", type: "email", autocomplete: "email" }) })
  * ```
  */
 export const label = /*#__PURE__*/ createTextElement("label") as TextElementFactory<"label">;
@@ -2259,7 +2259,7 @@ export const title = /*#__PURE__*/ createTextElement("title") as TitleElementFac
  *
  * @example
  * ```ts
- * input({ type: "email", placeholder: "you@example.com", "aria-label": "Email" })
+ * input({ type: "email", autocomplete: "email", placeholder: "you@example.com", "aria-label": "Email" })
  * ```
  */
 export const input = /*#__PURE__*/ createVoidElement("input") as VoidElementFactory<"input">;
@@ -2366,12 +2366,12 @@ export const col = /*#__PURE__*/ createVoidElement("col") as VoidElementFactory<
  *
  * @example
  * ```ts
- * embed({ src: "/report.pdf", type: "application/pdf" })
+ * embed({ src: "/report.pdf", type: "application/pdf", title: "Annual report (PDF)" })
  * ```
  *
  * @example
  * ```ts
- * embed({ src: "/chart.svg", type: "image/svg+xml", class: "chart" })
+ * embed({ src: "/chart.svg", type: "image/svg+xml", title: "Sales per month", class: "chart" })
  * ```
  */
 export const embed = /*#__PURE__*/ createVoidElement("embed") as VoidElementFactory<"embed">;
@@ -2559,7 +2559,7 @@ export const colgroup = /*#__PURE__*/ createElement("colgroup") as ColgroupEleme
  *
  * @example
  * ```ts
- * form({ class: "signup", method: "post" }, () => { input({ type: "email", "aria-label": "Email" }); button("Subscribe") })
+ * form({ class: "signup", method: "post" }, () => { input({ type: "email", autocomplete: "email", "aria-label": "Email" }); button("Subscribe") })
  * ```
  */
 export const form = /*#__PURE__*/ createElement("form") as ElementFactory<"form">;
@@ -2568,7 +2568,7 @@ export const form = /*#__PURE__*/ createElement("form") as ElementFactory<"form"
  *
  * @example
  * ```ts
- * fieldset(() => { legend("Contact"); input({ type: "tel", "aria-label": "Phone" }) })
+ * fieldset(() => { legend("Contact"); input({ type: "tel", autocomplete: "tel", "aria-label": "Phone" }) })
  * ```
  *
  * @example
@@ -2682,12 +2682,14 @@ export const dl = /*#__PURE__*/ createElement("dl") as ElementFactory<"dl">;
  *
  * @example
  * ```ts
- * audio({ controls: true }, () => { source({ src: "/clip.mp3", type: "audio/mpeg" }) })
+ * audio({ controls: true }, () => { source({ src: "/clip.mp3", type: "audio/mpeg" }) });
+ * a("/clip.txt", "Transcript");
  * ```
  *
  * @example
  * ```ts
- * audio({ src: "/clip.mp3", controls: true, preload: "none" })
+ * audio({ src: "/clip.mp3", controls: true, preload: "none" });
+ * a("/clip.txt", "Transcript");
  * ```
  */
 export const audio = /*#__PURE__*/ createElement("audio") as ElementFactory<"audio">;
@@ -2701,7 +2703,7 @@ export const audio = /*#__PURE__*/ createElement("audio") as ElementFactory<"aud
  *
  * @example
  * ```ts
- * video({ src: "/loop.mp4", muted: true, autoplay: true, loop: true })
+ * video({ src: "/talk.mp4", controls: true, preload: "none" }, () => { track({ kind: "captions", src: "/talk.en.vtt", srclang: "en" }) })
  * ```
  */
 export const video = /*#__PURE__*/ createElement("video") as ElementFactory<"video">;

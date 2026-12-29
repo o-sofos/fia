@@ -84,7 +84,7 @@ export default function Whiteboard() {
                 style: {
                     padding: "0.5rem 1rem",
                     background: "#fff0f0",
-                    color: "#d93025",
+                    color: "#c5221f",
                     border: "1px solid #ffaeb0",
                     borderRadius: "6px",
                     fontWeight: "500",
@@ -113,6 +113,8 @@ export default function Whiteboard() {
             }
         }, () => {
             canvas({
+                role: "img",
+                ariaLabel: "The whiteboard: draw on it with a mouse, a finger or a pen",
                 width: 800,
                 height: 600,
                 style: {

@@ -12,10 +12,10 @@
 
 import { FOCUS_ROLES } from "../a11y/aria-data";
 import { bubbles } from "./event-data";
-import { deliver, focusable, listenersOf, present, startsOn, stopsOf, type Listener, type Place } from "./event-rules";
+import { deliver, focusable, listenersOf, present, startsOn, stopsOf, thereWith, type Listener, type Place } from "./event-rules";
 import { formatTag } from "./nesting";
 import { hidden, rolesOf, type Names } from "./names";
-import { alternatives, type Act, type Closure, type HandlerStep, type Interpreter, type RenderElement, type Scenario, type Spotted, type Trace, type TreeFile, type Value } from "./render-tree";
+import { alternatives, lit, type Act, type Closure, type HandlerStep, type Interpreter, type PageListener, type RenderElement, type Scenario, type Spotted, type Trace, type TreeFile, type Value } from "./render-tree";
 import { closest, current, matches, parseSelector } from "./selectors";
 import type { TsNode } from "./analyzer";
 import type { Hint } from "./fixes";
@@ -62,11 +62,14 @@ const EMPTY = new Set(["ul", "ol", "menu", "dl", "table", "tbody", "thead", "tfo
 const KEY_NAMES: Readonly<Record<string, string>> = { " ": "Space", ArrowDown: "Down", ArrowUp: "Up", ArrowLeft: "Left", ArrowRight: "Right" };
 const keyName = (k: string): string => KEY_NAMES[k] ?? k;
 
+const TOUCH = new Set(["touchstart", "touchmove", "touchend", "gesturestart", "gesturechange", "gestureend"]);
 /** A change a keyboard can make: by which handler, and what else happens with it. */
 interface Way {
   readonly start: Place | undefined;
   readonly by: Listener | undefined;
   readonly trace: Trace;
+  /** The listener on `document` or `window` it is, for one that isn't on an element. */
+  readonly page?: PageListener;
   /** What the other handlers of the same key press change. */
   readonly others: readonly { readonly by: Listener; readonly acts: readonly Act[] }[];
 }
@@ -119,9 +122,12 @@ export class Handlers {
   private readonly ids = new Map<RenderElement, number>();
   private readonly known = new Map<Listener, Map<string, Trace>>();
   private readonly stops;
+  private readonly page: readonly PageListener[];
+  private keys: readonly PageListener[] | undefined;
 
   constructor(places: readonly Place[], interpreter: Interpreter) {
     this.interpreter = interpreter;
+    this.page = [...interpreter.pageListeners];
     this.listeners = listenersOf(places);
     for (const [i, p] of places.entries()) {
       this.placeOf.set(p.el, p);
@@ -136,6 +142,29 @@ export class Handlers {
   }
 
   place(el: RenderElement): Place | undefined { return this.placeOf.get(el); }
+
+  /** The key handlers on `document` and `window`: those that are added while it renders, and those a handler adds, like the one that opens a menu. */
+  pageKeys(): readonly PageListener[] {
+    if (this.keys !== undefined) return this.keys;
+    const later = [...this.interpreter.files.values()].some((f) => f.globalListeners.some((g) => g.does === "add" && g.type !== undefined && KEYS.has(g.type)))
+      ? this.listeners.flatMap((l) => this.run(l, l.place).listens.map((m): PageListener => ({ ...m, frame: l.place.el.frame, within: [] }))) : [];
+    return (this.keys = [...this.page, ...later].filter((l) => KEYS.has(l.type)));
+  }
+
+  /** Whether a listener on the page can be there while an element is. */
+  meets(listener: PageListener, place: Place): boolean {
+    for (const { node, branch } of place.guards) {
+      if (node.kind === "repeat") return true; // one item may have the listener, and another the element
+      const nodes = node.kind === "alt" ? node.branches[branch] : node.kind === "opt" ? node.body : undefined;
+      if (nodes !== undefined && this.interpreter.isApart(listener, nodes)) return false;
+    }
+    return true;
+  }
+
+  /** What Escape does in the key handlers on the page that can be there with an element. */
+  pageEscape(place: Place): readonly Trace[] {
+    return this.pageKeys().filter((l) => this.meets(l, place)).flatMap((l) => l.handlers.map((h) => this.interpreter.play(h, scenario(l.type, "page", undefined, "Escape"), l.frame)));
+  }
 
   /** The elements an event can start on and reach a listener, by whether the source says so. */
   reach(l: Listener): readonly Place[] { return bubbles(l.type) ? [l.place, ...l.place.inside] : [l.place]; }
@@ -163,7 +192,7 @@ export class Handlers {
 }
 
 /** The event a handler is run with. */
-function scenario(type: string, start: Place | "page", at: Place | undefined, key: string | undefined): Scenario {
+export function scenario(type: string, start: Place | "page", at: Place | undefined, key: string | undefined): Scenario {
   const spotted = (p: Place): Spotted => ({ el: p.el, ancestors: p.ancestors });
   const outermost = start !== "page" ? start.ancestors[start.ancestors.length - 1] ?? start.el : undefined;
   const whole = outermost !== undefined && isTag(outermost, "body", "html");
@@ -197,7 +226,7 @@ function merge(traces: readonly Trace[], l: Listener, interpreter: Interpreter):
   if (l.known) { all.lost = traces.some((t) => t.lost); return all; }
   const { node, file } = l.spot;
   const from = interpreter.origin(file, node, l.place.el.frame);
-  all.acts.push({ kind: "call", key: from.key, on: undefined, prop: "", value: undefined, source: undefined, node, file, fromCaller: from.fromCaller, optional: false });
+  all.acts.push({ kind: "call", key: from.key, on: undefined, prop: "", value: undefined, source: undefined, node, file, fromCaller: from.fromCaller, optional: false, sure: true });
   return all;
 }
 
@@ -218,9 +247,8 @@ function pressable(el: RenderElement): RenderElement | undefined {
 }
 
 /** Check the pointer handlers and widgets of one tree. */
-export function keyboard(places: readonly Place[], names: Names, interpreter: Interpreter, found: Finding[]): void {
+export function keyboard(places: readonly Place[], names: Names, interpreter: Interpreter, found: Finding[], handlers = new Handlers(places, interpreter)): void {
   const page = [...interpreter.pageListeners];
-  const handlers = new Handlers(places, interpreter);
   const { listeners } = handlers;
   const veiled = (p: Place): boolean => [p.el, ...p.ancestors].some((e) => hidden(e) === true || present(e, "inert") === true || e.tag === "html:template");
   const live = places.filter((p) => !veiled(p));
@@ -259,11 +287,9 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
       if (!FROM_KEYBOARD.has(type)) continue;
       for (const p of live) if (startsOn(type, p.el) !== false) press(type, p);
     }
-    for (const l of page) {
-      if (!KEYS.has(l.type) && !FROM_KEYBOARD.has(l.type)) continue;
-      for (const h of l.handlers) all.push({ start: undefined, by: undefined, trace: interpreter.play(h, scenario(l.type, "page", undefined, undefined), l.frame), others: [] });
+    for (const l of [...handlers.pageKeys(), ...page.filter((m) => FROM_KEYBOARD.has(m.type))]) {
+      for (const h of l.handlers) all.push({ start: undefined, by: undefined, page: l, trace: interpreter.play(h, scenario(l.type, "page", undefined, undefined), l.frame), others: [] });
     }
-    for (const trace of elsewhere(interpreter)) all.push({ start: undefined, by: undefined, trace, others: [] });
     // A key handler that calls click() on something does what clicking it does
     const clicked = new Set(all.flatMap((w) => w.trace.acts).flatMap((a) => clickedBy(a) ?? []));
     for (const p of clicked) if (clicksFromKeyboard(p.el) === false || !reachable(p)) press("click", p);
@@ -276,6 +302,9 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
     const el = act.on?.k === "el" ? act.on.el : act.on?.k === "dom" ? act.on.at?.el : undefined;
     return el !== undefined ? handlers.place(el) : undefined;
   }
+
+  /** Whether a key makes the change `act` while `place` is there. */
+  const makes = (way: Way, act: Act, place: Place): boolean => way.trace.acts.some((a) => sameAct(a, act)) && (way.page === undefined || handlers.meets(way.page, place));
 
   /** What the browser does for the keyboard by itself: Escape closes a dialog, Enter follows a link. */
   function native(act: Act): boolean {
@@ -292,7 +321,7 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
   }
 
   /** Whether an element is on the page whenever another is. */
-  const whenever = (p: Place, other: Place): boolean => p.guards.every((g) => other.guards.some((o) => o.node === g.node && o.branch === g.branch));
+  const whenever = (p: Place, other: Place): boolean => thereWith(p.guards, other.guards);
 
   /** The element a handler acts on, when it looks for one: what `closest()` found, or the item the event started in. */
   function subject(l: Listener, start: Place, trace: Trace): RenderElement | undefined {
@@ -312,7 +341,7 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
     let why: Miss = "none";
     const here = subject(l, start, trace);
     for (const way of keyboardWays()) {
-      if (!way.trace.acts.some((a) => sameAct(a, act))) continue;
+      if (!makes(way, act, start)) continue;
       if (way.by !== l || way.start === undefined) return undefined;
       const from = way.start;
       if (from === start || start.ancestors.includes(from.el)) return undefined;
@@ -356,6 +385,7 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
   }
   drop();
   drag();
+  pinch();
   roles();
   widgets();
 
@@ -443,23 +473,41 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
     const { el } = l.place;
     const trace = handlers.run(l, l.place);
     if (trace.coordinates || (MOVE.has(l.type) && drags(l))) return;
-    const act = trace.acts.find((a) => (a.kind === "write" || a.kind === "call") && !native(a) && !keyboardWays().some((w) => w.trace.acts.some((b) => sameAct(a, b))));
+    const act = trace.acts.find((a) => (a.kind === "write" || a.kind === "call") && !native(a) && !keyboardWays().some((w) => makes(w, a, l.place)));
     if (act === undefined) return;
     const twin = focusable(el) === false && !l.place.inside.some((p) => reachable(p)) ? "Do it from a button(), which people can also press" : `Do the same in on${focusable(el) === false ? "focusin" : "focus"}`;
     add("W244", el, (say) => `What the ${l.name} on ${say(el)} does happens only on hover, which a keyboard or a finger can't do. ${twin}.${wcag("2.1.1")}`, { ...settled(l), hints: twin.startsWith("Do the same") && el.attrs.has(`on${l.type}`) ? [{ kind: "also", attr: `on${l.type}`, on: focusable(el) === false ? "onfocusin" : "onfocus" }] : [] });
   }
 
   /** Whether a pointer that isn't dragged, or a keyboard, makes a change. */
-  function withoutDrag(act: Act): boolean {
-    return native(act) || keyboardWays().some((w) => w.trace.acts.some((b) => sameAct(act, b))) ||
+  function withoutDrag(act: Act, place: Place): boolean {
+    return native(act) || keyboardWays().some((w) => makes(w, act, place)) ||
       listeners.some((m) => m.type === "click" && handlers.reach(m).some((p) => handlers.run(m, p).acts.some((b) => sameAct(act, b))));
+  }
+
+  /** W262: two fingers are the only way to do it. */
+  function pinch(): void {
+    const done = new Set<RenderElement>();
+    for (const l of listeners) {
+      const { el } = l.place;
+      if (!TOUCH.has(l.type) || !inTree(l) || done.has(el) || !l.known) continue;
+      const { node, file } = l.spot;
+      const one: Value = { k: "obj", open: false, props: new Map([["length", { value: lit(1), node, file }], ["0", { value: { k: "obj", open: true, props: new Map() }, node, file }]]) };
+      const alone = l.handlers.map((h) => interpreter.play(h, { ...scenario(l.type, l.place, l.place, undefined), touches: one }, el.frame));
+      if (!l.type.startsWith("gesture") && alone.some((t) => t.lost || t.acts.length > 0)) continue;
+      const acts = handlers.run(l, l.place).acts.filter((a) => a.kind === "write" || a.kind === "call" || a.kind === "look");
+      // What it keeps for itself between two moves, like the distance of the fingers, is no change
+      if (acts.length === 0 || acts.some((a) => a.key !== "" && withoutDrag(a, l.place))) continue;
+      done.add(el);
+      add("W262", el, (say) => `Only two fingers can do what the ${l.name} on ${say(el)} does, which people who use one finger, a mouse or a head pointer can't. Add buttons that do the same: Zoom in and Zoom out.${wcag("2.5.1")}`, settled(l));
+    }
   }
 
   /** W247: dropping is the only way to do it. */
   function drop(): void {
     for (const l of listeners) {
       if (l.type !== "drop" || !inTree(l)) continue;
-      const act = handlers.run(l, l.place).acts.find((a) => (a.kind === "write" || a.kind === "call") && !withoutDrag(a));
+      const act = handlers.run(l, l.place).acts.find((a) => (a.kind === "write" || a.kind === "call") && !withoutDrag(a, l.place));
       if (act !== undefined) add("W247", l.place.el, (say) => `Only dragging does what the ${l.name} on ${say(l.place.el)} does. Many people can't drag: add buttons that do the same (Move up, Move to…, or input({ type: "file" }) for files).${wcag("2.5.7")}`, { ...settled(l) });
     }
   }
@@ -476,7 +524,7 @@ export function keyboard(places: readonly Place[], names: Names, interpreter: In
         ...[...handlers.run(l, l.place).listens, ...page].filter((m) => MOVE.has(m.type)).flatMap((m) => m.handlers.map((h) => interpreter.play(h, undefined, el.frame))),
       ];
       const changes = moves.flatMap((t) => t.acts).filter((a) => a.kind === "write" || a.kind === "call" || a.kind === "look");
-      if (changes.length === 0 || changes.some(withoutDrag)) continue;
+      if (changes.length === 0 || changes.some((a) => withoutDrag(a, l.place))) continue;
       done.add(el);
       add("W247", el, (say) => `Only dragging ${say(el)} does what it does. Many people can't drag, and a keyboard can't: add buttons or arrow keys that change the same value, or use input({ type: "range" }).${wcag("2.5.7")}`, { ...settled(l) });
     }
@@ -581,24 +629,12 @@ function arrowsFor(wants: readonly (readonly string[])[], items: readonly Place[
   return [{ kind: "arrows", role, next, previous }];
 }
 
-const pageKeys = new WeakMap<Interpreter, readonly Trace[]>();
-
-/** What key handlers on `document` and `window` do, anywhere in the project. */
-function elsewhere(interpreter: Interpreter): readonly Trace[] {
-  let known = pageKeys.get(interpreter);
-  if (known === undefined) {
-    pageKeys.set(interpreter, []);
-    known = globalKeys(interpreter).map(({ type, handler }) => interpreter.play(handler, scenario(type, "page", undefined, undefined), undefined));
-    pageKeys.set(interpreter, known);
-  }
-  return known;
-}
-
-function globalKeys(interpreter: Interpreter, of?: TreeFile): { readonly type: string; readonly handler: Closure; readonly call: TsNode }[] {
-  return [...(of !== undefined ? [of] : interpreter.files.values())].flatMap((file) => file.globalListeners.flatMap((g) => {
+/** The key handlers a file adds to `document` and `window`. */
+function globalKeys(interpreter: Interpreter, file: TreeFile): { readonly type: string; readonly handler: Closure; readonly call: TsNode }[] {
+  return file.globalListeners.flatMap((g) => {
     const [, arg] = g.call.arguments;
     return g.does === "add" && g.type !== undefined && KEYS.has(g.type) && arg !== undefined ? interpreter.handlerAt(file, arg).map((handler) => ({ type: g.type!, handler, call: g.call })) : [];
-  }));
+  });
 }
 
 /** W246: a shortcut that is one character, for the whole page, that people can't turn off. */

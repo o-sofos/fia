@@ -10,6 +10,8 @@
  *   compiler's types. Its witness is the test of that code in
  *   analyzer/analyzer.test.ts or query-rules.test.ts, which run the real
  *   compiler on fixtures.
+ * - "review": `fia-analyzer` asks about it, and no tool can call it wrong. Its
+ *   witness is the test of that code in analyzer/review.test.ts.
  * - "audit": the accessibility audit finds it in the rendered page. Its
  *   witness is the test of that code in a11y/audit.test.ts.
  * - "runtime": no type can see the cause (it lives in the DOM, the component
@@ -33,7 +35,7 @@ import { $, Mut } from "./reactivity/reactivity";
 import { renderToString } from "./server/server";
 import { render } from "../testing/mod";
 
-type Gate = { readonly by: "compiler" | "check" | "audit" | "runtime"; readonly note: string };
+type Gate = { readonly by: "compiler" | "check" | "review" | "audit" | "runtime"; readonly note: string };
 
 /** Every code on the errors page, with what catches it first. */
 const GATES: Readonly<Record<string, Gate>> = {
@@ -47,6 +49,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   E104: { by: "runtime", note: "Returned as a `Result` error when `{ window }` is omitted. Pass `{ window }` and the call is infallible." },
   E105: { by: "runtime", note: "Returned as a `Result` error because whether the entry file exists depends on the project's files." },
   E106: { by: "runtime", note: "Returned as a `Result` error because what the entry does outside the browser shows only when it runs." },
+  E107: { by: "runtime", note: "Returned as a `Result` error for what `fia-analyzer` left out or was told to allow, and for values known only when the page renders." },
   W001: { by: "runtime", note: "Keys come from the list's data." },
   W002: { by: "runtime", note: "Whether the system has a file watcher left shows only when the dev server starts." },
   W101: { by: "check", note: "At the top level of a module, in a timer, promise, event or computed callback, and after an `await`, also through the functions called there. One whose dispose function is kept, or that code the source doesn't show creates, is reported by fia/dev." },
@@ -74,40 +77,40 @@ const GATES: Readonly<Record<string, Gate>> = {
   W123: { by: "check", note: "When the source fixes every class the element gets. `classList.contains()` with a class it never has is a compiler error." },
   W124: { by: "check", note: "When the source shows everything the project renders. A tag that doesn't exist (`\"buton\"`) and a broken selector are compiler errors." },
   W125: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`." },
-  W201: { by: "check", note: "`img` without `alt` is a compiler error. The audit reports images built by hand." },
+  W201: { by: "check", note: "`img` without `alt` is a compiler error." },
   W202: { by: "check", note: "For alt text written in the source. The audit reports the rest." },
   W203: { by: "check", note: "`button()` with no arguments is a compiler error." },
   W204: { by: "check", note: "`a()` and `a(href)` are compiler errors." },
   W205: { by: "check", note: "Follows ids and labels through components and lists." },
   W206: { by: "check", note: "`iframe` without `title` is a compiler error." },
-  W207: { by: "compiler", note: "`html()` requires `lang`, and a language written there is checked. The audit reports a page with its own HTML file." },
-  W208: { by: "compiler", note: "For a `lang` written in the source. The audit reports the rest." },
-  W209: { by: "check", note: "When the source has a `head()`. The audit reports a page with its own HTML file." },
+  W207: { by: "compiler", note: "`html()` requires `lang`, and a language written there is checked. `fia-analyzer` reports an `index.html` without one." },
+  W208: { by: "compiler", note: "For a `lang` written in the source. `fia-analyzer` reports one in an `index.html`, and the audit the rest." },
+  W209: { by: "check", note: "When the source has a `head()`, or an `index.html`." },
   W210: { by: "check", note: "In the headings one component renders, with the components it calls. The audit reports the whole page." },
   W211: { by: "check", note: "`h1()` to `h6()` with no arguments are compiler errors." },
   W212: { by: "audit", note: "`fia-analyzer` reports the same mistakes as W114." },
   W213: { by: "check", note: "Including rows that components and lists render." },
   W214: { by: "check", note: "Including an id a list repeats." },
-  W215: { by: "compiler", note: "Values from outside the program are checked by the audit." },
-  W216: { by: "compiler", note: "When the role is written in the element's props." },
+  W215: { by: "compiler", note: "Values from outside the program are checked by the audit. `fia-analyzer` compares a value with its range, and checks markup and `setAttribute()`." },
+  W216: { by: "compiler", note: "When the role is written in the element's props. `fia-analyzer` checks markup and `setAttribute()`." },
   W217: { by: "check", note: "Follows ids through components, lists and portals." },
   W218: { by: "check", note: "Including a region that is hidden only at times." },
   W219: { by: "check", note: "Runs each handler for every element its event can start on. The audit reports elements built by hand." },
-  W220: { by: "compiler", note: "`tabIndex` is `0` or `-1`." },
+  W220: { by: "compiler", note: "`tabIndex` is `0` or `-1`. `fia-analyzer` checks markup and `setAttribute()`." },
   W221: { by: "check", note: "Through components and `aria-activedescendant`." },
-  W222: { by: "check", note: "For a rule in `style()`. The audit reads CSS files." },
+  W222: { by: "check", note: "For CSS in `style`, `style()` and the CSS files your app imports." },
   W223: { by: "check", note: "Including through components." },
-  W224: { by: "check", note: "For colours in one element's `style`. The audit reads CSS files." },
+  W224: { by: "check", note: "For colours in `style`, `style()` and the CSS files your app imports, in light and dark mode." },
   W225: { by: "check", note: "" },
-  W226: { by: "compiler", note: "`autoplay` requires `muted`." },
+  W226: { by: "compiler", note: "`autoplay` requires `muted`. `fia-analyzer` checks markup and elements made by hand." },
   W227: { by: "check", note: "The audit reports a page with its own HTML file." },
   W228: { by: "check", note: "" },
-  W229: { by: "audit", note: "" },
+  W229: { by: "check", note: "Fia has no `marquee()` or `blink()`: it is about markup and elements made by hand." },
   W230: { by: "compiler", note: "For a value written in the source. The audit reports the rest." },
-  W231: { by: "check", note: "When the source has a `body()`. The audit reports a page with its own HTML file." },
+  W231: { by: "check", note: "When the source has a `body()`, or an `index.html` it mounts the app into." },
   W232: { by: "check", note: "The types require a name on roles such as `dialog` and `listbox`." },
   W233: { by: "check", note: "When the source shows the name and the visible text." },
-  W234: { by: "check", note: "When the source has a `body()`. The audit reports a page with its own HTML file." },
+  W234: { by: "check", note: "When the source has a `body()`, or an `index.html` it mounts the app into." },
   W235: { by: "check", note: "When both headings are always on the page together. The audit reports the rest." },
   W236: { by: "check", note: "The types reject it first, where they know the element's props." },
   W237: { by: "check", note: "The types reject it first, where they know the element's props." },
@@ -124,15 +127,55 @@ const GATES: Readonly<Record<string, Gate>> = {
   W248: { by: "check", note: "For custom widgets. Native controls have their keys." },
   W249: { by: "check", note: "For the exact words Fia's quick fixes write." },
   W250: { by: "check", note: "When the source has a `body()` with a `main()` in it, for content that is certainly outside. The audit reports the rest." },
+  W251: { by: "check", note: "In a link, a button or a figure." },
+  W252: { by: "check", note: "For a height and an `overflow` in `style`, `style()` or a CSS file. The audit measures the page." },
+  W253: { by: "check", note: "For a click that turns one signal or store property on and off. A name that changes with it counts as saying so." },
+  W254: { by: "check", note: "The audit reports `required`, `disabled` and `readOnly` with an ARIA twin that says no." },
+  W255: { by: "check", note: "For a control in a `Show` or `Match`, or with `hidden`, when nothing in its component moves focus." },
+  W256: { by: "check", note: "For a modal `role: \"dialog\"`, and a `dialog` opened with `open`, when nothing in the component moves focus or handles Escape." },
+  W257: { by: "check", note: "When the field and its error follow the same signal, or the field points at an `alert`." },
+  W258: { by: "check", note: "For messages that are only text, after a submit, a timer or something awaited." },
+  W259: { by: "check", note: "For a handler that stops Tab every time, when it doesn't look at Shift and nothing handles Escape." },
+  W260: { by: "check", note: "For a delay written in the source, when nothing can stop the timer. A message that is only text isn't reported." },
+  W261: { by: "check", note: "For an interval of 30 seconds or less that makes the next value from the last one, a `video` with `autoplay` and `loop`, and a CSS animation of something with text that never ends. A clock and a countdown aren't reported." },
+  W262: { by: "check", note: "When one finger does nothing in the handler, and no button or key makes the same change." },
+  W263: { by: "check", note: "For `location`, `history`, `window.open()`, and forms no handler keeps on the page. A field with `ariaDescribedBy` isn't reported: it may say so." },
+  W264: { by: "check", note: "The audit reports `autocomplete: \"off\"` on a password." },
+  W265: { by: "check", note: "For a tooltip, menu, dialog or list, or something with `position: \"absolute\"` or `\"fixed\"` in its own `style`." },
+  W266: { by: "check", note: "For `display`, `visibility` and `opacity`, when no rule for focus, and no class or state, shows it too." },
+  W267: { by: "check", note: "For a border on all sides, from `style`, `style()` or a CSS file. A shadow, an outline or a border on one side isn't judged." },
+  W268: { by: "check", note: "For a link in a paragraph, list item, table cell or the like, when nothing else about it differs. The audit reports the rest." },
+  W269: { by: "check", note: "For a `font-size` with no unit but the window's (`vw`, `vh`, `vmin`…)." },
+  W270: { by: "check", note: "For a `width` or `min-width` in fixed units, outside boxes that scroll, rows that shrink it, tables and media." },
+  W271: { by: "check", note: "For text written in the source, by an estimate of the room it takes. One line with `white-space: nowrap` isn't reported." },
+  W272: { by: "check", note: "For keyframes that change `opacity`, `visibility`, `color` or `background-color`." },
+  W273: { by: "check", note: "For `flex-direction: *-reverse` and `order`, when two or more children have controls." },
+  W274: { by: "check", note: "For a `header`, a `footer`, or a bar as wide as the page, when nothing in the project sets `scroll-padding` or `scroll-margin`." },
+  W275: { by: "check", note: "For a `width` or `height` in fixed units, without the margin or gap that makes up for it. The audit measures the page." },
+  W276: { by: "review", note: "A list of common phrases, in English and a few other languages." },
+  W277: { by: "review", note: "For buttons, links and fields in a list, and links and frames with one name and different addresses written in the source." },
+  W278: { by: "review", note: 'For names of symbols or emoji only, words such as "button", and the icon names of Material Icons.' },
+  W279: { by: "review", note: "For words in another script than the page's language uses, such as Greek on an English page. Two languages in one script aren't told apart." },
+  W280: { by: "review", note: "For alt text written in the source." },
+  W281: { by: "review", note: "For what the component shows. A transcript on another page isn't known." },
+  W282: { by: "review", note: "For large bold text, lines that start with a bullet or a number, and `br()` twice in a row." },
+  W283: { by: "review", note: "For radio buttons with one `name`, and a `fieldset()` with nothing that names it." },
+  W284: { by: "review", note: "For labels and `ariaLabel`s written in the source." },
+  W285: { by: "review", note: "For the types `email` and `tel`, and common names of fields." },
+  W286: { by: "review", note: "English only." },
+  W287: { by: "review", note: "For elements that only hold text, with no handler, role or scrolling." },
+  W288: { by: "review", note: "For a timer under five seconds that nothing stops." },
+  W289: { by: "review", note: "A list of common titles." },
   P301: { by: "check", note: "Anywhere in your code. A key deleted through a variable, or covered only by an index signature, isn't reported: those objects are dictionaries already." },
   P302: { by: "check", note: "In an effect's or computed's own body, for reads that run on every iteration. A read in a branch, or in a function the loop calls, isn't reported, and neither is any read when something the loop runs could write a signal." },
 };
 
-const BY_LABEL = { compiler: "Compiler", check: "`fia-analyzer`", audit: "Audit", runtime: "Run time" } as const;
+const BY_LABEL = { compiler: "Compiler", check: "`fia-analyzer`", review: "`fia-analyzer`, to review", audit: "Audit", runtime: "Run time" } as const;
 
 const errorsPage = readFileSync(resolve(import.meta.dir, "../docs/content/errors.md"), "utf8");
 const ownSource = readFileSync(import.meta.path, "utf8");
 const checkSource = ["analyzer", "query-rules"].map((name) => readFileSync(resolve(import.meta.dir, `analyzer/${name}.test.ts`), "utf8")).join("\n");
+const reviewSource = readFileSync(resolve(import.meta.dir, "analyzer/review.test.ts"), "utf8");
 const auditSource = readFileSync(resolve(import.meta.dir, "a11y/audit.test.ts"), "utf8");
 
 describe("every error code is classified, and the errors page says the same", () => {
@@ -155,6 +198,10 @@ describe("every error code is classified, and the errors page says the same", ()
     for (const [code, gate] of Object.entries(GATES)) {
       if (gate.by === "check") {
         expect(checkSource.includes(`test("${code}: `) || checkSource.includes(`describe("${code}: `), `${code} has no fia-analyzer test in analyzer/analyzer.test.ts or query-rules.test.ts`).toBe(true);
+        continue;
+      }
+      if (gate.by === "review") {
+        expect(reviewSource.includes(`test("${code}: `), `${code} has no test in analyzer/review.test.ts`).toBe(true);
         continue;
       }
       if (gate.by === "audit") {
@@ -269,6 +316,19 @@ test("E106: fia build when main.ts throws while prerendering", async () => {
     const res = await build({ bun: Bun, dom, cwd: dir });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.message).toContain("[Fia E106]");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("E107: fia build when the page has accessibility problems", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fia-e107-"));
+  try {
+    writeFileSync(join(dir, "main.ts"), `import { body, p } from "${resolve(import.meta.dir, "mod.ts")}";\nbody(() => p("No heading"));`);
+    const dom = { register: () => {}, unregister: async () => {} };
+    const res = await build({ bun: Bun, dom, cwd: dir });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.message).toContain("[Fia E107]");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

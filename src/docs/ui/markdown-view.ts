@@ -3,6 +3,7 @@ import { parseInline, plainText, type Block, type CalloutKind, type Inline } fro
 import { resolveLink } from "../lib/links";
 import { CodeBlock } from "./code";
 import { Demo } from "./demo";
+import { scrollBox } from "./scroll-box";
 
 const CALLOUT_TITLE: Record<CalloutKind, string> = {
   note: "Note",
@@ -55,10 +56,10 @@ function Heading(level: number, text: string, id: string, slug: string) {
   const content = (el: HTMLElement) => {
     appendInline(el, text, slug);
     if (level > 1) {
-      a({ class: "anchor", href: `#/${slug}#${id}`, ariaLabel: "Link to this section", textContent: "#" });
+      a({ class: "anchor", href: `#/${slug}#${id}`, ariaLabel: `Link to ${plainText(text)}`, textContent: "#" });
     }
   };
-  // Named by its text alone, without the "Link to this section" inside it
+  // Named by its text alone, without the link inside it
   const ariaLabel = plainText(text);
   if (level === 1) h1({ id, class: "page-title", ariaLabel }, content);
   else if (level === 2) h2({ id, ariaLabel }, content);
@@ -102,10 +103,18 @@ export function MarkdownView(blocks: Block[], slug: string, tight = false): void
         }
         break;
       case "table":
-        div({ class: "table-wrap" }, () => {
+        div({ class: "table-wrap" }, (el) => {
+          scrollBox(el, "Table");
           table(() => {
             thead(() =>
-              tr(() => b.head.forEach((cell, i) => th({ style: { textAlign: b.align[i] || "left" } }, (el) => appendInline(el, cell, slug)))),
+              tr(() =>
+                b.head.forEach((cell, i) => {
+                  const style = { textAlign: b.align[i] || "left" } as const;
+                  // An empty corner heads nothing, so it isn't a header cell
+                  if (cell === "") td({ style });
+                  else th({ style, scope: "col" }, (el) => appendInline(el, cell, slug));
+                }),
+              ),
             );
             tbody(() => {
               for (const row of b.rows) {

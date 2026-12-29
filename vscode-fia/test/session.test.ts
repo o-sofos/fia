@@ -31,6 +31,8 @@ let app = "";
 let other = "";
 let server: LanguageServer | undefined;
 let session: FiaSession | undefined;
+/** The stylesheet of the project in `styled/`, as the editor has it. */
+let css: string | undefined;
 
 const compilerOptions = {
   strict: true, target: "ES2024", module: "ESNext", moduleResolution: "bundler", lib: ["ES2024", "DOM"],
@@ -60,12 +62,20 @@ beforeAll(async () => {
   writeFileSync(join(dir, "app/node_modules/ui/fia-analyzer.components.json"), text);
   writeFileSync(join(dir, "app/node_modules/ui/package.json"), JSON.stringify({ name: "ui", version: "1.0.0", types: "./index.d.ts" }));
   writeFileSync(join(dir, "app/node_modules/ui/index.d.ts"), "export declare function Icon(name: string): void;\n");
+  mkdirSync(join(dir, "styled"));
+  writeFileSync(join(dir, "styled/tsconfig.json"), JSON.stringify({ compilerOptions: { ...compilerOptions, paths: { fia: [FIA] } }, include: ["*.ts"] }));
+  writeFileSync(join(dir, "styled/css.d.ts"), 'declare module "*.css";\n');
+  writeFileSync(join(dir, "styled/app.ts"), STYLED);
 
   server = await startLanguageServer(TSC_71, dir);
+  server.open(join(dir, "styled/app.ts"), STYLED);
   server.open(app, BROKEN); // unsaved: the file on disk is still CLEAN
   server.open(other, `const values = [1, 2, 3];\nexport const total = values.map((v) => v * 2);\n`);
   const api = await API.fromLSPConnection({ pipe: await server.initializeAPISession() });
-  session = createSession(api, SyntaxKind, (file) => readFile(file, "utf8"));
+  session = createSession(api, SyntaxKind, (file) => {
+    if (file !== join(dir, "styled/style.css")) return readFile(file, "utf8");
+    return css !== undefined ? Promise.resolve(css) : Promise.reject(new Error(`no ${file}`));
+  });
 }, 60_000);
 
 afterAll(async () => {
@@ -84,7 +94,19 @@ async function checkWhenCaughtUp(file: string, text: string): Promise<FileCheck>
   throw new Error("the language server never had the editor's text");
 }
 
+const STYLED = `import "./style.css";\nimport { p } from "fia";\nexport const Note = () => p("A note", { class: "note" });\n`;
+
 describe("the extension's session on TypeScript 7.1's language server", () => {
+  test("a file is checked with the CSS it imports, as the editor has it", async () => {
+    const codes = async (text: string | undefined): Promise<string[]> => {
+      css = text;
+      const result = await checkWhenCaughtUp(join(dir, "styled/app.ts"), STYLED);
+      return result.kind === "checked" ? result.problems.map((p) => p.code) : [result.kind];
+    };
+    expect(await codes(".note { color: #bbb; background: #fff }")).toEqual(["W224"]);
+    expect(await codes(".note { color: #333; background: #fff }")).toEqual([]);
+    expect(await codes(undefined)).toEqual([]);
+  });
   test("problems come from the editor's unsaved text, with the range to underline", async () => {
     const result = await checkWhenCaughtUp(app, BROKEN);
     if (result.kind !== "checked") throw new Error("app.ts wasn't checked");

@@ -671,3 +671,166 @@ describe("audit: roles, landmarks and links", () => {
     expect(codes(() => { header(() => p("x")); header(() => p("y")); })).toEqual(["W243"]);
   });
 });
+
+describe("audit: gaps axe-core covers", () => {
+  /** The codes reported for `markup` as the content of a page. */
+  const page = (markup: string): string[] => pageCodes((doc) => { doc.querySelector("main")!.insertAdjacentHTML("beforeend", markup); });
+
+  test("W225: a video muted by its property, which browsers don't write to the attribute", () => {
+    const only = (muted: boolean): string[] => {
+      const view = render(() => video({ src: "/bg.mp4", controls: true }));
+      const el = view.get<HTMLVideoElement>("video");
+      // happy-dom reflects `muted` to its attribute; browsers don't
+      Object.defineProperty(el, "muted", { value: muted });
+      expect(el.hasAttribute("muted")).toBe(false);
+      try {
+        return audit(view.container).map((v) => v.code);
+      } finally {
+        view.dispose();
+      }
+    };
+    expect(only(true)).toEqual([]);
+    expect(only(false)).toEqual(["W225"]);
+  });
+
+  test("W201: objects and embeds say what they hold", () => {
+    expect(page('<object data="/a.pdf"></object>')).toEqual(["W201"]);
+    expect(page('<embed src="/a.pdf">')).toEqual(["W201"]);
+    expect(page('<object data="/a.pdf" title="Price list"></object><embed src="/a.pdf" title="Price list">')).toEqual([]);
+    expect(page('<object data="/a.pdf"><a href="/a.pdf">Price list (PDF)</a></object>')).toEqual([]);
+  });
+
+  test("W203: a summary says what it opens", () => {
+    expect(page('<details><summary><svg aria-hidden="true"></svg></summary><p>Two days</p></details>')).toEqual(["W203"]);
+    expect(page("<details><summary>Delivery</summary><p>Two days</p></details>")).toEqual([]);
+  });
+
+  test("W213: header cells have text, and a title is a caption", () => {
+    const table = (head: string, before = ""): string => `<table>${before}<tbody><tr>${head}<th>Price</th></tr><tr><td>A</td><td>5</td></tr></tbody></table>`;
+    expect(page(table("<th></th>"))).toEqual(["W213"]);
+    expect(page(table("<td></td>"))).toEqual([]);
+    expect(page(table('<th aria-label="Name"></th>'))).toEqual([]);
+    expect(page(table("<th>Name</th>", '<tr><td colspan="2">Prices</td></tr>'))).toEqual(["W213"]);
+    expect(page(table("<th>Name</th>", "<caption>Prices</caption>"))).toEqual([]);
+  });
+
+  test("W217: headers names cells of the same table", () => {
+    const table = (headers: string): string => `<table><tbody><tr><th id="price">Price</th></tr><tr><td headers="${headers}">5</td></tr></tbody></table>`;
+    expect(page(table("cost"))).toEqual(["W217"]);
+    expect(page(`<p id="cost">Cost</p>${table("price cost")}`)).toEqual(["W217"]);
+    expect(page(table("price"))).toEqual([]);
+  });
+
+  test("W236: withdrawn roles, and none on something that takes focus", () => {
+    expect(page('<ul role="directory"><li>a</li></ul>')).toEqual(["W236"]);
+    expect(page('<ul role="none" tabindex="0"><li>a</li></ul>')).toEqual(["W236"]);
+    expect(page('<ul role="none"><li>a</li></ul>')).toEqual([]);
+  });
+
+  test("W242: a skip link goes somewhere", () => {
+    const skip = (href: string, id: string): string[] =>
+      pageCodes((doc) => {
+        doc.body.insertAdjacentHTML("afterbegin", `<a href="${href}">Skip to content</a>`);
+        doc.querySelector("main")!.id = id;
+      });
+    expect(skip("#content", "main")).toEqual(["W242"]);
+    expect(skip("#content", "content")).toEqual([]);
+    // Not a skip link: an address the app may handle itself
+    expect(page('<a href="/a">A</a><a href="#about">About</a>')).toEqual([]);
+  });
+
+  test("W251: alt text that repeats the text next to it", () => {
+    expect(page('<a href="/a"><img src="/h.png" alt="Home"> home</a>')).toEqual(["W251"]);
+    expect(page('<a href="/a"><img src="/h.png" alt=""> Home</a><a href="/b"><img src="/b.png" alt="Shop"></a>')).toEqual([]);
+    expect(page('<figure><img src="/t.jpg" alt="Our team"><figcaption>Our team</figcaption></figure>')).toEqual(["W251"]);
+    expect(page('<figure><img src="/t.jpg" alt="Six people on a roof"><figcaption>Our team</figcaption></figure>')).toEqual([]);
+  });
+
+  test("W252: a box that scrolls lets a keyboard in", () => {
+    const box = (attrs: string, content: string, height = 400): string[] => {
+      const view = render(() => div());
+      try {
+        view.container.innerHTML = `<div id="box" style="overflow-y: auto; height: 100px" ${attrs}>${content}</div>`;
+        // happy-dom has no layout
+        Object.defineProperties(view.get("#box"), { scrollHeight: { value: height }, clientHeight: { value: 100 } });
+        return audit(view.container).map((v) => v.code);
+      } finally {
+        view.dispose();
+      }
+    };
+    expect(box("", "<p>Long</p>")).toEqual(["W252"]);
+    expect(box('tabindex="0" role="group" aria-label="Orders"', "<p>Long</p>")).toEqual([]);
+    expect(box("", '<a href="/a">Order 1</a>')).toEqual([]);
+    expect(box("", "<p>Short</p>", 100)).toEqual([]);
+  });
+
+  test("W215: a value outside its range", () => {
+    expect(page('<div role="progressbar" aria-label="Upload" aria-valuenow="150"></div>')).toEqual(["W215"]);
+    expect(page('<div role="meter" aria-label="Disk" aria-valuenow="-1" aria-valuemin="0" aria-valuemax="10"></div>')).toEqual(["W215"]);
+    expect(page('<div role="progressbar" aria-label="Upload" aria-valuenow="150" aria-valuemax="200"></div>')).toEqual([]);
+  });
+
+  test("W254: ARIA that contradicts the element", () => {
+    expect(page('<label>Name <input required aria-required="false"></label>')).toEqual(["W254"]);
+    expect(page('<label>Name <input readonly aria-readonly="false"></label>')).toEqual(["W254"]);
+    expect(page('<label>Name <input required aria-required="true"></label><label>City <input aria-required="false"></label>')).toEqual([]);
+  });
+  /** The codes of HTML that is on the page, so it has styles. */
+  const shown = (html: string): string[] => {
+    const view = render(() => div());
+    try {
+      view.container.innerHTML = html;
+      return audit(view.container).map((v) => v.code);
+    } finally {
+      view.dispose();
+    }
+  };
+
+  test("W267: a field people can't see the edges of", () => {
+    const field = (style: string): string[] => shown(`<label>Search <input type="text" style="border: 1px solid; background-color: #fff; ${style}"></label>`);
+    expect(field("border-color: #eee")).toEqual(["W267"]);
+    expect(field("border-color: #767676")).toEqual([]);
+    expect(field("border-color: #eee; box-shadow: 0 0 0 1px #555")).toEqual([]);
+    expect(field("border-style: none; background-color: #333; color: #fff")).toEqual([]);
+  });
+
+  test("W268: a link only its color tells apart", () => {
+    const link = (style: string, text = "Read the "): string[] => shown(`<p style="color: #333">${text}<a href="/terms" style="display: inline; text-decoration: none; color: #1a5fb4; ${style}">terms</a></p>`);
+    expect(link("")).toEqual(["W268"]);
+    expect(link("text-decoration: underline")).toEqual([]);
+    expect(link("font-weight: bold")).toEqual([]);
+    expect(link("border-bottom: 1px solid")).toEqual([]);
+    expect(link("", "")).toEqual([]); // on its own it is no part of a text
+  });
+
+  test("W273: controls that show in another order", () => {
+    const row = (style: string, second = ""): string[] => shown(`<div style="display: flex; ${style}"><button>Next</button><button style="${second}">Back</button></div>`);
+    expect(row("flex-direction: row-reverse")).toEqual(["W273"]);
+    expect(row("flex-direction: row", "order: -1")).toEqual(["W273"]);
+    expect(row("flex-direction: row", "order: 1")).toEqual([]);
+    expect(shown('<div style="display: flex; flex-direction: row-reverse"><p>One</p><button>Two</button></div>')).toEqual([]);
+  });
+
+  test("W275: something small to press, next to another", () => {
+    const pair = (size: number, gap: number): string[] => {
+      const view = render(() => div());
+      try {
+        view.container.innerHTML = '<button id="one" style="display: block">One</button><button id="two" style="display: block">Two</button>';
+        // happy-dom has no layout
+        ["#one", "#two"].forEach((id, i) => { view.get(id).getBoundingClientRect = () => new DOMRect(i * (size + gap), 0, size, size); });
+        return audit(view.container).map((v) => v.code);
+      } finally {
+        view.dispose();
+      }
+    };
+    expect(pair(16, 0)).toEqual(["W275", "W275"]);
+    expect(pair(16, 8)).toEqual([]);
+    expect(pair(24, 0)).toEqual([]);
+  });
+
+  test("W264: a password that password managers leave alone", () => {
+    expect(page('<label>Password <input type="password" autocomplete="off"></label>')).toEqual(["W264"]);
+    expect(page('<label>Password <input type="password" autocomplete="current-password"></label>')).toEqual([]);
+    expect(page('<label>Coupon <input type="text" autocomplete="off"></label>')).toEqual([]);
+  });
+});

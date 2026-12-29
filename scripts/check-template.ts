@@ -45,7 +45,7 @@ function run(cmd: string[], what: string): void {
 try {
   linkedApp(app);
 
-  for (const f of [".gitignore", ".npmrc", "AGENTS.md", "src/App.ts", "src/App.test.ts", "src/css.d.ts", "scripts/fia-analyzer.ts", "scripts/fia.ts"]) {
+  for (const f of [".gitignore", ".npmrc", "AGENTS.md", "src/App.ts", "src/App.test.ts", "src/css.d.ts", "fia-analyzer.json", "scripts/fia-analyzer.ts", "scripts/fia.ts"]) {
     if (!existsSync(join(app, f))) problems.push(`the scaffolded app has no ${f}`);
   }
   // The page is generated from src/main.ts (fia/build), not written by hand

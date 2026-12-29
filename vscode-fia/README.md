@@ -52,8 +52,10 @@ Fia checks a file only if its project uses Fia (`@fia/core`, whether installed f
 | `fia.check.severity.accessibility` | `error` | How W2xx problems show |
 | `fia.check.severity.mistakes` | `warning` | How W1xx problems show: `error`, `warning`, `information` or `hint` |
 | `fia.check.severity.performance` | `information` | How P3xx problems show |
+| `fia.check.severity.review` | `information` | How questions (W276 to W289) show |
+| `fia.check.review` | `true` | Also ask about what only a person can judge, such as a "click here" link |
 
-A project's [`fia-analyzer.json`](https://o-sofos.github.io/fia/#/guide/type-safety#fia-check-config) comes before these settings: files it excludes and codes it turns off show nothing, and a code it makes a warning is never an error. Known problems from `fia-analyzer.baseline.json` still show.
+A project's [`fia-analyzer.json`](https://o-sofos.github.io/fia/#/guide/type-safety#fia-check-config) comes before these settings: files it excludes and codes it turns off show nothing, and a code it makes a warning is never an error. Its `review` setting turns the questions on or off. Known problems from `fia-analyzer.baseline.json` still show.
 
 Calls to a package's components are checked too, when the package publishes a [summary of them](https://o-sofos.github.io/fia/#/guide/type-safety#fia-check-packages).
 

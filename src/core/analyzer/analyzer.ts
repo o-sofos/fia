@@ -37,10 +37,14 @@ import { FILLER, editAt, writerOf, type CheckEdit, type CheckFix } from "./fixes
 import { explainAt } from "./explain";
 import { mayWriteSignals, reactivityQuestions, type Reactivity } from "./flow";
 import { Order, rerunsOf } from "./order";
+import type { FileStyles } from "./cascade";
 import { Packages, type CheckPackage, type ReadText } from "./packages";
+import { readPages, type PageFile } from "./page-file";
 import { Interpreter, type CallNode, type DeclRef, type FnNode, type ForeignRef, type TreeFile } from "./render-tree";
+import { REVIEW } from "./review";
+import { readStylesheets } from "./stylesheets";
 import { writeSummary } from "./summary";
-import { FIA_FILE, TypeFacts, defaultInclude, foreignRef, readTreeFile, targetOf } from "./tree-file";
+import { FIA_FILE, TypeFacts, defaultInclude, foreignRef, readTreeFile, targetOf, type ReadFile } from "./tree-file";
 import { TreeRules, type PlacedFinding } from "./tree-rules";
 import { Lookups } from "./query-rules";
 import { classTests } from "./class-rules";
@@ -206,7 +210,7 @@ export type TsSyntaxKind = Readonly<
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
     | "FunctionDeclaration" | "MethodDeclaration" | "Constructor" | "GetAccessor" | "SetAccessor"
     | "PropertyDeclaration" | "EqualsToken" | "FirstCompoundAssignment" | "LastCompoundAssignment"
-    | "PlusPlusToken" | "MinusMinusToken" | "DeleteExpression" | "ElementAccessExpression" | "StringLiteral"
+    | "PlusPlusToken" | "MinusMinusToken" | "AsteriskToken" | "DeleteExpression" | "ElementAccessExpression" | "StringLiteral"
     | "ForStatement" | "ForInStatement" | "ForOfStatement" | "WhileStatement" | "DoStatement"
     | "VariableDeclaration" | "Parameter" | "BindingElement" | "Block" | "IfStatement"
     | "SwitchStatement" | "TryStatement" | "ConditionalExpression" | "BreakStatement"
@@ -236,6 +240,18 @@ export interface CheckOptions {
   /** Which of those files to leave out: `(file) => file.includes("/legacy/")`. */
   readonly exclude?: (fileName: string) => boolean;
   /**
+   * Reads a text file by its absolute path, for the CSS files the project
+   * imports or links to and the `index.html` its app is mounted into:
+   * `(file) => readFile(file, "utf8")`. It rejects for a file that isn't
+   * there. With it, the check also reads the component summary of each
+   * package the project uses (`fia-analyzer.components.json`, see
+   * {@link summarizeComponents}) and follows calls to its components like
+   * calls to your own. Without it, the check knows only the CSS in `style`
+   * and `style()`, no HTML file and nothing of what a package's components
+   * render, and leaves out what those could change.
+   */
+  readonly readFile?: (fileName: string) => Promise<string>;
+  /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
    * and `try`/`catch` statements (W111) in app code. A `throw` the types
    * prove unreachable (`default: throw new Error(String(x))` with every case
@@ -249,7 +265,9 @@ export interface CheckOptions {
    * The text of each HTML file the app is mounted into: `[await readFile("index.html", "utf8")]`.
    * A `query()` may find an element of it, so without them a lookup that
    * nothing in the source matches is listed as unchecked instead of reported
-   * (W124). An app whose page is `body()` needs none.
+   * (W124). Pass them even when {@link CheckOptions.readFile} finds the
+   * `index.html`: this also says that there are no other pages. An app whose
+   * page is `body()` needs none.
    */
   readonly pages?: readonly string[];
   /**
@@ -260,14 +278,13 @@ export interface CheckOptions {
    */
   readonly accessibility?: "strict" | "proven";
   /**
-   * Gives the text of a file, by its absolute path:
-   * `(file) => readFile(file, "utf8")`. It rejects for a file that isn't
-   * there. With it, the check reads the component summary of each package the
-   * project uses (`fia-analyzer.components.json`, see
-   * {@link summarizeComponents}) and follows calls to its components like
-   * calls to your own; without it, what they render isn't seen.
+   * Also ask about what only a person can judge (W276 to W289): "click here"
+   * links, a list whose buttons are all called "Delete", a name that is only
+   * a symbol, words in another language, alt text worth a second look. These
+   * are marked {@link CheckProblem.review}: show them, and don't fail on
+   * them. Default `false`.
    */
-  readonly readFile?: (fileName: string) => Promise<string>;
+  readonly review?: boolean;
 }
 
 /** One mistake found by {@link check}. */
@@ -279,6 +296,12 @@ export interface CheckProblem {
    * mistake, reported only here.
    */
   readonly code: CheckCode;
+  /**
+   * It asks a person to look, rather than report a mistake: correct code may
+   * have it, so a build shouldn't fail on it. Only with
+   * {@link CheckOptions.review}.
+   */
+  readonly review?: true;
   /** The file's absolute path. */
   readonly file: string;
   /** 1-based line. */
@@ -458,19 +481,62 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *   (`ariaLabel: user.nickname ?? ""`). What a component
  *   leaves to its caller is reported at the call that doesn't settle it.
  * - **W233**: an accessible name that leaves out the visible text.
+ * - **W251**: alt text that repeats the text next to the image.
  * - **W213**, **W214**, **W217**, **W218**, **W225** and **W236** to **W243**:
  *   roles, ARIA attributes, ids, tables, media, links and landmarks.
+ * - **W252**: a box that scrolls, with nothing in it a keyboard can get to.
+ * - **W253**: a control that turns something on and off and doesn't say which it is.
+ * - **W254**: ARIA that says the opposite of what the element is or does.
+ * - **W255**: a control that is gone once it is pressed, and focus with it.
+ * - **W256**: a dialog that opens without taking focus, or that Escape doesn't close.
+ * - **W257**: a field and its error that don't point at each other.
+ * - **W258**: a message that comes up and no screen reader reads out.
+ * - **W259**: a handler that keeps Tab from leaving an element.
+ * - **W260**: a timer that leaves the page, or takes a control away.
+ * - **W261**: something that moves or changes by itself, and can't be paused.
+ * - **W262**: a gesture that takes two fingers, with nothing else that does it.
+ * - **W263**: a field that leaves the page or sends the form on focus or change.
+ * - **W264**: a password that can't be pasted or filled in.
+ * - **W265**: something shown on hover that Escape doesn't close, or that
+ *   goes away when the pointer moves onto it.
+ * - **W266**: content only `:hover` shows.
+ * - **W267**: a field whose edges can't be seen.
+ * - **W268**: a link in a line of text that only its color tells apart.
+ * - **W269**: text sized by the window alone, which zooming doesn't make larger.
+ * - **W270**: a box wider than a small screen.
+ * - **W271**: a height that cuts off text when it takes more room.
+ * - **W272**: an animation that flashes more than three times a second.
+ * - **W273**: controls that show in another order than Tab goes through them.
+ * - **W274**: a bar that stays on the screen, over what has focus.
+ * - **W275**: something to press that is smaller than 24 by 24 pixels.
  * - **W207** to **W209**, **W227**, **W228**, **W231** and **W234**: the page's
- *   language, title, zoom, `main` and `h1`.
+ *   language, title, zoom, `main` and `h1`. For an app that calls `mount()`,
+ *   `readFile` reads its `index.html`, which is checked with the app in it.
+ * - **W215**, **W216**, **W220**, **W226** and **W229**: in strings of HTML and
+ *   elements made with `document.createElement()`, what the types reject in
+ *   Fia's own: roles and ARIA attributes that don't exist, a role without its
+ *   state, a positive `tabindex`, sound that starts by itself, `marquee`.
  * - **W250**: content of a page that is certainly outside every landmark.
  * - **W219**, **W221** and **W244** to **W248**: what a mouse can do and a
  *   keyboard can't, from running each handler for every element its event can
  *   start on: event delegation passes.
- * - **W222** and **W224**: a focus outline or a contrast that a style in the
- *   source certainly breaks.
+ * - **W222** and **W224**: a focus outline or a contrast that CSS breaks: in
+ *   a `style`, a `style()`, or a CSS file the project imports, which
+ *   `readFile` reads.
  * - **W249**: words a quick fix wrote for you to replace, still there.
  * - **W122**: a `// @fia-allow W203: reason` comment, which allows one
  *   accessibility rule on the next line, without a reason or a problem.
+ *
+ * With `review: true` it also asks about what only a person can judge, marked
+ * {@link CheckProblem.review}: a link that says only "click here" (**W276**),
+ * controls with the same name (**W277**), a name that is only a symbol
+ * (**W278**), words in another language (**W279**), alt text (**W280**), a
+ * canvas, sound or video with no alternative (**W281**), text that only looks
+ * like a heading or a list (**W282**), choices with no question (**W283**), a
+ * field and a label that disagree (**W284**), a field browsers could fill in
+ * (**W285**), instructions by color or place (**W286**), a Tab stop at plain
+ * text (**W287**), a message gone in seconds (**W288**), and a title any page
+ * could have (**W289**).
  *
  * @param options - The TypeScript API, its `SyntaxKind` enum, and the tsconfig to check
  * @returns The problems found, in file and position order
@@ -545,15 +611,17 @@ export async function check(options: CheckOptions): Promise<CheckProblem[]> {
 export async function checkProject(options: CheckOptions): Promise<CheckReport> {
   return inProject(options, async (project) => {
     const K = options.SyntaxKind;
-    const { sources, files, packages } = await readProject(project, K, options);
+    const { sources, files, styles, pages, packages } = await readProject(project, K, options);
     if (sources.length === 0) {
       throw new Error(`fia-analyzer: ${options.project} has no files to check${options.include !== undefined || options.exclude !== undefined ? " that `include` and `exclude` let through" : ""}, so nothing was checked. If it only lists \`references\`, check each project it refers to instead: project: "./app/tsconfig.json".`);
     }
-    const interpreter = new Interpreter(K, files);
-    const rules = new TreeRules(interpreter, { strict: options.accessibility !== "proven" });
-    const lookups = new Lookups(interpreter, rules, options.pages);
+    const interpreter = new Interpreter(K, files, styles);
+    const rules = new TreeRules(interpreter, { strict: options.accessibility !== "proven", pages, review: options.review === true });
+    const lookups = new Lookups(interpreter, rules, options.pages, pages.map((p) => p.tree.source));
     const problems: CheckProblem[] = [];
     for (const file of sources) problems.push(...(await checkSource(file, project, K, options.strictErrors !== false, files.get(file.fileName)!, rules, interpreter, lookups)));
+    const shown = pages.filter((page) => options.exclude?.(page.tree.file.fileName) !== true);
+    for (const page of shown) problems.push(...checkPage(page, rules));
     const order = new Map(sources.map((file, i) => [file.fileName, i]));
     const unfollowed = [...interpreter.unfollowed].flatMap(([call, { file: { file }, why }]): CheckUnfollowed[] => {
       if (!order.has(file.fileName)) return [];
@@ -565,7 +633,7 @@ export async function checkProject(options: CheckOptions): Promise<CheckReport> 
       const at = file.getLineAndCharacterOfPosition(call.getStart(file));
       return { file: file.fileName, line: at.line + 1, column: at.character + 1, selector, why };
     }));
-    return { problems, files: sources.map((file) => file.fileName), unfollowed, lookups: unchecked, packages };
+    return { problems, files: [...sources.map((file) => file.fileName), ...shown.map((page) => page.tree.file.fileName)], unfollowed, lookups: unchecked, packages };
   });
 }
 
@@ -692,6 +760,14 @@ export interface CheckFileOptions {
   /** What to keep from one check to the next, so that a check after a keystroke is fast. */
   readonly cache?: CheckCache;
   /**
+   * Reads a text file by its absolute path, for the CSS files the project
+   * imports or links to and the `index.html` its app is mounted into:
+   * `(file) => readFile(file, "utf8")`. It rejects for a file that isn't
+   * there. Without it, the check knows only the CSS in `style` and `style()`
+   * and no HTML file, and leaves out what those could change.
+   */
+  readonly readFile?: (fileName: string) => Promise<string>;
+  /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
    * and `try`/`catch` statements (W111), and the DOM's own lookups (W125).
    * Default `true`; set to `false` to opt out.
@@ -701,8 +777,8 @@ export interface CheckFileOptions {
   readonly pages?: readonly string[];
   /** As in {@link CheckOptions.accessibility}. */
   readonly accessibility?: "strict" | "proven";
-  /** As in {@link CheckOptions.readFile}. */
-  readonly readFile?: (fileName: string) => Promise<string>;
+  /** As in {@link CheckOptions.review}. */
+  readonly review?: boolean;
 }
 
 /**
@@ -754,12 +830,12 @@ export async function checkFile(options: CheckFileOptions): Promise<CheckProblem
   const file = await options.project.program.getSourceFile(options.file);
   if (file === undefined || file.isDeclarationFile) return [];
   const { project, SyntaxKind: K } = options;
-  const { files } = await readProject(project, K, options, options.cache !== undefined ? { cache: options.cache, file: file.fileName } : undefined);
+  const { files, styles, pages } = await readProject(project, K, reads(options), options.cache !== undefined ? { cache: options.cache, file: file.fileName } : undefined);
   const tree = files.get(file.fileName);
   if (tree === undefined) return [];
-  const interpreter = new Interpreter(K, files);
-  const rules = new TreeRules(interpreter, { strict: options.accessibility !== "proven" });
-  return checkSource(file, project, K, options.strictErrors !== false, tree, rules, interpreter, new Lookups(interpreter, rules, options.pages));
+  const interpreter = new Interpreter(K, files, styles);
+  const rules = new TreeRules(interpreter, { strict: options.accessibility !== "proven", pages, review: options.review === true });
+  return checkSource(file, project, K, options.strictErrors !== false, tree, rules, interpreter, new Lookups(interpreter, rules, options.pages, pages.map((p) => p.tree.source)));
 }
 
 /** What {@link explain} says about a piece of code. */
@@ -819,13 +895,13 @@ export interface CheckHover {
  */
 export async function explain(options: CheckFileOptions & { readonly line: number; readonly column: number }): Promise<CheckHover | undefined> {
   const { project, SyntaxKind: K } = options;
-  const { files } = await readProject(project, K, options, options.cache !== undefined ? { cache: options.cache, file: undefined } : undefined);
+  const { files, styles } = await readProject(project, K, reads(options), options.cache !== undefined ? { cache: options.cache, file: undefined } : undefined);
   const tree = [...files.values()].find((f) => f.file.fileName === options.file);
   if (tree === undefined) return undefined;
   const lines = tree.source.split("\n");
   if (options.line > lines.length) return undefined;
   const offset = lines.slice(0, options.line - 1).reduce((sum, l) => sum + l.length + 1, 0) + options.column - 1;
-  const interpreter = new Interpreter(K, files);
+  const interpreter = new Interpreter(K, files, styles);
   const said = explainAt(tree, offset, new TreeRules(interpreter), interpreter, K);
   if (said === undefined) return undefined;
   const { text: _, ...range } = editAt(tree.file, said.node.getStart(tree.file), said.node.end, "");
@@ -872,7 +948,7 @@ export async function explain(options: CheckFileOptions & { readonly line: numbe
  * //   fix: Pass the signal itself: count
  * ```
  */
-export function formatProblem(problem: CheckProblem, cwd?: string, level: "error" | "warning" = "error"): string {
+export function formatProblem(problem: CheckProblem, cwd?: string, level: "error" | "warning" | "review" = problem.review === true ? "review" : "error"): string {
   const at = (p: { readonly file: string; readonly line: number; readonly column: number }): string =>
     `${cwd !== undefined && p.file.startsWith(cwd + "/") ? p.file.slice(cwd.length + 1) : p.file}:${p.line}:${p.column}`;
   return [
@@ -884,7 +960,8 @@ export function formatProblem(problem: CheckProblem, cwd?: string, level: "error
 
 /**
  * Say how much a check covered, in a line for people to read after the
- * problems: how many files, how many problems, and what it couldn't follow.
+ * problems: how many files, how many problems, how many questions to review,
+ * and what it couldn't follow.
  *
  * @param report - A report from {@link checkProject}
  * @param cwd - Print paths relative to this directory (default: absolute)
@@ -923,6 +1000,7 @@ export function formatSummary(report: CheckReport, cwd?: string): string {
     const file = cwd !== undefined && first.file.startsWith(cwd + "/") ? first.file.slice(cwd.length + 1) : first.file;
     return [`  not seen: ${says(count(calls.length, "call"))}: ${shown} (first at ${file}:${first.line}:${first.column})`];
   };
+  const questions = report.problems.filter((p) => p.review === true).length;
   const missing = (): string[] => {
     const reasons = [...new Set(report.lookups.map((l) => l.why))];
     return reasons.map((why) => {
@@ -934,7 +1012,7 @@ export function formatSummary(report: CheckReport, cwd?: string): string {
     });
   };
   return [
-    `fia-analyzer: ${count(report.problems.length, "problem")} in ${count(report.files.length, "file")}`,
+    `fia-analyzer: ${count(report.problems.length - questions, "problem")} in ${count(report.files.length, "file")}${questions > 0 ? `, ${questions} to review` : ""}`,
     ...about("unknown", (calls) => `the content of ${calls} the project's source doesn't show`),
     ...missing(),
     ...(report.packages ?? []).flatMap((p) => (p.problem === undefined ? [] : [`  not used: the component summary of ${p.name}, which ${p.problem}`])),
@@ -1032,12 +1110,15 @@ interface BranchNode extends TsNode { readonly expression: TsNode }
 /** A conditional expression: `condition ? whenTrue : whenFalse`. */
 interface ConditionalNode extends TsNode { readonly condition: TsNode }
 
+/** Only the option for reading CSS and HTML files: the ones to check are fixed. */
+const reads = ({ readFile }: CheckFileOptions): Pick<CheckOptions, "readFile"> => (readFile !== undefined ? { readFile } : {});
+
 /**
  * Read a project's files: the ones to check, and every file they refer to.
  * All of them come first, because whether a component is right can depend on
  * what calls it.
  */
-async function readProject(project: TsProject, K: TsSyntaxKind, { include, exclude, readFile }: Pick<CheckOptions, "include" | "exclude" | "readFile">, cached?: { readonly cache: CheckCache; readonly file: string | undefined }): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile>; readonly packages: readonly CheckPackage[] }> {
+async function readProject(project: TsProject, K: TsSyntaxKind, { include, exclude, readFile }: Pick<CheckOptions, "include" | "exclude" | "readFile">, cached?: { readonly cache: CheckCache; readonly file: string | undefined }): Promise<{ readonly sources: readonly TsSourceFile[]; readonly files: ReadonlyMap<string, TreeFile>; readonly styles: ReadonlyMap<string, FileStyles>; readonly pages: readonly PageFile[]; readonly packages: readonly CheckPackage[] }> {
   const fileNames = await project.program.getSourceFileNames();
   // Fia's own source (core/ and testing/) is wherever its reactivity module is (a checkout mapped with `paths` included)
   const fiaRoots = fileNames.flatMap((f) => {
@@ -1051,6 +1132,7 @@ async function readProject(project: TsProject, K: TsSyntaxKind, { include, exclu
   const sources: TsSourceFile[] = [];
   const files = new Map<string, TreeFile>();
   const asked = new Set(wanted);
+  const reads: ReadFile[] = [];
   for (let next = wanted; next.length > 0;) {
     const own = next === wanted;
     const read = await Promise.all(next.map(async (name) => {
@@ -1067,12 +1149,21 @@ async function readProject(project: TsProject, K: TsSyntaxKind, { include, exclu
       if (r === undefined) continue;
       if (own) sources.push(r.file);
       files.set(r.file.fileName, r.tree);
+      reads.push(r);
       for (const name of r.refFiles) if (!asked.has(name)) { asked.add(name); more.add(name); }
     }
     next = [...more];
   }
+  const { pages, files: styled, read } = await readPages(reads, project.configFileName, readFile);
+  for (const r of styled) files.set(r.tree.file.fileName, r.tree);
   const packages = readFile === undefined ? [] : await packagesOf(K, readFile, cached?.cache).link(files);
-  return { sources, files, packages };
+  // The CSS a package's components import is on the page as well
+  const isPackaged = (name: string): boolean => files.get(name)?.packaged !== undefined;
+  const withCss = [
+    ...styled.map((r) => { const tree = files.get(r.tree.file.fileName)!; return { tree, dependsOn: [...r.dependsOn, ...tree.loads.files.filter(isPackaged)] }; }),
+    ...[...files.values()].filter((tree) => tree.packaged !== undefined).map((tree) => ({ tree, dependsOn: tree.loads.files })),
+  ];
+  return { sources, files, styles: await readStylesheets(withCss, read, cached?.cache.sheets), pages, packages };
 }
 
 function packagesOf(K: TsSyntaxKind, readFile: ReadText, cache: CheckCache | undefined): Packages {
@@ -1084,6 +1175,40 @@ function packagesOf(K: TsSyntaxKind, readFile: ReadText, cache: CheckCache | und
   const packages = new Packages(K, readFile);
   if (cache !== undefined) cache.packages = packages;
   return packages;
+}
+
+/** A node's place in its file, as problems give it. */
+function rangeIn(node: TsNode, of: TsSourceFile): Omit<CheckRelated, "message"> {
+  const start = of.getLineAndCharacterOfPosition(node.getStart(of));
+  const end = of.getLineAndCharacterOfPosition(node.end);
+  return { file: of.fileName, line: start.line + 1, column: start.character + 1, endLine: end.line + 1, endColumn: end.character + 1 };
+}
+
+const isReview = (code: string): boolean => (REVIEW as ReadonlySet<string>).has(code);
+const asked = (code: string): { readonly review?: true } => (isReview(code) ? { review: true } : {});
+
+/** The problems in the elements of an HTML file. `<!-- @fia-allow W231: reason -->` on the line above allows one. */
+function checkPage(page: PageFile, rules: TreeRules): CheckProblem[] {
+  const { file, source } = page.tree;
+  const problems = rules.checkPage(page).map((f): CheckProblem => ({
+    code: f.code, ...asked(f.code), ...rangeIn(f.node, file), message: fiaMessage(f.code, f.message),
+    ...((f.related ?? []).length > 0 && { related: f.related!.map(({ spot, says }) => ({ ...rangeIn(spot.node, spot.file.file), message: says })) }),
+  }));
+  const lines = source.split("\n");
+  lines.forEach((line, i) => {
+    const m = /^(\s*)<!--\s*@fia-allow\b[ \t]*([^\s:]*):?[ \t]*(.*?)\s*-->\s*$/.exec(line);
+    if (m === null) return;
+    const [, indent = "", code = "", reason = ""] = m;
+    let next = i + 1;
+    while (next < lines.length && /^\s*(?:<!--.*-->\s*)?$/.test(lines[next]!)) next++;
+    const own = problems.filter((p) => p.code === code && p.line === next + 1);
+    const say = (message: string): void => { problems.push({ code: "W122", file: file.fileName, line: i + 1, column: indent.length + 1, endLine: i + 1, endColumn: line.trimEnd().length + 1, message: fiaMessage("W122", message) }); };
+    if (!/^W2\d\d$/.test(code)) say(`@fia-allow names the accessibility rule it allows: <!-- @fia-allow W231: why this is accessible anyway -->. ${code === "" ? "This one names none." : `${code} can't be allowed: it is reported only when the code can't work.`}`);
+    else if (reason === "") say(`@fia-allow ${code} gives no reason. Say why this is accessible anyway, so the next reader can check it: <!-- @fia-allow ${code}: the reason -->.`);
+    else if (own.length > 0) for (const p of own) problems.splice(problems.indexOf(p), 1);
+    else if (rules.strict && (rules.review || !isReview(code))) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`);
+  });
+  return problems.sort((a, b) => a.line - b.line || a.column - b.column);
 }
 
 function isFnKind(K: TsSyntaxKind, n: TsNode): boolean {
@@ -1114,17 +1239,12 @@ async function checkSource(
   const isExprStmt = (n: TsNode): n is ExpressionWrapperNode => n.kind === K.ExpressionStatement;
 
   const problems: CheckProblem[] = [];
-  const rangeOf = (node: TsNode, of: TsSourceFile): Omit<CheckRelated, "message"> => {
-    const start = of.getLineAndCharacterOfPosition(node.getStart(of));
-    const end = of.getLineAndCharacterOfPosition(node.end);
-    return { file: of.fileName, line: start.line + 1, column: start.character + 1, endLine: end.line + 1, endColumn: end.character + 1 };
-  };
   const report = (code: CheckProblem["code"], node: TsNode, message: string, fixes: readonly CheckFix[] = [], about: PlacedFinding["related"] = []): void => {
     // A package's code is in its summary, where there is nothing to open
     const related = about.filter(({ spot }) => spot.file.packaged === undefined);
     problems.push({
-      code, ...rangeOf(node, file), message: fiaMessage(code, message),
-      ...(related.length > 0 && { related: related.map(({ spot, says }) => ({ ...rangeOf(spot.node, spot.file.file), message: says })) }),
+      code, ...asked(code), ...rangeIn(node, file), message: fiaMessage(code, message),
+      ...(related.length > 0 && { related: related.map(({ spot, says }) => ({ ...rangeIn(spot.node, spot.file.file), message: says })) }),
       ...(fixes.length > 0 && { fixes }),
     });
   };
@@ -1155,7 +1275,7 @@ async function checkSource(
       else if (reason.startsWith(FILLER.allow)) say(`@fia-allow ${code} still has the reason a quick fix wrote for you to replace. Say why this is accessible anyway, so the next reader can check it.`);
       else if (reason === "") say(`@fia-allow ${code} gives no reason. Say why this is accessible anyway, so the next reader can check it: // @fia-allow ${code}: the reason.`, [{ title: "Give a reason", applicability: "needs-input", edits: [editAt(file, at, at + line.length, `${m[1]!}// @fia-allow ${code}: ${FILLER.allow}`, FILLER.allow)] }]);
       else if (own.length > 0) for (const p of own) problems.splice(problems.indexOf(p), 1);
-      else if (rules.strict) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`, [{ ...remove, applicability: "safe" }]);
+      else if (rules.strict && (rules.review || !isReview(code))) say(`Nothing here is reported as ${code}, so this @fia-allow does nothing. Remove it.`, [{ ...remove, applicability: "safe" }]);
     });
     return sorted(problems);
   };

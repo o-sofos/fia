@@ -1,4 +1,5 @@
 {
   "projects": ["tsconfig.json", "tsconfig.tests.json", "create-fia/template/tsconfig.json"],
+  "review": true,
   "exclude": ["**/*.test.ts", "create-fia/template/scripts", "create-fia/template/test"]
 }

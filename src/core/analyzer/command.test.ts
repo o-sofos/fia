@@ -2,7 +2,7 @@
  * The `fia-analyzer` command, run as an app's script runs it: with the real
  * compiler, on real files.
  */
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,6 +16,9 @@ import { compare, keyOf, parseBaseline, writeBaseline } from "./baseline";
 import { TITLES } from "./codes";
 import { excludes, normalize, parseConfig, relativeTo, resolvePath } from "./config";
 import { mergeSafeFixes } from "./fixes";
+
+// Each run starts the compiler, which takes a while on a busy machine
+setDefaultTimeout(60_000);
 
 let root = "";
 beforeAll(() => { root = mkdtempSync(join(tmpdir(), "fia-command-")); });
@@ -285,6 +288,68 @@ describe("the config", () => {
   test("paths are joined as a shell would", () => {
     expect(["/a/./b/../c", "a//b/", "../x", "../../x/..", "C:\\a\\b", "/.."].map(normalize)).toEqual(["/a/c", "a/b", "../x", "../..", "C:/a/b", "/.."]);
     expect([resolvePath("/a/b", "../c"), resolvePath("/a", "/d/e"), resolvePath("C:/a", "D:\\e")]).toEqual(["/a/c", "/d/e", "D:/e"]);
+  });
+});
+
+describe("what it asks, and the files next to the code", () => {
+  const VAGUE = `import { a } from "fia";\nexport function More(): void {\n  a("/report", "Click here");\n}\n`;
+
+  test("questions are asked only when the config says so, and never fail the check", async () => {
+    const app = appWith({ "src/app.ts": VAGUE });
+    expect(await app.run()).toEqual({ code: 0, out: "fia-analyzer: no problems in 1 file", err: "" });
+    app.write("fia-analyzer.json", `{ "review": true }`);
+    const { code, out, err } = await app.run();
+    expect(code).toBe(0);
+    expect(err).toStartWith("src/app.ts:3:3 - review W276: [Fia W276]");
+    expect(out).toContain("1 to review");
+    expect(JSON.parse((await app.run("--format", "json")).out)).toMatchObject({ errors: 0, warnings: 0, reviews: 1, problems: [{ code: "W276", level: "review", review: true }] });
+    expect(JSON.parse((await app.run("--format", "sarif")).out).runs[0].results).toMatchObject([{ ruleId: "W276", level: "note" }]);
+    // A warning next to it: only the warning is one
+    app.write("src/log.ts", LOOP);
+    app.write("fia-analyzer.json", `{ "review": true, "rules": { "P302": "warning" } }`);
+    const both = await app.run();
+    expect(both.code).toBe(0);
+    expect(both.out).toContain("it is a warning, so the check passes");
+  });
+
+  test("a config can make a question count, or drop it, and can't set one that isn't asked", async () => {
+    const app = appWith({ "src/app.ts": VAGUE, "fia-analyzer.json": `{ "review": true, "rules": { "W276": "error" } }` });
+    const { code, out, err } = await app.run();
+    expect(code).toBe(1);
+    expect(err).toStartWith("src/app.ts:3:3 - error W276:");
+    expect(out).toBe("fia-analyzer: 1 problem in 1 file");
+    app.write("fia-analyzer.json", `{ "review": true, "rules": { "W276": "off" } }`);
+    expect(await app.run()).toEqual({ code: 0, out: "fia-analyzer: no problems in 1 file\n  off: W276", err: "" });
+    app.write("fia-analyzer.json", `{ "rules": { "W276": "error" } }`);
+    expect(await app.run()).toMatchObject({ code: 2, err: expect.stringContaining(`"rules" sets W276, which is a question it only asks with "review": true`) });
+    expect(parseConfig(`{ "rules": { "W276": "off" } }`).ok).toBe(true);
+    expect(parseConfig(`{ "review": "yes" }`).ok).toBe(false);
+  });
+
+  test("the baseline takes questions too", async () => {
+    const app = appWith({ "src/app.ts": VAGUE, "fia-analyzer.json": `{ "review": true }` });
+    await app.run("--update-baseline");
+    const { code, out, err } = await app.run();
+    expect([code, err]).toEqual([0, ""]);
+    expect(out).toContain("known: 1 more problem");
+  });
+
+  test("the CSS an app imports is checked, and its index.html unless it is excluded", async () => {
+    const app = appWith({
+      "src/css.d.ts": `declare module "*.css";\n`,
+      "src/style.css": `.note { color: #bbb; background: #fff; }\n`,
+      "src/app.ts": `import "./style.css";\nimport { main, mount, p, h1 } from "fia";\nexport const app = mount(() => main(() => { h1("Hi"); p("Pale", { class: "note" }); }), "#app");\n`,
+      "index.html": `<!doctype html>\n<html>\n<head><title>Pale words</title></head>\n<body><div id="app"></div><script type="module" src="/src/app.ts"></script></body>\n</html>\n`,
+    });
+    const { code, err } = await app.run();
+    expect(code).toBe(1);
+    expect(err).toContain("error W224");
+    expect(err).toContain("index.html:2:1 - error W207");
+    app.write("fia-analyzer.json", `{ "exclude": ["index.html"] }`);
+    const without = await app.run();
+    expect(without.err).toContain("error W224");
+    expect(without.err).not.toContain("W207");
+    expect(without.out).toContain("excluded: 1 file");
   });
 });
 

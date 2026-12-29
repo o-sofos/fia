@@ -5,7 +5,8 @@
  *
  * - `dev()` serves the app with Bun's bundler and hot reload.
  * - `build()` runs `main.ts` once in a DOM implementation you provide
- *   (happy-dom) to prerender the page, then bundles it into `dist/`.
+ *   (happy-dom) to prerender the page, checks that page's accessibility,
+ *   then bundles it into `dist/`.
  * - `run()` is the command line: `fia dev`, `fia build`.
  *
  * Fia stays dependency-free and runtime-agnostic: you pass in `Bun` and
@@ -14,6 +15,7 @@
  * @module
  */
 
+import { audit, type AuditOptions } from "../a11y/audit";
 import { setServerRendering } from "../context/context";
 import { HYDRATE, PRERENDERED, disposeDocument } from "../elements/DocumentElementFactory";
 import { fiaError, fiaMessage, type FiaError } from "../errors";
@@ -93,6 +95,14 @@ export interface BuildOptions {
   readonly outdir?: string;
   /** Run `main.ts` once at build time and put its head and body in the HTML. Default true when `dom` is given. */
   readonly prerender?: boolean;
+  /**
+   * Check the prerendered page with the accessibility audit (`fia/a11y`),
+   * and stop with `E107` when it finds something. Default true. Pass the
+   * audit's options to change what it checks (`{ disable: ["W231"] }`), or
+   * `false` to skip it. The rules about colors, focus styles, sizes and
+   * order on the screen need a real browser, so they don't run here.
+   */
+  readonly audit?: boolean | AuditOptions;
   /** The page's URL while prerendering (what `location` says). Default `http://localhost/`. */
   readonly url?: string;
   /** Give up waiting for `resource` data while prerendering after this many milliseconds. Default 10000. */
@@ -203,6 +213,17 @@ function attributes(el: Element): string {
   return out;
 }
 
+/** The rules that read what only a browser works out: layout, and which color is where. */
+const NEEDS_BROWSER: readonly string[] = ["focus-visible", "color-contrast", "scroll-focus", "field-contrast", "link-in-text", "visual-order", "target-size"];
+/** The rules about content that an app rendering none at build time has only later. */
+const NEEDS_CONTENT: readonly string[] = ["landmark-main", "page-has-heading-one", "landmark-content"];
+
+/** What the audit finds in the prerendered page, a message each. */
+function auditPage(options: AuditOptions): string[] {
+  const disable = [...NEEDS_BROWSER, ...(document.body.childElementCount === 0 ? NEEDS_CONTENT : []), ...(options.disable ?? [])];
+  return audit(document, { ...options, disable }).map((v) => v.message);
+}
+
 /** Prerenders so far: a new query each time makes the entry run again, not come from the module cache. */
 let prerenders = 0;
 
@@ -211,7 +232,7 @@ let prerenders = 0;
  * `body()` rendered. Event handlers and `onMount` stay off, as in
  * `renderToString`; `resource` data is awaited up to `timeout`.
  */
-async function prerender(file: string, dom: PrerenderDom, url: string, timeout: number): Promise<Result<Prerendered, FiaError<"E106">>> {
+async function prerender(file: string, dom: PrerenderDom, url: string, timeout: number, check: AuditOptions | undefined): Promise<Result<Prerendered, FiaError<"E106" | "E107">>> {
   dom.register({ url });
   setServerRendering(true);
   try {
@@ -231,6 +252,16 @@ async function prerender(file: string, dom: PrerenderDom, url: string, timeout: 
     do {
       await new Promise((resolve) => setTimeout(resolve, 0));
     } while (resourcesInFlight() > 0 && Date.now() < deadline);
+
+    const problems = check !== undefined ? auditPage(check) : [];
+    if (problems.length > 0) {
+      return err(
+        fiaError(
+          "E107",
+          `the page ${file} renders has ${problems.length === 1 ? "an accessibility problem" : `${problems.length} accessibility problems`}. Fix ${problems.length === 1 ? "it" : "them"}, or build with --no-audit.\n${problems.map((p) => `  ${p}`).join("\n")}\n`,
+        ),
+      );
+    }
 
     const htmlAttrs = attributes(document.documentElement);
     const head: string[] = [];
@@ -330,7 +361,8 @@ function watcherLimit(error: unknown): "EMFILE" | "ENOSPC" | undefined {
 /**
  * Build the app for production into `dist/`: prerender the page by running
  * the entry once in `dom` (so the HTML has its title, metadata and content
- * before any script runs), then bundle and minify it with Bun.
+ * before any script runs), check that page with the accessibility audit, then
+ * bundle and minify it with Bun.
  *
  * @example
  * ```ts
@@ -357,15 +389,15 @@ function watcherLimit(error: unknown): "EMFILE" | "ENOSPC" | undefined {
  * ```
  *
  * @param options - `Bun`, the project folder, the DOM to prerender in, and optionally the entry and output folder
- * @returns A Result of the build output, or `E105` / `E106`
+ * @returns A Result of the build output, or `E105` (no entry), `E106` (the entry threw) or `E107` (the page has accessibility problems)
  */
-export async function build(options: BuildOptions): Promise<Result<BuildResult, FiaError<"E105" | "E106">>> {
+export async function build(options: BuildOptions): Promise<Result<BuildResult, FiaError<"E105" | "E106" | "E107">>> {
   const { bun, cwd, dom } = options;
   const entry = await findEntry(bun, cwd, options.entry);
   if (!entry.ok) return entry;
   let parts = EMPTY;
   if (dom !== undefined && options.prerender !== false) {
-    const rendered = await prerender(join(cwd, entry.value), dom, options.url ?? "http://localhost/", options.timeout ?? 10_000);
+    const rendered = await prerender(join(cwd, entry.value), dom, options.url ?? "http://localhost/", options.timeout ?? 10_000, options.audit === false ? undefined : typeof options.audit === "object" ? options.audit : {});
     if (!rendered.ok) return rendered;
     parts = rendered.value;
   }
@@ -376,8 +408,9 @@ export async function build(options: BuildOptions): Promise<Result<BuildResult, 
 }
 
 const USAGE = `Usage:
-  fia dev [entry] [--port 3000] [--no-hmr]       serve the app with hot reload
-  fia build [entry] [--outdir dist] [--no-prerender]  build for production
+  fia dev [entry] [--port 3000] [--no-hmr]  serve the app with hot reload
+  fia build [entry] [--outdir dist] [--no-prerender] [--no-audit]
+                                            build for production
 
 The entry defaults to src/main.ts, or main.ts.`;
 
@@ -420,12 +453,14 @@ export async function run(options: RunOptions): Promise<number> {
   let outdir: string | undefined;
   let hmr = true;
   let prerenderOn = options.prerender ?? true;
+  let check = options.audit ?? true;
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]!;
     if (arg === "--port") port = Number(rest[++i]);
     else if (arg === "--outdir") outdir = rest[++i];
     else if (arg === "--no-hmr") hmr = false;
     else if (arg === "--no-prerender") prerenderOn = false;
+    else if (arg === "--no-audit") check = false;
     else if (!arg.startsWith("-") && entry === undefined) entry = arg;
     else {
       error(`Unknown option ${arg}.\n\n${USAGE}`);
@@ -450,6 +485,7 @@ export async function run(options: RunOptions): Promise<number> {
       const built = await build({
         ...options,
         prerender: prerenderOn,
+        audit: check,
         ...(entry !== undefined && { entry }),
         ...(outdir !== undefined && { outdir }),
       });

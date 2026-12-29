@@ -6,6 +6,7 @@
 
 import { err, ok, type Result } from "../result/result";
 import { isCode, type CheckCode } from "./codes";
+import { REVIEW } from "./review";
 
 /** The config's file name; its paths are relative to the folder it is in. */
 export const CONFIG_FILE = "fia-analyzer.json";
@@ -21,6 +22,8 @@ export interface CheckConfig {
   readonly exclude?: readonly string[];
   /** `"proven"`: report only the accessibility mistakes the source proves. Default `"strict"`. */
   readonly accessibility?: "strict" | "proven";
+  /** `true`: also ask about what only a person can judge (W276 to W289). The questions never fail the check. Default `false`. */
+  readonly review?: boolean;
   /** `false`: allow `throw`, `try`/`catch` and the DOM's own lookups. Default `true`. */
   readonly strictErrors?: boolean;
   /** The HTML files the app is mounted into, for `query()` (W124). */
@@ -31,7 +34,7 @@ export interface CheckConfig {
    * `package.json`, where they name TypeScript files.
    */
   readonly components?: Readonly<Record<string, string>>;
-  /** The level of single codes. Every code is an error by default. */
+  /** The level of single codes. Every code is an error by default, but for the questions of `review`. */
   readonly rules?: Readonly<Partial<Record<CheckCode, CheckLevel>>>;
 }
 
@@ -104,8 +107,9 @@ export function parseConfig(text: string): Result<CheckConfig, string> {
         else wrong.push(`"accessibility" must be "strict" or "proven"`);
         break;
       case "strictErrors":
-        if (typeof value === "boolean") config.strictErrors = value;
-        else wrong.push(`"strictErrors" must be true or false`);
+      case "review":
+        if (typeof value === "boolean") config[key] = value;
+        else wrong.push(`"${key}" must be true or false`);
         break;
       case "rules":
         if (!isObject(value)) {
@@ -120,14 +124,17 @@ export function parseConfig(text: string): Result<CheckConfig, string> {
         config.rules = rules;
         break;
       default:
-        wrong.push(`"${key}" isn't a setting: there are projects, exclude, accessibility, strictErrors, pages, components and rules`);
+        wrong.push(`"${key}" isn't a setting: there are projects, exclude, accessibility, review, strictErrors, pages, components and rules`);
     }
   }
+  // It would look like a rule that is on, and never report anything
+  const unasked = config.review === true ? [] : Object.entries(rules).filter(([code, level]) => isCode(code) && REVIEW.has(code) && level !== "off").map(([code]) => code);
+  if (unasked.length > 0) wrong.push(`"rules" sets ${unasked.join(", ")}, which ${unasked.length === 1 ? "is a question" : "are questions"} it only asks with "review": true`);
   return wrong.length > 0 ? err(wrong.join("; ")) : ok(config);
 }
 
-/** The level of a code. */
-export const levelOf = (config: CheckConfig, code: CheckCode): CheckLevel => config.rules?.[code] ?? "error";
+/** The level of a code: a question is only a `"review"`, unless the config makes it count. */
+export const levelOf = (config: CheckConfig, code: CheckCode): CheckLevel | "review" => config.rules?.[code] ?? (REVIEW.has(code) ? "review" : "error");
 
 /** `a/./b/../c` as `a/c`, with `/` between the parts. */
 export function normalize(path: string): string {

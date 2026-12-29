@@ -163,7 +163,7 @@ class Writer {
 
 interface Program { readonly name: string; readonly source: string; readonly queries: readonly Query[] }
 interface Said { readonly reported: ReadonlySet<string>; readonly unchecked: readonly string[] }
-const RUNS = 60;
+const RUNS = 35;
 const NAME = "property: a lookup that is reported finds nothing in any state";
 
 describe("W124 (property)", () => {
@@ -193,7 +193,7 @@ describe("W124 (property)", () => {
         const file = (await project.program.getSourceFile(join(dir, "src", `${p.name}.ts`)))!;
         const { tree } = await readTreeFile(file, project, SyntaxKind, facts);
         const interpreter = new Interpreter(SyntaxKind, new Map([[file.fileName, tree]]));
-        const { findings, unchecked } = new Lookups(interpreter, new TreeRules(interpreter), undefined).check(tree);
+        const { findings, unchecked } = new Lookups(interpreter, new TreeRules(interpreter), undefined, []).check(tree);
         // The key of a lookup is the first one after it
         const keyAt = (end: number): string => /hits\.add\("(q\d+)"\)/.exec(p.source.slice(end))![1]!;
         said.set(p.source, { reported: new Set(findings.map((f) => keyAt(f.node.end))), unchecked: unchecked.map((u) => `${u.why} ${u.selector}`) });

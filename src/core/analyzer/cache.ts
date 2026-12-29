@@ -9,6 +9,7 @@ import type { TsProject, TsSyntaxKind } from "./analyzer";
 import type { Packages } from "./packages";
 import type { DeclRef } from "./render-tree";
 import { movedKeys, surfaceOf } from "./surface";
+import type { SheetCache } from "./stylesheets";
 import { importsOf, type ReadFile } from "./tree-file";
 
 interface Entry {
@@ -77,6 +78,8 @@ export class CheckCache {
   private names = "";
   /** @internal The component summaries of the packages the project uses. */
   packages: Packages | undefined;
+  /** @internal The CSS files, as they were last read. */
+  readonly sheets: SheetCache = new Map();
 
   /** @internal The facts that still hold, after dropping those of files that changed or import one that did. */
   async refresh(project: TsProject, K: TsSyntaxKind, fileNames: readonly string[]): Promise<ReadonlyMap<string, ReadFile>> {
