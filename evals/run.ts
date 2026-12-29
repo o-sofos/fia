@@ -122,8 +122,7 @@ function workspace(task: string, run: number): string {
 async function solve(dir: string, task: string): Promise<string> {
   if (reference) {
     cpSync(join(TASKS_DIR, task, "reference.ts"), join(dir, "src/App.ts"));
-    // The reference doesn't wire up main.ts (the task asks agents to); keep it compiling
-    writeFileSync(join(dir, "src/main.ts"), 'export { App } from "./App";\n');
+    cpSync(join(TASKS_DIR, task, "main.ts"), join(dir, "src/main.ts"));
     return "";
   }
   const cmd = agent!.replaceAll("{prompt}", shellQuote(PROMPT)).replaceAll("{dir}", shellQuote(dir));
