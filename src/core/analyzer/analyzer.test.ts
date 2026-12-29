@@ -186,6 +186,14 @@ export function Later() {
   void Promise.resolve(1).then(() => {}).finally(start); // W101
   button("Track", () => { $e(log); }); // W101
   button("Start", start); // W101
+  // An effect after an await has no owner, even when an await in a branch came before the effect that holds it
+  button("Branch", async () => {
+    if (count.value > 0) await Promise.resolve(); else await Promise.resolve();
+    $e(async () => { // W101
+      await Promise.resolve();
+      $e(log); // W101
+    });
+  });
   Catch(() => { button("Track", () => { $e(log); }); }, () => { start(); }); // W101
   Catch(() => { start(); }, () => { button("Track", () => { start(); }); }); // W101
   button({ onclick: start }, () => { p("Start"); }); // W101
