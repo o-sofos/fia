@@ -755,6 +755,11 @@ function lend(to: { value: number }, body: (mark: () => void) => void): void { b
 export function inThemselves(): void {
   $e(() => { own(() => { own(() => { own(() => {}); }); }); });
   $e(() => { inBox(() => { inBox(() => {}); }); });
+  // Two calls make two signals
+  $e(() => {
+    own((n) => { console.log(n.value); }); // W106
+    own((n) => { console.log(n.value); }); // W106
+  });
   $e(() => { make((a) => { make((b) => { console.log(b.value); a.value = 2; }); }); });
   $e(() => { make((a) => { make((b) => { console.log(a.value, b.peek()); a.value = 2; }); }); }); // W106
   $e(() => { own((a) => { own((b) => { console.log(b.value); a.value = 2; }); }); }); // W106
@@ -806,6 +811,12 @@ export function stores(i: number): void {
   $e(() => { const last = names.map((n) => n); names[0] = String(last.length); }); // W106
   $e(() => { names.forEach((n) => { console.log(n); }); names.sort(); }); // W106
   $e(() => { console.log(names.length); names[names.length] = "z"; }); // W106
+  // With a default, one of the clauses runs
+  $e(() => {
+    console.log(store.rows.length);
+    switch (i) { case 1: case 2: store.rows = []; break; default: store.rows = []; } // W106
+    store.rows.push({ id: 2, done: false, tags: [] });
+  });
   $e(() => { if (store.view.dense) store.view.dense = false; }); // W106
 }
 function useCounter() { const n = $(Mut(0)); return { n, add: () => { n.value++; }, clear: () => { n.value = 0; } }; }

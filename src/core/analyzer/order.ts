@@ -78,7 +78,7 @@ interface Site extends Spot {
 
 /** A write to something the effect has read. */
 interface Rerun {
-  /** The same for writes of the same thing. */
+  /** The same for writes of the same thing: a function that is called twice makes two. */
   readonly key: string;
   readonly write: Site;
   readonly read: Site;
@@ -162,6 +162,8 @@ export class Order {
   private readonly live = new Map<TsNode, Run[]>();
   private readonly ended = new Map<TsNode, Run>();
   private unsure = 0;
+  /** The calls that led to the declaration of what a name stands for. */
+  private readonly madeIn = new Map<string, readonly Spot[]>();
   private calls = 0;
   private found = new Map<string, { readonly key: string; readonly on: string; readonly write: Site; readonly read: Site }>();
   private seen = new Map<string, Site[]>();
@@ -198,6 +200,7 @@ export class Order {
     this.bound = new Map();
     this.live.clear();
     this.ended.clear();
+    this.madeIn.clear();
     this.calls = 0;
     this.found = new Map();
     this.seen = new Map();
@@ -537,8 +540,10 @@ export class Order {
     if (s === undefined || meet(of.since, s.changed)) return;
     for (const [on, { site: read }] of s.reads) {
       if (!hits(on)) continue;
-      const id = `${this.keyOf(site.file, site.node)} ${site.calls.map((c) => this.keyOf(c.file, c.node)).join()}`;
-      if (!this.found.has(id)) this.found.set(id, { key, on, write: site, read });
+      const path = (calls: readonly Spot[]): string => calls.map((c) => this.keyOf(c.file, c.node)).join();
+      const id = `${this.keyOf(site.file, site.node)} ${path(site.calls)}`;
+      const made = [of.key, ...of.through].map((k) => this.madeIn.get(k)).find((calls) => calls !== undefined);
+      if (!this.found.has(id)) this.found.set(id, { key: `${key} ${path(made ?? [])}`, on, write: site, read });
       return;
     }
   }
@@ -643,6 +648,7 @@ export class Order {
     const own = this.ownKey(file, d);
     const to = this.named(file, d);
     const keys = to.alias || to.key === own ? [own] : [own, to.key];
+    if (!to.alias) this.madeIn.set(to.key, this.here.calls);
     // (what is declared again hasn't changed since: it is another one)
     const after = this.change(s, ...keys);
     return after && { ...after, changed: s.changed };
@@ -814,12 +820,17 @@ export class Order {
         const { expression, caseBlock } = n as SwitchNode;
         const target: Target = { kind: "switch", ends: undefined, next: undefined };
         const start = this.run(file, expression, s);
+        // With a default, one of its clauses always runs
+        let always = false;
         const last = this.within(target, () => {
-          let state = start;
-          caseBlock.forEachChild((clause) => { state = this.children(file, clause, join(start, state)); });
+          let state: State;
+          caseBlock.forEachChild((clause) => {
+            always ||= clause.kind === K.DefaultClause;
+            state = this.children(file, clause, join(start, state));
+          });
           return state;
         });
-        return join(join(start, last), target.ends);
+        return join(always ? last : join(start, last), target.ends);
       }
       case K.LabeledStatement: {
         const target: Target = { kind: "label", ends: undefined, next: undefined };

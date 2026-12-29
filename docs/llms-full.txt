@@ -9795,7 +9795,7 @@ type TsSyntaxKind = Readonly<
     | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "ArrowFunction" | "FunctionExpression"
     | "FunctionDeclaration" | "MethodDeclaration" | "Constructor" | "GetAccessor" | "SetAccessor"
     | "PropertyDeclaration" | "EqualsToken" | "FirstCompoundAssignment" | "LastCompoundAssignment"
-    | "PlusPlusToken" | "MinusMinusToken" | "AsteriskToken" | "DeleteExpression" | "ElementAccessExpression" | "StringLiteral"
+    | "PlusPlusToken" | "MinusMinusToken" | "AsteriskToken" | "DefaultClause" | "DeleteExpression" | "ElementAccessExpression" | "StringLiteral"
     | "ForStatement" | "ForInStatement" | "ForOfStatement" | "WhileStatement" | "DoStatement"
     | "VariableDeclaration" | "Parameter" | "BindingElement" | "Block" | "IfStatement"
     | "SwitchStatement" | "TryStatement" | "ConditionalExpression" | "BreakStatement"

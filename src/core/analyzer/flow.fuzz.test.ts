@@ -8,6 +8,8 @@
  *   conditions, and the writes the check reports are writes that make an
  *   effect run again. A signal or key it says nothing about has none, unless
  *   it is reached through a variable that changes, which the check doesn't follow.
+ *   An effect in a callback doesn't use what the callback is given: each effect
+ *   is checked by itself, where nothing says what that is.
  * - P302: random loops read a signal and call helpers, some of which write it,
  *   or write what another effect writes it from. Where the check says to read
  *   it once before the loop, the program does the same with that change made.
@@ -128,6 +130,7 @@ class EffectWriter {
         this.put(this.r.pick(["[1, 2].forEach(() => {", "batch(() => {", "untrack(() => {", "$e(() => {", "twice(() => {", "pass(() => {", "lend(@, (x@, m@) => {", "lend(@, (x@, m@) => {", "use(tryCatch(() => {"]));
         const { lent } = this;
         if (this.lines.at(-1)!.startsWith("lend(")) this.lent = [...lent, this.lines.length];
+        if (this.lines.at(-1)!.startsWith("$e(")) this.lent = [];
         this.block(depth + 1, false);
         this.lent = lent;
         return this.put(this.lines[this.opened()]!.startsWith("use(") ? "}));" : "});");
