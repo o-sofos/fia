@@ -29,7 +29,7 @@ const SELECTOR = [...LANGUAGES].map((language) => ({ scheme: "file", language })
 const FIX_ALL = vscode.CodeActionKind.SourceFixAll.append("fia");
 /** Saving one of these can add or remove Fia from a project, or change what is checked. */
 const PROJECT_FILE = /(?:^|[\\/])(?:package\.json|fia-analyzer\.json|jsr\.json|deno\.jsonc?|[tj]sconfig[^\\/]*\.json)$/;
-/** A CSS file's text, with the changes that aren't saved yet. */
+/** A file's text, with the changes that aren't saved yet. */
 const readText = async (file: string): Promise<string> => {
   const uri = vscode.Uri.file(file);
   const open = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
@@ -73,7 +73,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const projectConfig = async (file: string): Promise<FileConfig> => {
     const found = await configFor(file, async (path) => {
       try {
-        return new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(path)));
+        return await readText(path);
       } catch {
         return undefined; // there is none in this folder
       }
