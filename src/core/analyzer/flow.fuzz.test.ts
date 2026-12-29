@@ -31,8 +31,8 @@ const NAMES = ["a", "b", "c"] as const;
 const BITS = 8;
 /** Then at random, with calls that throw, this many times, */
 const TRIES = 500;
-/** and up to this many while a reported write hasn't happened: some take many turns to get to. */
-const MORE_TRIES = 20_000;
+/** and up to this many while a reported write hasn't happened: some take many turns to get to, and a throw at one step of them. */
+const MORE_TRIES = 200_000;
 class Stop extends Error {}
 const STOP = new Stop();
 
@@ -323,7 +323,7 @@ describe("the order things happen in", () => {
       },
     });
     if (process.env["FIA_FUZZ_SEED"] === undefined) expect(wrong).toBeGreaterThan(RUNS / 5);
-  }, 60_000);
+  }, 120_000);
 
   test(HOIST, () => {
     let hoisted = 0;
@@ -355,5 +355,5 @@ describe("the order things happen in", () => {
       },
     });
     if (process.env["FIA_FUZZ_SEED"] === undefined) expect(hoisted).toBeGreaterThan(RUNS / 5);
-  }, 60_000);
+  }, 120_000);
 });
