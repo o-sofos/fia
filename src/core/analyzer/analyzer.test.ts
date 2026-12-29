@@ -341,6 +341,12 @@ export async function Dropped(on: boolean) {
   p("in place");
 }
 function Press(props: { press: () => void }) { button("Press", () => props.press()); }
+// A helper that runs what it is passed may be used in that again
+export function InOthers() {
+  each(() => { each(() => { Press({ press: Note }); }); }); // W103
+  each(() => { each(() => { Press({ press: () => { each(Note); } }); }); }); // W103
+  each(() => { each(() => { Press({ press: () => { count.value++; } }); }); });
+}
 // Nothing says what calls it
 export function Unknown() { card("x"); Rows(["a"]); }
 `,
@@ -730,6 +736,37 @@ const actions = { save() { count.value = 1; }, add: () => { count.value++; } };
 class Clock { readonly now = $(Mut(0)); constructor() { $e(() => { this.now.value = this.now.value + 1; }); } } // W106
 void Clock;
 
+function run(body: () => void): void { body(); }
+function runAll(props: { body: () => void }): void { run(() => props.body()); }
+// One that calls itself ends
+function walk(depth: number, visit: () => void): void { visit(); if (depth > 0) walk(depth - 1, () => { visit(); }); }
+export function inOthers(): void {
+  $e(() => { run(() => { run(() => { run(() => { bump(); }); }); }); }); // W106
+  $e(() => { runAll({ body: () => { runAll({ body: () => { bump(); } }); } }); }); // W106
+  $e(() => { walk(3, () => { bump(); }); }); // W106
+  $e(() => { run(() => { run(() => { run(() => { save(); }); }); }); });
+  $e(() => { walk(3, () => { save(); }); });
+}
+// Each run of a function has its own names, also one in its own callback
+function own(body: (n: { value: number }) => void): void { const n = $(Mut(0)); body(n); n.value = 1; console.log(n.value); }
+function make(body: (n: WritableSignal<number>) => void): void { const n = $(Mut(0)); body(n); }
+function inBox(body: () => void): void { const box = { n: $(Mut(0)), s: $({ hits: 0 }, "hits") }; body(); box.n.value = 1; box.s.hits = 1; console.log(box.n.value, box.s.hits); }
+function lend(to: { value: number }, body: (mark: () => void) => void): void { body(() => { to.value = 1; }); }
+export function inThemselves(): void {
+  $e(() => { own(() => { own(() => { own(() => {}); }); }); });
+  $e(() => { inBox(() => { inBox(() => {}); }); });
+  // Two calls make two signals
+  $e(() => {
+    own((n) => { console.log(n.value); }); // W106
+    own((n) => { console.log(n.value); }); // W106
+  });
+  $e(() => { make((a) => { make((b) => { console.log(b.value); a.value = 2; }); }); });
+  $e(() => { make((a) => { make((b) => { console.log(a.value, b.peek()); a.value = 2; }); }); }); // W106
+  $e(() => { own((a) => { own((b) => { console.log(b.value); a.value = 2; }); }); }); // W106
+  $e(() => { lend(count, (mark) => { lend(other, () => { console.log(other.value); mark(); }); }); });
+  $e(() => { lend(count, (mark) => { lend(other, () => { console.log(count.value); mark(); }); }); }); // W106
+  $e(() => { lend(count, () => { lend(other, (mark) => { console.log(other.value); mark(); }); }); }); // W106
+}
 export function helpers(): void {
   $e(() => { bump(); }); // W106
   $e(() => { console.log(count.value); save(); }); // W106
@@ -774,6 +811,12 @@ export function stores(i: number): void {
   $e(() => { const last = names.map((n) => n); names[0] = String(last.length); }); // W106
   $e(() => { names.forEach((n) => { console.log(n); }); names.sort(); }); // W106
   $e(() => { console.log(names.length); names[names.length] = "z"; }); // W106
+  // With a default, one of the clauses runs
+  $e(() => {
+    console.log(store.rows.length);
+    switch (i) { case 1: case 2: store.rows = []; break; default: store.rows = []; } // W106
+    store.rows.push({ id: 2, done: false, tags: [] });
+  });
   $e(() => { if (store.view.dense) store.view.dense = false; }); // W106
 }
 function useCounter() { const n = $(Mut(0)); return { n, add: () => { n.value++; }, clear: () => { n.value = 0; } }; }
@@ -1375,6 +1418,30 @@ export function Unknown(props: { ariaLabel: string }, slot: () => void, tag: "a"
   div(() => { input({ ...props, title: "x" }); });
   article(() => { h2(open.value ? "a" : "b"); }); // W104
 }
+`,
+  // A component in what the same component is passed isn't recursion
+  "nested.ts": `
+import { button, div, li, p, ul } from "fia";
+declare function save(): void;
+function Box(children: () => void) { div(() => { children(); }); }
+function Section(props: { children: () => void }) { Box(() => props.children()); }
+function List(children: () => void) { ul(() => { children(); }); }
+function Icon(name: string) { button({ onclick: save, ariaLabel: name }, () => {}); }
+export function InItself() {
+  Box(() => { Box(() => { Box(() => { Icon("Save"); }); }); });
+  Box(() => { Box(() => { Box(() => { Icon(""); }); }); }); // W203
+  Section({ children: () => { Section({ children: () => { Icon(""); } }); } }); // W203
+  List(() => { li(() => { List(() => { li("fine"); }); }); });
+  List(() => { li(() => { List(() => { Box(() => { p("x"); }); }); }); }); // W114
+  Box(Content);
+}
+function Content() { Box(() => { Icon(""); }); } // W203
+// This is, also through another component
+export function Tree(depth: number, children: () => void) {
+  Box(() => { children(); if (depth > 0) Tree(depth - 1, () => { children(); }); });
+}
+export function Even(depth: number, children: () => void) { Box(() => { if (depth > 0) Odd(depth - 1, () => { children(); }); }); }
+export function Odd(depth: number, children: () => void) { Box(() => { if (depth > 0) Even(depth - 1, () => { children(); }); Icon("Open"); }); }
 `,
   // Events: whether a handler is attached, can be reached, and covers something
   "events.ts": `
