@@ -5,23 +5,20 @@
 // fix and a link: https://o-sofos.github.io/fia/#/errors
 // The last lines say how many files it checked and what it couldn't see.
 //
-// review: true also prints questions only a person can answer, such as whether
-// "click here" says enough. They never fail the check.
+// It reads the CSS the app imports too, for contrast, focus outlines and sizes,
+// and the index.html of an app that calls mount(). Lines that say `review` are
+// questions only a person can answer, such as whether "click here" says enough.
+// They never fail the check; "review" in fia-analyzer.json turns them on.
 //
-// readFile lets it read the CSS the app imports, for contrast, focus outlines
-// and sizes, and the index.html of an app that calls mount().
+// `bun run analyze --fix` makes the changes that are safe to make, and
+// `bun run analyze --help` lists the rest. Settings go in fia-analyzer.json:
+// https://o-sofos.github.io/fia/#/guide/type-safety#fia-check-config
 //
 // It uses TypeScript 7's compiler API, which is still marked unstable: keep
 // typescript on the 7.0 line (package.json pins ~7.0) until Fia moves.
-import { readFile } from "node:fs/promises";
+import * as fs from "node:fs/promises";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
-import { checkProject, formatProblem, formatSummary } from "@fia/core/analyzer";
+import { run } from "@fia/core/analyzer";
 
-const api = new API({ cwd: process.cwd() });
-const report = await checkProject({ api, SyntaxKind, project: "tsconfig.json", review: true, readFile: (file) => readFile(file, "utf8") });
-await api.close();
-
-for (const problem of report.problems) console.error(formatProblem(problem, process.cwd()));
-console.log(formatSummary(report, process.cwd()));
-if (report.problems.some((problem) => problem.review !== true)) process.exit(1);
+process.exitCode = await run({ API, SyntaxKind, fs, cwd: process.cwd(), argv: process.argv.slice(2) });

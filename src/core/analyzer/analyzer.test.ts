@@ -3544,7 +3544,7 @@ export const App = () => div(() => {
     mkdirSync(join(dir, "solution"));
     writeFileSync(join(dir, "solution/tsconfig.json"), JSON.stringify({ files: [], references: [{ path: "../clean.tsconfig.json" }] }));
     await expect(check({ api: api!, SyntaxKind, project: "solution/tsconfig.json" })).rejects.toThrow("solution/tsconfig.json has no files to check, so nothing was checked");
-    await expect(check({ api: api!, SyntaxKind, project: "clean.tsconfig.json", include: () => false })).rejects.toThrow("no files to check that `include` lets through");
+    await expect(check({ api: api!, SyntaxKind, project: "clean.tsconfig.json", include: () => false })).rejects.toThrow("no files to check that `include` and `exclude` let through");
     const api71 = new API71({ cwd: dir });
     try {
       expect(await check({ api: api71, SyntaxKind: SyntaxKind71, project: "solution/tsconfig.json" }).then(() => "passed", String)).toContain("has no files to check");

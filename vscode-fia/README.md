@@ -55,6 +55,8 @@ Fia checks a file only if its project uses Fia (`@fia/core`, whether installed f
 | `fia.check.severity.review` | `information` | How questions (W276 to W289) show |
 | `fia.check.review` | `true` | Also ask about what only a person can judge, such as a "click here" link |
 
+A project's [`fia-analyzer.json`](https://o-sofos.github.io/fia/#/guide/type-safety#fia-check-config) comes before these settings: files it excludes and codes it turns off show nothing, and a code it makes a warning is never an error. Its `review` setting turns the questions on or off. Known problems from `fia-analyzer.baseline.json` still show.
+
 ## Commands
 
 **Fia: Check Open Projects** checks every file of every project the language server has open, not just the open files, and lists the problems in the Problems panel.
