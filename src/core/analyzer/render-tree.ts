@@ -1802,7 +1802,8 @@ export class Interpreter {
 
   /** The function goes on after an `await`, when whatever owned its start has finished. */
   private awaited(node: TsNode, file: TreeFile): void {
-    if (this.missing.length === 2 && this.missing.every((m) => m.why === "await" && m.base === this.frame)) return;
+    // (an await that finds both the owner and the parent already gone from this function's own awaits changes nothing; an effect's body starts with an owner, though, so after its first await only the parent is gone)
+    if (this.missing.length === 2 && this.missing.every((m) => m.why === "await" && m.base === this.frame) && this.only("owner").length > 0 && this.only("parent").length > 0) return;
     // (the top level of a module has neither before it either)
     let fn = node.parent;
     while (fn !== undefined && !this.isFunction(fn)) fn = fn.parent;
