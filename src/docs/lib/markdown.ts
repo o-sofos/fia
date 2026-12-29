@@ -108,7 +108,8 @@ function parseBlocks(lines: string[], lineOffset: number, unique: (id: string) =
 
   while (i < lines.length) {
     const line = lines[i]!;
-    if (!line.trim()) {
+    // A blank line, or a comment for whoever edits the page
+    if (!line.trim() || /^<!--.*-->$/.test(line)) {
       i++;
       continue;
     }
