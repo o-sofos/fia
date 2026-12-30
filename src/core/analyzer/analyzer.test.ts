@@ -225,17 +225,17 @@ function Press(props: { press: () => void }) { button("Press", () => props.press
 export async function rounds(urls: readonly string[]): Promise<void> {
   for (const url of urls) {
     start(); // W101
-    await fetch(url);
+    await fetch(url); // W126
   }
 }
 export async function sometimes(url: string): Promise<void> {
-  if (url !== "") await fetch(url);
+  if (url !== "") await fetch(url); // W126
   start(); // W101
 }
 export async function before(url: string): Promise<void> {
-  if (url !== "") { await fetch(url); return; }
+  if (url !== "") { await fetch(url); return; } // W126
   start();
-  const answer = url === "" ? watch(log) : await fetch(url);
+  const answer = url === "" ? watch(log) : await fetch(url); // W126
   void answer;
 }
 // Something keeps the dispose function: only what runs can say whether it is called
@@ -1835,7 +1835,7 @@ export function Targets() {
 }
 `,
   "limits.ts": `
-import { $, $e, Each, Match, Mut, Show, a, button, div, form, h2, img, input, label, li, onCleanup, option, p, progress, section, select, span, textarea, ul, video } from "fia";
+import { $, $e, Each, Match, Mut, Show, a, button, div, fetchOk, form, h2, img, input, label, li, onCleanup, option, p, progress, section, select, span, textarea, ul, video } from "fia";
 declare function save(): void;
 declare function ago(d: Date): string;
 declare function zoom(n: number): void;
@@ -1911,7 +1911,7 @@ export function Stopwatch() { const s = $(Mut(0)); const t = setInterval(() => {
 export function Countdown() { setInterval(() => { left.value = left.value - 1; }, 5000); p($(() => \`\${left.value} left\`)); }
 export function TimeAgo() { const d = new Date(); setInterval(() => { tick.value++; }, 10_000); p($(() => (tick.value, ago(d)))); }
 export function TimeAgoBlock() { const d = new Date(); setInterval(() => { tick.value++; }, 10_000); p($(() => { tick.value; return ago(d); })); }
-export function Poll() { const n = $(Mut(0)); setInterval(async () => { const r = await fetch("/n"); n.value = Number(await r.text()); }, 10_000); p($(() => \`\${n.value} new\`)); }
+export function Poll() { const n = $(Mut(0)); setInterval(async () => { const r = await fetchOk("/n"); if (r.ok) n.value = Number(await r.value.text()); }, 10_000); p($(() => \`\${n.value} new\`)); }
 export function Loading() { const done = $(Mut(0)); setInterval(() => { done.value += 10; }, 2000); progress({ ariaLabel: "Upload", max: 100, value: done }); }
 export function VideoControls() { video({ src: "/b.mp4", autoplay: true, muted: true, loop: true, controls: true }); }
 export function VideoOnce() { video({ src: "/b.mp4", autoplay: true, muted: true }); }
@@ -1933,7 +1933,7 @@ export function HoverPreload() { a("/big", "Big page", { onmouseenter: () => sav
 export function PanOrPinch() { const z = $(Mut(1)); div({ role: "img", ariaLabel: "Map", ontouchmove: (e) => { if (e.touches.length === 1) { index.value = e.touches[0]!.clientX; } else { z.value = 2; } } }); button("Left", () => { index.value = 0; }); }
 `,
   "state.ts": `
-import { $, $e, Each, Match, Mut, Show, a, button, batch, details, dialog, div, form, h2, input, label, li, nav, output, p, span, summary, svg, svgPath, ul, type WritableSignal } from "fia";
+import { $, $e, Each, Match, Mut, Show, a, button, batch, details, dialog, div, fetchOk, form, h2, input, label, li, nav, output, p, span, summary, svg, svgPath, ul, type WritableSignal } from "fia";
 declare function save(): Promise<string>;
 declare function track(name: string): void;
 const open = $(Mut(false));
@@ -1982,8 +1982,8 @@ export function ModalDialog() { const d = dialog({ ariaLabelledBy: "c1" }, () =>
 export function AlwaysOpenDialog() { dialog({ open: true, ariaLabel: "News" }, () => { p("Hello"); }); }
 export function SaysSaved() { const sending = $(Mut(false)); const msg = $(Mut("")); form({ onsubmit: async (e) => { e.preventDefault(); sending.value = true; msg.value = await save(); sending.value = false; } }, () => { label("Name", { htmlFor: "d1" }); input({ id: "d1", type: "text", autocomplete: "name" }); button("Send", { type: "submit", disabled: sending }); }); p(msg, { role: "status" }); }
 export function SaysError() { const error = $(Mut<string | null>(null)); form({ onsubmit: (e) => { e.preventDefault(); error.value = "Required"; } }, () => { label("Name", { htmlFor: "d2" }); input({ id: "d2", type: "text", autocomplete: "name", ariaInvalid: $(() => error.value !== null), ariaDescribedBy: "d2e" }); button("Send", { type: "submit" }); div({ id: "d2e", role: "alert" }, () => { Show(error, (m) => { p(m); }); }); }); }
-export function LoadsList() { const data = $({ list: [] as readonly string[] }, "list"); button("Load", async () => { const r = await fetch("/x"); data.list = await r.json() as string[]; }); ul(() => { Each(() => data.list, (x) => { li(x); }); }); }
-export function LoadsAtStart() { const loading = $(Mut(true)); void fetch("/x").then(() => { loading.value = false; }); Show(loading, () => { p("Loading"); }); }
+export function LoadsList() { const data = $({ list: [] as readonly string[] }, "list"); button("Load", async () => { const r = await fetchOk("/x"); if (r.ok) data.list = await r.value.json() as string[]; }); ul(() => { Each(() => data.list, (x) => { li(x); }); }); }
+export function LoadsAtStart() { const loading = $(Mut(true)); void fetchOk("/x").then(() => { loading.value = false; }); Show(loading, () => { p("Loading"); }); }
 export function ReturnsEarly() { const ok = $(Mut(false)); button("Pay", { ariaDisabled: $(() => !ok.value), onclick: () => { if (!ok.value) return; track("pay"); } }); button("ok", () => { ok.value = true; }); }
 export function SaysWhyNot() { const ok = $(Mut(false)); const hint = $(Mut("")); button("Pay", { ariaDisabled: $(() => !ok.value), onclick: () => { if (!ok.value) { hint.value = "Fill in the form"; return; } track("pay"); } }); p(hint, { role: "status" }); button("ok", () => { ok.value = true; }); }
 export function InRange() { div({ role: "progressbar", ariaLabel: "x", ariaValueNow: 5, ariaValueMax: 10 }); div({ role: "slider", tabIndex: 0, ariaLabel: "t", ariaValueNow: -5, ariaValueMin: -10, ariaValueMax: 10, onkeydown: (e) => { if (e.key === "ArrowUp" || e.key === "ArrowRight") track("+"); if (e.key === "ArrowDown" || e.key === "ArrowLeft") track("-"); } }); }
@@ -2713,6 +2713,47 @@ export function unusedInstalled(): void {
   ok(1); // W109
 }
 `,
+  // Requests: fetch() by any name, and what stands in for it
+  "requests.ts": `
+import { $, Mut, button, fetchJson, fetchOk, resource, tryAsync } from "fia";
+interface User { readonly name: string }
+const isUser = (value: unknown): value is User => typeof value === "object" && value !== null && "name" in value && typeof value.name === "string";
+const load = async (signal: AbortSignal) => {
+  const user = await fetch("/api/me", { signal }).then((r) => r.json() as Promise<User>); // W126
+  await window.fetch("/a"); // W126
+  await globalThis.fetch("/b"); // W126
+  const send = fetch;
+  await send("/c"); // W126
+  await fetch(new Request("/d")); // W126
+  const checked = await fetch("/e"); // W126
+  return checked.ok ? user : undefined;
+};
+void load;
+export const wrapped = resource((signal) => tryAsync(() => fetch("/api/me", { signal }).then((r) => r.json() as Promise<User>))); // W126
+export const user = (id: number, signal: AbortSignal) => fetchJson(\`/api/users/\${id}\`, isUser, { signal, errors: { 404: isUser } });
+export async function save(): Promise<string> {
+  fetchOk("/api/save"); // W109
+  void fetchJson("/api/me", isUser); // W109
+  const saved = await fetchOk("/api/save", { method: "POST" });
+  return saved.ok ? "Saved" : saved.error.kind;
+}
+// A function of the project's own, and a request handed on
+const own = { fetch: (url: string): string => url };
+own.fetch("/x");
+export const pass = (event: { readonly request: Request }): Promise<Response> => fetch(event.request);
+interface RouteRequest extends Request { readonly params: { readonly id: string } }
+export const route = (request: RouteRequest): Promise<Response> => fetch(request);
+export const signedIn = (request: Request & { readonly user: string }): Promise<Response> => fetch(request);
+export async function made(url: string | URL): Promise<void> {
+  const request = new Request("/api/me");
+  await fetch(request); // W126
+  await fetch(url); // W126
+}
+export function Save() {
+  const saved = $(Mut(false));
+  button("Save", async () => { const done = await fetchOk("/api/save", { method: "POST" }); saved.value = done.ok; });
+}
+`,
   // Pure non-UI module: W109 still runs even with no signals or elements
   "results.ts": `
 import { ok, err, tryCatch, tryAsync, mount, Portal, div, type Result } from "fia";
@@ -3428,6 +3469,11 @@ describe("fia-analyzer reports what the runtime would warn about, at compile tim
   test("W109: a discarded Result or Promise<Result>", () => {
     expect(found("W109")).toEqual(expected("W109"));
   });
+  test("W126: fetch(), and only the browser's", async () => {
+    expect(found("W126")).toEqual(expected("W126"));
+    const relaxed = await check({ api: api!, SyntaxKind, project: "tsconfig.json", strictErrors: false });
+    expect(relaxed.filter((p) => p.code === "W126")).toEqual([]);
+  }, 30_000);
   test("W110: throw statement is reported by default and suppressed when strictErrors is false", async () => {
     expect(found("W110")).toEqual(expected("W110"));
     const relaxed = await check({ api: api!, SyntaxKind, project: "tsconfig.json", strictErrors: false });
@@ -3586,13 +3632,13 @@ html({ lang: "en" }, () => { head(() => { title("Shop"); style(${JSON.stringify(
   test("W275: something small to press", () => expect(found("W275")).toEqual(expected("W275")));
   test("W249: the words of a quick fix, left in place", () => expect(found("W249")).toEqual(expected("W249")));
   test("nothing else is reported: correct code passes", () => {
-    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W125", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
+    const codes = ["W101", "W102", "W103", "W104", "W106", "W109", "W110", "W111", "W112", "W113", "W114", "W115", "W116", "W117", "W118", "W119", "W120", "W121", "W122", "W125", "W126", "W201", "W202", "W203", "W204", "W205", "W206", "W210", "W211", "W223", "W232", "W233", "W235", "P301", "P302",
       "W207", "W208", "W209", "W213", "W214", "W217", "W218", "W222", "W224", "W225", "W227", "W228", "W230", "W231", "W234", "W236", "W237", "W238", "W239", "W240", "W241", "W242", "W243", "W219", "W221", "W244", "W245", "W246", "W247", "W248", "W249", "W250", "W251", "W252", "W215", "W253", "W254", "W255", "W256", "W257", "W258", "W259", "W260", "W261", "W262", "W263", "W264", "W265", "W266", "W267", "W268", "W269", "W270", "W271", "W272", "W273", "W274", "W275", "W216", "W220", "W226", "W229"];
     const known = new Set(codes.flatMap(expected));
     expect(problems.map((p) => `${p.file.slice(dir.length + 1)}:${p.line} ${p.code}: ${p.message}`).filter((p) => !known.has(p.slice(0, p.indexOf(": "))))).toEqual([]);
     expect(problems.length).toBe(codes.flatMap(expected).length);
   });
-  test("W103: Bun's types declare the timers themselves, as in the starter template", async () => {
+  test("W103, W126: Bun's types declare the timers and fetch() themselves, as in the starter template", async () => {
     mkdirSync(join(dir, "bun"));
     writeFileSync(join(dir, "bun.tsconfig.json"), JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { types: ["bun"], typeRoots: [resolve(import.meta.dir, "../../../node_modules/@types")] }, include: ["bun/*.ts"] }));
     writeFileSync(join(dir, "bun/app.ts"), `import { div, p } from "fia";
@@ -3603,9 +3649,10 @@ export const App = () => div(() => {
   requestAnimationFrame(() => { p("late"); });
   void Promise.resolve().then(() => { p("late"); });
 });
+export const load = (): Promise<Response> => fetch("/x");
 `);
     const found = await check({ api: api!, SyntaxKind, project: "bun.tsconfig.json" });
-    expect(found.map((p) => `${p.line} ${p.code}`)).toEqual(["3 W103", "4 W103", "5 W103", "6 W103", "7 W103"]);
+    expect(found.map((p) => `${p.line} ${p.code}`)).toEqual(["3 W103", "4 W103", "5 W103", "6 W103", "7 W103", "9 W126"]);
   }, 30_000);
   test("checkProject() says which files it checked and what it couldn't follow", async () => {
     const report = await checkProject({ api: api!, SyntaxKind, project: "clean.tsconfig.json" });

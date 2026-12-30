@@ -713,6 +713,8 @@ const FOR_HEAD = new Set(["html:link", "html:meta", "html:script", "html:style",
 const EVENT_STEPS = new Set(["preventDefault", "stopPropagation", "stopImmediatePropagation"]);
 /** Fia functions that look for elements. */
 export const LOOKUPS: ReadonlySet<string> = new Set(["query", "queryAll", "closest"]);
+/** Fia functions that send a request, as `fetch()` does. */
+const REQUESTS: ReadonlySet<string> = new Set(["fetchOk", "fetchJson"]);
 /** How many ways to call one lookup are kept: after that, it is one with an unknown selector. */
 const MAX_LOOKUPS = 64;
 /** How many calls {@link Interpreter.renderCuts} follows. */
@@ -3335,6 +3337,7 @@ export class Interpreter {
     if (helper !== undefined && helper !== "Signal" && helper !== "WritableSignal") {
       const values = args();
       if (helper === "Mut") return { ...(values[0] ?? UNKNOWN), mut: true };
+      if (REQUESTS.has(helper)) return this.library(file, call, "fetch", undefined, values, out, env);
       if (LOOKUPS.has(helper)) return madeFrom(this.lookUp(file, call, helper, values), this.givenBy(values, call, file));
       if (INLINE.has(helper)) {
         const fn = values.find((v) => v.k === "fn" || v.k === "one") ?? values.find((v) => v.k === "?");

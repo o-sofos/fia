@@ -153,12 +153,12 @@ stop(); // disposes the effect
 | `"error"` | `error` |
 
 ```ts
-type User = { name: string };
+interface User { readonly name: string }
+const isUser = (value: unknown): value is User =>
+  typeof value === "object" && value !== null && "name" in value && typeof value.name === "string";
 const userId = $(Mut(1));
 
-const user = resource(userId, (id, signal) =>
-  fetch(`/api/users/${id}`, { signal }).then((r) => r.json() as Promise<User>),
-);
+const user = resource(userId, (id, signal) => fetchJson(`/api/users/${id}`, isUser, { signal }));
 
 Match(user, "status", {
   loading: () => p("Loading…"),
@@ -169,11 +169,12 @@ Match(user, "status", {
 userId.value = 2; // aborts request 1 and loads user 2
 ```
 
+- [`fetchJson`](type-safety.md#requests) sends the request and checks the answer. An error status, a lost connection and data of another shape all end in `error`, which has the type of everything that can go wrong. `fetch()` itself would give a 500 as `ready` ([W126](../errors.md#w126)).
 - With a source (a signal or a function), the fetcher runs again when the source changes. The fetcher's own reads aren't tracked.
 - Only the latest request counts. The previous one is aborted through the `AbortSignal` the fetcher receives, and its result is ignored if it still arrives.
 - When the scope that created the resource is disposed, the request in flight is aborted.
 - `user.refetch()` runs the fetcher again.
-- Return a [`Result<T, E>`](type-safety.md#result) (for example via `tryAsync`) from the fetcher to get a strictly typed `error: E` in `Match`. Pass `ResourceOptions` (`{ onThrow: "panic" }`) to route unexpected throws to the nearest `Catch` from the first run.
+- Return a [`Result<T, E>`](type-safety.md#result) (from `fetchJson`, or via `tryAsync`) from the fetcher to get a strictly typed `error: E` in `Match`. Pass `ResourceOptions` (`{ onThrow: "panic" }`) to route unexpected throws to the nearest `Catch` from the first run.
 
 ## Signals in props and text
 

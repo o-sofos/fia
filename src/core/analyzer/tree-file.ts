@@ -15,14 +15,16 @@ import { UNKNOWN, declKey, lit, oneOf, type CallNode, type DeclRef, type FiaCall
  * is installed: the TypeScript source (a checkout, or JSR for Deno), or the
  * declaration files JSR's npm layer ships (`_dist/src/core/...d.ts`).
  */
-export const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|result\/result|svg\/svg|mount|query|elements\/\w+)(?:\.d)?\.ts$/i;
-/** Fia's other modules with functions that run a callback. */
-const FIA_HELPER_FILE = /(?:^|\/)core\/(?:reactivity\/reactivity|context\/context|result\/result|query)(?:\.d)?\.ts$/i;
+export const FIA_FILE = /(?:^|\/)core\/(reactivity\/reactivity|control\/control|result\/(?:result|fetch)|svg\/svg|mount|query|elements\/\w+)(?:\.d)?\.ts$/i;
+/** Fia's modules with functions that run a callback, or send a request. */
+const FIA_HELPER_FILE = /(?:^|\/)core\/(?:reactivity\/reactivity|context\/context|result\/(?:result|fetch)|query)(?:\.d)?\.ts$/i;
 /** Where Fia gives an element's own methods the types of its props: `classList.add()`, `getAttribute()`. */
 const TYPED_DOM_FILE = /(?:^|\/)core\/elements\/(?:class-names|element-attributes)(?:\.d)?\.ts$/;
 const LIB_FILE = /(?:^|\/)lib\.[\w.]+\.d\.ts$/;
 /** Where Bun's and Node's types declare the global timers, which then hide the DOM library's (not `node:timers/promises`). */
 const TIMER_FILE = /(?:^|\/)(?:bun-types\/globals|@types\/node\/(?:web-globals\/)?(?:timers|globals))\.d\.ts$/;
+/** Where Bun's and Node's types declare the global `fetch()`. */
+const FETCH_FILE = /(?:^|\/)(?:bun-types\/globals|undici-types\/fetch|@types\/node\/(?:web-globals\/fetch|globals))\.d\.ts$/;
 /** Types of a runtime outside the browser, whose functions put nothing on a page. */
 const RUNTIME_FILE = /\/(?:bun-types|undici-types|@types\/(?:node|bun))\//;
 const TIMERS = new Set(["setTimeout", "setInterval", "queueMicrotask"]);
@@ -129,7 +131,7 @@ export class TypeFacts {
       return { ...NOTHING, kind, factory: symbol.name, tag: await this.readTag(type, symbol) };
     }
     if (kind !== undefined) return { ...NOTHING, kind };
-    if (LIB_FILE.test(decl.path) || TYPED_DOM_FILE.test(decl.path) || (TIMERS.has(symbol.name) && TIMER_FILE.test(decl.path))) return { ...NOTHING, lib: symbol.name };
+    if (LIB_FILE.test(decl.path) || TYPED_DOM_FILE.test(decl.path) || (TIMERS.has(symbol.name) && TIMER_FILE.test(decl.path)) || (symbol.name === "fetch" && FETCH_FILE.test(decl.path))) return { ...NOTHING, lib: symbol.name };
     if (FIA_HELPER_FILE.test(decl.path)) return { ...NOTHING, helper: symbol.name };
     // Fia linked as source is like an installed one: what the analyzer knows about it is above, and running its code takes minutes
     if (this.isFia(decl.path)) return NOTHING;

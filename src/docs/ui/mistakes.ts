@@ -151,6 +151,20 @@ button("Save", async () => {
 });`,
   },
   {
+    title: "An error shown as data",
+    body: "When the server fails, fetch() still hands over its answer. Here, the page takes the error message for the user.",
+    source: `const user = resource((signal) =>
+  fetch("/api/me", { signal }).then((r) => r.json()) // ❌ W126
+);`,
+    by: "fia-analyzer",
+    error: "fetch() gives a 500 as a normal answer, and its json() can be anything.",
+    fix: "Use fetchJson, and say what a user looks like.",
+    fixed: `declare const isUser: (value: unknown) => value is { name: string }; // @hide
+const user = resource((signal) =>
+  fetchJson("/api/me", isUser, { signal })
+);`,
+  },
+  {
     title: "A button that also sends the form",
     body: "In HTML, a button in a form submits it unless you say otherwise.",
     source: `const sendOrder = (e: SubmitEvent): void => e.preventDefault(); // @hide
@@ -278,6 +292,23 @@ Match(order, "status", { // @hide
   sent: (o) => p(\`Arrives \${o.value.day}\`), // @hide
 lost: (o) => p(\`Lost: \${o.value.reason}\`),
 }); // @hide`,
+  },
+  {
+    title: "A request knows how it can fail",
+    body: "No connection, an error status, too much time: each failure has its own type, down to the status code.",
+    source: `const saved = await fetchOk("/api/save", { method: "POST" });
+
+if (!saved.ok && saved.error.kind === "status") {
+  // @ts-expect-error
+  if (saved.error.status === 440) alert("Sign in again.");
+}`,
+    by: "TypeScript",
+    error: "440 is not an HTTP status.",
+    fix: "Use 401.",
+    fixed: `const saved = await fetchOk("/api/save", { method: "POST" }); // @hide
+if (!saved.ok && saved.error.kind === "status") { // @hide
+if (saved.error.status === 401) alert("Sign in again.");
+} // @hide`,
   },
   {
     title: "A list knows its items",

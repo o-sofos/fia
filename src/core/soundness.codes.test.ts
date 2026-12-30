@@ -77,6 +77,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   W123: { by: "check", note: "When the source fixes every class the element gets. `classList.contains()` with a class it never has is a compiler error." },
   W124: { by: "check", note: "When the source shows everything the project renders. A tag that doesn't exist (`\"buton\"`) and a broken selector are compiler errors." },
   W125: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`." },
+  W126: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `fetch()` in favor of `fetchJson()` and `fetchOk()`, except to hand on a `Request` made elsewhere." },
   W201: { by: "check", note: "`img` without `alt` is a compiler error." },
   W202: { by: "check", note: "For alt text written in the source. The audit reports the rest." },
   W203: { by: "check", note: "`button()` with no arguments is a compiler error." },

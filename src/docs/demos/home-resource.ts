@@ -1,27 +1,37 @@
-import { $, Match, Mut, button, div, p, resource } from "fia";
+import { $, Match, Mut, button, div, fetchJson, p, resource, type FetchError } from "fia";
 
-const PEOPLE = ["Ada Lovelace", "Grace Hopper", "Alan Turing"];
-
-/** Stands in for a request, so the example works offline */
-async function loadUser(id: number): Promise<string> {
-  await new Promise((done) => setTimeout(done, 600));
-  return PEOPLE[id % PEOPLE.length] ?? "";
+interface Person {
+  readonly name: string;
 }
 
-/** Landing page example: resource (ui/examples.ts shows what the div() holds) */
+const isPerson = (value: unknown): value is Person =>
+  typeof value === "object" && value !== null && "name" in value && typeof value.name === "string";
+
+/**
+ * Landing page example: resource and fetchJson (ui/examples.ts shows what the
+ * div() holds). It loads src/docs/assets/people, where nobody is number 4.
+ */
 export default function Loading() {
   return div({ class: "live" }, () => {
-    const id = $(Mut(0));
-    const user = resource(id, loadUser);
+    const explain = (error: FetchError) =>
+      error.kind === "status" && error.status === 404
+        ? "Nobody has this number."
+        : "That didn't work.";
+
+    const id = $(Mut(1));
+    const url = $(() => `assets/people/${id.value}.json`);
+    const person = resource(url, (url, signal) =>
+      fetchJson(url, isPerson, { signal }),
+    );
 
     div({ role: "status" }, () => {
-      Match(user, "status", {
+      Match(person, "status", {
         loading: () => p("Loading…"),
-        ready: (u) => p($(() => u.value.data)),
-        error: () => p("That didn't work."),
+        ready: (it) => p($(() => it.value.data.name)),
+        error: (it) => p($(() => explain(it.value.error))),
       });
     });
 
-    button("Next person", () => id.value++);
+    button("Next person", () => (id.value = (id.value % 4) + 1));
   });
 }

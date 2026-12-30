@@ -151,6 +151,8 @@ export interface TsChecker {
   getTypeArguments(type: TsType): Promise<readonly TsType[]>;
   /** A type's call signatures (`kind` 0) or construct signatures (1). */
   getSignaturesOfType(type: TsType, kind: number): Promise<readonly unknown[]>;
+  /** The property of a type with this name, its own or inherited. */
+  getPropertyOfType(type: TsType, name: string): Promise<TsSymbol | undefined>;
   /** Follow all aliases to the original target symbol. */
   getAliasedSymbol(symbol: TsSymbol): Promise<TsSymbol>;
   /** What a module exports, `export *` included. */
@@ -258,7 +260,8 @@ export interface CheckOptions {
    * handled) and `try`/`finally` without `catch` are fine. Default `true`; set
    * to `false` to opt out. `W109` (discarded `Result`) is always on. It also
    * reports the DOM's own lookups, such as `querySelector()`, which give `null`
-   * for a missing element where `query()` gives a `Result` (W125).
+   * for a missing element where `query()` gives a `Result` (W125), and
+   * `fetch()`, where `fetchJson()` and `fetchOk()` give one (W126).
    */
   readonly strictErrors?: boolean;
   /**
@@ -454,6 +457,8 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  * - **W124**: `query("dialog")` when nothing the project creates can match.
  * - **W125**: `querySelector()` and the DOM's other lookups, whose `null` is
  *   easy to miss: `query()` gives a `Result` (off with `strictErrors: false`).
+ * - **W126**: `fetch()`, which gives a 500 as a normal answer: `fetchJson()`
+ *   and `fetchOk()` give a `Result` (off with `strictErrors: false`).
  * - **W223**: interactive control nested inside `<a>` or `<button>`, directly
  *   or through helper functions (including across imported files).
  * - **W210** and **W235**: headings that skip a level or come before the
@@ -769,7 +774,8 @@ export interface CheckFileOptions {
   readonly readFile?: (fileName: string) => Promise<string>;
   /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
-   * and `try`/`catch` statements (W111), and the DOM's own lookups (W125).
+   * and `try`/`catch` statements (W111), the DOM's own lookups (W125) and
+   * `fetch()` (W126).
    * Default `true`; set to `false` to opt out.
    */
   readonly strictErrors?: boolean;
@@ -1372,6 +1378,27 @@ async function checkSource(
     if (!typeSymbols.has(type.id)) typeSymbols.set(type.id, await type.getSymbol());
     return typeSymbols.get(type.id);
   };
+
+  // W126 (strictErrors): fetch() lets an error status through, and throws the rest
+  const fetches = strictErrors ? [...tree.libOf].flatMap(([call, name]) => (name === "fetch" ? [call] : [])) : [];
+  if (fetches.length > 0) {
+    const urls = fetches.flatMap((call) => call.arguments.slice(0, 1));
+    const [types, symbols] = urls.length > 0 ? await Promise.all([checker.getTypeAtLocation(urls), checker.getSymbolAtLocation(urls)]) : [[], []];
+    // A service worker or a proxy hands on a request somebody else made, and its answer as it is
+    const handedOn = async (url: TsNode, i: number): Promise<boolean> => {
+      const type = types[i];
+      // (Request, or what a server's own type adds to it: a URL has no method)
+      if (url.kind === K.NewExpression || type === undefined || type.isIntrinsicType() || (await checker.getPropertyOfType(type, "method")) === undefined) return false;
+      const made = (await symbols[i]?.declarations[0]?.resolve()) as (TsNode & { readonly initializer?: TsNode }) | undefined;
+      return made?.kind !== K.VariableDeclaration || made.initializer?.kind !== K.NewExpression;
+    };
+    const passes = new Set((await Promise.all(urls.map(handedOn))).flatMap((yes, i) => (yes ? [urls[i]!] : [])));
+    for (const call of fetches) {
+      const [url] = call.arguments;
+      if (url !== undefined && passes.has(url)) continue;
+      report("W126", call, `fetch() gives an error status such as 404 or 500 as a normal answer, throws the other failures, and its json() can be anything. Use fetchJson(url, shape) for JSON, or fetchOk(url) for the rest: their Result has the answer only once you have checked \`ok\`, and says what failed.`);
+    }
+  }
 
   // W109: discarded Result (must-use), checked even in non-UI modules
   if (discarded.length > 0) {

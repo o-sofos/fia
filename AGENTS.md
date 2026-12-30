@@ -83,6 +83,10 @@ el({ props }, () => {})    // props + children
 
 Text/interactive elements add overloads for text content, signals as content, and shorthand handlers (e.g. `button("Save", onClick)`, on `button`/`summary`/`option`/`optgroup` only); `a(href, text)` takes the href first. Signals passed as content or prop values are bound reactively via effects. Prop application (`applyProps`/`assignProp`/`applyStyle`/`applyClass`) handles the property-vs-attribute distinction (`PROP_TO_ATTR` map).
 
+### Requests (`src/core/result/fetch.ts`)
+
+`fetchJson(url, shape, options)` and `fetchOk(url, options)`, exported from `fia/result` and `fia`: `fetch()` as a `Result`. The error type holds only what can happen to that call (no `aborted` without a `signal`), status codes are literals (`HttpErrorStatus`, IANA's registry, with `"other"` for the rest), and `errors: { 422: shape }` types an API's own error bodies. `fetch.types.test.ts` is the gate for all of it. Whether a signal was aborted is asked of the signal, never of what was thrown, before the answer and while reading its body. In apps, docs and the template, `fetch()` itself is `W126`.
+
 ### Errors (`src/core/errors.ts`)
 
 Every thrown error and logged warning goes through `fiaMessage(code, message)`: `[Fia E###]`/`[Fia W###]`, what went wrong, how to fix it, and a link to the code's entry on the errors page (`src/docs/content/errors.md`). A new error gets the next free code and a `### E###` entry in the same change; `check:docs` fails otherwise. It also gets a row in the errors page's "What catches each code" table and a witness test in `src/core/soundness.codes.test.ts`, which fails until both exist. Prefer making the mistake a compile error: a "Compiler" witness puts the throwing line under `@ts-expect-error`, so `test:types` proves the types reject it and the test proves the runtime throws the same code. Mark a code "Run time" only when no type can see its cause (the DOM, the component tree, the environment), and say why in the note. Write the fix as something to change where the state is declared, since that's where agents and people act on it.

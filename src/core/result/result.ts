@@ -4,7 +4,8 @@
  * Error-first values for expected failures: `Result<T, E>` carries both
  * `ok: true | false` (for `if (r.ok)` narrowing) and `status: "ok" | "err"`
  * (for exhaustive `Match(r, "status", { ok, err })`). Wrap throwing JavaScript
- * or Web APIs at the boundary with `tryCatch` and `tryAsync`.
+ * or Web APIs at the boundary with `tryCatch` and `tryAsync`, and send requests
+ * with `fetchJson` and `fetchOk`.
  *
  * @example
  * ```ts
@@ -17,6 +18,11 @@
  */
 
 export type { FiaError } from "../errors";
+export { fetchJson, fetchOk } from "./fetch";
+export type {
+  Aborted, ErrorData, ErrorShapes, FetchError, FetchJsonOptions, FetchOkError, FetchOptions, HttpErrorStatus, HttpMethod, InvalidRequest,
+  NetworkFailure, NotJson, OkResponse, RetryFailure, Shape, ShapeIssue, StandardShape, StatusFailure, TimedOut, WrongShape,
+} from "./fetch";
 
 /**
  * Private symbol stamping objects created by `ok()` and `err()`, so external
@@ -287,23 +293,24 @@ export function tryCatch<T, E = unknown>(
 
 /**
  * Run an async (or sync) function that may throw or reject and capture its
- * outcome as a `Promise<Result<T, E>>`. Use at the boundary around `fetch` and
- * other throwing async APIs.
+ * outcome as a `Promise<Result<T, E>>`. Use at the boundary around throwing
+ * async APIs. For a request, {@link fetchJson} and {@link fetchOk} know more:
+ * `fetch()` doesn't throw for a 404 or a 500.
  *
  * @example
  * ```ts
  * import { tryAsync } from "fia/result";
  *
- * const user = await tryAsync(() => fetch("/api/user").then((r) => r.json() as Promise<unknown>));
- * if (user.ok) console.log(user.value);
+ * const copied = await tryAsync(() => navigator.clipboard.readText());
+ * if (copied.ok) console.log(copied.value);
  * ```
  *
  * @example
  * ```ts
  * import { tryAsync } from "fia/result";
  *
- * const res =await tryAsync(() => fetch("/api/health").then((r) => r.text()), String);
- * if (res.ok) console.log(res.value);
+ * const module = await tryAsync(() => import("./chart.js" as string) as Promise<unknown>, String);
+ * if (!module.ok) console.error(module.error);
  * ```
  */
 export function tryAsync<T>(fn: () => Promise<T> | T): Promise<Result<T, unknown>>;
