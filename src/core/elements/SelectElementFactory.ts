@@ -25,13 +25,16 @@ export function createSelectElement(): ElementFactory<"select"> {
 
 /**
  * Show `value` in the select, now and when its options change: they may load
- * later, or be rendered again. What the user picks takes the value's place
- * until a signal passed as `value` changes. With `keep`, the select starts
- * from what it shows.
+ * later, be rendered again, or get another value. The option the user picks
+ * takes the value's place until a signal passed as `value` changes. With
+ * `keep`, the select starts from what it shows.
  */
 function bindValue(element: HTMLSelectElement, value: unknown, keep: boolean): void {
   let wanted = "";
+  let picked: HTMLOptionElement | undefined;
   const show = (): void => {
+    // The user picked an option, not its value: that may have changed since
+    if (picked !== undefined && element.contains(picked)) wanted = picked.value;
     element.value = wanted;
     // The server's HTML says which option is selected
     if (serverRendering) for (const option of Array.from(element.options)) option.toggleAttribute("selected", option.selected);
@@ -39,6 +42,7 @@ function bindValue(element: HTMLSelectElement, value: unknown, keep: boolean): v
   const set = (next: unknown): void => {
     wanted = keep ? element.value : String(next ?? "");
     keep = false;
+    picked = undefined;
     show();
   };
   if (isSignal(value)) effect(() => set(value.value));
@@ -46,7 +50,13 @@ function bindValue(element: HTMLSelectElement, value: unknown, keep: boolean): v
 
   // `value` is one option, so putting it back would undo a choice of several
   if (element.multiple) return;
-  element.addEventListener("change", () => { wanted = element.value; });
+  element.addEventListener("change", () => {
+    wanted = element.value;
+    picked = element.options[element.selectedIndex];
+  });
   const Observer = element.ownerDocument.defaultView?.MutationObserver;
-  if (Observer !== undefined) new Observer(show).observe(element, { childList: true, subtree: true });
+  if (Observer !== undefined) {
+    // An option without a `value` has its text as its value, hence characterData
+    new Observer(show).observe(element, { childList: true, subtree: true, characterData: true, attributeFilter: ["value"] });
+  }
 }
