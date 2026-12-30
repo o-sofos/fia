@@ -19,10 +19,10 @@ Publishing happens in `.github/workflows/publish.yml` when a `v*` tag is pushed.
 
 2. **Run every gate.** These are the same checks CI runs. All must pass:
    ```bash
-   bun run test:types && bun run test:coverage && bun run size && bun run check:pure && bun run check:escapes && bun run check:docs && bun run check:template && bun run check:evals && bun run check:vscode \
+   bun run test:types && bun run test:coverage && bun run size && bun run check:pure && bun run check:escapes && bun run check:publish && bun run check:docs && bun run check:template && bun run check:evals && bun run check:vscode \
      && FIA_FUZZ_SCALE=20 bun test src/core -t property --timeout 120000   # the timeout CI uses: properties outlast bun's 5s default
    ```
-   Also check what will be published: `bun x jsr publish --dry-run --allow-dirty` should list only `src/core`, `src/testing` (the `@fia/core/testing` harness, without `setup.ts` or tests), the README and `jsr.json`. `publish.include` in `jsr.json` is an allowlist.
+   Also read what will be published: `bun run check:publish` should list only `src/core`, `src/testing` (the `@fia/core/testing` harness, without `setup.ts` or tests), the README and `jsr.json`. `publish.include` in `jsr.json` is an allowlist.
 
 3. **Bump and commit.** Edit the `version` in `jsr.json` and the same version in `create-fia/package.json` and `vscode-fia/package.json` (check:template and check:vscode fail when they differ), run `bun run measure` (it writes the new version's numbers, `evals/numbers/<version>.json`, and the tables of the docs page that shows them; read what changed since the last file, and tell the user if fewer mistakes are caught), then `bun run build:docs` (the site shows the version) and `bun run check:docs`, then commit them with the message `release <version>`, following the repo style (lowercase, no prefix).
 

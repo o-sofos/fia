@@ -48,6 +48,7 @@ bun run test:types \
   && bun run size \
   && bun run check:pure \
   && bun run check:escapes \
+  && bun run check:publish \
   && bun run check:fia \
   && bun run check:docs \
   && bun run check:template \
@@ -56,11 +57,7 @@ bun run test:types \
   && FIA_FUZZ_SCALE=20 bun test src/core -t property --timeout 120000
 ```
 
-Verify the JSR tarball allowlist (`src/core`, `src/testing` minus `setup.ts`/`*.test.ts`, `README.md`, `jsr.json`):
-
-```bash
-bunx jsr publish --dry-run --allow-dirty
-```
+`check:publish` is the JSR dry run. Read the files it lists against the allowlist (`src/core`, `src/testing` minus `setup.ts`/`*.test.ts`, `README.md`, `jsr.json`).
 
 ---
 

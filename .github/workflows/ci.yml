@@ -25,6 +25,9 @@ jobs:
       - run: bun run size
       - run: bun run check:pure
       - run: bun run check:escapes
+      # What JSR checks before it accepts a package, such as an explicit type on
+      # every export. Without this, a refusal shows up only after the tag is pushed
+      - run: bun run check:publish
       - run: bun run check:fia
       # Docs samples type-check, links resolve, every export is documented,
       # docs/ matches a fresh build of src/docs, and the site passes Fia's own
