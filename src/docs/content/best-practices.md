@@ -69,7 +69,8 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 ## Errors
 
 - **Return `Result<T, E>` for expected failures.** Use `ok(value)` and `err(error)` instead of `throw` (`W110`). `Result` carries both `ok: true | false` for `if (res.ok)` narrowing and `status: "ok" | "err"` for exhaustive `Match(res, "status", { ok, err })`.
-- **Wrap throwing JS and Web APIs at the boundary.** Use `tryCatch` and `tryAsync` around `JSON.parse`, `new URL`, `localStorage`, `fetch` and third-party libraries instead of `try`/`catch` (`W111`).
+- **Wrap throwing JS and Web APIs at the boundary.** Use `tryCatch` and `tryAsync` around `JSON.parse`, `new URL`, `localStorage` and third-party libraries instead of `try`/`catch` (`W111`).
+- **Send requests with `fetchJson` and `fetchOk`,** not with `fetch` (`W126`). `fetch` gives a 404 or a 500 as a normal answer, and `(await r.json()) as User` is a claim nobody checks. Theirs is a `Result` with every failure typed, and data of the shape you asked for. See [Requests](guide/type-safety.md#requests).
 - **Never discard a `Result`.** Always branch on `result.ok` or return it to the caller; `fia-analyzer` flags ignored `Result` and `Promise<Result>` values (including `void`) as `W109`.
 - **Look elements up with `query`, `queryAll` and `closest`,** not with `querySelector` or `getElementById` (`W125`). A missing element is a `Result` to handle instead of a `null` to forget. Name the tag, `query("button#save")`, and the result has its type; `fia-analyzer` reports a lookup for something nothing creates (`W124`).
 - **Reserve `Catch` for unexpected panics.** Keep `Catch` around risky subtrees or third-party widgets so an unexpected defect degrades locally instead of taking down the page.
@@ -105,6 +106,7 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 | A timer without `onCleanup` | It keeps running after the component is gone | `onCleanup(() => clearInterval(id))` |
 | `Show` for a condition that never changes | Needless bookkeeping | Plain `if` |
 | Ignoring a returned `Result` (`mount(App, "#app")` or `void res`) | Error is silently dropped (`W109`) | Assign and check `if (!res.ok)` or return it |
+| `fetch(url).then((r) => r.json() as Promise<User>)` | A 500 is shown as a user (`W126`) | `fetchJson(url, isUser)` |
 | `throw` or `try`/`catch` in app code | Untyped failure path (`W110` / `W111`) | Return `err(...)`, wrap boundaries in `tryCatch` / `tryAsync` |
 | `title()` / `meta()` / `link()` / `base()` outside `head()`, or `head()` in `body()` | Invalid document structure (`W113`) | Call metadata tags inside `head(() => ...)` |
 | `div()` in `p()`, bare `tr()` in `table()`, `svgCircle()` outside `svg()`, nested `form()` | Parser rewrites DOM and breaks hydration (`W114`) | Follow HTML5/SVG nesting (`span()`, `tbody()`, `svg()`, `svgForeignObject()`) |

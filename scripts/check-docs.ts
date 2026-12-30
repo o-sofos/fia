@@ -235,7 +235,7 @@ await time("samples", async () => {
   mkdirSync(dir, { recursive: true });
 
   const valueExports = [...api.exports.get("fia")!].filter(([, v]) => !v.isType).map(([k]) => k);
-  const GLOBAL_TYPES = ["Signal<T>", "WritableSignal<T>", "MaybeSignal<T>", "Bindable<T>", "Mutable<T>", "Child"];
+  const GLOBAL_TYPES = ["Signal<T>", "WritableSignal<T>", "MaybeSignal<T>", "Bindable<T>", "Mutable<T>", "Child", "FetchError", "FetchOptions", "StatusFailure"];
   writeFileSync(
     join(dir, "fia-globals.d.ts"),
     [

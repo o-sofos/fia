@@ -178,9 +178,16 @@ is the click handler — use `button(props, () => ...)` for child elements.
   further: `Show(value, isAdmin, (admin) => ...)`.
 - Replace nested objects and unions as a whole (`state.load = { status:
   "ready", items }`); their own keys are read-only.
-- Load async data with `resource(source, (value, signal) => tryAsync(() =>
-  fetch(..., { signal }), toError))` and render it with `Match(res, "status",
-  { loading, ready, error })`. Don't track requests by hand with flags.
+- Load async data with `resource(source, (value, signal) => fetchJson(url,
+  shape, { signal }))` and render it with `Match(res, "status", { loading,
+  ready, error })`. Don't track requests by hand with flags.
+- Send requests with `fetchJson(url, shape, options)`, or `fetchOk(url, options)`
+  when the answer isn't JSON, never with `fetch()` (`W126`): it gives a 500 as a
+  normal answer. `shape` is a type predicate `(value: unknown): value is User`
+  that really checks, or a Zod/Valibot schema. Never cast what a server sends.
+  Both return a `Result`; `error.kind` is `"status"` (with `error.status`),
+  `"network"`, `"timeout"`, `"aborted"`, `"invalid-request"`, `"not-json"` or
+  `"wrong-shape"`.
 - Expected failures use `Result<T, E>` (`ok`, `err`, `tryCatch`, `tryAsync`):
   handle `!result.ok` (never discard a `Result`; `fia-analyzer` reports `W109`)
   and avoid `throw` / `try`/`catch` in app code (`W110` / `W111`).

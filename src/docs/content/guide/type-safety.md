@@ -242,14 +242,160 @@ Match(current, "status", {
 const parsed = tryCatch(() => JSON.parse('{"port":3000}') as { port: number }, () => "bad-json" as const);
 const port = unwrapOr(mapResult(parsed, (cfg) => cfg.port), 8080);
 
-const health = await tryAsync(() => fetch("/api/health").then((r) => r.text()), String);
-const summary = mapErr(andThen(health, (body) => (body ? ok(body) : err("empty"))), (e) => `Failed: ${e}`);
+const copied = await tryAsync(() => navigator.clipboard.readText(), String);
+const summary = mapErr(andThen(copied, (text) => (text ? ok(text) : err("empty"))), (e) => `Failed: ${e}`);
 const all = [ok(1), err("x")];
 const values = all.filter(isOk);
 const errors = all.filter(isErr);
 ```
 
 Fia's own fallible APIs return `Result<..., FiaError<...>>` when their target can fail at run time: `mount`/`hydrate` with a CSS selector (`E101`/`E102`), `Portal` with a selector (`E103`), `renderToString`/`renderToStringAsync` without `{ window }` (`E104`), and `fia/build`'s `dev`/`build` (`E105`/`E106`). Passing an `HTMLElement`, `Element`, or `{ window }` stays infallible. [`query()`, `queryAll()` and `closest()`](#query) find elements without a `null` or a thrown `SyntaxError`. `Catch` remains as the render-tree boundary for unexpected defects and third-party widget crashes.
+
+## Requests: `fetchJson` and `fetchOk` {#requests}
+
+`fetch()` hides most of its failures. A 404 or a 500 is a normal answer to it, `json()` is `any`, and what it throws has no type. `fetchJson` and `fetchOk` send the same request and return a `Result`, so the compiler asks about every failure before you get to the data:
+
+```ts
+interface User { readonly name: string }
+const isUser = (value: unknown): value is User =>
+  typeof value === "object" && value !== null && "name" in value && typeof value.name === "string";
+
+const user = await fetchJson("/api/users/1", isUser);
+if (user.ok) console.log(user.value.name);
+else console.error(user.error.kind);
+
+const saved = await fetchOk("/api/draft", { method: "PUT", body: "Dear Ada" });
+if (!saved.ok) console.error(saved.error.kind);
+```
+
+Use `fetchJson` for JSON, and `fetchOk` for the rest: an answer you don't read, text, a file, a stream. `fetchOk` gives an `OkResponse`, a `Response` whose `json()` is `unknown`. [`fia-analyzer`](#fia-check) reports a plain `fetch()` as [W126](../errors.md#w126).
+
+### The shape of the data {#shapes}
+
+What a server sends is `unknown` until something checks it, so `fetchJson` takes a `Shape<T>` and gives you a `T`. A shape is a type predicate, as above, or a schema of any library that follows [Standard Schema](https://standardschema.dev), such as Zod, Valibot or ArkType:
+
+```ts nocheck
+import { z } from "zod";
+
+const User = z.object({ name: z.string() });
+const user = await fetchJson("/api/users/1", User); // Result<{ name: string }, …>
+```
+
+`fetchJson<User>("/api/me")` doesn't compile, and neither does a function that returns a plain `boolean`: neither proves anything about the type. TypeScript doesn't check what a predicate looks at, though. One that says `value is User` and returns `true` lets anything through, so check every field you use, or use a schema.
+
+`Array.isArray` proves a list and nothing about its items, so `fetchJson(url, Array.isArray)` gives `readonly unknown[]`. Written as `(value) => Array.isArray(value)` it is TypeScript's `any[]`, which nothing checks: check the items too, `(value): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string")`.
+
+A shape that throws is a mistake in the shape, not a failed request: the promise rejects. In a `resource`, `{ onThrow: "panic" }` hands that to the nearest `Catch`.
+
+After a 204 or 205, which have no body, the shape gets `undefined`.
+
+### What can go wrong {#fetch-errors}
+
+`FetchError` is a union told apart by `kind`:
+
+| `kind` | When | It holds |
+|---|---|---|
+| `"status"` | the server answered with an error status | `status`, `code`, `headers`, `body` |
+| `"network"` | no answer, or one that broke off: offline, an unknown host, a bad certificate, CORS, a content security policy, an ad blocker | `cause` |
+| `"timeout"` | an `AbortSignal.timeout()` ran out | |
+| `"aborted"` | the `signal` was aborted | `reason`, whatever `abort()` was given |
+| `"invalid-request"` | the request can't be sent: a URL that isn't one | `cause` |
+| `"not-json"` | the answer isn't JSON, often a login page or a proxy's error | `code`, `contentType`, `text` |
+| `"wrong-shape"` | it is JSON of another shape | `code`, `issues`, `value` |
+
+Browsers don't tell a page why there was no answer, so that other sites can't be probed. That is why those causes share `"network"`.
+
+The type has only what can happen to that request. Without a `signal` there is no `"aborted"` and no `"timeout"`, and `fetchOk` has no `"not-json"` and no `"wrong-shape"`. `Match` and `switch` make you handle the rest:
+
+```ts
+const saved = await fetchOk("/api/draft", { method: "PUT", body: "Dear Ada" });
+
+function message(): string {
+  if (saved.ok) return "Saved";
+  const { error } = saved;
+  switch (error.kind) {
+    case "status": return error.status === 409 ? "Somebody else changed it" : `The server said ${error.code}`;
+    case "network": return "Check your connection";
+    case "invalid-request": return "Something is wrong on our side";
+  }
+}
+```
+
+A function that explains the failure of any request takes a `FetchError`: every narrower one fits it. [Loading data](../examples.md#loading-data) has one.
+
+### Status codes {#status-codes}
+
+`status` is a union of the registered error codes, `HttpErrorStatus`, so one that doesn't exist is a compile error. Servers do send others, such as Cloudflare's 520: their `status` is `"other"`, and so is a 304 after your own `If-None-Match`. `code` is always the number, for a range:
+
+```ts
+const saved = await fetchOk("/api/draft");
+if (!saved.ok && saved.error.kind === "status") {
+  const { error } = saved;
+  if (error.status === 404) console.log("No such draft");
+  if (error.code >= 500) console.log("The server has a problem");
+  // 429 and 503 may say when to try again, in milliseconds
+  if (error.status === 429) console.log(error.retryAfter ?? 1000);
+  // @ts-expect-error
+  if (error.status === 440) console.log("Sign in again"); // ❌ not a status
+}
+```
+
+In a component, match on either. `Match` rejects a code that doesn't exist here too:
+
+```ts
+declare const failure: Signal<StatusFailure>; // @hide
+Match(() => failure.value.status, {
+  401: () => a("/login", "Sign in"),
+  404: () => p("There is no such page"),
+  _: () => p("Try again later"),
+});
+
+Match(() => failure.value.code, {
+  "[500..600)": () => p("The server has a problem"),
+  _: () => p("That didn't work"),
+});
+```
+
+### Errors an API describes {#declared-errors}
+
+Many APIs send details with an error. Say what comes with which status in `errors`, and that failure has it as `data`, checked like any other:
+
+```ts
+interface Invalid { readonly fields: readonly string[] }
+declare const isInvalid: (value: unknown) => value is Invalid; // @hide
+declare const isId: (value: unknown) => value is number; // @hide
+const added = await fetchJson("/api/users", isId, {
+  method: "POST",
+  body: JSON.stringify({ name: "Ada" }),
+  errors: { 422: isInvalid },
+});
+
+if (!added.ok && added.error.kind === "status" && added.error.status === 422) {
+  console.log(added.error.data.fields.join(", ")); // readonly string[]
+}
+```
+
+A 422 with another body is `"wrong-shape"` or `"not-json"`, with `code` 422. Every other status has its text in `body`.
+
+### Options
+
+They are `fetch()`'s, minus some that can't work: `method` is one of `HttpMethod` (`fetch()` sends `"patch"` as it is, and servers don't know it), a `GET` has no `body`, and `fetchJson` takes neither `mode: "no-cors"` nor `redirect: "manual"`, whose answers nobody can read. A stream as a `body` needs `duplex: "half"`, as in `fetch()`.
+
+Options you keep in a variable need their type, or `method` is any `string`:
+
+```ts
+const options: FetchOptions = { method: "POST", body: "Dear Ada" };
+const saved = await fetchOk("/api/draft", options);
+```
+
+For a time limit, pass a signal. In a `resource`, join it with the one the fetcher gets:
+
+```ts
+declare const isUser: (value: unknown) => value is { name: string }; // @hide
+const user = resource((signal) =>
+  fetchJson("/api/me", isUser, { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) }),
+);
+```
 
 ## Literal types are kept
 
@@ -304,6 +450,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W123](../errors.md#w123) | `className.includes("main")`, which finds text and not a class |
 | [W124](../errors.md#w124) | `query()`, `queryAll()` or `closest()` for an element, id or class nothing in the project creates |
 | [W125](../errors.md#w125) | `querySelector()`, `getElementById()` and the DOM's other lookups, whose `null` is easy to miss |
+| [W126](../errors.md#w126) | `fetch()`, which gives a 404 or a 500 as a normal answer |
 | [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button, drawing, `object` or `embed` with no text alternative, or with a file name as one |
 | [W251](../errors.md#w251) | alt text that repeats the link, button or caption it is in |
 | [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as `"Say what it does"` |
@@ -334,7 +481,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W233](../errors.md#w233) | an accessible name that leaves out the text people see |
 | [W235](../errors.md#w235) | more than one guaranteed level-1 heading (`<h1>`, or `role: "heading"` with `ariaLevel: 1`) rendered together across nested elements and imported helpers |
 
-The error-first rules (`W109`, `W110`, `W111`, `W125`) are on by default. Set `"strictErrors": false` in [`fia-analyzer.json`](#fia-check-config) to allow `throw`, `try`/`catch` and the DOM's own lookups.
+The error-first rules (`W109`, `W110`, `W111`, `W125`, `W126`) are on by default. Set `"strictErrors": false` in [`fia-analyzer.json`](#fia-check-config) to allow `throw`, `try`/`catch`, `fetch()` and the DOM's own lookups.
 
 ```text
 src/App.ts:12:7 - error W104: [Fia W104] count.value is read once while rendering, so p() shows its first value and never updates. Pass the signal itself (count), or derive the value: $(() => ...count.value...). See https://o-sofos.github.io/fia/#/errors#w104
@@ -547,7 +694,7 @@ Without settings, every rule is an error, and [questions](#review) aren't asked.
 | `exclude` | `[]` | Files, folders and patterns to leave out. `*` stands for part of a name, `**` for any folders |
 | `accessibility` | `"strict"` | `"proven"` reports only the accessibility mistakes the source proves |
 | `review` | `false` | `true` also [asks about](#review) what only a person can judge. The questions are printed and never fail the check |
-| `strictErrors` | `true` | `false` allows `throw`, `try`/`catch` and the DOM's own lookups |
+| `strictErrors` | `true` | `false` allows `throw`, `try`/`catch`, `fetch()` and the DOM's own lookups |
 | `pages` | `[]` | The HTML files your app is mounted into, so that `query()` may find their elements ([W124](../errors.md#w124)) |
 | `components` | the manifest's `exports` | For a package: the TypeScript file of each entry point, for [`--components`](#fia-check-packages) |
 | `rules` | `{}` | `"error"`, `"warning"` or `"off"` for single codes. A warning is printed and doesn't fail the check |

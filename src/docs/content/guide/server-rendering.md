@@ -34,14 +34,17 @@ A `resource` still loading renders its loading state. `renderToStringAsync` wait
 
 ```ts
 import { Window } from "happy-dom";
-import { $, Match, div, h1, p, resource } from "fia";
+import { $, Match, div, fetchJson, h1, p, resource } from "fia";
 import { renderToStringAsync } from "fia/server";
 
 const window = new Window();
-type User = { name: string };
+interface User { readonly name: string }
+const isUser = (value: unknown): value is User =>
+  typeof value === "object" && value !== null && "name" in value && typeof value.name === "string";
 
 function Profile() {
-  const user = resource(() => fetch("https://example.com/api/me").then((r) => r.json() as Promise<User>));
+  // A server has no page to complete "/api/me" with: write the whole address
+  const user = resource((signal) => fetchJson("https://example.com/api/me", isUser, { signal }));
   return div(() => {
     Match(user, "status", {
       loading: () => p("Loading…"),

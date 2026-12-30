@@ -21,7 +21,7 @@ import { join, resolve } from "node:path";
 import { API } from "typescript/unstable/async";
 import { SyntaxKind } from "typescript/unstable/ast";
 import {
-  $, $e, Each, Match, Mut, Show, a, audio, body, br, button, canvas, caption, details, dialog, div, embed, fieldset, figcaption, figure, form, h1, h2, head, header, html, iframe, img, input,
+  $, $e, Each, Match, Mut, Show, a, audio, body, br, button, canvas, caption, details, dialog, div, embed, fetchOk, fieldset, figcaption, figure, form, h1, h2, head, header, html, iframe, img, input,
   label, li, main, nav, object, option, p, section, select, span, style, summary, svg, svgPath, table, tbody, td, textarea, th, thead, title, tr, track, ul, video,
   query as find, queryAll,
 } from "../mod";
@@ -246,7 +246,7 @@ export function SameFrames() { iframe({ src: "/a", title: "Map" }); iframe({ src
 /** 4.1.3 A status added together with its text · W258 */
 export function LateStatus() { Show(open, () => { p("Saved", { role: "status" }); }); }
 /** 4.1.3 Results nobody announces · W258 */
-export function SilentResults() { button("Search", () => { void fetch("/s").then(() => { open.value = true; }); }); Show(open, () => { p("12 results"); }); }
+export function SilentResults() { button("Search", () => { void fetchOk("/s").then(() => { open.value = true; }); }); Show(open, () => { p("12 results"); }); }
 /** 4.1.3 An error nobody announces · W258 */
 export function SilentError() { form({ onsubmit: (e) => { e.preventDefault(); open.value = true; } }, () => { label("Name", { htmlFor: "silent" }); input({ id: "silent", type: "text", autocomplete: "name" }); button("Send", { type: "submit" }); }); Show(open, () => { p("Name is required"); }); }
 /** 1.1.1 Markup in a string · W201 */

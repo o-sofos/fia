@@ -749,50 +749,41 @@ Load async data into a signal of `loading | ready | error`.
 The fetcher's own reads aren't tracked: only the source is.
 
 ```ts nocheck
-type User = { name: string; avatarUrl: string };
-const user = resource((signal) =>
-  tryAsync(() => fetch("/api/me", { signal }).then((r) => r.json() as Promise<User>)),
-);
+type User = { name: string };
+const isUser = (value: unknown): value is User =>
+  typeof value === "object" && value !== null && "name" in value && typeof value.name === "string";
+const user = resource((signal) => fetchJson("/api/me", isUser, { signal }));
 
 Match(user, "status", {
   loading: () => p("Loading…"),
   ready: (u) => p($(() => u.value.data.name)),
-  error: (u) => p($(() => `Failed: ${u.value.error}`)),
+  error: (u) => p($(() => `Failed: ${u.value.error.kind}`)),
 });
 ```
 
 ```ts nocheck
 // A source: the fetcher runs again whenever `userId` changes
-type User = { name: string };
+declare const isUser: (value: unknown) => value is { name: string };
 const userId = $(Mut(1));
-const user = resource(userId, (id, signal) =>
-  tryAsync(
-    () => fetch(`/api/users/${id}`, { signal }).then((r) => r.json() as Promise<User>),
-    () => "network" as const,
-  ),
-);
+const user = resource(userId, (id, signal) => fetchJson(`/api/users/${id}`, isUser, { signal }));
 userId.value = 2; // aborts request 1, loads user 2
 ```
 
 ```ts nocheck
 // A plain fetcher: any value or promise, no Result needed
-type Time = { now: number };
-const time = resource((signal) =>
-  fetch("/api/time", { signal }).then((r) => r.json() as Promise<Time>),
-);
-time.refetch(); // runs the fetcher again
+const space = resource(() => navigator.storage.estimate());
+space.refetch(); // runs the fetcher again
 ```
 
 ```ts nocheck
 // A source with a plain fetcher
-const city = $(Mut("Paris"));
-const weather = resource(city, (name, signal) =>
-  fetch(`/api/weather?city=${name}`, { signal }).then((r) => r.json() as Promise<{ tempC: number }>),
-);
-city.value = "Rome"; // aborts the request in flight, loads Rome
+declare const readFile: (name: string, signal: AbortSignal) => Promise<string>;
+const name = $(Mut("a.txt"));
+const text = resource(name, (file, signal) => readFile(file, signal));
+name.value = "b.txt"; // aborts reading a.txt, reads b.txt
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L116)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/resource.ts#L107)
 
 
 ### `root` {#root}
@@ -1492,7 +1483,7 @@ const parse = (text: string): Result<number, string> => (Number.isNaN(Number(tex
 const checked = andThen(parse("7"), (n): Result<number, string> => (n > 0 ? ok(n) : err("must be positive")));
 ```
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L228)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L234)
 
 
 ### `applyEdits` {#applyEdits}
@@ -1531,7 +1522,7 @@ function fixSafely(source: string, problems: readonly CheckProblem[]): string {
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1052)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1058)
 
 
 ### `audit` {#audit}
@@ -1626,6 +1617,8 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
 - **W124**: `query("dialog")` when nothing the project creates can match.
 - **W125**: `querySelector()` and the DOM's other lookups, whose `null` is
   easy to miss: `query()` gives a `Result` (off with `strictErrors: false`).
+- **W126**: `fetch()`, which gives a 500 as a normal answer: `fetchJson()`
+  and `fetchOk()` give a `Result` (off with `strictErrors: false`).
 - **W223**: interactive control nested inside `<a>` or `<button>`, directly
   or through helper functions (including across imported files).
 - **W210** and **W235**: headings that skip a level or come before the
@@ -1739,7 +1732,7 @@ await api.close();
 console.log(`${proven.length} problems the source proves`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L568)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L573)
 
 
 ### `CheckCache` {#CheckCache}
@@ -1869,7 +1862,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L828)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L834)
 
 
 ### `checkProject` {#checkProject}
@@ -1917,7 +1910,7 @@ await api.close();
 for (const { selector, why } of report.lookups) console.log(`not checked: ${selector} (${why})`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L611)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L616)
 
 
 ### `closest` {#closest}
@@ -2026,7 +2019,7 @@ const failed = divide(1, 0);
 if (!failed.ok) console.error(failed.error);
 ```
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L107)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L113)
 
 
 ### `explain` {#explain}
@@ -2077,7 +2070,116 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L896)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L902)
+
+
+### `fetchJson` {#fetchJson}
+
+```ts nocheck
+function fetchJson<T, Errors extends ErrorData = {}, Signal extends AbortSignal | null | undefined = undefined>(url: string | URL, shape: Shape<T> & (IsLoose<T> extends true ? unknown : never), options?: FetchJsonOptions<Errors, Signal>): Promise<Result<Proven<T>, FetchError<NoInfer<Errors>, Signal>>>;
+function fetchJson<T, Signal extends AbortSignal | null | undefined = undefined>(url: string | URL, shape: Shape<T>, options?: FetchJsonOptions<{}, Signal>): Promise<Result<T, FetchError<{}, Signal>>>;
+function fetchJson<T, Errors extends ErrorData, Signal extends AbortSignal | null | undefined = undefined>(url: string | URL, shape: Shape<T>, options: FetchJsonOptions<Errors, Signal> & { readonly errors: ErrorShapes<Errors> }): Promise<Result<T, FetchError<NoInfer<Errors>, Signal>>>;
+function fetchJson<T>(url: string | URL, shape: Shape<T>, options: FetchJsonOptions): Promise<Result<T, FetchError>>;
+```
+
+`fetch()` for JSON. The data has the type its {@link Shape} proves, never one
+you only claimed, and every failure is an error to handle: an error status,
+which `fetch()` lets through, an answer that isn't JSON, or one of another
+shape. After a 204 or 205, which have no body, the shape gets `undefined`.
+A shape that throws is a mistake in it, and makes the promise reject.
+
+**Parameters**
+
+- `url`: Where to send the request
+- `shape`: A type predicate or a schema for the data
+- `options`: `fetch()`'s options, and `errors`
+
+**Returns** `Ok` with the data, or `Err<FetchError>`
+
+```ts nocheck
+import { fetchJson } from "fia/result";
+
+interface User { readonly name: string }
+const isUser = (value: unknown): value is User =>
+  typeof value === "object" && value !== null && "name" in value && typeof value.name === "string";
+
+const user = await fetchJson("/api/users/1", isUser);
+if (user.ok) console.log(user.value.name);
+else if (user.error.kind === "status" && user.error.status === 404) console.log("No such user");
+else console.error(user.error);
+```
+
+```ts nocheck
+import { fetchJson } from "fia/result";
+
+// What this API sends with a 422, so that failure has it as `data`
+const isId = (value: unknown): value is number => typeof value === "number";
+const isMessages = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+const added = await fetchJson("/api/users", isId, { method: "POST", body: "{}", errors: { 422: isMessages } });
+if (!added.ok && added.error.kind === "status" && added.error.status === 422) console.log(added.error.data.join(", "));
+```
+
+```ts nocheck
+import { fetchJson } from "fia/result";
+
+// Array.isArray says nothing about what is in the list: its items are unknown
+const list = await fetchJson("/api/tags", Array.isArray);
+if (list.ok) console.log(list.value.length);
+```
+
+```ts nocheck
+import { fetchJson } from "fia/result";
+
+// A time limit
+const isText = (value: unknown): value is string => typeof value === "string";
+const motto = await fetchJson("/api/motto", isText, { signal: AbortSignal.timeout(5000) });
+if (!motto.ok && motto.error.kind === "timeout") console.log("That took too long");
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L368)
+
+
+### `fetchOk` {#fetchOk}
+
+```ts nocheck
+function fetchOk<Signal extends AbortSignal | null | undefined = undefined>(url: string | URL, options?: FetchOptions<{}, Signal>): Promise<Result<OkResponse, FetchOkError<{}, Signal>>>;
+function fetchOk<Errors extends ErrorData, Signal extends AbortSignal | null | undefined = undefined>(url: string | URL, options: FetchOptions<Errors, Signal> & { readonly errors: ErrorShapes<Errors> }): Promise<Result<OkResponse, FetchOkError<NoInfer<Errors>, Signal>>>;
+```
+
+`fetch()` for anything but JSON: a request whose answer you don't read, or
+text, a file or a stream. Gives the response once its status is good, and
+every failure as an error to handle: an error status too, which `fetch()`
+lets through. An answer to `mode: "no-cors"` or `redirect: "manual"` is given
+as it is: nobody can see its status.
+
+**Parameters**
+
+- `url`: Where to send the request
+- `options`: `fetch()`'s options, and `errors`
+
+**Returns** `Ok<OkResponse>` for a good status, or `Err<FetchOkError>`
+
+```ts nocheck
+import { fetchOk } from "fia/result";
+
+const saved = await fetchOk("/api/draft", { method: "PUT", body: "Dear Ada" });
+if (!saved.ok) console.error(saved.error.kind);
+```
+
+```ts nocheck
+import { fetchOk, tryAsync } from "fia/result";
+
+const answer = await fetchOk("/notes.txt");
+if (answer.ok) {
+  // Reading the body can still break off
+  const text = await tryAsync(() => answer.value.text());
+  if (text.ok) console.log(text.value);
+}
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L298)
 
 
 ### `formatProblem` {#formatProblem}
@@ -2127,7 +2229,7 @@ console.error(formatProblem(problem, "/project"));
 //   fix: Pass the signal itself: count
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L951)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L957)
 
 
 ### `formatSummary` {#formatSummary}
@@ -2167,7 +2269,7 @@ const report = { problems: [], files: ["/project/src/App.ts"], unfollowed: [], l
 console.log(formatSummary(report, "/project")); // fia-analyzer: no problems in 1 file
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L992)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L998)
 
 
 ### `isErr` {#isErr}
@@ -2192,7 +2294,7 @@ const outcome: Result<number, string> = err("offline");
 if (isErr(outcome)) console.error(`Request failed: ${outcome.error}`);
 ```
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L153)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L159)
 
 
 ### `isOk` {#isOk}
@@ -2217,7 +2319,7 @@ const lookup: Result<string, string> = ok("Ada");
 if (isOk(lookup)) console.log(lookup.value.toUpperCase()); // "ADA"
 ```
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L130)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L136)
 
 
 ### `mapErr` {#mapErr}
@@ -2241,7 +2343,7 @@ const listen = (): Result<number, string> => ok(8080);
 const same = mapErr(listen(), (msg) => msg.toUpperCase()); // still Ok: the callback never runs
 ```
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L205)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L211)
 
 
 ### `mapResult` {#mapResult}
@@ -2265,7 +2367,7 @@ const parse = (text: string): Result<number, string> => (Number(text) ? ok(Numbe
 const still = mapResult(parse("oops"), (n) => n * 2); // still the same Err: the callback never runs
 ```
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L183)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L189)
 
 
 ### `ok` {#ok}
@@ -2290,7 +2392,7 @@ const done = ok(42); // Ok<number>
 if (done.ok) console.log(done.value);
 ```
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L79)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L85)
 
 
 ### `query` {#query}
@@ -2493,7 +2595,7 @@ async function writeComponents(fs: CheckerFiles, root: string, version: string):
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L722)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L727)
 
 
 ### `tryAsync` {#tryAsync}
@@ -2504,24 +2606,25 @@ function tryAsync<T, E>(fn: () => Promise<T> | T, mapError: (error: unknown) => 
 ```
 
 Run an async (or sync) function that may throw or reject and capture its
-outcome as a `Promise<Result<T, E>>`. Use at the boundary around `fetch` and
-other throwing async APIs.
+outcome as a `Promise<Result<T, E>>`. Use at the boundary around throwing
+async APIs. For a request, {@link fetchJson} and {@link fetchOk} know more:
+`fetch()` doesn't throw for a 404 or a 500.
 
 ```ts nocheck
 import { tryAsync } from "fia/result";
 
-const user = await tryAsync(() => fetch("/api/user").then((r) => r.json() as Promise<unknown>));
-if (user.ok) console.log(user.value);
+const copied = await tryAsync(() => navigator.clipboard.readText());
+if (copied.ok) console.log(copied.value);
 ```
 
 ```ts nocheck
 import { tryAsync } from "fia/result";
 
-const res =await tryAsync(() => fetch("/api/health").then((r) => r.text()), String);
-if (res.ok) console.log(res.value);
+const module = await tryAsync(() => import("./chart.js" as string) as Promise<unknown>, String);
+if (!module.ok) console.error(module.error);
 ```
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L309)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L316)
 
 
 ### `tryCatch` {#tryCatch}
@@ -2550,7 +2653,7 @@ const url =tryCatch(() => new URL("https://example.com"), () => "Invalid URL");
 if (url.ok) console.log(url.value.hostname);
 ```
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L275)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L281)
 
 
 ### `unwrapOr` {#unwrapOr}
@@ -2573,7 +2676,7 @@ import { ok, unwrapOr } from "fia/result";
 const name = unwrapOr(ok("Ada"), "guest"); // "Ada"
 ```
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L249)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L255)
 
 
 ## Testing {#testing}
@@ -3450,6 +3553,22 @@ One accessibility problem found by {@link audit}.
 Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/a11y/audit.ts#L78)
 
 
+### `Aborted` {#Aborted}
+
+```ts nocheck
+interface Aborted {
+  /** Tells the failures apart. */
+  readonly kind: "aborted";
+  /** What `abort(reason)` was called with; a `DOMException` when it was nothing. */
+  readonly reason: unknown;
+}
+```
+
+The request's `signal` was aborted.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L130)
+
+
 ### `AnchorElementFactory` {#AnchorElementFactory}
 
 ```ts nocheck
@@ -3679,7 +3798,7 @@ Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/b
 
 ```ts nocheck
 type CheckCode =
-  | "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W123" | "W124" | "W125"
+  | "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W123" | "W124" | "W125" | "W126"
   | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209"
   | "W210" | "W211" | "W213" | "W214" | "W215" | "W216" | "W217" | "W218" | "W219"
   | "W220" | "W221" | "W222" | "W223" | "W224" | "W225" | "W226" | "W227" | "W228" | "W229"
@@ -3777,7 +3896,8 @@ interface CheckFileOptions {
   readonly readFile?: (fileName: string) => Promise<string>;
   /**
    * Enforce strict error-first style by reporting `throw` statements (W110)
-   * and `try`/`catch` statements (W111), and the DOM's own lookups (W125).
+   * and `try`/`catch` statements (W111), the DOM's own lookups (W125) and
+   * `fetch()` (W126).
    * Default `true`; set to `false` to opt out.
    */
   readonly strictErrors?: boolean;
@@ -3792,7 +3912,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L749)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L754)
 
 
 ### `CheckFix` {#CheckFix}
@@ -3835,7 +3955,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L842)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L848)
 
 
 ### `CheckLookup` {#CheckLookup}
@@ -3864,7 +3984,7 @@ interface CheckLookup {
 
 A `query()`, `queryAll()` or `closest()` that {@link checkProject} couldn't check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L354)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L357)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -3903,18 +4023,18 @@ interface CheckOptions {
    * handled) and `try`/`finally` without `catch` are fine. Default `true`; set
    * to `false` to opt out. `W109` (discarded `Result`) is always on. It also
    * reports the DOM's own lookups, such as `querySelector()`, which give `null`
-   * for a missing element where `query()` gives a `Result` (W125).
+   * for a missing element where `query()` gives a `Result` (W125), and
+   * `fetch()`, where `fetchJson()` and `fetchOk()` give one (W126).
    */
   readonly strictErrors?: boolean;
   /**
-   * The text of each HTML file the app is mounted into: `[await readFile("index.html", "utf8")]`.
   // … see source
 }
 ```
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L228)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L230)
 
 
 ### `CheckPackage` {#CheckPackage}
@@ -3973,7 +4093,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L291)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L294)
 
 
 ### `CheckRelated` {#CheckRelated}
@@ -3997,7 +4117,7 @@ interface CheckRelated {
 
 Code a {@link CheckProblem} is about, besides the place it is reported at.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L324)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L327)
 
 
 ### `CheckReport` {#CheckReport}
@@ -4019,7 +4139,7 @@ interface CheckReport {
 
 What {@link checkProject} found, and how much of the project it saw.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L340)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L343)
 
 
 ### `CheckUnfollowed` {#CheckUnfollowed}
@@ -4045,7 +4165,7 @@ interface CheckUnfollowed {
 
 A call {@link checkProject} couldn't follow to what it renders.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L375)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L378)
 
 
 ### `Child` {#Child}
@@ -4130,7 +4250,7 @@ interface ComponentSummary {
 
 What {@link summarizeComponents} made.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L670)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L675)
 
 
 ### `Context` {#Context}
@@ -4459,7 +4579,110 @@ interface Err<E> {
 
 The failure variant of a {@link Result}.
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L41)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L47)
+
+
+### `ErrorData` {#ErrorData}
+
+```ts nocheck
+type ErrorData = { readonly [Status in HttpErrorStatus]?: unknown };
+```
+
+The type of what an API sends with a status, by status: `{ 422: InvalidFields }`.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L111)
+
+
+### `ErrorShapes` {#ErrorShapes}
+
+```ts nocheck
+type ErrorShapes<Errors> =
+  & { readonly [Status in keyof Errors]-?: Status extends HttpErrorStatus | `${HttpErrorStatus}` ? Shape<Errors[Status]> : never }
+  & ([keyof Errors] extends [never] ? { readonly [status: string]: never } : unknown);
+```
+
+The {@link Shape} of each status in `Errors`. Any other key is an error, and
+so is one that may be missing: its failure would have `data` or not.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L117)
+
+
+### `FetchError` {#FetchError}
+
+```ts nocheck
+type FetchError<Errors = {}, Signal = AbortSignal> = FetchOkError<Errors, Signal> | NotJson | WrongShape;
+```
+
+Every way {@link fetchJson} can fail, told apart by `kind`. On its own it is
+the type for a function that takes any of them.
+
+```ts nocheck
+import type { FetchError } from "fia/result";
+
+function explain(error: FetchError): string {
+  switch (error.kind) {
+    case "status": return error.status === 404 ? "There is no such page" : `The server said ${error.code}`;
+    case "network": return "Check your connection";
+    case "timeout": return "That took too long";
+    case "aborted": return "Stopped";
+    case "invalid-request": case "not-json": case "wrong-shape": return "Something is wrong on our side";
+  }
+}
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L253)
+
+
+### `FetchJsonOptions` {#FetchJsonOptions}
+
+```ts nocheck
+type FetchJsonOptions<Errors extends ErrorData = {}, Signal extends AbortSignal | null | undefined = AbortSignal | null | undefined> =
+  & FetchOptions<Errors, Signal>
+  & { readonly mode?: "cors" | "same-origin"; readonly redirect?: "follow" | "error" };
+```
+
+What {@link fetchJson} takes: {@link FetchOptions} without the two that give
+an answer nobody can read, `mode: "no-cors"` and `redirect: "manual"`.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L43)
+
+
+### `FetchOkError` {#FetchOkError}
+
+```ts nocheck
+type FetchOkError<Errors = {}, Signal = AbortSignal> =
+  | InvalidRequest
+  | SignalFailures<Signal>
+  | NetworkFailure
+  | StatusFailures<Errors>
+  | ([keyof Errors] extends [never] ? never : NotJson | WrongShape);
+```
+
+Every way {@link fetchOk} can fail, told apart by `kind`. `Errors` are the
+bodies declared in its `errors`, and `Signal` the type of its `signal`.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L227)
+
+
+### `FetchOptions` {#FetchOptions}
+
+```ts nocheck
+type FetchOptions<Errors extends ErrorData = {}, Signal extends AbortSignal | null | undefined = AbortSignal | null | undefined> =
+  & Omit<RequestInit, "method" | "body" | "signal">
+  & MethodAndBody
+  & {
+    /** Aborts the request: `resource` passes one to its fetcher. For a time limit, `AbortSignal.timeout(5000)`. */
+    readonly signal?: Signal;
+    /** What this API sends with a status, by status: that failure then has it as `data`, checked. */
+    readonly errors?: ErrorShapes<Errors>;
+  };
+```
+
+What {@link fetchOk} takes: `fetch()`'s options with a `method` that exists,
+no body on a `GET`, and in `errors` the {@link Shape} of what this API sends
+with a status, such as `{ 422: isInvalidFields }`.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L29)
 
 
 ### `FiaError` {#FiaError}
@@ -4579,6 +4802,33 @@ html({ lang: "en" }, () => {
 ```
 
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/DocumentElementFactory.ts#L51)
+
+
+### `HttpErrorStatus` {#HttpErrorStatus}
+
+```ts nocheck
+type HttpErrorStatus =
+  | 400 | 401 | 402 | 403 | 404 | 405 | 406 | 407 | 408 | 409 | 410 | 411 | 412 | 413 | 414 | 415 | 416 | 417
+  | 421 | 422 | 423 | 424 | 425 | 426 | 428 | 429 | 431 | 451
+  | 500 | 501 | 502 | 503 | 504 | 505 | 506 | 507 | 508 | 510 | 511;
+```
+
+The status codes a request can fail with: every 4xx and 5xx code in IANA's
+registry. One that isn't here, such as `440`, doesn't compile.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L102)
+
+
+### `HttpMethod` {#HttpMethod}
+
+```ts nocheck
+type HttpMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS" | "QUERY";
+```
+
+The HTTP methods a page can send, in the capitals servers expect. `fetch()`
+itself takes any string, and sends `"patch"` as a method no server knows.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L16)
 
 
 ### `IframeElementFactory` {#IframeElementFactory}
@@ -4721,6 +4971,22 @@ Elements: button, summary, option, optgroup
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/InteractiveElementFactory.ts#L32)
 
 
+### `InvalidRequest` {#InvalidRequest}
+
+```ts nocheck
+interface InvalidRequest {
+  /** Tells the failures apart. */
+  readonly kind: "invalid-request";
+  /** What the browser threw. */
+  readonly cause: unknown;
+}
+```
+
+The request can't be sent as written: a URL that isn't one, or a header with a line break in it.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L122)
+
+
 ### `JsonLd` {#JsonLd}
 
 ```ts nocheck
@@ -4835,6 +5101,44 @@ Wrapper for mutable primitive values
 Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1283)
 
 
+### `NetworkFailure` {#NetworkFailure}
+
+```ts nocheck
+interface NetworkFailure {
+  /** Tells the failures apart. */
+  readonly kind: "network";
+  /** What the browser threw, for a log. */
+  readonly cause: unknown;
+}
+```
+
+No answer, or one that broke off: no connection, an unknown host, a bad
+certificate, or a request CORS, a content security policy or an ad blocker
+stopped. Browsers don't tell a page which, so neither can Fia.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L148)
+
+
+### `NotJson` {#NotJson}
+
+```ts nocheck
+interface NotJson {
+  /** Tells the failures apart. */
+  readonly kind: "not-json";
+  /** The answer's status code. */
+  readonly code: number;
+  /** The answer's `Content-Type`. */
+  readonly contentType: string | null;
+  /** The text that isn't JSON. */
+  readonly text: string;
+}
+```
+
+The answer should be JSON and isn't: often an HTML page from a proxy or a login.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L176)
+
+
 ### `Ok` {#Ok}
 
 ```ts nocheck
@@ -4852,7 +5156,23 @@ interface Ok<T> {
 
 The success variant of a {@link Result}.
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L29)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L35)
+
+
+### `OkResponse` {#OkResponse}
+
+```ts nocheck
+interface OkResponse extends Response {
+  /** The body as JSON, of whatever shape it has. */
+  json(): Promise<unknown>;
+  /** A copy, for reading the body twice. */
+  clone(): OkResponse;
+}
+```
+
+A `Response` with a good status. Its `json()` is `unknown`, not `any`: {@link fetchJson} checks it for you.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L256)
 
 
 ### `OnMountCallback` {#OnMountCallback}
@@ -5010,7 +5330,21 @@ Narrow with `if (result.ok)` in TypeScript, or render both branches
 exhaustively with `Match(signal, "status", { ok, err })`. `fia-analyzer`
 reports a discarded `Result` as `W109`.
 
-Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L59)
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/result.ts#L65)
+
+
+### `RetryFailure` {#RetryFailure}
+
+```ts nocheck
+interface RetryFailure<Status extends 429 | 503 = 429 | 503> extends StatusFailure<Status> {
+  /** Milliseconds to wait, from `Retry-After`. Another origin has to expose that header. */
+  readonly retryAfter: number | undefined;
+}
+```
+
+A {@link StatusFailure} that may say when to try again.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L170)
 
 
 ### `RunOptions` {#RunOptions}
@@ -5128,6 +5462,42 @@ type ShallowValue<T> = { value: T; [SHALLOW]: true };
 Wrapper for shallow (non-proxied) writable signals
 
 Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1311)
+
+
+### `Shape` {#Shape}
+
+```ts nocheck
+type Shape<T> = ((value: unknown) => value is T) | StandardShape<T>;
+```
+
+What tells whether data from outside is a `T`: a type predicate, or a schema
+from Zod, Valibot, ArkType or any other library that follows Standard Schema.
+
+```ts nocheck
+import type { Shape } from "fia/result";
+
+interface User { readonly name: string }
+const isUser: Shape<User> = (value: unknown): value is User =>
+  typeof value === "object" && value !== null && "name" in value && typeof value.name === "string";
+```
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L87)
+
+
+### `ShapeIssue` {#ShapeIssue}
+
+```ts nocheck
+interface ShapeIssue {
+  /** What is wrong. */
+  readonly message: string;
+  /** The keys that lead to it, empty for the value itself. */
+  readonly path: readonly PropertyKey[];
+}
+```
+
+One thing wrong with a value, and where in it: `["address", "city"]`.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L52)
 
 
 ### `Signal` {#Signal}
@@ -5301,6 +5671,45 @@ A URL pattern of a document rule: a pattern string, or the parts of a `URLPatter
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/elements/head.ts#L937)
 
 
+### `StandardShape` {#StandardShape}
+
+```ts nocheck
+interface StandardShape<T> {
+  /** The schema's validator, under the name the standard gives it. */
+  readonly "~standard": {
+    readonly validate: (value: unknown) => StandardResult<T> | Promise<StandardResult<T>>;
+  };
+}
+```
+
+The part of the [Standard Schema](https://standardschema.dev) interface Fia
+uses. Zod, Valibot and ArkType schemas have it, so they work as they are.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L63)
+
+
+### `StatusFailure` {#StatusFailure}
+
+```ts nocheck
+interface StatusFailure<Status extends HttpErrorStatus | "other" = HttpErrorStatus | "other"> {
+  /** Tells the failures apart. */
+  readonly kind: "status";
+  /** The status code, or `"other"` for one that isn't a registered error, such as Cloudflare's 520 or a 304. */
+  readonly status: Status;
+  /** The status code as a number, whatever it is: match ranges on it, `"[500..600)"`. */
+  readonly code: number;
+  /** The answer's headers. */
+  readonly headers: Headers;
+  /** The answer's text; empty if it broke off. */
+  readonly body: string;
+}
+```
+
+The server answered with an error status.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L156)
+
+
 ### `StyleElementFactory` {#StyleElementFactory}
 
 ```ts nocheck
@@ -5376,7 +5785,7 @@ interface SummarizeOptions extends Pick<CheckOptions, "api" | "SyntaxKind" | "pr
 
 What {@link summarizeComponents} needs: the compiler, the package's project, and what the package exports.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L660)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L665)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -5615,6 +6024,20 @@ Elements: h1-h6, p, div, span, article, section, aside, header, footer,
 Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/TextElementFactory.ts#L28)
 
 
+### `TimedOut` {#TimedOut}
+
+```ts nocheck
+interface TimedOut {
+  /** Tells the failures apart. */
+  readonly kind: "timeout";
+}
+```
+
+The request's `signal` came from `AbortSignal.timeout()`, and the time ran out.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L138)
+
+
 ### `TitleElementFactory` {#TitleElementFactory}
 
 ```ts nocheck
@@ -5659,7 +6082,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L196)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L198)
 
 
 ### `TsApi70` {#TsApi70}
@@ -5673,7 +6096,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L184)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L186)
 
 
 ### `TsApi71` {#TsApi71}
@@ -5687,7 +6110,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L190)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L192)
 
 
 ### `TsChecker` {#TsChecker}
@@ -5702,6 +6125,8 @@ interface TsChecker {
   getTypeArguments(type: TsType): Promise<readonly TsType[]>;
   /** A type's call signatures (`kind` 0) or construct signatures (1). */
   getSignaturesOfType(type: TsType, kind: number): Promise<readonly unknown[]>;
+  /** The property of a type with this name, its own or inherited. */
+  getPropertyOfType(type: TsType, name: string): Promise<TsSymbol | undefined>;
   /** Follow all aliases to the original target symbol. */
   getAliasedSymbol(symbol: TsSymbol): Promise<TsSymbol>;
   /** What a module exports, `export *` included. */
@@ -5772,7 +6197,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L163)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L165)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -5788,7 +6213,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L176)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L178)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -5863,7 +6288,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L199)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L201)
 
 
 ### `TsType` {#TsType}
@@ -6012,6 +6437,26 @@ name.value;           // "Hedy"
 ```
 
 Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L984)
+
+
+### `WrongShape` {#WrongShape}
+
+```ts nocheck
+interface WrongShape {
+  /** Tells the failures apart. */
+  readonly kind: "wrong-shape";
+  /** The answer's status code. */
+  readonly code: number;
+  /** What is wrong with it. */
+  readonly issues: readonly ShapeIssue[];
+  /** The JSON as it came. */
+  readonly value: unknown;
+}
+```
+
+The answer is JSON, and not of the {@link Shape} it should have.
+
+Exported from `fia`, `fia/result` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/result/fetch.ts#L188)
 
 
 ### SVG attribute types {#svg-attribute-types}
