@@ -1038,7 +1038,7 @@ pre:focus-visible {
   padding-top: 0;
 }
 
-.band:has(> .count) {
+.band:has(> .ide) {
   padding-bottom: 0;
 }
 
@@ -1142,39 +1142,193 @@ pre:focus-visible {
   text-underline-offset: 4px;
 }
 
-/* The example, and what it does */
+/* The examples, in a small editor: files, code, preview, status */
 
-.count {
+.ide {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
+  grid-template-columns: 190px minmax(0, 1fr);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
   overflow: hidden;
+  box-shadow: var(--shadow);
 }
 
-.count .code-lines {
-  padding: clamp(24px, 4vw, 44px) clamp(6px, 2vw, 24px);
-}
-
-.count-live {
+.ide-bar {
   display: flex;
+  align-items: stretch;
+  height: 40px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--text-2);
+  font-size: 0.85rem;
+  line-height: 39px;
+}
+
+.ide-files {
+  border-right: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+
+.ide-tabs {
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+}
+
+.ide-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 0.88rem;
+  text-align: left;
+  touch-action: manipulation;
+}
+
+.ide-tabs button:hover {
+  background: var(--bg-mute);
+}
+
+.ide-tabs button[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* Inside the rounded box, which would cut an outline off */
+.ide-tabs button:focus-visible,
+.ide-open:focus-visible {
+  outline-offset: -2px;
+}
+
+.ide-ts {
+  color: var(--tok-f);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.ide-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;
+}
+
+.ide-code,
+.ide-preview {
+  display: flex;
+  flex-direction: column;
+}
+
+.ide-code {
+  background: var(--code-bg);
+}
+
+.ide-code .ide-bar {
+  padding: 0;
+}
+
+/* The open file joins the code below it */
+.ide-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-right: 1px solid var(--border);
+  box-shadow: inset 0 2px var(--accent);
+  background: var(--code-bg);
+  color: var(--text);
+  font-family: var(--mono);
+}
+
+.ide-code .code-lines {
+  font-size: 0.9rem;
+  flex: 1;
+  padding: 14px 0;
+  counter-reset: line;
+}
+
+.ide-code .code-lines .line {
+  padding: 0 12px 0 58px;
+  counter-increment: line;
+}
+
+.ide-code .code-lines .line::before {
+  content: counter(line) / "";
+  display: inline-block;
+  width: 24px;
+  margin-left: -42px;
+  margin-right: 18px;
+  color: var(--text-3);
+  text-align: right;
+  text-indent: 0;
+  user-select: none;
+}
+
+.ide-preview {
+  border-left: 1px solid var(--border);
+}
+
+.ide-status {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  padding: 5px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--text-2);
+  font-size: 0.82rem;
+}
+
+.live {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 14px;
   padding: 32px 24px;
+  text-align: center;
 }
 
-.count-live p {
+.live :is(p, h2, ul, ol) {
   margin: 0;
-  font-size: 4.4rem;
-  line-height: 1;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
 }
 
-.count-live button {
+.live h2 {
+  font-size: 1.5rem;
+}
+
+.live :is(ul, ol) {
+  padding-left: 1.4em;
+  text-align: left;
+}
+
+.live a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.live input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--text-3);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.live button {
   min-height: 48px;
   padding: 0 22px;
   border: 0;
@@ -1182,11 +1336,20 @@ pre:focus-visible {
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   touch-action: manipulation;
 }
 
-.count-live button:hover {
+.live button:hover {
   background: var(--accent-hover);
+}
+
+.live.count p {
+  font-size: 4.4rem;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
 }
 
 .code-lines {
@@ -1656,7 +1819,19 @@ pre:focus-visible {
 }
 
 @media (max-width: 860px) {
-  .count,
+  .ide-files {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .ide-tabs {
+    flex-flow: row wrap;
+  }
+  .ide-preview {
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+  .ide,
+  .ide-open,
   .strengths,
   .mistakes li,
   .analyzer-row,
@@ -1679,6 +1854,9 @@ pre:focus-visible {
     text-indent: -2ch;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  :not(.problem) > .code-lines .line:is(.ide-code *) {
+    padding-left: calc(58px + 2ch);
   }
   .hero-actions {
     flex-direction: column;
