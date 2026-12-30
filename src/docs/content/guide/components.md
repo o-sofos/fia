@@ -18,7 +18,7 @@ div(() => {
 - **Name components in PascalCase** so they read differently from element functions.
 - **Take one typed `props` object** (or a few plain arguments for very small components).
 - **Return the root element.** Callers can keep a reference, and `mount` needs one.
-- **Accept signals for values that change**, and plain values for those that don't. The type says which: `Signal<T>` to read, `WritableSignal<T>` to read and write.
+- **Accept signals for values that change**, and plain values for those that don't. The type says which: `Signal<T>` to read, `WritableSignal<T>` to read and write. Passing a read-only signal where a `WritableSignal<T>` is asked for is a compile error.
 
 ```ts
 function Field(props: { label: string; value: WritableSignal<string>; error?: Signal<string> }) {
