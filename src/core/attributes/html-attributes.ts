@@ -795,11 +795,28 @@ type InputOffered<T = OwnAttributes<"input">, NotOwn = "type" | keyof OnlyValid<
 type OfferedInput<T, Type, Names> = Type extends string ? { type: Type; role?: RoleIn<`input[${Type}]` & keyof ElementAria> } & OwnValues<T, Names> : never;
 type RoleIn<R extends keyof ElementAria> = Bindable<ElementAria[R]["roles"]>;
 
-type OwnOffered<K> =
-    K extends "input" ? InputOffered
-    : K extends "a" ? AnchorAttrs & (({ href: Bindable<string> } & OfferedAria<"a[href]">) | ({ href?: undefined } & OfferedAria<"a">))
-    : K extends keyof Discriminants ? ByVariant<OwnAttributes<K>, Discriminants[K]>
-    : OwnAttributes<K>;
+/** The elements whose offered props depend on another prop: a link's on `href`, the rest on their {@link Discriminants}. */
+interface VariantsOffered {
+    a: AnchorAttrs & (({ href: Bindable<string> } & OfferedAria<"a[href]">) | ({ href?: undefined } & OfferedAria<"a">));
+    area: OfferedByVariant<"area">;
+    button: OfferedByVariant<"button">;
+    form: OfferedByVariant<"form">;
+    input: InputOffered;
+    link: OfferedByVariant<"link">;
+    meta: OfferedByVariant<"meta">;
+    script: OfferedByVariant<"script">;
+    source: OfferedByVariant<"source">;
+    template: OfferedByVariant<"template">;
+    track: OfferedByVariant<"track">;
+}
+type OfferedByVariant<K extends keyof Discriminants> = ByVariant<OwnAttributes<K>, Discriminants[K]>;
+
+/**
+ * Looked up in a table, not worked out by a condition per tag: with those, the
+ * compiler went through the variants of all these elements again for every tag
+ * an app uses, `div` included, which was most of the time it took.
+ */
+type OwnOffered<K> = K extends keyof VariantsOffered ? VariantsOffered[K] : OwnAttributes<K>;
 
 /**
  * What an editor offers for an element before anything is written, and what a
