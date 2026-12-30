@@ -8,6 +8,15 @@
 
 import count from "./count";
 import counter from "./counter";
+import homeComponents from "./home-components";
+import homeComputed from "./home-computed";
+import homeEach from "./home-each";
+import homeEffects from "./home-effects";
+import homeElements from "./home-elements";
+import homeMatch from "./home-match";
+import homeResource from "./home-resource";
+import homeShow from "./home-show";
+import homeStores from "./home-stores";
 import tutorial1 from "./tutorial-1";
 import tutorial2 from "./tutorial-2";
 import tutorial3 from "./tutorial-3";
@@ -18,6 +27,15 @@ import tutorial6 from "./tutorial-6";
 export const demos: Record<string, () => HTMLElement> = {
   count,
   counter,
+  "home-components": homeComponents,
+  "home-computed": homeComputed,
+  "home-each": homeEach,
+  "home-effects": homeEffects,
+  "home-elements": homeElements,
+  "home-match": homeMatch,
+  "home-resource": homeResource,
+  "home-show": homeShow,
+  "home-stores": homeStores,
   "tutorial-1": tutorial1,
   "tutorial-2": tutorial2,
   "tutorial-3": tutorial3,
