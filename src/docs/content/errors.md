@@ -165,6 +165,18 @@ const writable = $(Mut(0));
 writable.value = 1; // ✅
 ```
 
+Passing a read-only signal to code that writes it is a compile error too: `Property '[WRITABLE]' is missing in type 'Signal<number>' but required in type 'WritableSignal<number>'`. `[WRITABLE]` exists only in the types, so don't add it: make the signal with `Mut()` where it's declared. If both types in the message are `WritableSignal`, the app has two copies of Fia: see [Packages made for Fia](installation.md#packages-made-for-fia).
+
+```ts
+function Volume(props: { level: WritableSignal<number> }) {
+  return input({ type: "range", ariaLabel: "Volume", value: props.level, oninput: (e) => (props.level.value = e.currentTarget.valueAsNumber) });
+}
+
+// @ts-expect-error
+Volume({ level: $(3) }); // ❌ $(3) is read-only
+Volume({ level: $(Mut(3)) }); // ✅
+```
+
 If the value follows other state, don't write it at all: derive it with `$(() => …)`.
 
 ### E002
