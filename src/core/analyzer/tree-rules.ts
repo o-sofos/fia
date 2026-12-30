@@ -269,7 +269,11 @@ export class TreeRules {
       let start: FnNode | undefined;
       for (let fn = this.enclosingFunction(call); fn !== undefined; fn = this.enclosingFunction(fn)) if (!interpreter.executed.has(fn)) start = fn;
       // What an event handler reads is right for the moment it runs
-      if (start !== undefined) roots.set(start, this.run(file, start, this.isHandler(file, start) ? "quiet" : "render"));
+      if (start === undefined) continue;
+      // Run by itself, it doesn't know the elements around it
+      interpreter.noting = false;
+      roots.set(start, this.run(file, start, this.isHandler(file, start) ? "quiet" : "render"));
+      interpreter.noting = true;
     }
     return roots;
   }
@@ -379,7 +383,7 @@ export class TreeRules {
   private rootOf(file: TreeFile, fn: FnNode): Root | undefined { return this.rootsOf(file).get(fn); }
 
   /** What each function of a file renders, and its top level, with what is wrong there. */
-  trees(file: TreeFile): readonly { readonly nodes: readonly RenderNode[]; readonly found: readonly Finding[] }[] {
+  trees(file: TreeFile): readonly { readonly nodes: readonly RenderNode[]; readonly found: readonly Finding[]; readonly runs: ReadonlySet<TsNode> }[] {
     return [...this.rootsOf(file).values()];
   }
 

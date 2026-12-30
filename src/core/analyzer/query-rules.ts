@@ -79,11 +79,22 @@ function formsOf(v: Value): readonly string[] {
 /** The attribute of a `dataset` property: `rowId` → `data-row-id`. */
 const dataName = (prop: string): string => `data-${prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 
+/** Code that gives an element classes. */
+export interface ClassSite {
+  readonly file: TreeFile;
+  /** The call, or what is assigned: what a {@link ClassStep} is at. */
+  readonly node: TsNode;
+  /** The classes, as forms; {@link ANY_TEXT} for those the source doesn't fix. */
+  readonly forms: readonly string[];
+}
+
 /** What the code of one file does to elements besides rendering them. */
 interface Changes {
   readonly file: TreeFile;
   /** Forms of the classes and ids it sets, and the attributes. */
   readonly classes: readonly string[];
+  /** Where it gives an element classes, and which. Taking one away gives none. */
+  readonly gives: readonly ClassSite[];
   readonly ids: readonly string[];
   readonly attributes: readonly string[];
   readonly made: readonly string[];
@@ -94,6 +105,8 @@ interface Changes {
 /** Read what a file's code changes. */
 function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): Changes {
   const classes: string[] = [];
+  const gives: ClassSite[] = [];
+  const give = (node: TsNode, ...forms: readonly string[]): void => { classes.push(...forms); gives.push({ file, node, forms }); };
   const ids: string[] = [];
   const attributes: string[] = [];
   const made: string[] = [];
@@ -101,15 +114,16 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
   let more: Unchecked | undefined;
   const text = (n: TsNode): string => n.getText(file.file);
   const valueOf = (n: TsNode | undefined): Value => (n === undefined ? { k: "?" } : interpreter.valueAt(file, n));
-  const set = (name: string, value: Value): void => {
-    if (name === "class") classes.push(...formsOf(value));
+  const set = (name: string, value: Value, at: TsNode): void => {
+    if (name === "class") give(at, ...formsOf(value));
     else if (name === "id") ids.push(...formsOf(value));
     else attributes.push(name);
   };
-  const setNamed = (name: TsNode | undefined, value: TsNode | undefined): void => {
+  const setNamed = (name: TsNode | undefined, value: TsNode | undefined, at: TsNode, takes = false): void => {
     for (const form of formsOf(valueOf(name))) {
-      if (form.includes(ANY_TEXT)) { classes.push(ANY_TEXT); ids.push(ANY_TEXT); attributes.push(ANY_TEXT); }
-      else set(form.toLowerCase(), valueOf(value));
+      if (form.includes(ANY_TEXT)) { if (takes) classes.push(ANY_TEXT); else give(at, ANY_TEXT); ids.push(ANY_TEXT); attributes.push(ANY_TEXT); }
+      else if (takes && form.toLowerCase() === "class") classes.push(ANY_TEXT);
+      else set(form.toLowerCase(), valueOf(value), at);
     }
   };
   /** `x.name`, or `x["name"]`: what is asked for, and of what. */
@@ -120,8 +134,8 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
     return argumentExpression.kind === K.StringLiteral ? { of: expression, name: text(argumentExpression).slice(1, -1) } : undefined;
   };
   /** A list handed on: `const { classList } = el`, `Object.assign(el.dataset, …)`. What is done with it isn't followed. */
-  const handedOn = (name: string): void => {
-    if (name === "classList") classes.push(ANY_TEXT);
+  const handedOn = (name: string, at: TsNode): void => {
+    if (name === "classList") give(at, ANY_TEXT);
     else if (name === "dataset") attributes.push(dataName(ANY_TEXT));
     else attributes.push(...[TOKEN_LISTS.get(name)].filter((a) => a !== undefined));
   };
@@ -139,13 +153,13 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
       const from = member(to.of)?.name;
       if (HTML_PROPS.has(name)) more ??= "html";
       else if (from === "dataset") attributes.push(dataName(name));
-      else if (from === "classList" || name === "classList") classes.push(ANY_TEXT);
-      else set(attrName(name), right === undefined ? { k: "str" } : valueOf(right));
+      else if (from === "classList" || name === "classList") give(right ?? left, ANY_TEXT);
+      else set(attrName(name), right === undefined ? { k: "str" } : valueOf(right), right ?? left);
     } else if (left.kind === K.ElementAccessExpression) {
       // el[name] = value, and el.dataset[key] = value
       const { expression, argumentExpression } = left as TsNode & { readonly expression: TsNode; readonly argumentExpression: TsNode };
       if (/\bdataset$/.test(text(expression))) attributes.push(...formsOf(valueOf(argumentExpression)).map(dataName));
-      else setNamed(argumentExpression, right);
+      else setNamed(argumentExpression, right, left);
     }
   };
   const visit = (n: TsNode): void => {
@@ -168,14 +182,16 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
       case K.BindingElement: {
         const { propertyName, name } = n as TsNode & { readonly propertyName?: TsNode; readonly name?: TsNode };
         const from = propertyName ?? name; // none for the first of `const [, second] = pair`
-        if (from !== undefined) handedOn(text(from));
+        if (from !== undefined) handedOn(text(from), n);
         break;
       }
       case K.PropertyAccessExpression: case K.ElementAccessExpression: {
         const p = n.parent;
         const name = member(n)?.name;
         const read = p !== undefined && (p.kind === K.PropertyAccessExpression || p.kind === K.ElementAccessExpression) && (p as AccessNode).expression === n;
-        if (name !== undefined && (!read || p.kind === K.ElementAccessExpression && name === "classList")) handedOn(name);
+        // console.log(el.classList) only shows it
+        const logged = p?.kind === K.CallExpression && (p as CallNode).expression !== n && /^console\??\.\w+$/.test(text((p as CallNode).expression));
+        if (name !== undefined && !logged && (!read || p.kind === K.ElementAccessExpression && name === "classList")) handedOn(name, n);
         break;
       }
       case K.CallExpression: {
@@ -190,12 +206,15 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
         const words = on === undefined ? undefined : TOKEN_LISTS.get(on);
         if (words !== undefined) attributes.push(words);
         made.push(...(TABLE_PARTS.get(name) ?? []).map((tag) => `html:${tag}`));
-        if (/^set(?:NamedItem|AttributeNode)/.test(name) || (name === "set" && text(call.expression) === "Reflect.set")) setNamed(undefined, undefined);
+        if (/^set(?:NamedItem|AttributeNode)/.test(name) || (name === "set" && text(call.expression) === "Reflect.set")) setNamed(undefined, undefined, call);
         if (on === "classList" && /^(?:add|remove|toggle|replace)$/.test(name)) {
-          for (const arg of call.arguments) classes.push(...(spread ? [ANY_TEXT] : formsOf(valueOf(arg))));
-        } else if (/^(?:set|toggle)Attribute$/.test(name)) setNamed(first, second);
-        else if (name === "removeAttribute") setNamed(first, undefined);
-        else if (/^setAttribute(?:NS|Node|NodeNS)$/.test(name)) setNamed(undefined, undefined);
+          const forms = call.arguments.map((arg) => (spread ? [ANY_TEXT] : formsOf(valueOf(arg))));
+          if (name === "remove") classes.push(...forms.flat());
+          else if (name === "replace" && !spread) { classes.push(...(forms[0] ?? [])); give(call, ...forms.slice(1).flat()); }
+          else give(call, ...forms.flat());
+        } else if (/^(?:set|toggle)Attribute$/.test(name)) setNamed(first, second, call);
+        else if (name === "removeAttribute") setNamed(first, undefined, call, true);
+        else if (/^setAttribute(?:NS|Node|NodeNS)$/.test(name)) setNamed(undefined, undefined, call);
         else if (name === "createElement" || name === "createElementNS") {
           for (const form of formsOf(valueOf(name === "createElement" ? first : second))) {
             if (form.includes(ANY_TEXT)) more ??= "element";
@@ -205,8 +224,8 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
         else if (name === "assign" && first?.kind !== K.ObjectLiteralExpression) {
           // Object.assign(el, { id: "x" })
           for (const from of call.arguments.slice(1)) {
-            if (from.kind !== K.ObjectLiteralExpression) setNamed(undefined, undefined);
-            else for (const p of (from as ObjectNode).properties) { if (p.name === undefined) setNamed(undefined, undefined); else set(attrName(text(p.name).replace(/^["']|["']$/g, "")), { k: "str" }); }
+            if (from.kind !== K.ObjectLiteralExpression) setNamed(undefined, undefined, call);
+            else for (const p of (from as ObjectNode).properties) { if (p.name === undefined) setNamed(undefined, undefined, call); else set(attrName(text(p.name).replace(/^["']|["']$/g, "")), { k: "str" }, call); }
           }
         }
         if (MOVES.has(name) && name !== "assign") moves = true;
@@ -216,7 +235,7 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
     n.forEachChild(visit);
   };
   file.file.forEachChild(visit);
-  return { file, classes, ids, attributes, made, moves, more };
+  return { file, classes, gives, ids, attributes, made, moves, more };
 }
 
 /** Whether what a function outside the project returns lets it have put something on the page, as `unfollowed` has it. */
@@ -317,6 +336,11 @@ export class Lookups {
     return (this.changes ??= [...this.interpreter.files.values()].map((f) => changesOf(f, this.interpreter, this.interpreter.K)));
   }
 
+  /** The code of the project that may give an element the class `name`. */
+  givesClass(name: string): readonly ClassSite[] {
+    return this.changed.flatMap((c) => c.gives.filter((g) => g.forms.some((form) => form.split(/\s+/).some((f) => meet(f, name)))));
+  }
+
   /** Whether code sets a class with this text in it; `whole`: a class of this name, alone or with others. */
   setsClassWith(text: string, whole = false): boolean {
     const wanted = whole ? text : ANY_TEXT + text + ANY_TEXT;
@@ -340,6 +364,16 @@ export class Lookups {
   }
 
   private read(): World {
+    const { interpreter } = this;
+    // The modules as they run; then handlers by themselves, which don't know their elements
+    for (const file of interpreter.files.values()) this.rules.moduleOf(file);
+    interpreter.noting = false;
+    const world = this.readAll();
+    interpreter.noting = true;
+    return world;
+  }
+
+  private readAll(): World {
     const { interpreter } = this;
     const before = new Map(interpreter.unfollowed);
     const trees: (readonly RenderNode[])[] = [];

@@ -173,7 +173,14 @@ div({ class: { card: true, open } }, (el) => {
 });
 ```
 
-Asking for a class that nothing in the project gives the element is a mistake the types can't see. [`fia-analyzer`](#fia-check) reports it ([W123](../errors.md#w123)).
+Asking for a class the element can't have by then is a mistake the types can't see. [`fia-analyzer`](#fia-check) follows the element and reports it ([W123](../errors.md#w123)):
+
+```ts
+main({ class: "card old" }, (el) => {
+  el.classList.remove("old");
+  if (el.classList.contains("old")) return; // ❌ W123: always false, it was just removed
+});
+```
 
 What can change is typed as the DOM has it: `getAttribute("title")` is `string | null`, also when a prop gave the title. An `id`, and what a signal decides, are as precise as what you wrote: with `ariaBusy: busy`, a signal of booleans, `getAttribute("aria-busy")` is `"true" | "false"`. What the browser or a person changes isn't, even with a signal: an input's `value`, a checkbox's `checked`, a `dialog`'s `open`, and an `href` or `src`, which reads back as a full address.
 

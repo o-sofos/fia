@@ -2,15 +2,18 @@
  * W123: looking for a class in the text of `className`. `"domain".includes("main")`
  * is true, so `el.className.includes("main")` finds more than the class; and
  * text that is in none of the classes an element is given finds nothing. Nor
- * does `el.classList.contains("mian")`, when nothing gives it such a class.
+ * does `el.classList.contains("mian")`, when the element can't have that class
+ * by then: `neverHas()` in `class-names-at.ts` follows what ran before it.
  *
- * Reported only when every element the call was seen to ask about has classes
- * the source fixes, and no code changes them.
+ * Reported only when that is so for every element the call was seen to ask
+ * about. Text looked for in `className` is compared with every class the
+ * project may give, whenever.
  */
 
 import type { TsNode } from "./analyzer";
 import { editAt, type CheckFix } from "./fixes";
 import { ANY_TEXT, CLASS_TESTS, alternatives, type Interpreter, type RenderElement, type TreeFile, type Value } from "./render-tree";
+import { bySignal, neverHas } from "./class-names-at";
 import type { Lookups } from "./query-rules";
 import { LOOSE, current, meet } from "./selectors";
 import type { PlacedFinding, TreeRules } from "./tree-rules";
@@ -51,10 +54,26 @@ export function classTests(file: TreeFile, interpreter: Interpreter, rules: Tree
     if (arg === undefined || call.arguments.length !== 1) continue;
     const plain = arg.kind === K.StringLiteral || arg.kind === K.NoSubstitutionTemplateLiteral ? text(arg).slice(1, -1)
       : arg.kind === K.RegularExpressionLiteral ? /^\/([\w-]+)\/$/.exec(text(arg))?.[1] : undefined;
-    if (plain === undefined || !/^[\w-]+$/.test(plain)) continue;
+    // A whole class can be any text without spaces ("md:flex"); an escape in it isn't read
+    if (plain === undefined || !(method === "contains" ? /^[^\s\\]*$/ : /^[\w-]+$/).test(plain)) continue;
+    if (method === "contains" && plain === "") {
+      found.push({ code: "W123", node: call, message: `${text(call)} is always false: no class has an empty name. Ask for one the element has, or remove the test.` });
+      continue;
+    }
     const on = interpreter.classTests.get(call);
     const elements = on === undefined ? [] : alternatives(on);
     if (elements.length === 0 || !elements.every((e) => e.k === "el")) continue;
+    const subject = text(((call.expression as AccessNode).expression as AccessNode).expression);
+    if (method === "contains") {
+      const never = neverHas(call, plain, file, rules, interpreter, lookups);
+      if (never !== undefined) {
+        const why = never.has.length === 0 ? `${subject} has no class here` : `${subject} only has ${listed(never.has)} here`;
+        found.push({ code: "W123", node: call, message: `${text(call)} is always false: ${why}, and nothing that runs before gives it "${plain}". Ask for one it has, add this one first, or remove the test.` });
+        continue;
+      }
+      // Classes a signal gives, which that doesn't follow
+      if (!elements.every((e) => e.k === "el" && bySignal(e.el.attrs.get("class")?.value))) continue;
+    }
     const names = new Set<string>();
     let open = false;
     for (const { el } of elements as readonly { readonly el: RenderElement }[]) {
@@ -68,9 +87,7 @@ export function classTests(file: TreeFile, interpreter: Interpreter, rules: Tree
     const all = [...names];
     const inside = all.filter((n) => n !== plain && n.includes(plain));
     const possible = all.some((n) => meet(n, whole ? plain : ANY_TEXT + plain + ANY_TEXT));
-    const callee = call.expression as AccessNode;
-    const read = callee.expression as AccessNode;
-    const subject = text(read.expression);
+    const read = (call.expression as AccessNode).expression as AccessNode;
     if (!possible) {
       const never = method === "includes" || whole ? "is always false" : method === "indexOf" ? "is always -1" : "is always null";
       const why = all.length === 0 ? "this element is given no class" : whole ? `this element is only given ${listed(all)}, and no code adds "${plain}"` : `"${plain}" is in none of the classes this element is given: ${listed(all)}`;
