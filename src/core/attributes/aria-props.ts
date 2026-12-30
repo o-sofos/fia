@@ -83,10 +83,13 @@ export type OfferedAria<R extends Row> = [R] extends [never] ? unknown : RolePro
  * What the props in P add to that: `aria-selected` next to `role: "tab"`; and
  * the roles and ARIA props of a link next to `href`, or of a checkbox next to
  * its `type`.
+ *
+ * The row is inferred, not narrowed with `& Row`: while P isn't known yet, that
+ * is an intersection for each of the rows, times each ARIA attribute.
  */
 export type UnlockedAria<K, P, Target> =
-    & (K extends "a" | "area" | "img" | "input" ? OfferedAria<RowFor<K, P, Target> & Row> : unknown)
-    & (P extends { role: infer Role } ? AriaPick<WithRoleNames<RowFor<K, P, Target> & Row, Exclude<Literal<Role>, null | undefined>>> : unknown);
+    & (K extends "a" | "area" | "img" | "input" ? RowFor<K, P, Target> extends infer R extends Row ? OfferedAria<R> : unknown : unknown)
+    & (P extends { role: infer Role } ? RowFor<K, P, Target> extends infer R extends Row ? AriaPick<WithRoleNames<R, Exclude<Literal<Role>, null | undefined>>> : unknown : unknown);
 
 /** The row of an element with props P. */
 type RowFor<K, P, Target> =

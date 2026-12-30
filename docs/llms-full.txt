@@ -10204,7 +10204,7 @@ type HeadProps<K extends keyof HTMLElementTagNameMap, Attrs> = Attrs & EventHand
 
 Props of an element in `<head>` whose variants its own factory declares: as offered, or with every variant's keys. @internal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L824)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L841)
 
 
 ### `HtmlBundle` {#HtmlBundle}
@@ -10297,7 +10297,7 @@ type ImageProps = Mark & LiteralStyle<Omit<ImgAttrs, "src" | "alt">> & OfferedAr
 
 The props of `img(src, alt, props)`. @internal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L821)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L838)
 
 
 ### `ImgElementFactory` {#ImgElementFactory}
@@ -10492,7 +10492,7 @@ type LinkProps = Mark & LiteralStyle<Omit<AnchorAttrs, "href">> & OfferedAria<"a
 
 The props of `a(href, text, props)`: a link's, without the `href` it already has. @internal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L818)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L835)
 
 
 ### `MaybeSignal` {#MaybeSignal}
