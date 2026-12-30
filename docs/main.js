@@ -789,7 +789,7 @@ div(() => {
 - **Name components in PascalCase** so they read differently from element functions.
 - **Take one typed \`props\` object** (or a few plain arguments for very small components).
 - **Return the root element.** Callers can keep a reference, and \`mount\` needs one.
-- **Accept signals for values that change**, and plain values for those that don't. The type says which: \`Signal<T>\` to read, \`WritableSignal<T>\` to read and write.
+- **Accept signals for values that change**, and plain values for those that don't. The type says which: \`Signal<T>\` to read, \`WritableSignal<T>\` to read and write. Passing a read-only signal where a \`WritableSignal<T>\` is asked for is a compile error.
 
 \`\`\`ts
 function Field(props: { label: string; value: WritableSignal<string>; error?: Signal<string> }) {
@@ -1225,6 +1225,16 @@ count.value = 1; // ❌ read-only
 const list = $({ items: [1, 2, 3] as number[] });
 // @ts-expect-error
 list.items.push(4); // ❌ readonly array
+\`\`\`
+
+A read-only signal can't be passed to code that writes it either. A function that takes a \`WritableSignal<T>\` accepts only signals made with \`Mut\` or \`Shallow\`:
+
+\`\`\`ts
+const add = (signal: WritableSignal<number>) => { signal.value += 1; };
+
+add($(Mut(0))); // ✅
+// @ts-expect-error
+add($(0)); // ❌ read-only
 \`\`\`
 
 ## Exhaustive matching
@@ -3527,11 +3537,12 @@ Fia's types encode its rules, so its errors usually point at the fix. An agent s
 | Error | What it means | Fix |
 |---|---|---|
 | \`Cannot assign to 'x' because it is a read-only property\` | The state wasn't declared mutable | \`Mut(...)\`, or list the key: \`$(obj, "x")\` |
+| \`Property '[WRITABLE]' is missing in type 'Signal<…>'\` | A read-only signal was passed to code that writes it | Make it with \`$(Mut(value))\` where it's declared; for a derived value, take a \`Signal<T>\` instead |
 | A \`Match\` case is missing (\`property 'error' is missing\`) | The union gained a member, or a case was forgotten | Handle the case, or add \`_\` for open types |
 | A prop name or value is rejected | A typo, or a prop that element doesn't have | Use the element's real prop; check the [API reference](../../../docs/api.md) |
 | An ARIA prop or role is rejected | Invalid \`aria-*\` value, or a role missing a required name | Fix the markup |
 
-At runtime, a write to a read-only store throws an error that starts with \`[Fia]\` and says how to opt in. Writing a read-only signal throws \`Cannot update a read-only signal.\`; create it with \`$(Mut(value))\` instead.
+At runtime, a write to a read-only store throws an error that starts with \`[Fia]\` and says how to opt in. Writing a signal made with \`$(value)\` throws \`[Fia E001] Cannot write a read-only signal.\`; create it with \`$(Mut(value))\` instead.
 
 ## Testing
 
@@ -3746,6 +3757,18 @@ count.value = 1; // ❌ E001
 
 const writable = $(Mut(0));
 writable.value = 1; // ✅
+\`\`\`
+
+Passing a read-only signal to code that writes it is a compile error too: \`Property '[WRITABLE]' is missing in type 'Signal<number>' but required in type 'WritableSignal<number>'\`. \`[WRITABLE]\` exists only in the types, so don't add it: make the signal with \`Mut()\` where it's declared. If both types in the message are \`WritableSignal\`, the app has two copies of Fia: see [Packages made for Fia](installation.md#packages-made-for-fia).
+
+\`\`\`ts
+function Volume(props: { level: WritableSignal<number> }) {
+  return input({ type: "range", ariaLabel: "Volume", value: props.level, oninput: (e) => (props.level.value = e.currentTarget.valueAsNumber) });
+}
+
+// @ts-expect-error
+Volume({ level: $(3) }); // ❌ $(3) is read-only
+Volume({ level: $(Mut(3)) }); // ✅
 \`\`\`
 
 If the value follows other state, don't write it at all: derive it with \`$(() => …)\`.

@@ -965,6 +965,14 @@ export interface Signal<T> {
 }
 
 /**
+ * Tells the types of writable and read-only signals apart. TypeScript lets a
+ * `readonly value` stand in for a writable one, so without a key of its own a
+ * read-only signal would pass as a `WritableSignal` and throw at the first
+ * write. Only in the types: no signal has this key.
+ */
+declare const WRITABLE: unique symbol;
+
+/**
  * A writable reactive signal for primitives.
  *
  * Create with `$(Mut(initialValue))`, where the initial value is a primitive
@@ -982,6 +990,8 @@ export interface Signal<T> {
  * @template T - The type of the signal's value
  */
 export interface WritableSignal<T> extends Signal<T> {
+  /** Only in the types: what a read-only `Signal` lacks, so it can't be passed as a writable one. */
+  readonly [WRITABLE]: true;
   /** Call with a value to update the signal. */
   (newValue: Widen<T>): void;
   /** Get: returns readable type (mutable arrays, literal primitives). Set: accepts widened type. */
