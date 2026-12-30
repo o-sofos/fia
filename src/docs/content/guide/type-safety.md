@@ -111,12 +111,12 @@ a({ href: "/", role: "heading", textContent: "Home" }); // ❌ a link can't be a
 
 ## Classes, attributes and lookups {#dom}
 
-The props say how an element starts. From there you can change its classes and attributes as in the DOM, and the editor suggests the ones it was created with. Only the `id` stays, because labels, links and lookups refer to it:
+The props say how an element starts. From there you can change its classes and attributes as in the DOM. Only the `id` stays, because labels, links and lookups refer to it:
 
 ```ts
 declare const wide: boolean; // @hide
 main({ id: "page", class: ["main", wide && "wide"], ariaBusy: false }, (el) => {
-  el.classList.add("ready"); // any class; "main" and "wide" are suggested
+  el.classList.add("ready"); // any class
   el.classList.remove("wide");
   el.setAttribute("aria-busy", "true");
   el.title = "Loading";
@@ -144,6 +144,19 @@ for (let i = 0; i < 3; i++) {
 main({ class: "card old" }, (el) => {
   el.classList.add("new");
   el.classList.remove("old");
+  if (el.classList.contains("new")) el.title = "New"; // suggested: "card" and "new"
+});
+```
+
+Inside the quotes, the [VS Code extension](#fia-check-editor) suggests the classes the element has by then. It follows what your code did before: `classList`, `className` and `setAttribute("class", …)`, in branches and handlers too. So `contains()` and `remove()` offer the classes the element has or may have, and `add()` those it doesn't have now but has elsewhere in your code. Without the extension the editor suggests none, since no type can follow what ran before.
+
+A class name isn't empty and has no spaces. The browser throws at `add("")` and `add("card new")`, so neither compiles:
+
+```ts
+div({ class: "card" }, (el) => {
+  el.classList.add("new", "wide"); // ✅ each one by itself
+  // @ts-expect-error
+  el.classList.add("new wide"); // ❌ has a space
 });
 ```
 
@@ -164,7 +177,7 @@ Asking for a class that nothing in the project gives the element is a mistake th
 
 What can change is typed as the DOM has it: `getAttribute("title")` is `string | null`, also when a prop gave the title. An `id`, and what a signal decides, are as precise as what you wrote: with `ariaBusy: busy`, a signal of booleans, `getAttribute("aria-busy")` is `"true" | "false"`. What the browser or a person changes isn't, even with a signal: an input's `value`, a checkbox's `checked`, a `dialog`'s `open`, and an `href` or `src`, which reads back as a full address.
 
-Elements with different classes have different types. A list or a `let` that holds several kinds needs the plain one: `const tabs: HTMLElement[] = [...]`, whose `classList` has no suggestions.
+Elements with different ids or attributes have different types. A list or a `let` that holds several kinds needs the plain one: `const tabs: HTMLElement[] = [...]`.
 
 A form gives its controls as members, `el.email`, but the DOM's type for that is `any`, for every name. Fia leaves it out, so a misspelled member is an error. Look the control up instead: `query("input[name=email]", el)`.
 
@@ -864,6 +877,7 @@ The [Fia extension for VS Code](https://github.com/o-sofos/fia/tree/main/vscode-
 - **Quick fixes** write the change for you: pass the signal instead of its value, put an `li()` in a `ul()`, remove a listener with its component, move focus between tabs with the arrow keys. Where a fix needs your words, such as alt text, it puts the cursor on them, and the words it wrote are an error ([W249](../errors.md#w249)) until you replace them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement.
 - **When only you can decide**, such as what a drag does without a mouse (W247), there is no edit to offer. Every problem's quick fix menu can still copy an example of correct code. For an accessibility rule it can also add the [`// @fia-allow`](#names) comment.
 - **Related places**: an error about two pieces of code links to the other one, such as the `form()` around a button, or the value that may be `undefined`.
+- **Classes as you type**: a `classList` call suggests the classes the element has at that point, or for `add()` the ones it doesn't have ([how](#dom)).
 - **Hover an element** for its role, its accessible name and where the name comes from: `<button> · role button · name "Remove …", from its text`.
 - **Hover a handler** (`onclick`, the function passed to `button()`, or `addEventListener`) to see which elements it hears the event from, which control reaches it from the keyboard, and what stops the event on the way.
 
@@ -886,4 +900,4 @@ const problems = project ? await checkFile({ project, SyntaxKind, file: fileName
 await snapshot.dispose();
 ```
 
-Each problem has `line`, `column`, `endLine` and `endColumn` (1-based, the end just past the code), so an editor can underline exactly the code it is about. `related` lists the other code it is about. `fixes` lists the changes that settle it as `CheckFix` objects, each marked `"safe"` to apply as it is or `"needs-input"`; `applyEdits()` writes them into the file's text. `explain()` takes a position and returns what a hover shows.
+Each problem has `line`, `column`, `endLine` and `endColumn` (1-based, the end just past the code), so an editor can underline exactly the code it is about. `related` lists the other code it is about. `fixes` lists the changes that settle it as `CheckFix` objects, each marked `"safe"` to apply as it is or `"needs-input"`; `applyEdits()` writes them into the file's text. `explain()` takes a position and returns what a hover shows, and `classNamesAt()` the classes to suggest in a `classList` call.

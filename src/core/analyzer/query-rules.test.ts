@@ -367,6 +367,14 @@ div({ class: "card" }, (el) => { mark(el); if (el.classList.contains("marked")) 
 div({ class: "card" }, (el) => { if (el.classList.contains("late")) return; });
 `, `function mark(el: HTMLElement) { el.classList.replace("card", "marked"); }
 export const change = (el: HTMLElement) => { el.className = "very late"; };`) });
+    // It had the class when it was asked
+    await holds({ "app.ts": page(`
+div({ class: "card old" }, (el) => { if (el.classList.contains("old")) el.title = "Old"; el.classList.remove("old"); });
+div({ class: "first" }, (el) => { if (el.classList.contains("first")) el.title = "First"; el.className = "second"; });
+div({ class: "first big" }, (el) => { if (el.className.includes("first")) el.title = "First"; el.setAttribute("class", "third"); });
+div({ class: "left" }, (el) => { if (el.classList.contains("left")) el.classList.replace("left", "right"); });
+div({ class: "gone" }, (el) => { if (el.classList.contains("gone")) el.removeAttribute("class"); });
+`) });
     // One whose name isn't known may be any
     await holds({ "app.ts": page(`div({ class: "card" }, (el) => { if (el.classList.contains("open")) return; });`, `export const change = (el: HTMLElement) => { el.classList.add(text); };`) });
   });

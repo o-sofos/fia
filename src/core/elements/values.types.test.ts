@@ -6,17 +6,17 @@ import { describe, expect, test } from "bun:test";
 import { $, Mut, type Signal } from "../reactivity/reactivity";
 import { Each } from "../control/control";
 import { circle, g, svg, text as svgText } from "../svg/svg";
+import type { ClassList } from "./class-names";
 import { a, button, canvas, details, div, img, input, label, li, main, option, p, select, textarea, ul } from "./elements";
 
 type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
 const assertType = <T extends true>(_: T): void => {};
-/** The names `contains()` takes. */
+/** The names `contains()` takes, when a signal decides them. */
 type Names<E> = E extends { classList: { contains(token: infer N): boolean } } ? N : never;
-/** The names `add()` takes. */
+/** The names `add()` takes, when a signal decides them. */
 type Switchable<E> = E extends { classList: { add(...tokens: (infer N)[]): void } } ? N : never;
-
-/** Any name, with these suggested: what the classes no signal decides take. */
-type Free<Suggested extends string> = Suggested | (string & {});
+/** Whether an element's classes are free: `classList` takes any name. */
+type IsFree<E> = E extends { classList: infer C } ? Equal<C, ClassList> : false;
 
 const row = 3 as number;
 const wide = "from a server" as string;
@@ -38,9 +38,7 @@ describe("classes", () => {
       if (false) el.classList.add(5);
     });
     const el = div({ class: "card  big" });
-    // Its own names are suggested
-    assertType<Equal<Names<typeof el>, Free<"card" | "big">>>(true);
-    assertType<Equal<Switchable<typeof el>, Free<"card" | "big">>>(true);
+    assertType<IsFree<typeof el>>(true);
     assertType<Equal<typeof el.className, string>>(true);
     expect(el.className).toBe("card  big");
     expect(el.classList.contains("big")).toBe(true);
@@ -48,7 +46,7 @@ describe("classes", () => {
 
   test("a pattern is suggested, and in a signal it takes every name that fits it", () => {
     const el = li({ class: `item-${row}` });
-    assertType<Equal<Names<typeof el>, Free<`item-${number}`>>>(true);
+    assertType<IsFree<typeof el>>(true);
     expect(el.classList.contains("item-3")).toBe(true);
     expect(el.classList.contains("item-1")).toBe(false);
     expect(el.classList.contains(`item-${row}`)).toBe(true);
@@ -64,14 +62,13 @@ describe("classes", () => {
 
     const kind = "tip" as "note" | "tip";
     const callout = div({ class: `callout callout-${kind}` });
-    assertType<Equal<Names<typeof callout>, Free<"callout" | "callout-note" | "callout-tip">>>(true);
+    assertType<IsFree<typeof callout>>(true);
     expect(callout.classList.contains("callout-tip")).toBe(true);
   });
 
   test("an array suggests its names, patterns included", () => {
     const el = li({ class: ["item", `item-${row}`] });
-    assertType<Equal<Names<typeof el>, Free<"item" | `item-${number}`>>>(true);
-    assertType<Equal<Switchable<typeof el>, Free<"item" | `item-${number}`>>>(true);
+    assertType<IsFree<typeof el>>(true);
     el.classList.remove(`item-${row}`);
     el.classList.add("item-4");
     expect(el.className).toBe("item item-4");
@@ -82,7 +79,7 @@ describe("classes", () => {
   test("an array leaves out what isn't a string", () => {
     const done = false as boolean;
     const el = li({ class: ["item", done && "done", null, undefined, !done && "todo"] });
-    assertType<Equal<Names<typeof el>, Free<"item" | "done" | "todo">>>(true);
+    assertType<IsFree<typeof el>>(true);
     expect(el.className).toBe("item todo");
 
     const on = $(Mut(false));
@@ -95,9 +92,33 @@ describe("classes", () => {
     if (false) li({ class: ["item", 5] });
   });
 
-  test("an object suggests its names, and is the signal's when one decides a name", () => {
+  test("a class name isn't empty and has no spaces: the browser throws at one", () => {
+    const el = div({ class: "card" });
+    const both = "big wide" as const;
+    // Only the types are tested: happy-dom takes them
+    if (false) {
+      // @ts-expect-error - no class is empty
+      el.classList.add("");
+      // @ts-expect-error - two names in one text
+      el.classList.add("big wide");
+      // @ts-expect-error - the same, from a const
+      el.classList.remove("card", both);
+      // @ts-expect-error - no class is empty
+      el.classList.toggle("");
+      // @ts-expect-error - two names in one text
+      el.classList.replace("card", "big wide");
+      // @ts-expect-error - no element has a class with a space
+      el.classList.contains("card big");
+    }
+    el.classList.add(...["big", "wide"], `item-${row}`, wide.slice(0, 4));
+    expect(el.className).toBe("card big wide item-3 from");
+    // Asking for no name at all doesn't throw
+    expect(el.classList.contains("")).toBe(false);
+  });
+
+  test("an object takes any name, and is the signal's when one decides a name", () => {
     const el = div({ class: { card: true, open: false } });
-    assertType<Equal<Names<typeof el>, Free<"card" | "open">>>(true);
+    assertType<IsFree<typeof el>>(true);
     expect(el.classList.contains("open")).toBe(false);
     expect(el.classList.toggle("open")).toBe(true);
     expect(el.className).toBe("card open");
@@ -140,16 +161,16 @@ describe("classes", () => {
 
   test("className and classList are the same prop, and every call shape narrows", () => {
     const byName = div({ className: "zed" });
-    assertType<Equal<Names<typeof byName>, Free<"zed">>>(true);
+    assertType<IsFree<typeof byName>>(true);
     const byList = div({ classList: ["zed", "why"] });
-    assertType<Equal<Names<typeof byList>, Free<"zed" | "why">>>(true);
+    assertType<IsFree<typeof byList>>(true);
     expect(byList.className).toBe("zed why");
     const text = p("Hi", { class: "note" });
-    assertType<Equal<Names<typeof text>, Free<"note">>>(true);
+    assertType<IsFree<typeof text>>(true);
     const save = button("Save", { class: "primary" }, () => {});
-    assertType<Equal<Names<typeof save>, Free<"primary">>>(true);
+    assertType<IsFree<typeof save>>(true);
     const link = a("/x", "X", { class: "nav" });
-    assertType<Equal<Names<typeof link>, Free<"nav">>>(true);
+    assertType<IsFree<typeof link>>(true);
   });
 
   test("items of a list keep their pattern", () => {
@@ -157,7 +178,7 @@ describe("classes", () => {
     ul(() => {
       Each(() => [1, 2], (n) => {
         li({ class: `item-${n}` }, (el) => {
-          assertType<Equal<Names<typeof el>, Free<`item-${number}`>>>(true);
+          assertType<IsFree<typeof el>>(true);
           if (el.classList.contains("item-2")) seen.push(el.className);
         });
       });
@@ -252,7 +273,7 @@ describe("ids and computed text", () => {
     svg({ viewBox: "0 0 9 9", class: "chart" }, () => {
       const dot = circle({ id: `dot-${row}`, class: "dot big", r: 4, onclick: (e) => { const r: SVGCircleElement = e.currentTarget; void r; } });
       assertType<Equal<typeof dot.id, `dot-${number}`>>(true);
-      assertType<Equal<Names<typeof dot>, Free<"dot" | "big">>>(true);
+      assertType<IsFree<typeof dot>>(true);
       expect(dot.id).toBe("dot-3");
       expect(dot.classList.contains("big")).toBe(true);
       dot.classList.add("small");
@@ -260,7 +281,7 @@ describe("ids and computed text", () => {
       expect(dot.getAttribute("class")).toBe("dot small");
       const same: SVGCircleElement = dot;
       const label = svgText({ class: "label" }, "A");
-      assertType<Equal<Names<typeof label>, Free<"label">>>(true);
+      assertType<IsFree<typeof label>>(true);
       const group: SVGGElement = g({ id: "all" }, () => {});
       const plain: SVGCircleElement = circle();
       expect([same.tagName, group.id, plain.id]).toEqual(["circle", "all", ""]);

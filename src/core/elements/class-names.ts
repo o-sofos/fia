@@ -1,11 +1,12 @@
 /**
- * The classes an element was created with, as types: which names its
- * `classList` suggests, and whether code may change them. Zero runtime.
+ * The classes an element was created with, as types: whether code may change
+ * them, and which names a signal can give. Zero runtime.
  *
  * - A string, an array and an object are where the element starts: it is
- *   written once, and `classList` and `className` work as in the DOM. The
- *   names it was created with are suggested. `fia-analyzer` reports asking for
- *   one that nothing in the project gives it (W123), which no type can know.
+ *   written once, and `classList` and `className` work as in the DOM. Which
+ *   classes it has later depends on what ran, which no type can know:
+ *   `fia-analyzer` follows it, reports asking for one that nothing in the
+ *   project gives it (W123), and tells the editor which to suggest.
  * - What a signal decides is the signal's: the next change would overwrite
  *   what `classList.add()` did, so that is an error, and only the names the
  *   signal can give can be asked for.
@@ -41,16 +42,8 @@ type BySignal<V> = true extends (
   : false
 ) ? true : false;
 
-/** What the names to add and remove are when a signal decides them: text that says what to do instead. */
-type SignalsOwn = `a signal decides these classes: change the signal${string}`;
-
-/** Any name, with `Names` suggested. */
-type Suggest<Names extends string> = Names | (string & {});
-
-/** The `classList` for a `class` value whose names are known. */
-type ClassListOf<V> = BySignal<V> extends true
-  ? ClassList<NamesOf<V>, SignalsOwn>
-  : ClassList<Suggest<NamesOf<V>>, Suggest<NamesOf<V>>>;
+/** The `classList` for a `class` value. */
+type ClassListOf<V> = BySignal<V> extends true ? SignalClassList<NamesOf<V>> : ClassList;
 
 /** What `className` reads. */
 type TextOf<V> =
@@ -59,12 +52,20 @@ type TextOf<V> =
   : V extends null | undefined ? ""
   : string;
 
+/** What to pass instead of `add("")` or `add("a b")`, which throw in the browser. A pattern, so that editors don't suggest it as a class. */
+type OneName = `a class name isn't empty and has no spaces: pass each one by itself${string}`;
+
+/** One class name. */
+type OneClass<N extends string> = N extends "" | `${string} ${string}` ? OneName : N;
+
+/** The methods the interfaces below replace. */
+type ClassMethods = "contains" | "add" | "remove" | "toggle" | "replace";
+
 /**
- * An element's `classList`, for the classes it was created with.
- *
- * `Names` are the ones to ask for, and `Switchable` the ones to add and remove
- * by hand: any, with the element's own suggested. When a signal decides the
- * classes, `Names` are only those it can give, and there are none to switch.
+ * The `classList` of an element whose classes code may change: it takes any
+ * class name. Which ones the element has by then no type can follow, so none
+ * are suggested here: the VS Code extension works them out (`classNamesAt()`
+ * of `fia/analyzer`).
  *
  * @example
  * ```ts
@@ -74,18 +75,34 @@ type TextOf<V> =
  * });
  * ```
  */
-export interface ClassList<Names extends string, Switchable extends string>
-  extends Omit<DOMTokenList, "contains" | "add" | "remove" | "toggle" | "replace"> {
+export interface ClassList extends Omit<DOMTokenList, ClassMethods> {
   /** Whether the element has a class now. */
+  contains<const N extends string>(token: N extends "" ? string : OneClass<N>): boolean;
+  /** Add classes, each by itself: `add("card", "open")`. One that is there already stays. */
+  add<const N extends string>(...tokens: OneClass<N>[]): void;
+  /** Remove classes, each by itself. One that isn't there is no mistake. */
+  remove<const N extends string>(...tokens: OneClass<N>[]): void;
+  /** Add a class that isn't there, or remove it if it is. Gives whether it is there now. */
+  toggle<const N extends string>(token: OneClass<N>, force?: boolean): boolean;
+  /** Put one class in the place of another. Gives whether the first was there. */
+  replace<const N extends string, const M extends string>(token: OneClass<N>, newToken: OneClass<M>): boolean;
+}
+
+/** What the names to add and remove are when a signal decides them: text that says what to do instead. */
+type SignalsOwn = `a signal decides these classes: change the signal${string}`;
+
+/** The `classList` of an element whose classes a signal decides: `Names` are the ones it can give. */
+export interface SignalClassList<Names extends string> extends Omit<DOMTokenList, ClassMethods> {
+  /** Whether the element has a class now. Only the ones the signal can give can be asked for. */
   contains(token: Names): boolean;
-  /** Add classes. When a signal decides the element's classes, change the signal instead. */
-  add(...tokens: Switchable[]): void;
-  /** Remove classes. When a signal decides the element's classes, change the signal instead. */
-  remove(...tokens: Switchable[]): void;
-  /** Add a class that isn't there, or remove it if it is. When a signal decides the element's classes, change the signal instead. */
-  toggle(token: Switchable, force?: boolean): boolean;
-  /** Put one class in the place of another. When a signal decides the element's classes, change the signal instead. */
-  replace(token: Switchable, newToken: Switchable): boolean;
+  /** Change the signal instead: it writes over what is added by hand. */
+  add(...tokens: SignalsOwn[]): void;
+  /** Change the signal instead: it writes over what is removed by hand. */
+  remove(...tokens: SignalsOwn[]): void;
+  /** Change the signal instead: it writes over what is changed by hand. */
+  toggle(token: SignalsOwn, force?: boolean): boolean;
+  /** Change the signal instead: it writes over what is changed by hand. */
+  replace(token: SignalsOwn, newToken: SignalsOwn): boolean;
 }
 
 /** What the props say about classes, under any of their names; `never` when they say nothing. */
@@ -112,15 +129,15 @@ type FixedText<V> =
  */
 export type WithClasses<El, P> = [ClassValue<P>] extends [never]
   ? El
-  : string extends NamesOf<ClassValue<P>>
-    ? El
-    : BySignal<ClassValue<P>> extends true
-      ? Omit<El, "classList" | "className"> & { readonly className: TextOf<ClassValue<P>>; readonly classList: ClassListOf<ClassValue<P>> }
-      : Omit<El, "classList"> & { readonly classList: ClassListOf<ClassValue<P>> };
+  : BySignal<ClassValue<P>> extends true
+    ? string extends NamesOf<ClassValue<P>>
+      ? El
+      : Omit<El, "classList" | "className"> & { readonly className: TextOf<ClassValue<P>>; readonly classList: ClassListOf<ClassValue<P>> }
+    : Omit<El, "classList"> & { readonly classList: ClassListOf<ClassValue<P>> };
 
 /** The same for an SVG element, whose `className` is an animated string that keeps its DOM type. */
 export type SVGWithClasses<El, P> = [ClassValue<P>] extends [never]
   ? El
-  : string extends NamesOf<ClassValue<P>>
+  : [BySignal<ClassValue<P>>, string] extends [true, NamesOf<ClassValue<P>>]
     ? El
     : Omit<El, "classList"> & { readonly classList: ClassListOf<ClassValue<P>> };

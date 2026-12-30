@@ -4,7 +4,7 @@
  * editor's unsaved text, so nothing is re-parsed or re-typed here. No VS Code
  * API in this file: the tests run it against a real language server.
  */
-import { CheckCache, checkFile, explain, type CheckHover, type CheckProblem, type TsSyntaxKind } from "../../src/core/analyzer/analyzer";
+import { CheckCache, checkFile, classNamesAt, explain, type CheckClassNames, type CheckHover, type CheckProblem, type TsSyntaxKind } from "../../src/core/analyzer/analyzer";
 import type { LspApi, LspProject, LspSnapshot, LspSnapshotChanges } from "./ts7";
 
 /** The result of checking one file. */
@@ -38,6 +38,8 @@ export interface FiaSession {
   checkFile(file: string, options?: FileCheckOptions): Promise<FileCheck>;
   /** What to show on hover at a 0-based position, unless the language server's text isn't `expect`. */
   explain(file: string, line: number, character: number, expect: string): Promise<CheckHover | undefined>;
+  /** The classes to suggest at a 0-based position in a `classList` call. `behind`: the language server's text isn't `expect` yet. */
+  classNames(file: string, line: number, character: number, expect: string): Promise<CheckClassNames | "behind" | undefined>;
   /** Check every file of every project the language server has open that uses Fia, by file. */
   checkOpenProjects(optionsFor?: (file: string) => Promise<SessionCheckOptions>): Promise<Map<string, readonly CheckProblem[]>>;
   /** The editor closed the file: the session no longer keeps it open. */
@@ -118,6 +120,15 @@ export function createSession(api: LspApi, SyntaxKind: TsSyntaxKind, readFile?: 
     return roots.length > 0 && !roots.some((root) => file.startsWith(root));
   };
 
+  /** Ask something about an app file as the editor has it. */
+  const ask = <T>(file: string, expect: string, run: (project: LspProject) => Promise<T>): Promise<T | "behind" | undefined> => inTurn(async () => {
+    const snapshot = await takeSnapshot({ openFiles: [file] });
+    opened.add(file);
+    const project = await snapshot.getDefaultProjectForFile(file);
+    if (project === undefined || !(await isAppFile(project, file))) return undefined;
+    return (await project.program.getSourceFile(file))?.text === expect ? run(project) : "behind";
+  });
+
   return {
     checkFile: (file, options) => inTurn<FileCheck>(async () => {
       // Opening the file is what brings the editor's latest changes into the snapshot
@@ -130,14 +141,12 @@ export function createSession(api: LspApi, SyntaxKind: TsSyntaxKind, readFile?: 
       if (options?.expect !== undefined && options.expect !== source.text) return { kind: "behind" };
       return { kind: "checked", text: source.text, problems: await check(project, file, options) };
     }),
-    explain: (file, line, character, expect) => inTurn(async () => {
-      const snapshot = await takeSnapshot({ openFiles: [file] });
-      opened.add(file);
-      const project = await snapshot.getDefaultProjectForFile(file);
-      if (project === undefined || !(await isAppFile(project, file))) return undefined;
-      if ((await project.program.getSourceFile(file))?.text !== expect) return undefined;
-      return explain({ project, SyntaxKind, file, cache: cacheOf(project), ...reads, line: line + 1, column: character + 1 });
-    }),
+    explain: async (file, line, character, expect) => {
+      const said = await ask(file, expect, (project) => explain({ project, SyntaxKind, file, cache: cacheOf(project), ...reads, line: line + 1, column: character + 1 }));
+      return said === "behind" ? undefined : said;
+    },
+    classNames: (file, line, character, expect) =>
+      ask(file, expect, (project) => classNamesAt({ project, SyntaxKind, file, cache: cacheOf(project), ...reads, line: line + 1, column: character + 1 })),
     checkOpenProjects: (optionsFor) => inTurn(async () => {
       const byFile = new Map<string, readonly CheckProblem[]>();
       const snapshot = await takeSnapshot({ openFiles: [...opened] });

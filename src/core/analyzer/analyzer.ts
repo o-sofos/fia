@@ -47,6 +47,7 @@ import { writeSummary } from "./summary";
 import { FIA_FILE, TypeFacts, defaultInclude, foreignRef, readTreeFile, targetOf, type ReadFile } from "./tree-file";
 import { TreeRules, type PlacedFinding } from "./tree-rules";
 import { Lookups } from "./query-rules";
+import { suggestClasses } from "./class-names-at";
 import { classTests } from "./class-rules";
 
 export { CheckCache } from "./cache";
@@ -901,6 +902,89 @@ export interface CheckHover {
  * ```
  */
 export async function explain(options: CheckFileOptions & { readonly line: number; readonly column: number }): Promise<CheckHover | undefined> {
+  const at = await openAt(options);
+  if (at === undefined) return undefined;
+  const { tree, offset, interpreter } = at;
+  const said = explainAt(tree, offset, new TreeRules(interpreter), interpreter, options.SyntaxKind);
+  if (said === undefined) return undefined;
+  const { text: _, ...range } = editAt(tree.file, said.node.getStart(tree.file), said.node.end, "");
+  return { ...range, lines: said.lines };
+}
+
+/** A class to suggest in a `classList` call; see {@link classNamesAt}. */
+export interface CheckClassName {
+  /** The class. */
+  readonly name: string;
+  /** Whether the element has it when the code gets there: every time, some of the time, or not. */
+  readonly has: "yes" | "maybe" | "no";
+}
+
+/** What {@link classNamesAt} suggests, and the text it replaces: what is between the quotes. */
+export interface CheckClassNames {
+  /** 1-based line of the text. */
+  readonly line: number;
+  /** 1-based column where it starts. */
+  readonly column: number;
+  /** 1-based line where it ends. */
+  readonly endLine: number;
+  /** 1-based column just past its end. */
+  readonly endColumn: number;
+  /** The classes, by name. */
+  readonly names: readonly CheckClassName[];
+}
+
+/**
+ * The classes that make sense in the string at a position, when it is given to
+ * a `classList` method: for `remove()` and `contains()` the ones the element
+ * has by then, for `add()` the ones it was seen to have at another time and
+ * doesn't have then. It follows what the code does before the call: `add()`,
+ * `remove()`, `toggle()`, `replace()`, `className` and the `class` attribute.
+ * This is what an editor suggests as you type.
+ *
+ * @param options - As for {@link checkFile}, with the 1-based `line` and `column` in the string
+ * @returns The classes, or undefined when the position is in no such string, or nothing is known about the element
+ *
+ * @example
+ * ```ts
+ * import { API } from "typescript/unstable/async";
+ * import { SyntaxKind } from "typescript/unstable/ast";
+ * import { classNamesAt } from "fia/analyzer";
+ *
+ * const api = new API({ cwd: "." });
+ * const snapshot = await api.updateSnapshot({ openProject: "tsconfig.json" });
+ * const project = snapshot.getProjects()[0]!;
+ * // main({ class: "old ninja" }, (el) => {
+ * //   el.classList.add("bro");
+ * //   el.classList.remove("ninja");
+ * //   el.classList.contains("");   <- line 4, column 25
+ * const found = await classNamesAt({ project, SyntaxKind, file: "/project/src/app.ts", line: 4, column: 25 });
+ * console.log(found?.names.map((c) => c.name)); // ["bro", "old"]
+ * await snapshot.dispose();
+ * await api.close();
+ * ```
+ *
+ * @example On a language server, for the completions of an editor
+ * ```ts
+ * import { CheckCache, classNamesAt, type CheckFileOptions } from "fia/analyzer";
+ *
+ * const cache = new CheckCache();
+ * async function complete(at: Pick<CheckFileOptions, "project" | "SyntaxKind" | "file">, line: number, column: number) {
+ *   const found = await classNamesAt({ ...at, cache, line, column });
+ *   return found?.names.map(({ name, has }) => ({ label: name, detail: has === "maybe" ? "may be there" : "" })) ?? [];
+ * }
+ * ```
+ */
+export async function classNamesAt(options: CheckFileOptions & { readonly line: number; readonly column: number }): Promise<CheckClassNames | undefined> {
+  const at = await openAt(options);
+  if (at === undefined) return undefined;
+  const found = suggestClasses(at.tree, at.offset, new TreeRules(at.interpreter), at.interpreter, options.SyntaxKind);
+  if (found === undefined) return undefined;
+  const { text: _, ...range } = editAt(at.tree.file, found.from, found.to, "");
+  return { ...range, names: [...found.names].map(([name, has]) => ({ name, has })) };
+}
+
+/** Read the project a position is in, to run its code. */
+async function openAt(options: CheckFileOptions & { readonly line: number; readonly column: number }): Promise<{ readonly tree: TreeFile; readonly offset: number; readonly interpreter: Interpreter } | undefined> {
   const { project, SyntaxKind: K } = options;
   const { files, styles } = await readProject(project, K, reads(options), options.cache !== undefined ? { cache: options.cache, file: undefined } : undefined);
   const tree = [...files.values()].find((f) => f.file.fileName === options.file);
@@ -908,11 +992,7 @@ export async function explain(options: CheckFileOptions & { readonly line: numbe
   const lines = tree.source.split("\n");
   if (options.line > lines.length) return undefined;
   const offset = lines.slice(0, options.line - 1).reduce((sum, l) => sum + l.length + 1, 0) + options.column - 1;
-  const interpreter = new Interpreter(K, files, styles);
-  const said = explainAt(tree, offset, new TreeRules(interpreter), interpreter, K);
-  if (said === undefined) return undefined;
-  const { text: _, ...range } = editAt(tree.file, said.node.getStart(tree.file), said.node.end, "");
-  return { ...range, lines: said.lines };
+  return { tree, offset, interpreter: new Interpreter(K, files, styles) };
 }
 
 /**

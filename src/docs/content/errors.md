@@ -883,7 +883,7 @@ div({ class: "main domain" }, (el) => {
 });
 ```
 
-`classList.contains()` asks for a whole class, and the editor suggests the ones the element was created with:
+`classList.contains()` asks for a whole class, and the [VS Code extension](guide/type-safety.md#fia-check-editor) suggests the ones the element has by then:
 
 ```ts
 div({ class: "main domain" }, (el) => {
