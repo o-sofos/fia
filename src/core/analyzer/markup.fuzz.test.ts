@@ -58,13 +58,14 @@ class Writer {
       [1, () => '`<ul>${NAMES.map((name) => Row(name, n)).join("")}</ul>`'],
     ])();
   }
-  private statement(depth: number, into: readonly string[]): string {
+  /** `leave` is how code here can stop early: with `continue` and `break` only in a loop of its own function. */
+  private statement(depth: number, into: readonly string[], leave: readonly string[] = ["return"]): string {
     const { r } = this;
     const box = r.pick(into);
     const make = (): string => {
       const name = `e${this.id++}`;
       const tag = r.pick([...LEAF, ...BOX]);
-      const fill = r.pick([`${name}.textContent = ${this.str()};`, `${name}.append(${this.str()});`, `${name}.innerHTML = ${this.markup()};`, "", ...(depth < 3 ? [Array.from({ length: 2 }, () => this.statement(depth + 1, [name])).join("\n")] : [])]);
+      const fill = r.pick([`${name}.textContent = ${this.str()};`, `${name}.append(${this.str()});`, `${name}.innerHTML = ${this.markup()};`, "", ...(depth < 3 ? [Array.from({ length: 2 }, () => this.statement(depth + 1, [name], leave)).join("\n")] : [])]);
       const set = r.pick(["", `${name}.title = ${this.str()};`, `${name}.setAttribute("title", ${this.str()});`, `if (${this.cond()}) ${name}.title = ${this.str()};`, `${name}.title = "z"; ${name}.removeAttribute("title");`]);
       const put = r.pick([`${box}.append(${name});`, `${box}.appendChild(${name});`, `${box}.prepend(${name});`, `${box}.append(${this.str()}, ${name});`, `if (${this.cond()}) ${box}.append(${name});`, ""]);
       return `const ${name} = document.createElement("${tag}");\n${r.bool() ? `${set}\n${fill}\n${put}` : `${put}\n${fill}\n${set}`}`;
@@ -76,12 +77,20 @@ class Writer {
       [1, () => (r.bool() ? `${box}.insertAdjacentHTML("beforeend", ${this.markup()});` : `${box}.insertAdjacentHTML("afterbegin", \`<b title="${"${n}"}">\${text}</b>\`);`)], // one node: happy-dom turns the order of several around,
       [1, () => `${box}.textContent = ${r.pick(['""', this.str()])};`],
       [1, () => `${box}.replaceChildren();`],
-      [1, () => `if (${this.cond()}) return;`],
+      [1, () => `if (${this.cond()}) ${r.pick(leave)};`],
       [2, () => `${box}.append(span(${this.str()}));`],
-      [1, () => (depth > 2 ? make() : `if (${this.cond()}) ${block(this.statement(depth + 1, into))}${r.bool() ? ` else ${block(this.statement(depth + 1, into))}` : ""}`)],
-      [1, () => (depth > 2 ? make() : `for (const name of NAMES) ${block(this.statement(depth + 1, into))}`)],
-      [1, () => (depth > 2 ? make() : `NAMES.forEach((name) => ${block(this.statement(depth + 1, into))});`)],
+      [1, () => (depth > 2 ? make() : `if (${this.cond()}) ${block(this.statement(depth + 1, into, leave))}${r.bool() ? ` else ${block(this.statement(depth + 1, into, leave))}` : ""}`)],
+      [1, () => (depth > 2 ? make() : `for (const name of NAMES) ${this.body(depth + 1, into, ["return", "continue", "break"])}`)],
+      [1, () => (depth > 2 ? make() : `NAMES.forEach((name) => ${this.body(depth + 1, into, ["return"])});`)],
+      [1, () => { if (depth > 2) return make(); const name = `f${this.id++}`; return `const ${name} = (): void => ${this.body(depth + 1, into, ["return"])};\n${name}();`; }],
     ])();
+  }
+  /** The body of a loop or a function: a statement, and at times a change to an element from outside it, which some runs stop before. */
+  private body(depth: number, into: readonly string[], leave: readonly string[]): string {
+    const { r } = this;
+    const outer = r.pick(into);
+    const set = r.pick([`${outer}.title = ${this.str()};`, `${outer}.setAttribute("title", ${this.str()});`, `${outer}.removeAttribute("title");`]);
+    return `{\n${this.statement(depth, into, leave)}\n${r.bool() ? `if (${this.cond()}) ${r.pick(leave)};\n${set}\n` : ""}}`;
   }
   write(): string {
     const body = Array.from({ length: 2 + this.r.int(4) }, () => this.statement(0, ["box"])).join("\n");

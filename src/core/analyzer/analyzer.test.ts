@@ -3170,6 +3170,25 @@ export function Mistakes(name: string) {
   cleared.textContent = "Save";
   cleared.textContent = "";
   div().append(cleared);
+  // What stops early leaves an element from outside it without a name
+  const helped = document.createElement("button"); // W203
+  const nameIt = (): void => { if (!flag) return; helped.textContent = name; };
+  nameIt();
+  div().append(helped);
+  const bar = document.createElement("div");
+  names.forEach((n) => {
+    const b = document.createElement("button"); // W203
+    bar.append(b);
+    if (!flag) return;
+    b.textContent = n;
+  });
+  div().append(bar);
+  const cased = document.createElement("button"); // W203
+  switch (name) {
+    case "a": if (!flag) break; cased.textContent = "Open"; break;
+    default: cased.textContent = "Close";
+  }
+  div().append(cased);
 }
 /** Each way sets the name, so it is always there. */
 export function Branches(name: string | undefined) {
