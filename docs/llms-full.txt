@@ -103,6 +103,17 @@ yarn dlx jsr add @fia/core
 
 Run the same command again to update to the latest version.
 
+### Packages made for Fia
+
+A package such as [`@fia/ui`](https://o-sofos.github.io/fia-ui/) must use the same copy of Fia as your app. Bun and npm install a second copy for it by default, and then its components land in the wrong place and don't see your app's state. Tell them to share one, then install again:
+
+```toml
+[install]
+linker = "isolated"
+```
+
+With npm, put `install-strategy=linked` in `.npmrc`. pnpm shares one copy already. Apps made with `create-fia` 0.20.1 or later have the setting.
+
 ## Import as `fia`
 
 The examples in these docs import from `"fia"`. Either write `"@fia/core"` instead, or install the package under the name `fia`:

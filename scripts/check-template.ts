@@ -48,6 +48,8 @@ try {
   for (const f of [".gitignore", ".npmrc", "AGENTS.md", "src/App.ts", "src/App.test.ts", "src/css.d.ts", "fia-analyzer.json", "scripts/fia-analyzer.ts", "scripts/fia.ts"]) {
     if (!existsSync(join(app, f))) problems.push(`the scaffolded app has no ${f}`);
   }
+  // Without it, a package made for Fia gets a second copy of @fia/core, and its components don't see the app's state
+  if (!/^\[install\]\n(?:#.*\n)*linker = "isolated"$/m.test(readFileSync(join(app, "bunfig.toml"), "utf8"))) problems.push('the scaffolded app\'s bunfig.toml has no [install] linker = "isolated"');
   // The page is generated from src/main.ts (fia/build), not written by hand
   if (existsSync(join(app, "index.html"))) problems.push("the scaffolded app has an index.html: src/main.ts describes the page");
   const leftovers = (dir: string): string[] =>
