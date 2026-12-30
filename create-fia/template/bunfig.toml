@@ -1,3 +1,9 @@
 [test]
 # A DOM for tests, reset before each one; see test/setup.ts.
 preload = ["./test/setup.ts"]
+
+[install]
+# One copy of Fia, shared by the app and the packages made for it, such as
+# @fia/ui. Without this, Bun installs a second copy for them, and their
+# components don't see the app's state.
+linker = "isolated"
