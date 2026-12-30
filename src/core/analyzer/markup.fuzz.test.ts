@@ -85,16 +85,20 @@ class Writer {
       [1, () => { if (depth > 2) return make(); const name = `f${this.id++}`; return `const ${name} = (): void => ${this.body(depth + 1, into, ["return"])};\n${name}();`; }],
     ])();
   }
-  /** The body of a loop or a function: a statement, and at times a change to an element from outside it, which some runs stop before. */
+  /** The body of a loop or a function: a statement or two, and at times a change to an element from outside it, which some runs stop before. */
   private body(depth: number, into: readonly string[], leave: readonly string[]): string {
     const { r } = this;
     const outer = r.pick(into);
     const set = r.pick([`${outer}.title = ${this.str()};`, `${outer}.setAttribute("title", ${this.str()});`, `${outer}.removeAttribute("title");`]);
-    return `{\n${this.statement(depth, into, leave)}\n${r.bool() ? `if (${this.cond()}) ${r.pick(leave)};\n${set}\n` : ""}}`;
+    return `{\n${Array.from({ length: 1 + r.int(2) }, () => this.statement(depth, into, leave)).join("\n")}\n${r.bool() ? `if (${this.cond()}) ${r.pick(leave)};\n${set}\n` : ""}}`;
   }
   write(): string {
-    const body = Array.from({ length: 2 + this.r.int(4) }, () => this.statement(0, ["box"])).join("\n");
-    return `import { div, span } from "${resolve(import.meta.dir, "../mod.ts")}";
+    return program(Array.from({ length: 2 + this.r.int(4) }, () => this.statement(0, ["box"])).join("\n"));
+  }
+}
+
+function program(body: string): string {
+  return `import { div, span } from "${resolve(import.meta.dir, "../mod.ts")}";
 const NAMES: readonly string[] = ["Ada", "Grace"];
 const Row = (label: string, at: number): string => \`<li title="r\${at}">\${label}</li>\`;
 export function C0({ text, n, flag }: { text: string; n: number; flag: boolean }): void {
@@ -103,8 +107,14 @@ ${body}
 }
 export const used = [span, Row, NAMES];
 `;
-  }
 }
+
+/** Loops that add to one element in more than one place: the page has `a b a b`, not `a a b b`. */
+const IN_TURN: Readonly<Record<string, string>> = {
+  "one branch empties it first": 'box.append(document.createElement("p"));\nfor (const name of NAMES) {\nif (flag) box.innerHTML = "<b>x</b>"; else box.append(document.createElement("em"));\nbox.append(document.createElement("a"));\n}',
+  "one branch adds at the start": 'for (const name of NAMES) {\nif (flag) box.prepend(document.createElement("em")); else box.innerHTML = "<b>x</b>";\nbox.prepend(document.createElement("a"));\n}',
+  "it had a text before the loop": 'box.textContent = "x";\nNAMES.forEach((name) => {\nif (flag) box.append(document.createElement("em"));\nbox.append(document.createElement("a"));\n});',
+};
 
 const admits = (v: Value | undefined, actual: string | null): boolean => (v === undefined ? actual === null : alternatives(v).some((a) => {
   switch (a.k) {
@@ -157,6 +167,7 @@ describe("elements made without Fia (property)", () => {
     dir = mkdtempSync(join(tmpdir(), "fia-made-"));
     const programs: string[] = [];
     checkProperty(NAME, { runs: RUNS, generate, check: (p) => { programs.push(p); } });
+    programs.push(...Object.values(IN_TURN).map(program));
     writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({
       compilerOptions: { strict: true, target: "ES2024", module: "ESNext", moduleResolution: "bundler", lib: ["ES2024", "DOM", "DOM.Iterable"], types: [], noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true },
       include: ["*.ts"],
@@ -179,24 +190,23 @@ describe("elements made without Fia (property)", () => {
   }, 120_000);
   afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 
-  test(NAME, () => {
-    checkProperty(NAME, {
-      runs: RUNS, generate, show: (p) => p,
-      check: (p) => {
-        const tree = trees.get(p)!;
-        const js = new Bun.Transpiler({ loader: "ts" }).transformSync(p.replace(/^import .*$/m, "").replace(/^export const used.*$/m, "").replace(/^export /gm, ""));
-        // Fia's span() lands in the box around it, as it does in a component
-        const C0 = new Function("div", "span", `${js}\nreturn C0;`)(div, (text: string) => { const el = document.createElement("span"); el.textContent = text; return el; }) as (input: object) => void;
-        for (const flag of [true, false]) for (const n of [1, 2]) for (const text of ["t", "u"]) {
-          const ui = render(() => C0({ text, n, flag }));
-          const els = [...ui.container.children];
-          if (!reach(tree, els, new Set([0])).has(els.length)) throw new Error(`with flag=${flag} n=${n} text=${text} it renders\n${ui.html()}\nbut the tree is\n${show(tree)}`);
-          ui.dispose();
-        }
-        if (vague(tree)) throw new Error(`the tree leaves something open:\n${show(tree)}`);
-      },
-    });
-  }, 120_000);
+  const check = (p: string): void => {
+    const tree = trees.get(p)!;
+    const js = new Bun.Transpiler({ loader: "ts" }).transformSync(p.replace(/^import .*$/m, "").replace(/^export const used.*$/m, "").replace(/^export /gm, ""));
+    // Fia's span() lands in the box around it, as it does in a component
+    const C0 = new Function("div", "span", `${js}\nreturn C0;`)(div, (text: string) => { const el = document.createElement("span"); el.textContent = text; return el; }) as (input: object) => void;
+    for (const flag of [true, false]) for (const n of [1, 2]) for (const text of ["t", "u"]) {
+      const ui = render(() => C0({ text, n, flag }));
+      const els = [...ui.container.children];
+      if (!reach(tree, els, new Set([0])).has(els.length)) throw new Error(`with flag=${flag} n=${n} text=${text} it renders\n${ui.html()}\nbut the tree is\n${show(tree)}`);
+      ui.dispose();
+    }
+    if (vague(tree)) throw new Error(`the tree leaves something open:\n${show(tree)}`);
+  };
+
+  test(NAME, () => { checkProperty(NAME, { runs: RUNS, generate, show: (p) => p, check }); }, 120_000);
+
+  for (const [name, body] of Object.entries(IN_TURN)) test(`what a loop adds in turn keeps its order: ${name}`, () => { check(program(body)); });
 
   test("property: markup is read as the DOM reads it", () => {
     const written = (nodes: readonly MarkupNode[]): string => nodes.map((n) => (n.kind === "text" ? n.text : `<${n.tag.slice(5)}${n.attrs.map((a) => ` ${a.name}=[${a.value ?? ""}]`).join("")}>${written(n.children)}</>`)).join("");
