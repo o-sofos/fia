@@ -31,13 +31,13 @@ function countSource(): string {
 function Hero() {
   section({ class: "band hero" }, () => {
     h1(() => {
-      span("Near vanilla speed. ");
+      span("Almost vanilla. ");
       span("Safe for agents.");
     });
     p({
       class: "lead",
       textContent:
-        "Fia is a reactive UI library in plain TypeScript. A write updates only the text or attribute that reads it, and whole kinds of mistakes are caught before the code runs.",
+        "No dependencies, no compiler, no JSX, no virtual DOM. Just TypeScript.",
     });
     div({ class: "hero-actions" }, () => {
       a({ class: "btn primary", href: "#/tutorial/1-first-app", textContent: "Start the tutorial" });
