@@ -791,7 +791,7 @@ interface Course { readonly repeat: boolean; readonly branch: boolean; readonly 
 /** What code can change about an element it made. */
 interface Look { readonly children: readonly RenderNode[]; readonly text: PropValue | undefined; readonly attrs: ReadonlyMap<string, PropValue> }
 /** What one branch left behind. */
-interface BranchEnd { looks: ReadonlyMap<Growing, Look>; taken: ReadonlySet<RenderElement>; /** What it returned, when it ended the function. */ returned: readonly Value[] | undefined }
+interface BranchEnd { looks: ReadonlyMap<Growing, Look>; taken: ReadonlySet<RenderElement>; /** What it returned, when it ended the function. */ returned: readonly Value[] | undefined; /** When it ended the function or the round of a loop: elements made before this outlive it. */ since: number }
 /** Code of which one branch runs: each starts with the elements as they were before. */
 interface Fork {
   readonly at: number;
@@ -872,6 +872,8 @@ export class Interpreter {
   private readonly unread = new WeakSet<RenderNode>();
   /** Counts the elements made and the forks begun, to tell which came first. */
   private clock = 0;
+  /** When the function that runs, the round of its loop, and the innermost loop or `switch` began. */
+  private began = { fn: 0, loop: 0, cut: 0 };
   /** The elements made without Fia that nothing has put on the page yet. */
   private readonly loose = new Set<RenderElement>();
   /** Whether an `onMount` callback is running. */
@@ -1220,12 +1222,20 @@ export class Interpreter {
     this.forks.push(fork);
     const result = this.maybe(body, false, true);
     this.forks.pop();
-    const end: BranchEnd = { looks: new Map([...fork.before.keys()].map((el) => [el, this.look(el)])), taken: fork.taken, returned: undefined };
+    const end: BranchEnd = { looks: new Map([...fork.before.keys()].map((el) => [el, this.look(el)])), taken: fork.taken, returned: undefined, since: 0 };
     if (after !== undefined) fork.ends[after] = end;
     else fork.ends.push(end);
     for (const [el, look] of fork.before) this.restore(el, look);
     for (const el of fork.taken) this.loose.add(el);
     return result;
+  }
+
+  /** Note that the last branch, or the one numbered `at`, left early, in the ways it did. */
+  private leaves(fork: Fork, done: Completion, at = fork.ends.length - 1): void {
+    const { fn, loop, cut } = this.began;
+    const end = fork.ends[at]!;
+    end.returned = done.returns;
+    end.since = Math.max(fn, ...[...done.ways].map((w) => (w === "break" || w === "label" ? cut : w === "continue" ? loop : fn)));
   }
 
   /** Put together what the branches of a fork did. */
@@ -1242,9 +1252,16 @@ export class Interpreter {
         }
         return true;
       };
+      /** Whether an element that is nowhere yet is still there after a branch left early: it, or what it is in, was made before what the branch left. */
+      const outlives = (end: BranchEnd): boolean => {
+        for (let at: RenderElement | undefined = el, deep = 0; at !== undefined && deep < 100; at = this.holder.get(at), deep++) {
+          if (this.loose.has(at)) return (this.born.get(at)?.at ?? 0) < end.since;
+        }
+        return true;
+      };
       const seen = ends.filter(placed);
       // One that made it and dropped it says nothing about the one on the page
-      const count = seen.length > 0 ? seen : ends.filter((e) => e.returned === undefined);
+      const count = seen.length > 0 ? seen : ends.filter((e) => e.returned === undefined || outlives(e));
       this.change(el);
       const looks = (count.length > 0 ? count : ends).map((e) => e.looks.get(el) ?? before.get(el)!);
       this.restore(el, this.joined(el, looks));
@@ -1514,11 +1531,22 @@ export class Interpreter {
     const body = fn.node.body;
     if (body === undefined) return UNKNOWN;
     if (body.kind !== this.K.Block) return this.lacking(this.missing, () => this.eval(fn.file, body, env, out));
-    const run = (): Completion => this.runStatements(fn.file, (body as BlockNode).statements, env, out);
+    const run = (): Completion => this.beginning(["fn", "loop", "cut"], () => this.runStatements(fn.file, (body as BlockNode).statements, env, out));
     // What an async function does after an await comes later than what follows the call
     const done = this.lacking(this.missing, () => (this.isAsync(fn) ? this.apart(run) : run()));
     if (done.returns.length === 0) return UNDEFINED;
     return oneOf(done.ends ? done.returns : [...done.returns, UNDEFINED]);
+  }
+
+  /** Run the body of a function, a loop or a `switch`, noting when it began. */
+  private beginning<T>(what: readonly (keyof Interpreter["began"])[], body: () => T): T {
+    const { began } = this;
+    const now = ++this.clock;
+    this.began = { ...began };
+    for (const w of what) this.began[w] = now;
+    const result = body();
+    this.began = began;
+    return result;
   }
 
   private isAsync(fn: Closure): boolean {
@@ -1578,7 +1606,7 @@ export class Interpreter {
         const branch = (stmt: TsNode | undefined): { nodes: RenderNode[]; done: Completion } => {
           const nodes: RenderNode[] = [];
           const inner = this.branch(fork, (): Completion => (stmt === undefined ? FALLS : this.when(asked, () => this.inBranch(nodes, () => this.runStatements(file, [stmt], env, nodes)))));
-          if (inner.ends) fork.ends[fork.ends.length - 1]!.returned = inner.returns;
+          if (inner.ends) this.leaves(fork, inner);
           return { nodes, done: inner };
         };
         if (test !== undefined) {
@@ -1620,7 +1648,7 @@ export class Interpreter {
           const rest = this.branch(fork, () => this.inBranch(other.nodes, other.done.mayEnd ? () => this.within(false, go) : go), at);
           // The side that ended may go on after the loop or `switch` it left
           this.lets = eitherLets(before, this.lets);
-          if (rest.ends) fork.ends[at]!.returned = rest.returns;
+          if (rest.ends) this.leaves(fork, rest, at);
           this.join(fork);
           this.exclusive([a.nodes, b.nodes]);
           this.pushBranches(into, [a.nodes, b.nodes], on);
@@ -1671,7 +1699,7 @@ export class Interpreter {
           const hit = cases.findIndex((c) => c?.k === "lit" && c.v === subject.v);
           const from = hit !== -1 ? hit : cases.indexOf(undefined);
           if (from !== -1) {
-            const inner = this.runStatements(file, clauses.slice(from).flatMap((c) => c.statements), env, into);
+            const inner = this.beginning(["cut"], () => this.runStatements(file, clauses.slice(from).flatMap((c) => c.statements), env, into));
             // A break ends the switch only
             const out = new Set([...inner.ways].filter((w) => w !== "break"));
             const ends = inner.ends && !inner.ways.has("break");
@@ -1696,8 +1724,8 @@ export class Interpreter {
           if (clause.expression === undefined) hasDefault = true;
           const nodes: RenderNode[] = [];
           this.lets = start;
-          const inner = this.branch(fork, () => this.when(asked, () => this.runStatements(file, clause.statements, env, nodes)));
-          if (inner.ends && inner.returns.length > 0) fork.ends[fork.ends.length - 1]!.returned = inner.returns;
+          const inner = this.branch(fork, () => this.when(asked, () => this.beginning(["cut"], () => this.runStatements(file, clause.statements, env, nodes))));
+          if (inner.ends && inner.returns.length > 0) this.leaves(fork, inner);
           after = eitherLets(after, this.lets);
           if (!inner.ends || inner.ways.has("break")) waited = both(waited, this.missing);
           this.missing = missing;
@@ -1768,7 +1796,7 @@ export class Interpreter {
         if (n.condition !== undefined) on = [...on, ...this.uses(readsOf(this.eval(file, n.condition, env, nodes)), "list", n.condition, file)];
         // for await (const line of lines) ...
         if (/^for\s+await\b/.test(n.getText(file.file))) this.awaited(n, file);
-        const body = (into: RenderNode[]): Completion => this.often(() => this.maybe(() => this.when(on.map((u) => u.read), () => this.runStatements(file, [n.statement], env, into)), true));
+        const body = (into: RenderNode[]): Completion => this.often(() => this.maybe(() => this.when(on.map((u) => u.read), () => this.beginning(["loop", "cut"], () => this.runStatements(file, [n.statement], env, into))), true));
         const { missing } = this;
         const inner = body(nodes);
         // An await in one round comes before all of the next
