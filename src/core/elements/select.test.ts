@@ -89,6 +89,67 @@ describe("select({ value })", () => {
     expect(el.value).toBe("l");
   });
 
+  test("picks an option that gets the value from a signal", async () => {
+    const second = $(Mut("x"));
+    const ui = render(() => select({ ariaLabel: "Size", value: "m" }, () => {
+      option("First", { value: "s" });
+      option("Second", { value: second });
+    }));
+    second.value = "m";
+    await settled();
+    expect(ui.get("select").selectedIndex).toBe(1);
+  });
+
+  test("picks an option whose text, which is its value, becomes the value", async () => {
+    const second = $(Mut("…"));
+    const ui = render(() => select({ ariaLabel: "Size", value: "Medium" }, () => {
+      option("Small");
+      option(second);
+    }));
+    second.value = "Medium";
+    await settled();
+    expect(ui.get("select").selectedIndex).toBe(1);
+  });
+
+  test("shows nothing when the option it shows gets another value", async () => {
+    const first = $(Mut("s"));
+    const size = $(Mut("s"));
+    const ui = render(() => select({ ariaLabel: "Size", value: size }, () => {
+      option("First", { value: first });
+      option("Second", { value: "m" });
+    }));
+    first.value = "xs";
+    await settled();
+    expect(ui.get("select").selectedIndex).toBe(-1);
+  });
+
+  test("keeps the option the user picked when its value changes", async () => {
+    const german = $(Mut(false));
+    const ui = render(() => select({ ariaLabel: "Size", value: "Small" }, () => {
+      option($(() => (german.value ? "Klein" : "Small")));
+      option($(() => (german.value ? "Groß" : "Large")));
+    }));
+    const el = ui.get("select");
+    fire.change(el, "Large");
+    german.value = true;
+    await settled();
+    expect(el.value).toBe("Groß");
+  });
+
+  test("a new value from the signal wins over what the user picked", async () => {
+    const size = $(Mut("s"));
+    const more = $(Mut(false));
+    const ui = render(() => select({ ariaLabel: "Size", value: size }, () => {
+      options();
+      Show(more, () => { option("xl", { value: "xl" }); });
+    }));
+    fire.change(ui.get("select"), "l");
+    size.value = "m";
+    more.value = true;
+    await settled();
+    expect(ui.get("select").value).toBe("m");
+  });
+
   test("a list box of several choices keeps them when the options change", async () => {
     const more = $(Mut(false));
     const ui = render(() => select({ ariaLabel: "Sizes", multiple: true, value: "s" }, () => {

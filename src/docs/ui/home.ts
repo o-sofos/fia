@@ -1,6 +1,6 @@
 import { a, code, div, h1, h2, h3, li, main, p, section, span, strong, ul } from "fia";
-import count from "../demos/count";
-import { CodeLines, CopyButton } from "./code";
+import { CopyButton } from "./code";
+import { Examples } from "./examples";
 import { Icon } from "./icons";
 import { SiteFooter } from "./layout";
 import { BARRIERS, INFERRED, NEVER_UPDATES, SURPRISES, WRONG_PARENT, type Mistake } from "./mistakes";
@@ -17,27 +17,16 @@ function More(href: string, text: string) {
   });
 }
 
-/** What the demo's div() holds, as written in demos/count.ts */
-function countSource(): string {
-  const lines = (SITE.demos["count"] ?? "").split("\n");
-  const start = lines.findIndex((line) => line.includes("return div("));
-  const end = lines.findIndex((line) => line === "  });");
-  return lines
-    .slice(start + 1, end)
-    .map((line) => line.slice(4))
-    .join("\n");
-}
-
 function Hero() {
   section({ class: "band hero" }, () => {
     h1(() => {
-      span("Near vanilla speed. ");
+      span("Almost vanilla. ");
       span("Safe for agents.");
     });
     p({
       class: "lead",
       textContent:
-        "Fia is a reactive UI library in plain TypeScript. A write updates only the text or attribute that reads it, and whole kinds of mistakes are caught before the code runs.",
+        "No dependencies, no compiler, no JSX, no virtual DOM. Just TypeScript.",
     });
     div({ class: "hero-actions" }, () => {
       a({ class: "btn primary", href: "#/tutorial/1-first-app", textContent: "Start the tutorial" });
@@ -169,11 +158,8 @@ function Start() {
 export function Home() {
   return main({ class: "home" }, () => {
     Hero();
-    section({ class: "band tight", ariaLabel: "Example" }, () => {
-      div({ class: "count" }, () => {
-        CodeLines(countSource());
-        count();
-      });
+    section({ class: "band tight", ariaLabel: "Examples" }, () => {
+      Examples();
     });
     Strengths();
     Speed();
