@@ -1289,7 +1289,7 @@ export class Interpreter {
       // b.textContent = "On" in one branch, b.innerHTML = "<b>Off</b>" in the other: each keeps its own.
       // A text from before the branches is the same one in each
       const nodes = new Map([...new Set(texts)].flatMap((t) => (t === undefined ? [] : [[t, this.textAt(t, el.frame)] as const])));
-      return { attrs, text: undefined, children: this.joinedNodes(looks.map((l) => (l.text === undefined ? l.children : [nodes.get(l.text)!, ...l.children]))) };
+      return { attrs, text: undefined, children: this.joinedNodes(looks.map((l) => (l.text === undefined ? l.children : this.withText(l.children, nodes.get(l.text)!)))) };
     }
     return {
       attrs, children: this.joinedNodes(looks.map((l) => l.children)),
@@ -1323,6 +1323,12 @@ export class Interpreter {
     if (mark !== undefined && given.every((p) => p.length === 1 && this.isMarked(p[0], mark))) middle.push(this.marked(mark, this.joinedNodes(parts.map((p) => (p[0] as Partial<RenderRepeat> | undefined)?.body ?? []))));
     else this.pushBranches(middle, parts);
     return [...one!.slice(0, start), ...before, ...middle, ...after, ...one!.slice(one!.length - end)];
+  }
+
+  /** An element's children with the text it had before them: after what loops have since added at the start. */
+  private withText(children: readonly RenderNode[], text: RenderNode): readonly RenderNode[] {
+    const at = children.findLastIndex((n) => this.marks.get(n)?.first === true) + 1;
+    return [...children.slice(0, at), text, ...children.slice(at)];
   }
 
   /** A text among an element's children. */

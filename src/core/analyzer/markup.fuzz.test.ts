@@ -114,6 +114,8 @@ const IN_TURN: Readonly<Record<string, string>> = {
   "one branch empties it first": 'box.append(document.createElement("p"));\nfor (const name of NAMES) {\nif (flag) box.innerHTML = "<b>x</b>"; else box.append(document.createElement("em"));\nbox.append(document.createElement("a"));\n}',
   "one branch adds at the start": 'for (const name of NAMES) {\nif (flag) box.prepend(document.createElement("em")); else box.innerHTML = "<b>x</b>";\nbox.prepend(document.createElement("a"));\n}',
   "it had a text before the loop": 'box.textContent = "x";\nNAMES.forEach((name) => {\nif (flag) box.append(document.createElement("em"));\nbox.append(document.createElement("a"));\n});',
+  "it had a text, and the loop adds at the start": 'box.textContent = "";\nNAMES.forEach((name) => {\nif (flag) box.prepend(document.createElement("ul"));\nbox.append("x", document.createElement("a"));\nbox.insertAdjacentHTML("afterbegin", "<b>x</b>");\n});',
+  "it had a text, and one branch empties it": 'box.textContent = "";\nNAMES.forEach((name) => {\nfor (const name of NAMES) {\nif (!flag) box.textContent = ""; else box.insertAdjacentHTML("afterbegin", "<b>x</b>");\nbox.prepend(document.createElement("ul"));\nif (!flag) return;\n}\n});',
 };
 
 const admits = (v: Value | undefined, actual: string | null): boolean => (v === undefined ? actual === null : alternatives(v).some((a) => {
