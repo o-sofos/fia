@@ -1286,8 +1286,10 @@ export class Interpreter {
     const texts = looks.map((l) => l.text);
     const text = texts.findLast((t) => t !== undefined);
     if (text !== undefined && looks.some((l) => l.children.length !== one!.children.length || l.children.some((n, i) => n !== one!.children[i]))) {
-      // b.textContent = "On" in one branch, b.innerHTML = "<b>Off</b>" in the other: each keeps its own
-      return { attrs, text: undefined, children: this.joinedNodes(looks.map((l) => (l.text === undefined ? l.children : [this.textAt(l.text, el.frame), ...l.children]))) };
+      // b.textContent = "On" in one branch, b.innerHTML = "<b>Off</b>" in the other: each keeps its own.
+      // A text from before the branches is the same one in each
+      const nodes = new Map([...new Set(texts)].flatMap((t) => (t === undefined ? [] : [[t, this.textAt(t, el.frame)] as const])));
+      return { attrs, text: undefined, children: this.joinedNodes(looks.map((l) => (l.text === undefined ? l.children : this.withText(l.children, nodes.get(l.text)!)))) };
     }
     return {
       attrs, children: this.joinedNodes(looks.map((l) => l.children)),
@@ -1302,14 +1304,31 @@ export class Interpreter {
     while (start < shortest && lists.every((l) => l[start] === one![start])) start++;
     let end = 0;
     while (end < shortest - start && lists.every((l) => l[l.length - 1 - end] === one![one!.length - 1 - end])) end++;
-    const parts = lists.map((l) => l.slice(start, l.length - end));
+    let parts = lists.map((l) => l.slice(start, l.length - end));
+    // What the loop that still runs adds stays at its end of the element, where the rest of its body adds more
+    const ownPart = (first: boolean): RenderNode[] => {
+      const at = (p: readonly RenderNode[]): RenderNode | undefined => (first ? p[0] : p[p.length - 1]);
+      const mark = parts.map((p) => { const n = at(p); return n !== undefined ? this.marks.get(n) : undefined; }).find((m) => m !== undefined && m.first === first && this.isIn(m.course));
+      if (mark === undefined || (first ? start : end) > 0) return [];
+      const bodies = parts.map((p) => (this.isMarked(at(p), mark) ? (at(p) as RenderRepeat).body : []));
+      parts = parts.map((p) => (!this.isMarked(at(p), mark) ? p : first ? p.slice(1) : p.slice(0, -1)));
+      return [this.marked(mark, this.joinedNodes(bodies))];
+    };
+    const before = ownPart(true);
+    const after = ownPart(false);
     const middle: RenderNode[] = [];
     const given = parts.filter((p) => p.length > 0);
     const mark = given.length > 0 ? this.marks.get(given[0]![0]!) : undefined;
     // Each branch added to what the same loop adds
     if (mark !== undefined && given.every((p) => p.length === 1 && this.isMarked(p[0], mark))) middle.push(this.marked(mark, this.joinedNodes(parts.map((p) => (p[0] as Partial<RenderRepeat> | undefined)?.body ?? []))));
     else this.pushBranches(middle, parts);
-    return [...one!.slice(0, start), ...middle, ...one!.slice(one!.length - end)];
+    return [...one!.slice(0, start), ...before, ...middle, ...after, ...one!.slice(one!.length - end)];
+  }
+
+  /** An element's children with the text it had before them: after what loops have since added at the start. */
+  private withText(children: readonly RenderNode[], text: RenderNode): readonly RenderNode[] {
+    const at = children.findLastIndex((n) => this.marks.get(n)?.first === true) + 1;
+    return [...children.slice(0, at), text, ...children.slice(at)];
   }
 
   /** A text among an element's children. */
@@ -1321,6 +1340,12 @@ export class Interpreter {
   private isMarked(n: RenderNode | undefined, mark: Mark): boolean {
     const own = n !== undefined ? this.marks.get(n) : undefined;
     return own !== undefined && own.course === mark.course && own.first === mark.first;
+  }
+
+  /** Whether what runs now is in this loop or `if`. */
+  private isIn(course: Course): boolean {
+    for (let at = this.course; at !== undefined; at = at.around) if (at === course) return true;
+    return false;
   }
 
   /** The node for what a loop or an `if` adds to an element. */
