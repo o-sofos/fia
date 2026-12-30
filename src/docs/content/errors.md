@@ -50,6 +50,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W123](#w123) | `fia-analyzer` | When the source fixes every class the element gets. `classList.contains()` with a class it never has is a compiler error. |
 | [W124](#w124) | `fia-analyzer` | When the source shows everything the project renders. A tag that doesn't exist (`"buton"`) and a broken selector are compiler errors. |
 | [W125](#w125) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`. |
+| [W126](#w126) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows `fetch()` in favor of `fetchJson()` and `fetchOk()`, except to hand on a `Request` made elsewhere. |
 | [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. |
 | [W202](#w202) | `fia-analyzer` | For alt text written in the source. The audit reports the rest. |
 | [W203](#w203) | `fia-analyzer` | `button()` with no arguments is a compiler error. |
@@ -941,7 +942,32 @@ if (field.ok) field.value.select();
 | `querySelectorAll()`, `getElementsBy…()` | `queryAll(selector, root)` |
 | `event.target.closest("li")` | `closest("li", event.target)` |
 
-`matches()` is fine: it gives a boolean. Often you need no lookup at all: an element function returns its element, and passes it to its callback. `strictErrors: false` turns this rule off, with W110 and W111.
+`matches()` is fine: it gives a boolean. Often you need no lookup at all: an element function returns its element, and passes it to its callback. `strictErrors: false` turns this rule off, with W110, W111 and W126.
+
+### W126
+
+**`fetch()` gives an error status as a normal answer.** After a 404 or a 500 its promise resolves, `json()` reads the server's error message, and a cast calls that message a user. The failures it does throw, such as a lost connection, have no type:
+
+```ts
+type User = { name: string };
+const user = await fetch("/api/me").then((r) => r.json() as Promise<User>); // ❌ W126
+```
+
+`fetchJson` checks the status and the data, and returns a [`Result`](guide/type-safety.md#result) that has the user only once you have checked `ok`:
+
+```ts
+declare const isUser: (value: unknown) => value is { name: string }; // @hide
+const user = await fetchJson("/api/me", isUser);
+if (user.ok) console.log(user.value.name);
+else console.error(user.error.kind);
+```
+
+| Instead of | Write |
+|---|---|
+| `fetch(url).then((r) => r.json())` | `fetchJson(url, shape)` |
+| `fetch(url, { method: "POST", body })`, a file, text or a stream | `fetchOk(url, { method: "POST", body })` |
+
+[Requests](guide/type-safety.md#requests) has the shapes and every failure. `fetch(event.request)` is fine: a service worker hands on a request the page made, and gives it the answer as it is. `fetch.call()` and `fetch.bind()` aren't reported. `strictErrors: false` turns this rule off, with W110, W111 and W125; `"rules": { "W126": "off" }` turns off only this one.
 
 ## Performance
 

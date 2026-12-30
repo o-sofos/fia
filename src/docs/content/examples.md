@@ -187,11 +187,12 @@ div(() => {
 `resource` turns a request into a signal of `loading | ready | error`, and `Match` renders each state. Changing the search aborts the request in flight and starts a new one:
 
 ```ts
+const isNames = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) && value.every((name) => typeof name === "string");
+
 const query = $(Mut(""));
 
-const users = resource(query, (q, signal) =>
-  fetch(`/api/users?q=${encodeURIComponent(q)}`, { signal }).then((r) => r.json() as Promise<string[]>),
-);
+const users = resource(query, (q, signal) => fetchJson(`/api/users?q=${encodeURIComponent(q)}`, isNames, { signal }));
 
 input({ type: "search", ariaLabel: "Search users", oninput: (e) => (query.value = e.currentTarget.value) });
 button("Reload", () => users.refetch());
@@ -199,9 +200,21 @@ button("Reload", () => users.refetch());
 Match(users, "status", {
   loading: () => p("Loading…"),
   ready: (u) => ul(() => u.value.data.forEach((name) => li(name))),
-  error: (u) => p({ class: "error", textContent: $(() => `Failed: ${String(u.value.error)}`) }),
+  error: (u) => p({ class: "error", textContent: $(() => explain(u.value.error)) }),
 });
+
+function explain(error: FetchError): string {
+  switch (error.kind) {
+    case "network": return "Check your connection.";
+    case "timeout": return "The server took too long.";
+    case "status": return error.code >= 500 ? "The server has a problem. Try again later." : "This search doesn't work.";
+    case "aborted": return "Stopped.";
+    case "invalid-request": case "not-json": case "wrong-shape": return "Something is wrong on our side.";
+  }
+}
 ```
+
+[Requests](guide/type-safety.md#requests) lists every way one can fail, and what each failure holds.
 
 For state that isn't a request, the same shape works by hand: hold a discriminated union in a store field and replace it as things change ([Unions](guide/stores.md#unions)).
 

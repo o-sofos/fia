@@ -30,8 +30,11 @@ export type { Resource, ResourceState, ResourceOptions } from "./reactivity/reso
 // RESULT (ERROR-FIRST)
 // =============================================================================
 
-export { ok, err, isOk, isErr, mapResult, mapErr, andThen, unwrapOr, tryCatch, tryAsync } from "./result/result";
-export type { Result, Ok, Err, FiaError } from "./result/result";
+export { ok, err, isOk, isErr, mapResult, mapErr, andThen, unwrapOr, tryCatch, tryAsync, fetchJson, fetchOk } from "./result/result";
+export type {
+  Result, Ok, Err, FiaError, Aborted, ErrorData, ErrorShapes, FetchError, FetchJsonOptions, FetchOkError, FetchOptions, HttpErrorStatus, HttpMethod,
+  InvalidRequest, NetworkFailure, NotJson, OkResponse, RetryFailure, Shape, ShapeIssue, StandardShape, StatusFailure, TimedOut, WrongShape,
+} from "./result/result";
 
 // =============================================================================
 // CONTROL FLOW

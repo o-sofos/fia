@@ -1,6 +1,6 @@
 /** The parsed site: pages, lookup and search index, built once at startup. */
 
-import { $, Mut, tryAsync, unwrapOr } from "fia";
+import { $, Mut, fetchOk, tryAsync, unwrapOr } from "fia";
 import { SECTIONS } from "../content/pages";
 import { indexPage, type SearchDoc } from "../lib/search";
 import { buildPages, parsePage, type Page } from "../lib/site-model";
@@ -44,11 +44,9 @@ export function loadApi(): Promise<void> {
   if (apiState.peek() === "ready") return Promise.resolve();
   loading ??= (async () => {
     apiState.value = "loading";
-    const res = await tryAsync(async () => {
-      const response = await fetch(API_FILE);
-      return response.ok ? await response.text() : null;
-    });
-    if (res.ok && res.value !== null) {
+    const answer = await fetchOk(API_FILE);
+    const res = answer.ok ? await tryAsync(() => answer.value.text()) : answer;
+    if (res.ok) {
       const page = pageBySlug.get(API_SLUG)!;
       const { blocks, title, headings } = parsePage(res.value);
       Object.assign(page, { source: res.value, blocks, headings, title: title ?? page.title });

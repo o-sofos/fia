@@ -292,15 +292,15 @@ section((el, onMount) => {
 
 ## Loading data
 
-A fetch in `useEffect`, a data library or `use()` with `<Suspense>` all become [`resource`](../guide/reactivity.md#async-data). It aborts the old request when its source changes, and `Match` makes you handle loading and errors:
+A fetch in `useEffect`, a data library or `use()` with `<Suspense>` all become [`resource`](../guide/reactivity.md#async-data). It aborts the old request when its source changes, and `Match` makes you handle loading and errors. [`fetchJson`](../guide/type-safety.md#requests) is `fetch()` with the `response.ok` check and the shape of the data built in; it takes a Zod or Valibot schema too:
 
 ```ts
-type User = { name: string };
+interface User { readonly name: string }
+const isUser = (value: unknown): value is User =>
+  typeof value === "object" && value !== null && "name" in value && typeof value.name === "string";
 const id = $(Mut(1));
 
-const user = resource(id, (id, signal) =>
-  fetch(`/api/users/${id}`, { signal }).then((r) => r.json() as Promise<User>),
-);
+const user = resource(id, (id, signal) => fetchJson(`/api/users/${id}`, isUser, { signal }));
 
 Match(user, "status", {
   loading: () => p("Loading…"),

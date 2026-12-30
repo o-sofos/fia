@@ -18,7 +18,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterEach, beforeEach } from "bun:test";
 import { assertRuntimeIdle, resetDom } from "@fia/core/testing";
 
-GlobalRegistrator.register();
+GlobalRegistrator.register({ url: "http://localhost/" });
 beforeEach(resetDom);
 afterEach(assertRuntimeIdle);
 ```
@@ -56,6 +56,36 @@ test("counts clicks", () => {
 - `text()` and `html()` read the container.
 - `fire.click`, `fire.input(el, value)`, `fire.change`, `fire.keydown(el, key)`, `fire.submit` and the rest dispatch bubbling events, so they reach Fia's delegated listeners just like real input. `fire(el, type)` dispatches any other event.
 - `onMount` callbacks run on the next animation frame: `await nextFrame()` before checking what they did.
+
+## Requests
+
+[`fetchJson` and `fetchOk`](type-safety.md#requests) call the global `fetch` with a `Request`. Replace it in a test, and answer each address with a `Response`, an error status included. Put the real one back afterwards. The page needs an address for `"/api/me"` to mean something: without the `url` in the [setup](#setup), happy-dom's is `about:blank`, and every such request is an `"invalid-request"`:
+
+```ts
+import { Match, div, fetchJson, p, resource } from "fia";
+import { render } from "fia/testing";
+declare function test(name: string, fn: () => void | Promise<void>): void; // @hide
+declare function expect(value: unknown): { toBe(expected: unknown): void }; // @hide
+declare const isUser: (value: unknown) => value is { name: string }; // @hide
+
+const Profile = () => div(() => {
+  const user = resource((signal) => fetchJson("/api/me", isUser, { signal }));
+  Match(user, "status", { loading: () => p("Loading…"), ready: () => p("Hello"), error: () => p("Sign in") });
+});
+
+test("asks to sign in", async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (input) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : input);
+    return Promise.resolve(new Response("", { status: pathname === "/api/me" ? 401 : 404 }));
+  };
+  const view = render(() => Profile());
+  await new Promise((done) => setTimeout(done, 10));
+  expect(view.text()).toBe("Sign in");
+  view.dispose();
+  globalThis.fetch = real;
+});
+```
 
 ## Accessibility
 

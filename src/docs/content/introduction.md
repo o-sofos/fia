@@ -23,7 +23,7 @@ There's no JSX to compile, no virtual DOM to diff and no component re-render. Th
 - **Plain functions.** Elements are functions, components are functions, and static structure is ordinary `if` and `for`. Nothing to compile, nothing to learn twice.
 - **Fine-grained reactivity.** `$()` creates signals, computed values and stores. Effects track what they read and re-run only when that changes.
 - **Immutable by default.** State is read-only until you opt in, with `Mut()` or by naming the keys that may change. The types and the runtime both enforce it. See [Stores and immutability](guide/stores.md).
-- **Error-first by default.** Expected failures return `Result<T, E>` (`ok`, `err`, `tryCatch`, `tryAsync`, `query`) instead of throwing, and `resource` carries typed errors straight into exhaustive `Match`. `fia-analyzer` and the VS Code extension catch discarded `Result` values (`W109`), `throw` (`W110`) and `try`/`catch` (`W111`) at compile time. See [Type safety](guide/type-safety.md#result).
+- **Error-first by default.** Expected failures return `Result<T, E>` (`ok`, `err`, `tryCatch`, `tryAsync`, `fetchJson`, `query`) instead of throwing, and `resource` carries typed errors straight into exhaustive `Match`. `fia-analyzer` and the VS Code extension catch discarded `Result` values (`W109`), `throw` (`W110`), `try`/`catch` (`W111`) and a `fetch()` whose failures nothing checks (`W126`) at compile time. See [Type safety](guide/type-safety.md#result).
 - **A typed DOM.** Props, attributes, ARIA, CSS values, `<head>` metadata (`title`, `base`, `link`, `meta`, `style`, `script`), non-empty headings (`h1`–`h6`), `textarea`, `colgroup({ span })` and event handlers are typed per element. In an `input`'s `oninput`, `e.currentTarget` is an `HTMLInputElement`.
 - **Zero-overhead DOM & nesting validation.** `fia-analyzer` enforces valid HTML5/SVG parent–child and ancestor–descendant nesting (`W114`), implicit `<head>` scopes (`W113`), heading order (`W210`), and nested interactive controls (`W223`) at compile time — including through helper functions — preventing parser rewrites, hydration mismatches (`W108`), and broken markup with zero production runtime cost.
 - **Exhaustive control flow.** `Match` checks at compile time that every member of a union is handled.
@@ -46,7 +46,7 @@ Three ideas carry the library:
 | Updates | Fine-grained signals | Re-render and diff a virtual DOM | Fine-grained signals | Compiled fine-grained updates |
 | Build step | None required | JSX transform | JSX compiler | Compiler |
 | Changing state | Read-only unless opted in | `setState` with new values | Setter functions | Assigning to `$state` |
-| Error handling | `Result<T, E>` + compile-time `W109`–`W111` | Exceptions + ErrorBoundary | Exceptions + ErrorBoundary | Exceptions + `<svelte:boundary>` |
+| Error handling | `Result<T, E>` + compile-time `W109`–`W111`, `W126` | Exceptions + ErrorBoundary | Exceptions + ErrorBoundary | Exceptions + `<svelte:boundary>` |
 | DOM nesting checks | Compile-time `W113`–`W114`, `W210`, `W223` (0 B runtime) | Dev-only runtime warnings | None built in | Limited compiler checks |
 
 ## Where to go next

@@ -3,7 +3,8 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterEach, beforeEach } from "bun:test";
 
-GlobalRegistrator.register();
+// An address, so that a request to "/api/me" has somewhere to go
+GlobalRegistrator.register({ url: "http://localhost/" });
 
 const { assertRuntimeIdle, resetDom } = await import("@fia/core/testing");
 

@@ -6,7 +6,7 @@
 
 /** The code of a mistake `fia-analyzer` finds; see the errors page. */
 export type CheckCode =
-  | "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W123" | "W124" | "W125"
+  | "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W123" | "W124" | "W125" | "W126"
   | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209"
   | "W210" | "W211" | "W213" | "W214" | "W215" | "W216" | "W217" | "W218" | "W219"
   | "W220" | "W221" | "W222" | "W223" | "W224" | "W225" | "W226" | "W227" | "W228" | "W229"
@@ -42,6 +42,7 @@ export const TITLES: Readonly<Record<CheckCode, string>> = {
   W123: "A class looked for as text",
   W124: "A lookup for something nothing creates",
   W125: "A DOM lookup that may give null",
+  W126: "A fetch() whose failures nothing checks",
   W201: "An image with no text alternative",
   W202: "Alt text that is a file name or a placeholder",
   W203: "A button with no accessible name",

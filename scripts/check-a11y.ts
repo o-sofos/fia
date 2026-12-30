@@ -29,7 +29,7 @@ let apiResponse: () => Promise<Response> = () => Promise.resolve(new Response(ap
 const realFetch = globalThis.fetch;
 globalThis.fetch = Object.assign(
   (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<Response> =>
-    String(input).endsWith("api.md") ? apiResponse() : realFetch(input, init),
+    (input instanceof Request ? input.url : String(input)).endsWith("api.md") ? apiResponse() : realFetch(input, init),
   realFetch,
 );
 // The page itself, from src/docs/page.ts. Scripts are on here, so a browser

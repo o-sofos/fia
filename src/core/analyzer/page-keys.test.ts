@@ -37,9 +37,9 @@ const IMPORTS = `import { $, $e, Catch, Each, Match, Mut, Portal, Show, body, bu
 import { listen, save, undo } from "./actions";
 `;
 /** What the shortcuts and the clicks do, and how a component listens to the page. */
-const ACTIONS = `import { onCleanup } from "fia";
-export const save = () => { void fetch("/api/save", { method: "POST" }); };
-export const undo = () => { void fetch("/api/undo", { method: "POST" }); };
+const ACTIONS = `import { fetchOk, onCleanup } from "fia";
+export const save = () => { void fetchOk("/api/save", { method: "POST" }).then((r) => { if (!r.ok) console.error(r.error); }); };
+export const undo = () => { void fetchOk("/api/undo", { method: "POST" }).then((r) => { if (!r.ok) console.error(r.error); }); };
 export function listen(run: (e: KeyboardEvent) => void) {
   document.addEventListener("keydown", run);
   onCleanup(() => document.removeEventListener("keydown", run));
