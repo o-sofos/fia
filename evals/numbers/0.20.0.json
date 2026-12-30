@@ -10,7 +10,7 @@
       "lines": 3330,
       "problems": [],
       "notSeen": 0,
-      "seconds": 4.3
+      "seconds": 4.2
     },
     {
       "name": "The examples and the playground",
@@ -18,7 +18,7 @@
       "lines": 675,
       "problems": [],
       "notSeen": 0,
-      "seconds": 1.1
+      "seconds": 1
     },
     {
       "name": "The starter template",
@@ -26,7 +26,7 @@
       "lines": 101,
       "problems": [],
       "notSeen": 0,
-      "seconds": 1.1
+      "seconds": 0.5
     }
   ],
   "wrong": [],
