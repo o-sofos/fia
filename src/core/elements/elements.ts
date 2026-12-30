@@ -2657,7 +2657,7 @@ export const figure = /*#__PURE__*/ createElement("figure") as ElementFactory<"f
  * select({ "aria-label": "Size" }, () => { optgroup({ label: "Sizes" }, () => { option("Small", { value: "s" }) }) })
  * ```
  */
-export const select = /*#__PURE__*/ createSelectElement();
+export const select = /*#__PURE__*/ createSelectElement() as ElementFactory<"select">;
 /**
  * Creates `<datalist>`: predefined options for an `<input>`.
  *
