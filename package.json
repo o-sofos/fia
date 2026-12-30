@@ -43,6 +43,7 @@
     "check:template": "bun scripts/check-template.ts",
     "check:vscode": "bun scripts/check-vscode.ts",
     "package:vscode": "bun scripts/check-vscode.ts --package",
+    "check:publish": "bunx jsr publish --dry-run --allow-dirty",
     "check:evals": "bun evals/run.ts --reference",
     "eval": "bun evals/run.ts",
     "measure": "bun evals/measure.ts",

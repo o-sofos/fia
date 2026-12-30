@@ -279,6 +279,7 @@ async function main(): Promise<Result<void, string>> {
       ["bun", "run", "size"],
       ["bun", "run", "check:pure"],
       ["bun", "run", "check:escapes"],
+      ["bun", "run", "check:publish"],
       ["bun", "run", "check:fia"],
       ["bun", "run", "check:docs"],
       ["bun", "run", "check:template"],
