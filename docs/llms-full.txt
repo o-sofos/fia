@@ -2308,42 +2308,55 @@ a({ href: "/", role: "heading", textContent: "Home" }); // ❌ a link can't be a
 
 ## Classes, attributes and lookups {#dom}
 
-An element remembers what you gave it, so what you read back is as precise as what you wrote. A class it can't have doesn't compile, and the editor suggests the ones it can:
+The props say how an element starts. From there you can change its classes and attributes as in the DOM, and the editor suggests the ones it was created with. Only the `id` stays, because labels, links and lookups refer to it:
 
 ```ts
 main({ id: "page", class: ["main", wide && "wide"], ariaBusy: false }, (el) => {
-  el.classList.contains("wide"); // ✅ "main" | "wide"
+  el.classList.add("ready"); // any class; "main" and "wide" are suggested
+  el.classList.remove("wide");
+  el.setAttribute("aria-busy", "true");
+  el.title = "Loading";
   el.getAttribute("id"); // "page"
-  el.classList.contains("side"); // ❌ not one of its classes
-  el.setAttribute("id", "other"); // ❌ the props say what its id is
+  el.setAttribute("id", "other"); // ❌ an id stays
 });
 ```
 
-A name with a part known at run time keeps its pattern, so ids and classes that count along with a list are checked too:
+A name with a part known at run time keeps its pattern, so ids that count along with a list are checked too:
 
 ```ts
 for (let i = 0; i < 3; i++) {
-  li({ id: `item-${i}`, class: ["item", `item-${i}`] }, (el) => {
-    el.classList.contains("item-2"); // ✅ `item-${number}`
-    el.classList.contains("item-x"); // ❌ not a number
+  li({ id: `item-${i}`, class: `item item-${i}` }, (el) => {
+    if (el.id === "item-2") el.classList.add("last"); // ✅ `item-${number}`
+    if (el.id === "item-x") return; // ❌ not a number
   });
 }
 ```
 
-How you write `class` says who may change it:
+`class` takes a string, an array or an object, whichever reads best. They say where the element starts, and `classList` and `className` change it from there:
 
-| Written | `contains()` takes | `add()`, `remove()` and `toggle()` take |
-|---|---|---|
-| `"card big"` | `"card"`, `"big"` | nothing: a string is fixed |
-| `` ["card", `item-${i}`] ``, `{ card: true, open: false }` | each of its names | the same names |
-| a signal, or an object with one in it | every name it can give | nothing: the signal would overwrite it |
-| a `string` variable, or no `class` | anything | anything |
+```ts
+main({ class: "card old" }, (el) => {
+  el.classList.add("new");
+  el.classList.remove("old");
+});
+```
 
-Use the array for a dynamic name. As the key of an object, `` { [`item-${i}`]: true } ``, TypeScript only knows it is a string, and the element's classes are unchecked.
+When a signal decides the classes or an attribute, change the signal. It writes the whole value again each time, so what you changed by hand would be lost, and that doesn't compile:
 
-What the browser or a person changes isn't narrowed: an input's `value`, a checkbox's `checked`, a `dialog`'s `open`. And `href` or `src` read from an element is a full address, not the text you wrote, so its type is `string`. Anything you can write to an element this way, `img.src = "/b.png"`, may change its attribute as well, so `getAttribute("src")` is `string | null`.
+```ts
+const open = $(Mut(false));
+div({ class: { card: true, open } }, (el) => {
+  open.value = true; // ✅ now "card open"
+  el.classList.add("open"); // ❌ a signal decides these classes: change the signal
+  el.classList.contains("opne"); // ❌ not one the signal can give
+});
+```
 
-Elements with different classes have different types. A list or a `let` that holds several kinds needs the plain one: `const tabs: HTMLElement[] = [...]`, whose `classList` takes any name.
+Asking for a class that nothing in the project gives the element is a mistake the types can't see. [`fia-analyzer`](#fia-check) reports it ([W123](../errors.md#w123)).
+
+What can change is typed as the DOM has it: `getAttribute("title")` is `string | null`, also when a prop gave the title. An `id`, and what a signal decides, are as precise as what you wrote: with `ariaBusy: busy`, a signal of booleans, `getAttribute("aria-busy")` is `"true" | "false"`. What the browser or a person changes isn't, even with a signal: an input's `value`, a checkbox's `checked`, a `dialog`'s `open`, and an `href` or `src`, which reads back as a full address.
+
+Elements with different classes have different types. A list or a `let` that holds several kinds needs the plain one: `const tabs: HTMLElement[] = [...]`, whose `classList` has no suggestions.
 
 A form gives its controls as members, `el.email`, but the DOM's type for that is `any`, for every name. Fia leaves it out, so a misspelled member is an error. Look the control up instead: `query("input[name=email]", el)`.
 
@@ -4988,8 +5001,8 @@ installed version of Fia differs from the docs, its type declarations win.
   `closest("li", e.target)`, never `querySelector` or `getElementById` (`W125`).
   They give a `Result` typed by the selector's tag: check `.ok`. Look only for
   what the app renders (`W124`), and test classes with `classList.contains()`,
-  not `className.includes()` (`W123`). For dynamic classes use an array:
-  ``class: ["item", `item-${i}`]``.
+  not `className.includes()` (`W123`). Dynamic classes go in a string
+  or an array, not in an object's key: ``class: `item item-${i}` ``.
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
   `optgroup` also take a click handler after the text: `button("Save", save)`
   or `button("Save", props, save)`.
@@ -6974,7 +6987,7 @@ function fixSafely(source: string, problems: readonly CheckProblem[]): string {
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1058)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1059)
 
 
 ### `audit` {#audit}
@@ -7065,7 +7078,8 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
 - **W119**: two click handlers on one button; **W120**: a button that also
   submits its form; **W121**: a `document` or `window` listener a component
   never removes.
-- **W123**: `className.includes("main")`, which finds text and not a class.
+- **W123**: `className.includes("main")`, which finds text and not a class,
+  and `classList.contains("mian")`, which nothing adds.
 - **W124**: `query("dialog")` when nothing the project creates can match.
 - **W125**: `querySelector()` and the DOM's other lookups, whose `null` is
   easy to miss: `query()` gives a `Result` (off with `strictErrors: false`).
@@ -7184,7 +7198,7 @@ await api.close();
 console.log(`${proven.length} problems the source proves`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L573)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L574)
 
 
 ### `CheckCache` {#CheckCache}
@@ -7314,7 +7328,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L834)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L835)
 
 
 ### `checkProject` {#checkProject}
@@ -7362,7 +7376,7 @@ await api.close();
 for (const { selector, why } of report.lookups) console.log(`not checked: ${selector} (${why})`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L616)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L617)
 
 
 ### `closest` {#closest}
@@ -7522,7 +7536,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L902)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L903)
 
 
 ### `fetchJson` {#fetchJson}
@@ -7681,7 +7695,7 @@ console.error(formatProblem(problem, "/project"));
 //   fix: Pass the signal itself: count
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L957)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L958)
 
 
 ### `formatSummary` {#formatSummary}
@@ -7721,7 +7735,7 @@ const report = { problems: [], files: ["/project/src/App.ts"], unfollowed: [], l
 console.log(formatSummary(report, "/project")); // fia-analyzer: no problems in 1 file
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L998)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L999)
 
 
 ### `isErr` {#isErr}
@@ -8047,7 +8061,7 @@ async function writeComponents(fs: CheckerFiles, root: string, version: string):
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L727)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L728)
 
 
 ### `tryAsync` {#tryAsync}
@@ -9364,7 +9378,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L754)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L755)
 
 
 ### `CheckFix` {#CheckFix}
@@ -9407,7 +9421,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L848)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L849)
 
 
 ### `CheckLookup` {#CheckLookup}
@@ -9702,7 +9716,7 @@ interface ComponentSummary {
 
 What {@link summarizeComponents} made.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L675)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L676)
 
 
 ### `Context` {#Context}
@@ -11237,7 +11251,7 @@ interface SummarizeOptions extends Pick<CheckOptions, "api" | "SyntaxKind" | "pr
 
 What {@link summarizeComponents} needs: the compiler, the package's project, and what the package exports.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L665)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L666)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -11986,7 +12000,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W120](#w120) | `fia-analyzer` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
 | [W121](#w121) | `fia-analyzer` | In a function that renders elements, when it never removes the listener. |
 | [W122](#w122) | `fia-analyzer` | A comment that allows a rule must give a reason, and must have something to allow. |
-| [W123](#w123) | `fia-analyzer` | When the source fixes every class the element gets. `classList.contains()` with a class it never has is a compiler error. |
+| [W123](#w123) | `fia-analyzer` | When the source fixes every class the element gets, and no code adds the one asked for. For classes a signal decides, `classList.contains()` with one it never gives is a compiler error. |
 | [W124](#w124) | `fia-analyzer` | When the source shows everything the project renders. A tag that doesn't exist (`"buton"`) and a broken selector are compiler errors. |
 | [W125](#w125) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`. |
 | [W126](#w126) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows `fetch()` in favor of `fetchJson()` and `fetchOk()`, except to hand on a `Request` made elsewhere. |
@@ -12778,7 +12792,7 @@ Only accessibility rules (`W2xx`) can be allowed. The `W1xx` codes report code t
 
 ### W123
 
-**`className` was searched for text, not for a class.** `className` is one string, so `includes("main")` is also true for `"domain"`. And when none of the element's classes contain the text, the answer is always `false`:
+**A test for a class gives the wrong answer: `className` was searched for text, or `classList` was asked for a class that nothing gives the element.** `className` is one string, so `includes("main")` is also true for `"domain"`. And when none of the element's classes contain the text, the answer is always `false`:
 
 ```ts
 div({ class: "main domain" }, (el) => {
@@ -12787,11 +12801,19 @@ div({ class: "main domain" }, (el) => {
 });
 ```
 
-`classList.contains()` asks for a whole class, and its type knows the ones the element was created with, so a name it can't have doesn't compile:
+`classList.contains()` asks for a whole class, and the editor suggests the ones the element was created with:
 
 ```ts
 div({ class: "main domain" }, (el) => {
   if (el.classList.contains("main")) el.title = "The main part";
+});
+```
+
+A name that is neither one of those nor added by any code in the project is reported too:
+
+```ts
+div({ class: "main domain" }, (el) => {
+  if (el.classList.contains("mian")) return; // ❌ W123: nothing gives it this class
 });
 ```
 

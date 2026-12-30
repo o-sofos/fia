@@ -317,9 +317,10 @@ export class Lookups {
     return (this.changes ??= [...this.interpreter.files.values()].map((f) => changesOf(f, this.interpreter, this.interpreter.K)));
   }
 
-  /** Whether code sets a class with this text in it. */
-  setsClassWith(text: string): boolean {
-    return this.changed.some((c) => c.classes.some((form) => meet(form, ANY_TEXT + text + ANY_TEXT)));
+  /** Whether code sets a class with this text in it; `whole`: a class of this name, alone or with others. */
+  setsClassWith(text: string, whole = false): boolean {
+    const wanted = whole ? text : ANY_TEXT + text + ANY_TEXT;
+    return this.changed.some((c) => c.classes.some((form) => (whole ? form.split(/\s+/) : [form]).some((f) => meet(f, wanted))));
   }
 
   /** Code that renders outside what a page's own statements run: handlers, and functions nothing in the project calls. */

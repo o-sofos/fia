@@ -111,46 +111,60 @@ a({ href: "/", role: "heading", textContent: "Home" }); // ❌ a link can't be a
 
 ## Classes, attributes and lookups {#dom}
 
-An element remembers what you gave it, so what you read back is as precise as what you wrote. A class it can't have doesn't compile, and the editor suggests the ones it can:
+The props say how an element starts. From there you can change its classes and attributes as in the DOM, and the editor suggests the ones it was created with. Only the `id` stays, because labels, links and lookups refer to it:
 
 ```ts
 declare const wide: boolean; // @hide
 main({ id: "page", class: ["main", wide && "wide"], ariaBusy: false }, (el) => {
-  el.classList.contains("wide"); // ✅ "main" | "wide"
+  el.classList.add("ready"); // any class; "main" and "wide" are suggested
+  el.classList.remove("wide");
+  el.setAttribute("aria-busy", "true");
+  el.title = "Loading";
   el.getAttribute("id"); // "page"
   // @ts-expect-error
-  el.classList.contains("side"); // ❌ not one of its classes
-  // @ts-expect-error
-  el.setAttribute("id", "other"); // ❌ the props say what its id is
+  el.setAttribute("id", "other"); // ❌ an id stays
 });
 ```
 
-A name with a part known at run time keeps its pattern, so ids and classes that count along with a list are checked too:
+A name with a part known at run time keeps its pattern, so ids that count along with a list are checked too:
 
 ```ts
 for (let i = 0; i < 3; i++) {
-  li({ id: `item-${i}`, class: ["item", `item-${i}`] }, (el) => {
-    el.classList.contains("item-2"); // ✅ `item-${number}`
+  li({ id: `item-${i}`, class: `item item-${i}` }, (el) => {
+    if (el.id === "item-2") el.classList.add("last"); // ✅ `item-${number}`
     // @ts-expect-error
-    el.classList.contains("item-x"); // ❌ not a number
+    if (el.id === "item-x") return; // ❌ not a number
   });
 }
 ```
 
-How you write `class` says who may change it:
+`class` takes a string, an array or an object, whichever reads best. They say where the element starts, and `classList` and `className` change it from there:
 
-| Written | `contains()` takes | `add()`, `remove()` and `toggle()` take |
-|---|---|---|
-| `"card big"` | `"card"`, `"big"` | nothing: a string is fixed |
-| `` ["card", `item-${i}`] ``, `{ card: true, open: false }` | each of its names | the same names |
-| a signal, or an object with one in it | every name it can give | nothing: the signal would overwrite it |
-| a `string` variable, or no `class` | anything | anything |
+```ts
+main({ class: "card old" }, (el) => {
+  el.classList.add("new");
+  el.classList.remove("old");
+});
+```
 
-Use the array for a dynamic name. As the key of an object, `` { [`item-${i}`]: true } ``, TypeScript only knows it is a string, and the element's classes are unchecked.
+When a signal decides the classes or an attribute, change the signal. It writes the whole value again each time, so what you changed by hand would be lost, and that doesn't compile:
 
-What the browser or a person changes isn't narrowed: an input's `value`, a checkbox's `checked`, a `dialog`'s `open`. And `href` or `src` read from an element is a full address, not the text you wrote, so its type is `string`. Anything you can write to an element this way, `img.src = "/b.png"`, may change its attribute as well, so `getAttribute("src")` is `string | null`.
+```ts
+const open = $(Mut(false));
+div({ class: { card: true, open } }, (el) => {
+  open.value = true; // ✅ now "card open"
+  // @ts-expect-error
+  el.classList.add("open"); // ❌ a signal decides these classes: change the signal
+  // @ts-expect-error
+  el.classList.contains("opne"); // ❌ not one the signal can give
+});
+```
 
-Elements with different classes have different types. A list or a `let` that holds several kinds needs the plain one: `const tabs: HTMLElement[] = [...]`, whose `classList` takes any name.
+Asking for a class that nothing in the project gives the element is a mistake the types can't see. [`fia-analyzer`](#fia-check) reports it ([W123](../errors.md#w123)).
+
+What can change is typed as the DOM has it: `getAttribute("title")` is `string | null`, also when a prop gave the title. An `id`, and what a signal decides, are as precise as what you wrote: with `ariaBusy: busy`, a signal of booleans, `getAttribute("aria-busy")` is `"true" | "false"`. What the browser or a person changes isn't, even with a signal: an input's `value`, a checkbox's `checked`, a `dialog`'s `open`, and an `href` or `src`, which reads back as a full address.
+
+Elements with different classes have different types. A list or a `let` that holds several kinds needs the plain one: `const tabs: HTMLElement[] = [...]`, whose `classList` has no suggestions.
 
 A form gives its controls as members, `el.email`, but the DOM's type for that is `any`, for every name. Fia leaves it out, so a misspelled member is an error. Look the control up instead: `query("input[name=email]", el)`.
 

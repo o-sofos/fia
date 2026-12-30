@@ -719,8 +719,8 @@ const REQUESTS: ReadonlySet<string> = new Set(["fetchOk", "fetchJson"]);
 const MAX_LOOKUPS = 64;
 /** How many calls {@link Interpreter.renderCuts} follows. */
 const MAX_CUTS = 256;
-/** Methods that look for text in a string. */
-export const CLASS_TESTS: ReadonlySet<string> = new Set(["includes", "indexOf", "match"]);
+/** Methods that look for text in `className`, or for a class in `classList`. */
+export const CLASS_TESTS: ReadonlySet<string> = new Set(["includes", "indexOf", "match", "contains"]);
 /** Fia functions that run their callback at once, in the current parent, */
 export const INLINE: ReadonlySet<string> = new Set(["fragment", "batch", "untrack", "root", "runWithOwner", "tryCatch"]);
 /** and of these, the ones that run it outside the effect or computed around them. */
@@ -948,7 +948,7 @@ export class Interpreter {
   readonly traced = new Set<TsNode>();
   /** The arguments each `query()`, `queryAll()` and `closest()` was seen to be called with. */
   readonly lookups = new Map<CallNode, readonly { readonly selector: Value; readonly from: Value | undefined }[]>();
-  /** The elements whose `className` a call was seen to look for text in. */
+  /** The elements whose `className` a call was seen to look for text in, or whose `classList` for a class. */
   readonly classTests = new Map<CallNode, Value>();
 
   constructor(K: TsSyntaxKind, files: ReadonlyMap<string, TreeFile>, styles: ReadonlyMap<string, FileStyles> = new Map()) {
@@ -3852,10 +3852,10 @@ export class Interpreter {
     (el.attrs as Map<string, PropValue>).set("class", { value: lit(own + added.join(" ")), node: call.arguments[0] ?? call, file });
   }
 
-  /** Keep whose `className` a call like `el.className.includes("card")` reads. */
+  /** Keep whose classes a call like `el.className.includes("card")` or `el.classList.contains("card")` reads. */
   private noteClassTest(file: TreeFile, call: CallNode, read: TsNode, env: Env): void {
     const names = this.unwrap(read);
-    if (names.kind !== this.K.PropertyAccessExpression || (names as AccessNode).name.getText(file.file) !== "className") return;
+    if (names.kind !== this.K.PropertyAccessExpression || (names as AccessNode).name.getText(file.file) !== (file.libOf.get(call) === "contains" ? "classList" : "className")) return;
     const on = this.eval(file, (names as AccessNode).expression, env, []);
     const before = this.classTests.get(call);
     this.classTests.set(call, before === undefined ? on : oneOf([before, on]));

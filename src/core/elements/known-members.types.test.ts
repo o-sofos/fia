@@ -44,8 +44,9 @@ const typeOnly = (): void => {
     el.requestSubmitt();
     // @ts-expect-error - what is in the form is in el.elements, whose type says it may not be there
     el.email;
-    // @ts-expect-error - not a class it has
     el.classList.add("tall");
+    // @ts-expect-error - no such method
+    el.classList.ad("tall");
     void [id, plain, first];
   });
   select((el) => { const option: HTMLOptionElement | HTMLOptGroupElement | undefined = el[0]; void option; });

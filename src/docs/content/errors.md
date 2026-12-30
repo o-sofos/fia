@@ -47,7 +47,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W120](#w120) | `fia-analyzer` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
 | [W121](#w121) | `fia-analyzer` | In a function that renders elements, when it never removes the listener. |
 | [W122](#w122) | `fia-analyzer` | A comment that allows a rule must give a reason, and must have something to allow. |
-| [W123](#w123) | `fia-analyzer` | When the source fixes every class the element gets. `classList.contains()` with a class it never has is a compiler error. |
+| [W123](#w123) | `fia-analyzer` | When the source fixes every class the element gets, and no code adds the one asked for. For classes a signal decides, `classList.contains()` with one it never gives is a compiler error. |
 | [W124](#w124) | `fia-analyzer` | When the source shows everything the project renders. A tag that doesn't exist (`"buton"`) and a broken selector are compiler errors. |
 | [W125](#w125) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`. |
 | [W126](#w126) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows `fetch()` in favor of `fetchJson()` and `fetchOk()`, except to hand on a `Request` made elsewhere. |
@@ -862,7 +862,7 @@ Only accessibility rules (`W2xx`) can be allowed. The `W1xx` codes report code t
 
 ### W123
 
-**`className` was searched for text, not for a class.** `className` is one string, so `includes("main")` is also true for `"domain"`. And when none of the element's classes contain the text, the answer is always `false`:
+**A test for a class gives the wrong answer: `className` was searched for text, or `classList` was asked for a class that nothing gives the element.** `className` is one string, so `includes("main")` is also true for `"domain"`. And when none of the element's classes contain the text, the answer is always `false`:
 
 ```ts
 div({ class: "main domain" }, (el) => {
@@ -871,11 +871,19 @@ div({ class: "main domain" }, (el) => {
 });
 ```
 
-`classList.contains()` asks for a whole class, and its type knows the ones the element was created with, so a name it can't have doesn't compile:
+`classList.contains()` asks for a whole class, and the editor suggests the ones the element was created with:
 
 ```ts
 div({ class: "main domain" }, (el) => {
   if (el.classList.contains("main")) el.title = "The main part";
+});
+```
+
+A name that is neither one of those nor added by any code in the project is reported too:
+
+```ts
+div({ class: "main domain" }, (el) => {
+  if (el.classList.contains("mian")) return; // ❌ W123: nothing gives it this class
 });
 ```
 

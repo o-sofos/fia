@@ -93,7 +93,7 @@ test("narrowed element properties are exactly what the DOM returns", () => {
   d.style.display = "flex"; // narrowed style stays writable
 
   const b = button("Save", { type: "submit", disabled: $(() => true) });
-  assertType<Equal<typeof b.type, "submit">>(true);
+  assertType<Equal<typeof b.type, "submit" | "reset" | "button">>(true); // code may write another
   assertType<Equal<typeof b.disabled, boolean>>(true); // Signal<boolean> unwrapped
   expect(b.type).toBe("submit");
 

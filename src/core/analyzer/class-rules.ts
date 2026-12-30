@@ -1,7 +1,8 @@
 /**
  * W123: looking for a class in the text of `className`. `"domain".includes("main")`
  * is true, so `el.className.includes("main")` finds more than the class; and
- * text that is in none of the classes an element is given finds nothing.
+ * text that is in none of the classes an element is given finds nothing. Nor
+ * does `el.classList.contains("mian")`, when nothing gives it such a class.
  *
  * Reported only when every element the call was seen to ask about has classes
  * the source fixes, and no code changes them.
@@ -42,7 +43,7 @@ export function classTests(file: TreeFile, interpreter: Interpreter, rules: Tree
   const found: PlacedFinding[] = [];
   const { K } = interpreter;
   const text = (n: TsNode): string => n.getText(file.file);
-  const calls = [...file.libOf].filter(([call, name]) => CLASS_TESTS.has(name) && /\.className\??\.\w+$/.test(text(call.expression)));
+  const calls = [...file.libOf].filter(([call, name]) => CLASS_TESTS.has(name) && (name === "contains" ? /\.classList\??\.contains$/ : /\.className\??\.\w+$/).test(text(call.expression)));
   if (calls.length === 0) return found;
   rules.trees(file);
   for (const [call, method] of calls) {
@@ -62,17 +63,19 @@ export function classTests(file: TreeFile, interpreter: Interpreter, rules: Tree
       if (el.open || el.escaped || known === undefined) open = true;
       else for (const n of known) names.add(n);
     }
-    if (open || lookups.setsClassWith(plain)) continue;
+    const whole = method === "contains";
+    if (open || lookups.setsClassWith(plain, whole)) continue;
     const all = [...names];
     const inside = all.filter((n) => n !== plain && n.includes(plain));
-    const possible = all.some((n) => meet(n, ANY_TEXT + plain + ANY_TEXT));
+    const possible = all.some((n) => meet(n, whole ? plain : ANY_TEXT + plain + ANY_TEXT));
     const callee = call.expression as AccessNode;
     const read = callee.expression as AccessNode;
     const subject = text(read.expression);
     if (!possible) {
-      const never = method === "includes" ? "is always false" : method === "indexOf" ? "is always -1" : "is always null";
-      found.push({ code: "W123", node: call, message: `${text(call)} ${never}: ${all.length === 0 ? "this element is given no class" : `"${plain}" is in none of the classes this element is given: ${listed(all)}`}. Ask for one it has with ${subject}.classList.contains().` });
-    } else if (inside.length > 0 && names.has(plain)) {
+      const never = method === "includes" || whole ? "is always false" : method === "indexOf" ? "is always -1" : "is always null";
+      const why = all.length === 0 ? "this element is given no class" : whole ? `this element is only given ${listed(all)}, and no code adds "${plain}"` : `"${plain}" is in none of the classes this element is given: ${listed(all)}`;
+      found.push({ code: "W123", node: call, message: `${text(call)} ${never}: ${why}. ${whole ? "Ask for one it has, or add this one." : `Ask for one it has with ${subject}.classList.contains().`}` });
+    } else if (!whole && inside.length > 0 && names.has(plain)) {
       const fixes: CheckFix[] = method === "includes" ? [{ title: `Ask for the class: classList.contains("${plain}")`, applicability: "safe", edits: [editAt(file.file, read.name.getStart(file.file), call.end, `classList.contains("${plain}")`)] }] : [];
       found.push({ code: "W123", node: call, fixes, message: `${text(call)} looks for text, not for a class: it also finds "${plain}" in ${listed(inside)}. Use ${subject}.classList.contains("${plain}").` });
     }

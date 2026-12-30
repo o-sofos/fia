@@ -316,7 +316,7 @@ describe("W125: the DOM's own lookups", () => {
   });
 });
 
-describe("W123: a class looked for in the text of className", () => {
+describe("W123: a class looked for in the text of className, or that nothing gives", () => {
   test("a text no class has, and one that is part of another class", async () => {
     const source = page(`
 div({ class: "main" }, (main) => { if (main.className.includes("aasd")) return; }); // W123
@@ -339,6 +339,36 @@ div({ class: "main" }, (el) => { el.className = text; if (el.className.includes(
     expect(fix?.applicability).toBe("safe");
     expect(applyEdits(own, fix!.edits)).toContain("if (el.classList.contains(\"main\")) return;");
     await holds({ "app.ts": last });
+  });
+
+  test("a class that nothing gives the element", async () => {
+    const seen = await holds({ "app.ts": page(`
+div({ class: "main" }, (el) => { if (el.classList.contains("mian")) return; }); // W123
+div({ class: "main domain" }, (el) => { if (el.classList.contains("mai")) return; }); // W123
+div({ class: ["main", shown && "wide"] }, (el) => { if (el.classList.contains("tall")) return; }); // W123
+div({ class: { main: true, "is-on": false } }, (el) => { if (el.classList?.contains("is-off")) return; }); // W123
+div({ class: \`item-\${n}\` }, (el) => { if (el.classList.contains("item-x")) return; }); // W123
+div({ class: "main domain" }, (el) => { if (el.classList.contains("main")) return; });
+div({ class: ["main", shown && "wide"] }, (el) => { if (el.classList.contains("wide")) return; });
+div({ class: { main: true, "is-on": false } }, (el) => { if (el.classList.contains("is-on")) return; });
+div({ class: \`item-\${n}\` }, (el) => { if (el.classList.contains("item-2")) return; });
+div({ class: text }, (el) => { if (el.classList.contains("other")) return; });
+div({ class: "main" }, (el) => { if (el.contains(document.activeElement)) return; });
+`) });
+    expect(seen.problems[0]?.message).toContain('el.classList.contains("mian") is always false: this element is only given "main", and no code adds "mian". Ask for one it has, or add this one.');
+  });
+
+  test("a class that code gives the element is asked for", async () => {
+    // Before, in a handler, in another function, and as part of a longer text
+    await holds({ "app.ts": page(`
+section({ class: "old" }, (el) => { el.classList.add("super"); el.classList.remove("old"); if (el.classList.contains("super")) return; });
+div({ class: "card" }, (el) => { button("Open", { onclick: () => { el.classList.toggle("open"); } }); if (el.classList.contains("open")) return; });
+div({ class: "card" }, (el) => { mark(el); if (el.classList.contains("marked")) return; });
+div({ class: "card" }, (el) => { if (el.classList.contains("late")) return; });
+`, `function mark(el: HTMLElement) { el.classList.replace("card", "marked"); }
+export const change = (el: HTMLElement) => { el.className = "very late"; };`) });
+    // One whose name isn't known may be any
+    await holds({ "app.ts": page(`div({ class: "card" }, (el) => { if (el.classList.contains("open")) return; });`, `export const change = (el: HTMLElement) => { el.classList.add(text); };`) });
   });
 });
 

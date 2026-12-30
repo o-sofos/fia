@@ -39,7 +39,7 @@ export const TITLES: Readonly<Record<CheckCode, string>> = {
   W120: "A button that also submits its form",
   W121: "A document or window listener that is never removed",
   W122: "An @fia-allow comment without a reason, or with nothing to allow",
-  W123: "A class looked for as text",
+  W123: "A class test that gives the wrong answer",
   W124: "A lookup for something nothing creates",
   W125: "A DOM lookup that may give null",
   W126: "A fetch() whose failures nothing checks",

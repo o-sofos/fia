@@ -15,66 +15,74 @@ type Names<E> = E extends { classList: { contains(token: infer N): boolean } } ?
 /** The names `add()` takes. */
 type Switchable<E> = E extends { classList: { add(...tokens: (infer N)[]): void } } ? N : never;
 
+/** Any name, with these suggested: what the classes no signal decides take. */
+type Free<Suggested extends string> = Suggested | (string & {});
+
 const row = 3 as number;
 const wide = "from a server" as string;
 
 describe("classes", () => {
-  test("a string is fixed: only its names can be asked for", () => {
-    main({ class: "main", id: "maain" }, (el) => {
+  test("a string is where the element starts: its classes change as in the DOM", () => {
+    main({ class: "main old", id: "maain" }, (el) => {
       expect(el.id === "maain" && el.classList.contains("main")).toBe(true);
-      // @ts-expect-error - no such class
-      expect(el.classList.contains("aasd")).toBe(false);
-      // @ts-expect-error - nor can one be added that the element never declared
-      if (false) el.classList.add("open");
-      // @ts-expect-error - nor its own taken away: a string is fixed
-      if (false) el.classList.remove("main");
-      // @ts-expect-error - "main" is all className can be
-      expect(el.className === "aasd").toBe(false);
-      // @ts-expect-error - and it isn't written over
-      if (false) el.className = "other";
+      el.classList.add("super");
+      el.classList.remove("old");
+      expect(el.className).toBe("main super");
+      expect(el.classList.contains("super")).toBe(true);
+      expect(el.classList.toggle("open")).toBe(true);
+      expect(el.classList.replace("open", "closed")).toBe(true);
+      expect(el.getAttribute("class")).toBe("main super closed");
+      el.className = "other";
+      expect(el.classList.contains("main")).toBe(false);
+      // @ts-expect-error - a class is a string
+      if (false) el.classList.add(5);
     });
     const el = div({ class: "card  big" });
-    assertType<Equal<Names<typeof el>, "card" | "big">>(true);
-    assertType<Equal<typeof el.className, "card  big">>(true);
+    // Its own names are suggested
+    assertType<Equal<Names<typeof el>, Free<"card" | "big">>>(true);
+    assertType<Equal<Switchable<typeof el>, Free<"card" | "big">>>(true);
+    assertType<Equal<typeof el.className, string>>(true);
     expect(el.className).toBe("card  big");
     expect(el.classList.contains("big")).toBe(true);
-    // The error for add("open") says what to write
-    assertType<Equal<Switchable<typeof el>, `to switch classes, pass class as an array or an object${string}`>>(true);
   });
 
-  test("a pattern takes every name that fits it", () => {
+  test("a pattern is suggested, and in a signal it takes every name that fits it", () => {
     const el = li({ class: `item-${row}` });
-    assertType<Equal<Names<typeof el>, `item-${number}`>>(true);
+    assertType<Equal<Names<typeof el>, Free<`item-${number}`>>>(true);
     expect(el.classList.contains("item-3")).toBe(true);
     expect(el.classList.contains("item-1")).toBe(false);
     expect(el.classList.contains(`item-${row}`)).toBe(true);
+
+    const at = $(Mut(row));
+    const bound = li({ class: $(() => `item-${at.value}` as const) });
+    assertType<Equal<Names<typeof bound>, `item-${number}`>>(true);
+    expect(bound.classList.contains("item-3")).toBe(true);
     // @ts-expect-error - not a number
-    expect(el.classList.contains("item-x")).toBe(false);
+    expect(bound.classList.contains("item-x")).toBe(false);
     // @ts-expect-error - misspelled
-    expect(el.classList.contains("itm-1")).toBe(false);
+    expect(bound.classList.contains("itm-1")).toBe(false);
 
     const kind = "tip" as "note" | "tip";
     const callout = div({ class: `callout callout-${kind}` });
-    assertType<Equal<Names<typeof callout>, "callout" | "callout-note" | "callout-tip">>(true);
+    assertType<Equal<Names<typeof callout>, Free<"callout" | "callout-note" | "callout-tip">>>(true);
     expect(callout.classList.contains("callout-tip")).toBe(true);
   });
 
-  test("an array is a set to switch, patterns included", () => {
+  test("an array suggests its names, patterns included", () => {
     const el = li({ class: ["item", `item-${row}`] });
-    assertType<Equal<Names<typeof el>, "item" | `item-${number}`>>(true);
-    assertType<Equal<Switchable<typeof el>, "item" | `item-${number}`>>(true);
+    assertType<Equal<Names<typeof el>, Free<"item" | `item-${number}`>>>(true);
+    assertType<Equal<Switchable<typeof el>, Free<"item" | `item-${number}`>>>(true);
     el.classList.remove(`item-${row}`);
     el.classList.add("item-4");
     expect(el.className).toBe("item item-4");
     expect(el.classList.replace("item-4", "item-5")).toBe(true);
-    // @ts-expect-error - not declared
-    if (false) el.classList.toggle("open");
+    expect(el.classList.toggle("open")).toBe(true);
   });
 
   test("an array leaves out what isn't a string", () => {
     const done = false as boolean;
     const el = li({ class: ["item", done && "done", null, undefined, !done && "todo"] });
-    assertType<Equal<Names<typeof el>, "item" | "done" | "todo">>(true);
+    assertType<Equal<Names<typeof el>, Free<"item" | "done" | "todo">>>(true);
     expect(el.className).toBe("item todo");
 
     const on = $(Mut(false));
@@ -87,14 +95,14 @@ describe("classes", () => {
     if (false) li({ class: ["item", 5] });
   });
 
-  test("an object is a set to switch, unless a signal decides one", () => {
+  test("an object suggests its names, and is the signal's when one decides a name", () => {
     const el = div({ class: { card: true, open: false } });
-    assertType<Equal<Names<typeof el>, "card" | "open">>(true);
+    assertType<Equal<Names<typeof el>, Free<"card" | "open">>>(true);
     expect(el.classList.contains("open")).toBe(false);
     expect(el.classList.toggle("open")).toBe(true);
     expect(el.className).toBe("card open");
-    // @ts-expect-error - not declared
-    if (false) el.classList.add("closed");
+    el.classList.add("closed");
+    expect(el.className).toBe("card open closed");
 
     const open = $(Mut(false));
     const bound = div({ class: { card: true, open } });
@@ -132,16 +140,16 @@ describe("classes", () => {
 
   test("className and classList are the same prop, and every call shape narrows", () => {
     const byName = div({ className: "zed" });
-    assertType<Equal<Names<typeof byName>, "zed">>(true);
+    assertType<Equal<Names<typeof byName>, Free<"zed">>>(true);
     const byList = div({ classList: ["zed", "why"] });
-    assertType<Equal<Names<typeof byList>, "zed" | "why">>(true);
+    assertType<Equal<Names<typeof byList>, Free<"zed" | "why">>>(true);
     expect(byList.className).toBe("zed why");
     const text = p("Hi", { class: "note" });
-    assertType<Equal<Names<typeof text>, "note">>(true);
+    assertType<Equal<Names<typeof text>, Free<"note">>>(true);
     const save = button("Save", { class: "primary" }, () => {});
-    assertType<Equal<Names<typeof save>, "primary">>(true);
+    assertType<Equal<Names<typeof save>, Free<"primary">>>(true);
     const link = a("/x", "X", { class: "nav" });
-    assertType<Equal<Names<typeof link>, "nav">>(true);
+    assertType<Equal<Names<typeof link>, Free<"nav">>>(true);
   });
 
   test("items of a list keep their pattern", () => {
@@ -149,9 +157,8 @@ describe("classes", () => {
     ul(() => {
       Each(() => [1, 2], (n) => {
         li({ class: `item-${n}` }, (el) => {
+          assertType<Equal<Names<typeof el>, Free<`item-${number}`>>>(true);
           if (el.classList.contains("item-2")) seen.push(el.className);
-          // @ts-expect-error - no such pattern
-          if (el.classList.contains("row-2")) seen.push("never");
         });
       });
     });
@@ -188,8 +195,7 @@ describe("what people and the browser change isn't narrowed", () => {
       assertType<Equal<typeof el.value, string>>(true);
       const o = option("A", { value: "a", selected: true });
       assertType<Equal<typeof o.selected, boolean>>(true);
-      // An option's own value stays
-      assertType<Equal<typeof o.value, "a">>(true);
+      assertType<Equal<typeof o.value, string>>(true);
       expect(o.value).toBe("a");
     });
   });
@@ -204,7 +210,7 @@ describe("what people and the browser change isn't narrowed", () => {
     const picture = img({ src: "/x.png", alt: "X", width: 80, crossOrigin: "" });
     assertType<Equal<typeof picture.src, string>>(true);
     assertType<Equal<typeof picture.width, number>>(true);
-    assertType<Equal<typeof picture.alt, "X">>(true);
+    assertType<Equal<typeof picture.alt, string>>(true);
     assertType<Equal<typeof picture.crossOrigin, string | null>>(true);
     expect(picture.alt).toBe("X");
   });
@@ -246,14 +252,15 @@ describe("ids and computed text", () => {
     svg({ viewBox: "0 0 9 9", class: "chart" }, () => {
       const dot = circle({ id: `dot-${row}`, class: "dot big", r: 4, onclick: (e) => { const r: SVGCircleElement = e.currentTarget; void r; } });
       assertType<Equal<typeof dot.id, `dot-${number}`>>(true);
-      assertType<Equal<Names<typeof dot>, "dot" | "big">>(true);
+      assertType<Equal<Names<typeof dot>, Free<"dot" | "big">>>(true);
       expect(dot.id).toBe("dot-3");
       expect(dot.classList.contains("big")).toBe(true);
-      // @ts-expect-error - no such class
-      expect(dot.classList.contains("small")).toBe(false);
+      dot.classList.add("small");
+      dot.classList.remove("big");
+      expect(dot.getAttribute("class")).toBe("dot small");
       const same: SVGCircleElement = dot;
       const label = svgText({ class: "label" }, "A");
-      assertType<Equal<Names<typeof label>, "label">>(true);
+      assertType<Equal<Names<typeof label>, Free<"label">>>(true);
       const group: SVGGElement = g({ id: "all" }, () => {});
       const plain: SVGCircleElement = circle();
       expect([same.tagName, group.id, plain.id]).toEqual(["circle", "all", ""]);
@@ -268,6 +275,45 @@ describe("ids and computed text", () => {
 });
 
 describe("attributes", () => {
+  test("a value is where an attribute starts: code may change it or take it off", () => {
+    const save = button("Save", { id: "save", type: "submit", title: "Save it", disabled: true, tabIndex: 0, ariaLabel: "Save", "data-state": "idle" });
+    save.setAttribute("title", "Saved");
+    save.setAttribute("aria-label", "Saved");
+    save.removeAttribute("disabled");
+    expect(save.toggleAttribute("hidden")).toBe(true);
+    save.type = "button";
+    save.tabIndex = -1;
+    save.dataset.state = "done";
+    expect(save.outerHTML).toBe('<button id="save" type="button" title="Saved" tabindex="-1" aria-label="Saved" data-state="done" hidden="">Save</button>');
+    save.ariaLabel = "Again"; // happy-dom doesn't write the attribute, as browsers do
+    save.title = "";
+    delete save.dataset.state;
+    expect([save.ariaLabel, save.title, save.hasAttribute("data-state")]).toEqual(["Again", "", false]);
+    // @ts-expect-error - not a type a button has
+    if (false) save.type = "sumbit";
+    // @ts-expect-error - the id stays
+    if (false) save.id = "other";
+    // @ts-expect-error - under its attribute's name too
+    if (false) save.setAttribute("id", "other");
+  });
+
+  test("what a signal decides is the signal's", () => {
+    const label = $(Mut("Open" as "Open" | "Close"));
+    const el = button({ ariaLabel: label, title: label, "data-now": label, type: "button" }, () => {});
+    assertType<Equal<typeof el.title, "Open" | "Close">>(true);
+    assertType<Equal<typeof el.dataset.now, "Open" | "Close">>(true);
+    label.value = "Close";
+    expect([el.getAttribute("aria-label") satisfies "Open" | "Close", el.title, el.dataset.now]).toEqual(["Close", "Close", "Close"]);
+    // @ts-expect-error - the signal would write over it
+    if (false) el.setAttribute("aria-label", "Shut");
+    // @ts-expect-error
+    if (false) el.title = "Shut";
+    // @ts-expect-error
+    if (false) el.dataset.now = "Shut";
+    // @ts-expect-error - nor does it ever give none
+    if (false) el.removeAttribute("title");
+  });
+
   test("getAttribute reads what the props wrote", () => {
     const busy = $(Mut(true));
     const note = $(Mut(null as "a" | "b" | null));
@@ -276,11 +322,11 @@ describe("attributes", () => {
       "aria-live": "polite", "data-row": `r-${row}`, title: note, lang: "en", contentEditable: "true",
     });
     const read = [
-      el.getAttribute("id") satisfies "maain", el.getAttribute("class") satisfies "main", el.getAttribute("tabindex") satisfies "-1",
-      el.getAttribute("hidden") satisfies "", el.getAttribute("inert") satisfies null, el.getAttribute("draggable") satisfies "false",
-      el.getAttribute("aria-busy") satisfies "true" | "false", el.getAttribute("aria-label") satisfies "Files",
-      el.getAttribute("aria-live") satisfies "polite", el.getAttribute("data-row") satisfies `r-${number}`,
-      el.getAttribute("title") satisfies string | null, el.getAttribute("contenteditable") satisfies "true",
+      el.getAttribute("id") satisfies "maain", el.getAttribute("class") satisfies string | null, el.getAttribute("tabindex"),
+      el.getAttribute("hidden"), el.getAttribute("inert"), el.getAttribute("draggable"),
+      el.getAttribute("aria-busy") satisfies "true" | "false", el.getAttribute("aria-label"),
+      el.getAttribute("aria-live"), el.getAttribute("data-row"),
+      el.getAttribute("title") satisfies string | null, el.getAttribute("contenteditable"),
     ];
     expect(read).toEqual(["maain", "main", "-1", "", null, "false", "true", "Files", "polite", "r-3", null, "true"]);
     busy.value = false;
@@ -296,14 +342,16 @@ describe("attributes", () => {
 
   test("props whose attribute has another name", () => {
     const l = label({ htmlFor: "email", textContent: "Email" });
-    expect(l.getAttribute("for") satisfies "email").toBe("email");
+    expect(l.getAttribute("for")).toBe("email");
+    const field = $(Mut("a" as "a" | "b"));
+    expect(label({ htmlFor: field, textContent: "A" }).getAttribute("for") satisfies "a" | "b").toBe("a");
     const link = a({ href: "/x", textContent: "X" });
     // The attribute has the text; the property resolves it, and writing that writes the attribute
     assertType<Equal<ReturnType<typeof href>, string | null>>(true);
     function href() { return link.getAttribute("href"); }
     expect(href()).toBe("/x");
     const cell = input({ type: "text", readOnly: true, maxLength: 5, value: "x", ariaLabel: "Name" });
-    expect([cell.getAttribute("readonly") satisfies "", cell.getAttribute("maxlength") satisfies "5"]).toEqual(["", "5"]);
+    expect([cell.getAttribute("readonly"), cell.getAttribute("maxlength")]).toEqual(["", "5"]);
     // Set as a property, so the attribute isn't known
     assertType<Equal<ReturnType<typeof value>, string | null>>(true);
     function value() { return cell.getAttribute("value"); }
@@ -312,7 +360,12 @@ describe("attributes", () => {
     function open() { return more.getAttribute("open"); }
     expect([typeof value, typeof open]).toEqual(["function", "function"]);
     const empty = div({ class: "" });
-    expect(empty.getAttribute("class") satisfies null).toBeNull();
+    expect(empty.getAttribute("class") satisfies string | null).toBeNull();
+    // What a signal of strings decides is what it can give
+    const on = $(Mut(true));
+    const bound = div({ class: $(() => (on.value ? "a b" : "")) });
+    assertType<Equal<ReturnType<typeof text>, "a b" | null>>(true);
+    function text() { return bound.getAttribute("class"); }
     const set = div({ class: ["a", "b"] });
     assertType<Equal<ReturnType<typeof classes>, string | null>>(true);
     function classes() { return set.getAttribute("class"); }
@@ -326,16 +379,22 @@ describe("attributes", () => {
     pic.src = "/b.png";
     pic.width = 200;
     expect(read()).toEqual(["/b.png", "200"]);
+    // Nor when a signal gives it: the property resolves an address
+    const from = $(Mut("/a.png" as "/a.png" | "/b.png"));
+    const bound = img({ src: from, alt: "" });
+    const address = () => bound.getAttribute("src");
+    assertType<Equal<ReturnType<typeof address>, string | null>>(true);
+    expect(address()).toBe("/a.png");
     // What the property keeps, the attribute keeps
-    pic.getAttribute("alt") satisfies "";
-    const area = main({ ariaBusy: false });
-    area.getAttribute("aria-busy") satisfies "false";
-    assertType<Equal<typeof area.ariaBusy, "false">>(true);
-    // @ts-expect-error - the props say it isn't busy
-    if (false) area.ariaBusy = "true";
+    const busy = $(Mut(false));
+    const area = main({ ariaBusy: busy });
+    area.getAttribute("aria-busy") satisfies "true" | "false";
+    assertType<Equal<typeof area.ariaBusy, "true" | "false">>(true);
+    // @ts-expect-error - not what a signal of booleans gives
+    if (false) area.ariaBusy = "mixed";
   });
 
-  test("setAttribute doesn't contradict the props", () => {
+  test("an id can't be changed or taken off", () => {
     const shown = $(Mut(true));
     const el = div({ id: "x", inert: shown, title: wide });
     el.setAttribute("lang", "en");
@@ -358,25 +417,33 @@ describe("attributes", () => {
   test("dataset reads the data-* props", () => {
     const el = li({ "data-id": 5, "data-row-id": `r-${row}`, "data-a-2": "x", "data-on": true, "data-off": false, id: "x" });
     expect([
-      el.dataset.id satisfies "5", el.dataset.rowId satisfies `r-${number}`, el.dataset["a-2"] satisfies "x",
-      el.dataset.on satisfies "", el.dataset.off satisfies undefined,
+      el.dataset.id, el.dataset.rowId, el.dataset["a-2"], el.dataset.on, el.dataset.off,
     ]).toEqual(["5", "r-3", "x", "", undefined]);
     assertType<Equal<(typeof el.dataset)["other"], string | undefined>>(true);
-    // @ts-expect-error - the props say "5"
-    if (false) el.dataset.id = "6";
+    assertType<Equal<typeof el.dataset.rowId, string | undefined>>(true);
+    el.dataset.id = "6";
+    expect(el.getAttribute("data-id")).toBe("6");
   });
 
   test("SVG attributes, by the names SVG gives them", () => {
     svg({ viewBox: "0 0 9 9", ariaLabel: "Chart" }, () => {
       const dot = circle({ r: 4, strokeWidth: 2, "fill-opacity": 0.5, id: "dot", class: "big" });
       expect([
-        dot.getAttribute("r") satisfies "4", dot.getAttribute("stroke-width") satisfies "2", dot.getAttribute("fill-opacity") satisfies "0.5",
-        dot.getAttribute("id") satisfies "dot", dot.getAttribute("class") satisfies "big",
+        dot.getAttribute("r"), dot.getAttribute("stroke-width"), dot.getAttribute("fill-opacity"),
+        dot.getAttribute("id") satisfies "dot", dot.getAttribute("class") satisfies string | null,
       ]).toEqual(["4", "2", "0.5", "dot", "big"]);
-      // @ts-expect-error - the props say 4
-      if (false) dot.setAttribute("r", "5");
+      dot.setAttribute("r", "5");
+      dot.removeAttribute("stroke-width");
+      expect([dot.getAttribute("r"), dot.getAttribute("stroke-width")]).toEqual(["5", null]);
+      // @ts-expect-error - the id stays
+      if (false) dot.setAttribute("id", "other");
+      const fill = $(Mut("red" as "red" | "blue"));
+      const bound = circle({ r: 4, fill });
+      expect(bound.getAttribute("fill") satisfies "red" | "blue").toBe("red");
+      // @ts-expect-error - the signal would write over it
+      if (false) bound.setAttribute("fill", "green");
     });
     const chart = svg({ viewBox: "0 0 9 9", ariaLabel: "Chart" });
-    expect([chart.getAttribute("viewBox") satisfies "0 0 9 9", chart.getAttribute("aria-label") satisfies "Chart"]).toEqual(["0 0 9 9", "Chart"]);
+    expect([chart.getAttribute("viewBox"), chart.getAttribute("aria-label")]).toEqual(["0 0 9 9", "Chart"]);
   });
 });
