@@ -6,7 +6,7 @@ import { Icon } from "./icons";
 import { MarkdownView } from "./markdown-view";
 import { route, scrollToAnchor } from "./router";
 import { openSearch } from "./search";
-import { API_SLUG, REPO, VERSION, apiState, loadApi, pageBySlug } from "./site";
+import { API_SLUG, COMPONENTS, REPO, VERSION, apiState, loadApi, pageBySlug } from "./site";
 import { theme, toggleTheme } from "./theme";
 
 /** Whether the mobile navigation drawer is open */
@@ -43,6 +43,7 @@ export function Topbar() {
         link("Docs", "#/introduction", (s) => s !== "" && !s.startsWith("tutorial") && s !== "api");
         link("Tutorial", "#/tutorial/1-first-app", (s) => s.startsWith("tutorial"));
         link("API", "#/api", (s) => s === "api");
+        a({ href: COMPONENTS, textContent: "Components" });
       });
 
       div({ class: "topbar-actions" }, () => {
@@ -242,6 +243,8 @@ export function SiteFooter() {
     div({ class: "site-footer-inner" }, () => {
       span(`Fia v${VERSION} · MIT licensed · This site is built with Fia.`);
       div({ class: "site-footer-links" }, () => {
+        // Here too: the top menu is hidden on narrow screens
+        a({ href: COMPONENTS, textContent: "Components" });
         a({ href: REPO, target: "_blank", rel: "noopener noreferrer", textContent: "GitHub" });
         a({ href: "https://jsr.io/@fia/core", target: "_blank", rel: "noopener noreferrer", textContent: "JSR" });
         a({ href: "llms.txt", textContent: "llms.txt" });
