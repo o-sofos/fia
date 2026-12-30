@@ -2,7 +2,8 @@
  * Publishes a Fia release across all registries in order:
  *   1. Verify version alignment (jsr.json, create-fia, vscode-fia)
  *   2. Run release gates (unless --skip-gates)
- *   3. Push tag v<version> & wait for JSR (@fia/core) to serve <version>
+ *   3. Push tag v<version>, remind you to approve the publish run on GitHub,
+ *      and wait for JSR (@fia/core) to serve <version>
  *   4. Package & publish vscode-fia to VS Code Marketplace and Open VSX
  *   5. Publish create-fia to npm
  *
@@ -21,6 +22,10 @@ import path from "node:path";
 import { err, ok, tryAsync, tryCatch, type Result } from "../src/core/result/result.ts";
 
 const ROOT = path.resolve(import.meta.dir, "..");
+const REPO = "o-sofos/fia";
+/** The run waits for an approval, which has taken more than an hour. */
+const JSR_WAIT_MINUTES = 180;
+const REMINDER_MINUTES = 10;
 const args = new Set(process.argv.slice(2));
 const DRY_RUN = args.has("--dry-run");
 const SKIP_GATES = args.has("--skip-gates");
@@ -46,6 +51,21 @@ interface OpenVsxInfo {
 /** What `vsce show --json` prints, newest version first. */
 interface MarketplaceInfo {
   readonly versions?: readonly { readonly version?: unknown }[];
+}
+
+/** What GitHub's API answers for a workflow's runs, newest first. */
+interface WorkflowRunsInfo {
+  readonly workflow_runs?: readonly {
+    readonly status?: unknown;
+    readonly conclusion?: unknown;
+    readonly html_url?: unknown;
+  }[];
+}
+
+interface PublishRun {
+  readonly status: string;
+  readonly conclusion: string | null;
+  readonly url: string;
 }
 
 interface StepResult {
@@ -151,20 +171,72 @@ function getNpmVersion(): string | null {
   return out.stdout;
 }
 
-async function waitForJsr(target: string, timeoutMs: number = 300_000): Promise<{ ok: boolean; score: number | null }> {
-  const deadline = Date.now() + timeoutMs;
-  process.stdout.write(`Waiting for JSR to serve @fia/core@${target}`);
+/** The latest run of publish.yml for a tag, or null when GitHub doesn't say (no run yet, offline, rate limit). */
+async function getPublishRun(tag: string): Promise<PublishRun | null> {
+  const result = await tryAsync(async () => {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/publish.yml/runs?branch=${tag}&per_page=1`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as WorkflowRunsInfo;
+    const run = data.workflow_runs?.[0];
+    if (typeof run?.status !== "string" || typeof run.html_url !== "string") return null;
+    return { status: run.status, conclusion: typeof run.conclusion === "string" ? run.conclusion : null, url: run.html_url };
+  });
+  return result.ok ? result.value : null;
+}
+
+/**
+ * Waits until JSR serves the version. The publish run starts only once someone
+ * approves it on GitHub, so this says so, rings the terminal bell, and repeats
+ * it while the run waits. Stops early when the run fails or is rejected.
+ */
+async function waitForJsr(target: string, tag: string): Promise<Result<number | null, string>> {
+  const deadline = Date.now() + JSR_WAIT_MINUTES * 60_000;
+  let url = `https://github.com/${REPO}/actions/workflows/publish.yml`;
+  let runChecks = 0;
+  let nextRunCheck = 0;
+  let nextReminder = 0;
+  let lastStatus = "";
+
+  console.log(`\nThe publish run needs your approval on GitHub before it starts:\n  ${url}`);
+  process.stdout.write(`Waiting up to ${JSR_WAIT_MINUTES} minutes for JSR to serve @fia/core@${target}`);
   while (Date.now() < deadline) {
-    const status = await getJsrStatus();
-    if (status.latestVersion === target) {
-      console.log(` done (score: ${status.score ?? "unknown"})`);
-      return { ok: true, score: status.score };
+    const jsr = await getJsrStatus();
+    if (jsr.latestVersion === target) {
+      console.log(` done (score: ${jsr.score ?? "unknown"})`);
+      return ok(jsr.score);
     }
+
+    if (Date.now() >= nextRunCheck) {
+      const run = await getPublishRun(tag);
+      // Often at first, for the reminder; then 40 an hour, as GitHub allows 60 without a token
+      runChecks++;
+      nextRunCheck = Date.now() + (runChecks < 6 ? 10_000 : 90_000);
+      if (run) {
+        url = run.url;
+        if (run.status === "completed" && run.conclusion !== "success") {
+          console.log(" stopped");
+          return err(`The publish run ended with "${run.conclusion ?? "unknown"}": ${url}\nRe-run its failed jobs there, then run this again.`);
+        }
+        if (run.status === "waiting") {
+          if (Date.now() >= nextReminder) {
+            process.stdout.write(`\n\x07>>> Approve the publish run: ${url}\n`);
+            nextReminder = Date.now() + REMINDER_MINUTES * 60_000;
+          }
+        } else if (lastStatus === "waiting") {
+          process.stdout.write("\nApproved. Publishing");
+        }
+        lastStatus = run.status;
+      }
+    }
+
     process.stdout.write(".");
     await Bun.sleep(5000);
   }
   console.log(" timed out");
-  return { ok: false, score: null };
+  return err(
+    `JSR did not serve ${target} within ${JSR_WAIT_MINUTES} minutes. Check the publish run: ${url}\n` +
+      "Once JSR has it, run this again: it continues where it stopped.",
+  );
 }
 
 async function main(): Promise<Result<void, string>> {
@@ -254,11 +326,9 @@ async function main(): Promise<Result<void, string>> {
     }
     if (run(["git", "push", "origin", "main"]) !== 0) return err("Failed to push main");
     if (run(["git", "push", "origin", tag]) !== 0) return err(`Failed to push ${tag}`);
-    const waited = await waitForJsr(version);
-    if (!waited.ok) {
-      return err(`JSR did not publish ${version} within 5 minutes. Check GitHub Actions.`);
-    }
-    results.push({ name: "JSR (@fia/core)", status: "published", detail: `${version} (score: ${waited.score ?? "?"})` });
+    const waited = await waitForJsr(version, tag);
+    if (!waited.ok) return waited;
+    results.push({ name: "JSR (@fia/core)", status: "published", detail: `${version} (score: ${waited.value ?? "?"})` });
   }
 
   // 4. VS Code Extension (package once, publish BEFORE create-fia)

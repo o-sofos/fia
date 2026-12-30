@@ -10,7 +10,7 @@ End-to-end checklist for cutting a release of **Fia** (`@fia/core`), updating **
 > 4. **npm** (`create-fia`)
 
 > [!TIP]
-> Once versions are bumped and committed, `bun run publish:all` automates steps 2–5 and 7–8 (it skips registries already live at `<version>` and supports `--dry-run`, `--skip-gates`, `--skip-jsr`, `--skip-vsce`, `--skip-ovsx`, `--skip-npm`).
+> Once versions are bumped and committed, `bun run publish:all` automates steps 2–5 and 7–8 (it skips registries already live at `<version>` and supports `--dry-run`, `--skip-gates`, `--skip-jsr`, `--skip-vsce`, `--skip-ovsx`, `--skip-npm`). After pushing the tag it reminds you to approve the publish run on GitHub, and waits up to 3 hours for JSR. If it stops, run it again.
 
 ## Files whose versions must stay in sync
 
