@@ -1,4 +1,4 @@
-import { $, Mut, button, code, div, pre, span } from "fia";
+import { $, $e, Mut, button, code, div, pre, span, textarea, type WritableSignal } from "fia";
 import { tokenize } from "../lib/highlight";
 import { visibleCode } from "../lib/markdown";
 import { scrollBox } from "./scroll-box";
@@ -66,6 +66,50 @@ export function CodeLines(source: string) {
     scrollBox(el, "Code sample");
     code(() => {
       for (const line of source.trimEnd().split("\n")) span({ class: "line" }, (row) => highlight(row, `${line}\n`, "ts"));
+    });
+  });
+}
+
+/** Leaves the browser's undo history intact, which writing to `value` doesn't */
+const typeText = (text: string): boolean => document.execCommand("insertText", false, text);
+
+/**
+ * Code to edit: a textarea whose own text is clear, over the same text
+ * highlighted. Tab moves on, as in any other field; Ctrl+Enter (or ⌘) runs.
+ */
+export function CodeEditor(props: { readonly label: string; readonly text: WritableSignal<string>; readonly onrun: () => void }) {
+  return div({ class: "code-lines editor" }, () => {
+    code({ ariaHidden: true }, (el) => {
+      $e(() => {
+        const lines = props.text.value.split("\n").map((line) => {
+          const row = document.createElement("span");
+          row.className = "line";
+          highlight(row, `${line}\n`, "ts");
+          return row;
+        });
+        el.replaceChildren(...lines);
+      });
+    });
+    textarea({
+      ariaLabel: props.label,
+      ariaKeyShortcuts: "Control+Enter Meta+Enter",
+      value: props.text,
+      spellcheck: false,
+      autocomplete: "off",
+      autoCapitalize: "off",
+      oninput: (e) => (props.text.value = e.currentTarget.value),
+      onkeydown: (e) => {
+        if (e.key !== "Enter" || e.isComposing) return;
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          props.onrun();
+          return;
+        }
+        // A new line starts where the one above it does
+        const { value, selectionStart } = e.currentTarget;
+        const indent = /^ */.exec(value.slice(value.lastIndexOf("\n", selectionStart - 1) + 1, selectionStart))?.[0] ?? "";
+        if (indent && typeText(`\n${indent}`)) e.preventDefault();
+      },
     });
   });
 }

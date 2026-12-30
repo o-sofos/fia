@@ -21,6 +21,7 @@ import { apiMarkdown } from "../src/docs/lib/api-md";
 import { visibleCode } from "../src/docs/lib/markdown";
 import { buildPages } from "../src/docs/lib/site-model";
 import { Page } from "../src/docs/page";
+import { RunPage } from "../src/docs/run/page";
 import type { SiteData } from "../src/docs/site-data";
 import { summarize, type Results } from "../bench/frameworks/results";
 import { ROOT, extractApi } from "./docs/api";
@@ -32,7 +33,7 @@ const RAW = "https://raw.githubusercontent.com/o-sofos/fia/main";
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 /** Files and folders in docs/ that this build owns */
-export const OUTPUTS = ["index.html", "main.js", "styles.css", "assets", "llms.txt", "llms-full.txt", "api.md"];
+export const OUTPUTS = ["index.html", "main.js", "run.html", "run.js", "run.licenses.txt", "styles.css", "assets", "llms.txt", "llms-full.txt", "api.md"];
 
 /**
  * How many of Fia's codes are found before the code runs, from the errors
@@ -109,14 +110,23 @@ function llmsFiles(site: SiteData, api: string): { index: string; full: string }
   return { index: index.join("\n"), full };
 }
 
-/** index.html: the page in src/docs/page.ts, rendered to HTML. */
-async function shell(preview: boolean): Promise<string> {
+/** A page of src/docs, rendered to HTML. */
+async function shell(page: () => HTMLElement): Promise<string> {
   const window = new Window();
   try {
-    return `<!doctype html>\n${renderToString(() => Page(preview), { window })}\n`;
+    return `<!doctype html>\n${renderToString(page, { window })}\n`;
   } finally {
     await window.happyDOM.close();
   }
+}
+
+/** The licenses of the packages in a bundle: they ask to be passed on with the code */
+function licenses(inputs: readonly string[]): string {
+  const names = new Set(inputs.flatMap((path) => /node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(path)?.[1] ?? []));
+  return [...names]
+    .sort()
+    .map((name) => `${name}\n\n${read(`node_modules/${name}/LICENSE`).trim()}\n`)
+    .join("\n---\n\n");
 }
 
 /** Build the site into `outDir` (default docs/); `preview` adds the reload script. Throws on a bundling error. */
@@ -135,6 +145,21 @@ export async function buildDocs(outDir = join(ROOT, "docs"), preview = false): P
     if (!result.success) {
       throw new Error(`docs build failed:\n${result.logs.map(String).join("\n")}`);
     }
+    // The frame edited examples run in: a classic script of its own, loaded on the first Run
+    const run = await Bun.build({
+      entrypoints: [join(ROOT, "src/docs/run/main.ts")],
+      outdir: bundleDir,
+      naming: "run.js",
+      target: "browser",
+      format: "iife",
+      minify: true,
+      metafile: true,
+      banner: "/*! Holds other packages: see run.licenses.txt */",
+    });
+    if (!run.success || !run.metafile) {
+      throw new Error(`docs build failed:\n${run.logs.map(String).join("\n")}`);
+    }
+    writeFileSync(join(bundleDir, "run.licenses.txt"), licenses(Object.keys(run.metafile.inputs)));
     mkdirSync(outDir, { recursive: true });
     for (const name of OUTPUTS) rmSync(join(outDir, name), { recursive: true, force: true });
     cpSync(bundleDir, outDir, { recursive: true });
@@ -142,7 +167,8 @@ export async function buildDocs(outDir = join(ROOT, "docs"), preview = false): P
     rmSync(bundleDir, { recursive: true, force: true });
   }
 
-  writeFileSync(join(outDir, "index.html"), await shell(preview));
+  writeFileSync(join(outDir, "index.html"), await shell(() => Page(preview)));
+  writeFileSync(join(outDir, "run.html"), await shell(RunPage));
   cpSync(join(ROOT, "src/docs/styles.css"), join(outDir, "styles.css"));
   cpSync(join(ROOT, "src/docs/assets"), join(outDir, "assets"), {
     recursive: true,
@@ -181,7 +207,8 @@ if (import.meta.main) {
         }
         // Inside the output folder itself, not a sibling that shares its name as a prefix
         const inside = path.startsWith(root + sep);
-        return inside && existsSync(path) ? new Response(Bun.file(path)) : new Response("Not found", { status: 404 });
+        // Any origin, as on GitHub Pages: the frame examples run in has one of its own
+        return inside && existsSync(path) ? new Response(Bun.file(path), { headers: { "Access-Control-Allow-Origin": "*" } }) : new Response("Not found", { status: 404 });
       },
       websocket: {
         open: (ws) => {

@@ -24,6 +24,8 @@
  *     and the version in jsr.json has one (`bun run measure` writes both).
  *  9. The docs site passes Fia's own accessibility audit on every page, in
  *     both themes (scripts/check-a11y.ts, in its own process: it needs a DOM).
+ * 10. The tests in src/docs pass: the code each landing page example shows, run
+ *     as a visitor's edit would be, renders what the example itself does.
  *
  * README.md is held to 2 and 5 as well: its samples type-check, and its
  * links into the site point at real pages.
@@ -58,6 +60,7 @@ const start = (cmd: string[]): Promise<{ readonly out: string; readonly exitCode
 };
 // Section 9 needs nothing from the others, and is the slowest after the samples
 const siteAudit = start(["bun", join(ROOT, "scripts/check-a11y.ts")]);
+const siteTests = start(["bun", "test", "src/docs"]);
 
 const errors: string[] = [];
 const fail = (where: string, message: string) => errors.push(`${where}: ${message}`);
@@ -427,6 +430,12 @@ await time("build", async () => {
 // ── 9. The site passes Fia's own accessibility audit ──────────────────────────
 await time("a11y (after the rest)", async () => {
   const { out, exitCode } = await siteAudit;
+  if (exitCode !== 0) fail("src/docs", out.trim());
+});
+
+// ── 10. The examples run as they are shown ───────────────────────────────────
+await time("tests (after the rest)", async () => {
+  const { out, exitCode } = await siteTests;
   if (exitCode !== 0) fail("src/docs", out.trim());
 });
 

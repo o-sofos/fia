@@ -14226,6 +14226,7 @@ Fia is developed in the open at [github.com/o-sofos/fia](https://github.com/o-so
 | `src/docs/demos/*.ts` | Live demos embedded with `:::demo <name>` |
 | `src/docs/page.ts` | The page around the site, rendered to `docs/index.html` |
 | `src/docs/ui`, `src/docs/lib` | The site itself, written in Fia |
+| `src/docs/run` | The sandboxed page that runs an example a visitor edited on the landing page |
 | `scripts/build-docs.ts` | Builds the site into `docs/` (GitHub Pages) |
 | `scripts/check-docs.ts` | The docs gate |
 | `docs/` | Build output. Never edit it by hand. |
@@ -14248,6 +14249,7 @@ bun run check:docs   # what CI checks (below)
 - **Every link resolves**, to an existing page and heading.
 - **Every page is listed** in `pages.ts`, and every `:::demo` exists.
 - **`docs/` is up to date** with its sources.
+- **The landing page's examples run as shown.** Visitors can edit them and press Run, so the code in the editor has to be complete: whatever it uses is declared inside the demo's `div()`.
 - **Every error code is documented.** A message thrown or logged with `fiaMessage("E…", …)` in `src/core` needs a `### E…` entry on the [errors page](errors.md) with its cause and fix, and an entry whose code is no longer used fails too.
 
 ## Writing code samples
