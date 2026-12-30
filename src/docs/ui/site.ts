@@ -9,6 +9,8 @@ import { buildPages, parsePage, type Page } from "../lib/site-model";
 export const SITE = __SITE__;
 export const REPO = SITE.repo;
 export const VERSION = SITE.version;
+/** The gallery of `@fia/ui`, a site of its own */
+export const COMPONENTS = "https://o-sofos.github.io/fia-ui/";
 
 /** The generated API reference: fetched from api.md, next to the site, when first needed */
 export const API_SLUG = "api";
