@@ -118,7 +118,7 @@ select({ ariaLabel: "Size", value: size, onchange: (e) => (size.value = e.curren
 });
 ```
 
-The options can come later, from an `Each` over data that is still loading: the `select` picks the right one when it arrives. While no option has the value, it shows nothing instead of the first option, so the page never shows a choice your state doesn't hold. For a choice of several (`multiple`), set `selected` on each option instead.
+The options can come later, from an `Each` over data that is still loading: the `select` picks the right one when it arrives, or when an option gets the value from a signal. If your code doesn't store what the user picks, their option stays picked, even when its value changes. While no option has the value, it shows nothing instead of the first option, so the page never shows a choice your state doesn't hold. For a choice of several (`multiple`), set `selected` on each option instead.
 
 ## Events
 
