@@ -238,11 +238,12 @@ Fia's types encode its rules, so its errors usually point at the fix. An agent s
 | Error | What it means | Fix |
 |---|---|---|
 | `Cannot assign to 'x' because it is a read-only property` | The state wasn't declared mutable | `Mut(...)`, or list the key: `$(obj, "x")` |
+| `Property '[WRITABLE]' is missing in type 'Signal<…>'` | A read-only signal was passed to code that writes it | Make it with `$(Mut(value))` where it's declared; for a derived value, take a `Signal<T>` instead |
 | A `Match` case is missing (`property 'error' is missing`) | The union gained a member, or a case was forgotten | Handle the case, or add `_` for open types |
 | A prop name or value is rejected | A typo, or a prop that element doesn't have | Use the element's real prop; check the [API reference](../../../docs/api.md) |
 | An ARIA prop or role is rejected | Invalid `aria-*` value, or a role missing a required name | Fix the markup |
 
-At runtime, a write to a read-only store throws an error that starts with `[Fia]` and says how to opt in. Writing a read-only signal throws `Cannot update a read-only signal.`; create it with `$(Mut(value))` instead.
+At runtime, a write to a read-only store throws an error that starts with `[Fia]` and says how to opt in. Writing a signal made with `$(value)` throws `[Fia E001] Cannot write a read-only signal.`; create it with `$(Mut(value))` instead.
 
 ## Testing
 

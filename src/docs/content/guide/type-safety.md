@@ -223,6 +223,16 @@ const list = $({ items: [1, 2, 3] as number[] });
 list.items.push(4); // ❌ readonly array
 ```
 
+A read-only signal can't be passed to code that writes it either. A function that takes a `WritableSignal<T>` accepts only signals made with `Mut` or `Shallow`:
+
+```ts
+const add = (signal: WritableSignal<number>) => { signal.value += 1; };
+
+add($(Mut(0))); // ✅
+// @ts-expect-error
+add($(0)); // ❌ read-only
+```
+
 ## Exhaustive matching
 
 `Match` checks case names against the matched type, requires every member of a finite union, and infers the result type. See [Control flow](control-flow.md#match).

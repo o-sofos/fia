@@ -489,7 +489,7 @@ const colors = $(["red", "green", "blue"]);
 p($(() => colors.join(", ")));
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1952)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1962)
 
 
 ### `$e` {#$e}
@@ -623,7 +623,7 @@ const title: MaybeSignal<string> = "Inbox";
 const text = isSignal(title) ? title.value : title; // "Inbox"
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2049)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2059)
 
 
 ### `Mut` {#Mut}
@@ -650,7 +650,7 @@ user.age++;
 user.name = "Grace";
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1306)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1316)
 
 
 ### `onCleanup` {#onCleanup}
@@ -862,7 +862,7 @@ p($(() => (isActive("home") ? "Home (current)" : "Home")));
 route.value = "about"; // only the "home" and "about" links update
 ```
 
-Exported from `fia`, `fia/signals`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1225)
+Exported from `fia`, `fia/signals`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1235)
 
 
 ### `Shallow` {#Shallow}
@@ -888,7 +888,7 @@ $e(() => console.log(`${selectedRows.value.length} selected`));
 selectedRows.value = [1, 4]; // logs "2 selected"
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1333)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1343)
 
 
 ### `signal` {#signal}
@@ -1003,7 +1003,7 @@ const colors = $(["red", "green", "blue"]);
 p($(() => colors.join(", ")));
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1952)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1962)
 
 
 ### `untrack` {#untrack}
@@ -3691,7 +3691,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2021)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2031)
 
 
 ### `BuildOptions` {#BuildOptions}
@@ -5064,7 +5064,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2015)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2025)
 
 
 ### `MetaElementFactory` {#MetaElementFactory}
@@ -5099,7 +5099,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1283)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1293)
 
 
 ### `NetworkFailure` {#NetworkFailure}
@@ -5462,7 +5462,7 @@ type ShallowValue<T> = { value: T; [SHALLOW]: true };
 
 Wrapper for shallow (non-proxied) writable signals
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1311)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1321)
 
 
 ### `Shape` {#Shape}
@@ -6416,6 +6416,8 @@ Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/sr
 
 ```ts nocheck
 interface WritableSignal<T> extends Signal<T> {
+  /** Only in the types: what a read-only `Signal` lacks, so it can't be passed as a writable one. */
+  readonly [WRITABLE]: true;
   /** Call with a value to update the signal. */
   (newValue: Widen<T>): void;
   /** Get: returns readable type (mutable arrays, literal primitives). Set: accepts widened type. */
@@ -6437,7 +6439,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L984)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L992)
 
 
 ### `WrongShape` {#WrongShape}

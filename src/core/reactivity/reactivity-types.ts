@@ -100,8 +100,11 @@ export type WritableSignals<T> = {
  * // { readonly count: Signal<number>; readonly name: Signal<string> }
  */
 export type ReadonlySignals<T> = {
-  readonly [K in keyof T]: T[K] extends WritableSignal<infer U> ? Signal<U> : T[K];
+  readonly [K in keyof T]: ReadonlySignal<T[K]>;
 };
+
+/** One member of a union at a time, so an optional or nullable signal is covered too. */
+type ReadonlySignal<V> = V extends WritableSignal<infer U> ? Signal<U> : V;
 
 // =============================================================================
 // PROP HELPER TYPES
@@ -207,17 +210,14 @@ export type DeepUnwrapSignals<T> = T extends Signal<infer U>
 // =============================================================================
 
 /**
- * Type guard to check if a value is a WritableSignal.
- * Note: This is a type-level helper. For runtime checks, use isSignal() from reactivity.ts
+ * Whether a type is a WritableSignal.
+ * Only in the types: at run time, isSignal() from reactivity.ts tells signals from other values.
  *
  * @example
- * function processSignal<T>(sig: Signal<T> | WritableSignal<T>) {
- *   if (isWritableSignal(sig)) {
- *     sig.value = newValue; // Type-safe write
- *   }
- * }
+ * type A = IsWritableSignal<WritableSignal<number>>; // true
+ * type B = IsWritableSignal<Signal<number>>;         // false
  */
-export type IsWritableSignal<T> = T extends WritableSignal<unknown> ? true : false;
+export type IsWritableSignal<T> = T extends WritableSignal<infer _> ? true : false;
 
 /**
  * Filter object properties to only those that are signals.

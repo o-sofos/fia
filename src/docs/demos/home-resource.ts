@@ -1,18 +1,15 @@
 import { $, Match, Mut, button, div, fetchJson, p, resource, type FetchError } from "fia";
 
-interface Person {
-  readonly name: string;
-}
-
-const isPerson = (value: unknown): value is Person =>
-  typeof value === "object" && value !== null && "name" in value && typeof value.name === "string";
-
 /**
  * Landing page example: resource and fetchJson (ui/examples.ts shows what the
  * div() holds). It loads src/docs/assets/people, where nobody is number 4.
  */
 export default function Loading() {
   return div({ class: "live" }, () => {
+    const isPerson = (it: unknown): it is { name: string } =>
+      typeof it === "object" && it !== null &&
+      "name" in it && typeof it.name === "string";
+
     const explain = (error: FetchError) =>
       error.kind === "status" && error.status === 404
         ? "Nobody has this number."

@@ -8,7 +8,9 @@
 import { expect, test } from "bun:test";
 import { div, button, input, canvas, span } from "./elements/elements";
 import { mount } from "./mount";
-import { $, Mut, Shallow } from "./reactivity/reactivity";
+import { $, Mut, Shallow, type Signal, type WritableSignal } from "./reactivity/reactivity";
+import { err, ok, type Result } from "./result/result";
+import type { IsWritableSignal, ReadonlySignals } from "./reactivity/reactivity-types";
 
 type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
 const assertType = <T extends true>(_: T) => {};
@@ -58,6 +60,74 @@ test("Mut keeps declared literal unions and brands; single literals still widen"
   // @ts-expect-error "pencil" is not a Tool
   state.tool = "pencil";
   assertType<Equal<typeof state.size, number>>(true);
+});
+
+// =============================================================================
+// Signals: a read-only one can't be passed where it would be written
+// =============================================================================
+
+test("a WritableSignal takes only signals that can be written", () => {
+  const add = (signal: WritableSignal<number>) => { signal.value = signal.peek() + 1; };
+  const set = <T>(signal: WritableSignal<T>, _value: T) => signal;
+  const count = $(Mut(1));
+
+  // @ts-expect-error $(1) is read-only
+  expect(() => add($(1))).toThrow("[Fia E001]");
+  const double = $(() => count.value * 2);
+  // @ts-expect-error a computed is read-only too: it has no setter
+  const writesComputed = () => add(double);
+  expect(writesComputed).toThrow();
+  const readOnly: Signal<number> = count;
+  // @ts-expect-error a writable signal handed out as a Signal stays read-only
+  const taken: WritableSignal<number> = readOnly;
+  // @ts-expect-error in a generic component too
+  set(readOnly, 1);
+  // @ts-expect-error and in props
+  const props: { value: WritableSignal<number> } = { value: double };
+  expect([taken.peek(), props.value.peek()]).toEqual([1, 2]);
+
+  add(count);
+  set(count, 1);
+  set($(Mut<Tool>("pen")), "line");
+  expect(count.value).toBe(2);
+
+  // @ts-expect-error one of the two is read-only
+  const either: WritableSignal<number> = count.peek() > 0 ? $(1) : $(Mut(1));
+  expect(either.peek()).toBe(1);
+  const held = $({ double, count });
+  // @ts-expect-error a store keeps what kind of signal it holds
+  const fromStore: WritableSignal<number> = held.double;
+  add(held.count);
+  expect([fromStore.peek(), count.peek()]).toEqual([6, 3]);
+  count.value = 2;
+
+  // Every way to make a writable signal gives one
+  const list: WritableSignal<number[]> = $(Shallow([1]));
+  const result: WritableSignal<Result<number, string>> = $(Mut<Result<number, string>>(ok(1)));
+  const maybe: WritableSignal<string | null> = $(Mut<string | null>(null));
+  list.value = [2];
+  result.value = err("no");
+  maybe.value = "yes";
+  expect([list.value.length, result.value.ok, maybe.value]).toEqual([1, false, "yes"]);
+
+  // Reading takes both
+  const read = (signal: Signal<number>) => signal.value;
+  expect([read(count), read(double), read($(1))]).toEqual([2, 4, 1]);
+});
+
+test("type helpers tell writable and read-only signals apart", () => {
+  assertType<Equal<IsWritableSignal<WritableSignal<number>>, true>>(true);
+  assertType<Equal<IsWritableSignal<WritableSignal<Tool>>, true>>(true);
+  assertType<Equal<IsWritableSignal<Signal<number>>, false>>(true);
+  assertType<Equal<IsWritableSignal<number>, false>>(true);
+  assertType<Equal<
+    ReadonlySignals<{ size: WritableSignal<number>; name: Signal<string>; id: string }>,
+    { readonly size: Signal<number>; readonly name: Signal<string>; readonly id: string }
+  >>(true);
+  assertType<Equal<
+    ReadonlySignals<{ size?: WritableSignal<number>; name: WritableSignal<string> | null }>,
+    { readonly size?: Signal<number>; readonly name: Signal<string> | null }
+  >>(true);
 });
 
 // =============================================================================

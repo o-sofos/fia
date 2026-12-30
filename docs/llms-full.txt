@@ -1667,7 +1667,7 @@ div(() => {
 - **Name components in PascalCase** so they read differently from element functions.
 - **Take one typed `props` object** (or a few plain arguments for very small components).
 - **Return the root element.** Callers can keep a reference, and `mount` needs one.
-- **Accept signals for values that change**, and plain values for those that don't. The type says which: `Signal<T>` to read, `WritableSignal<T>` to read and write.
+- **Accept signals for values that change**, and plain values for those that don't. The type says which: `Signal<T>` to read, `WritableSignal<T>` to read and write. Passing a read-only signal where a `WritableSignal<T>` is asked for is a compile error.
 
 ```ts
 function Field(props: { label: string; value: WritableSignal<string>; error?: Signal<string> }) {
@@ -2407,6 +2407,15 @@ count.value = 1; // ❌ read-only
 
 const list = $({ items: [1, 2, 3] as number[] });
 list.items.push(4); // ❌ readonly array
+```
+
+A read-only signal can't be passed to code that writes it either. A function that takes a `WritableSignal<T>` accepts only signals made with `Mut` or `Shallow`:
+
+```ts
+const add = (signal: WritableSignal<number>) => { signal.value += 1; };
+
+add($(Mut(0))); // ✅
+add($(0)); // ❌ read-only
 ```
 
 ## Exhaustive matching
@@ -5161,11 +5170,12 @@ Fia's types encode its rules, so its errors usually point at the fix. An agent s
 | Error | What it means | Fix |
 |---|---|---|
 | `Cannot assign to 'x' because it is a read-only property` | The state wasn't declared mutable | `Mut(...)`, or list the key: `$(obj, "x")` |
+| `Property '[WRITABLE]' is missing in type 'Signal<…>'` | A read-only signal was passed to code that writes it | Make it with `$(Mut(value))` where it's declared; for a derived value, take a `Signal<T>` instead |
 | A `Match` case is missing (`property 'error' is missing`) | The union gained a member, or a case was forgotten | Handle the case, or add `_` for open types |
 | A prop name or value is rejected | A typo, or a prop that element doesn't have | Use the element's real prop; check the [API reference](../../../docs/api.md) |
 | An ARIA prop or role is rejected | Invalid `aria-*` value, or a role missing a required name | Fix the markup |
 
-At runtime, a write to a read-only store throws an error that starts with `[Fia]` and says how to opt in. Writing a read-only signal throws `Cannot update a read-only signal.`; create it with `$(Mut(value))` instead.
+At runtime, a write to a read-only store throws an error that starts with `[Fia]` and says how to opt in. Writing a signal made with `$(value)` throws `[Fia E001] Cannot write a read-only signal.`; create it with `$(Mut(value))` instead.
 
 ## Testing
 
@@ -5954,7 +5964,7 @@ const colors = $(["red", "green", "blue"]);
 p($(() => colors.join(", ")));
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1952)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1962)
 
 
 ### `$e` {#$e}
@@ -6088,7 +6098,7 @@ const title: MaybeSignal<string> = "Inbox";
 const text = isSignal(title) ? title.value : title; // "Inbox"
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2049)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2059)
 
 
 ### `Mut` {#Mut}
@@ -6115,7 +6125,7 @@ user.age++;
 user.name = "Grace";
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1306)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1316)
 
 
 ### `onCleanup` {#onCleanup}
@@ -6327,7 +6337,7 @@ p($(() => (isActive("home") ? "Home (current)" : "Home")));
 route.value = "about"; // only the "home" and "about" links update
 ```
 
-Exported from `fia`, `fia/signals`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1225)
+Exported from `fia`, `fia/signals`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1235)
 
 
 ### `Shallow` {#Shallow}
@@ -6353,7 +6363,7 @@ $e(() => console.log(`${selectedRows.value.length} selected`));
 selectedRows.value = [1, 4]; // logs "2 selected"
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1333)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1343)
 
 
 ### `signal` {#signal}
@@ -6468,7 +6478,7 @@ const colors = $(["red", "green", "blue"]);
 p($(() => colors.join(", ")));
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1952)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1962)
 
 
 ### `untrack` {#untrack}
@@ -9156,7 +9166,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2021)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2031)
 
 
 ### `BuildOptions` {#BuildOptions}
@@ -10529,7 +10539,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2015)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2025)
 
 
 ### `MetaElementFactory` {#MetaElementFactory}
@@ -10564,7 +10574,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1283)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1293)
 
 
 ### `NetworkFailure` {#NetworkFailure}
@@ -10927,7 +10937,7 @@ type ShallowValue<T> = { value: T; [SHALLOW]: true };
 
 Wrapper for shallow (non-proxied) writable signals
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1311)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1321)
 
 
 ### `Shape` {#Shape}
@@ -11881,6 +11891,8 @@ Exported from `fia/a11y` · [Source](https://github.com/o-sofos/fia/blob/main/sr
 
 ```ts
 interface WritableSignal<T> extends Signal<T> {
+  /** Only in the types: what a read-only `Signal` lacks, so it can't be passed as a writable one. */
+  readonly [WRITABLE]: true;
   /** Call with a value to update the signal. */
   (newValue: Widen<T>): void;
   /** Get: returns readable type (mutable arrays, literal primitives). Set: accepts widened type. */
@@ -11902,7 +11914,7 @@ name("Hedy");         // or call with the new value
 name.value;           // "Hedy"
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L984)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L992)
 
 
 ### `WrongShape` {#WrongShape}
@@ -12115,6 +12127,17 @@ count.value = 1; // ❌ E001
 
 const writable = $(Mut(0));
 writable.value = 1; // ✅
+```
+
+Passing a read-only signal to code that writes it is a compile error too: `Property '[WRITABLE]' is missing in type 'Signal<number>' but required in type 'WritableSignal<number>'`. `[WRITABLE]` exists only in the types, so don't add it: make the signal with `Mut()` where it's declared. If both types in the message are `WritableSignal`, the app has two copies of Fia: see [Packages made for Fia](installation.md#packages-made-for-fia).
+
+```ts
+function Volume(props: { level: WritableSignal<number> }) {
+  return input({ type: "range", ariaLabel: "Volume", value: props.level, oninput: (e) => (props.level.value = e.currentTarget.valueAsNumber) });
+}
+
+Volume({ level: $(3) }); // ❌ $(3) is read-only
+Volume({ level: $(Mut(3)) }); // ✅
 ```
 
 If the value follows other state, don't write it at all: derive it with `$(() => …)`.
@@ -14225,6 +14248,7 @@ Fia is developed in the open at [github.com/o-sofos/fia](https://github.com/o-so
 | `src/docs/demos/*.ts` | Live demos embedded with `:::demo <name>` |
 | `src/docs/page.ts` | The page around the site, rendered to `docs/index.html` |
 | `src/docs/ui`, `src/docs/lib` | The site itself, written in Fia |
+| `src/docs/run` | The sandboxed page that runs an example a visitor edited on the landing page |
 | `scripts/build-docs.ts` | Builds the site into `docs/` (GitHub Pages) |
 | `scripts/check-docs.ts` | The docs gate |
 | `docs/` | Build output. Never edit it by hand. |
@@ -14247,6 +14271,7 @@ bun run check:docs   # what CI checks (below)
 - **Every link resolves**, to an existing page and heading.
 - **Every page is listed** in `pages.ts`, and every `:::demo` exists.
 - **`docs/` is up to date** with its sources.
+- **The landing page's examples run as shown.** Visitors can edit them and press Run, so the code in the editor has to be complete: whatever it uses is declared inside the demo's `div()`.
 - **Every error code is documented.** A message thrown or logged with `fiaMessage("E…", …)` in `src/core` needs a `### E…` entry on the [errors page](errors.md) with its cause and fix, and an entry whose code is no longer used fails too.
 
 ## Writing code samples

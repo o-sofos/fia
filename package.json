@@ -65,6 +65,7 @@
     "@types/vscode": "1.125.0",
     "@vscode/vsce": "^4.1.1",
     "happy-dom": "^21.0.4",
+    "sucrase": "^3.35.1",
     "typescript": "^7.0.2",
     "typescript-7-1": "npm:typescript@~7.1"
   }
