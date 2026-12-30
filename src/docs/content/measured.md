@@ -6,7 +6,7 @@ How many mistakes do TypeScript and [`fia-analyzer`](guide/type-safety.md#fia-ch
 
 <!-- numbers: written by `bun run measure` -->
 
-Fia 0.19.2, TypeScript 7.0.2, measured on 2026-12-30.
+Fia 0.19.3, TypeScript 7.0.2, measured on 2026-12-30.
 
 **605 mistakes planted. 204 didn't compile, `fia-analyzer` reported 146 more, and 212 broke the app with no warning.** So 62% of the mistakes that break an app were caught before it ran. Of the ones that compile, `fia-analyzer` caught 40%.
 
@@ -38,9 +38,9 @@ For 5 of the mistakes reported, nothing went wrong when the app ran. The codes r
 
 | App | Files | Lines | Problems reported | Calls it couldn't follow | Time |
 |---|---|---|---|---|---|
-| The docs site, with its demos | 33 | 2,991 | 0 | 1 | 3.9 s |
-| The examples and the playground | 8 | 675 | 0 | 0 | 1.8 s |
-| The starter template | 2 | 101 | 0 | 0 | 1.1 s |
+| The docs site, with its demos | 43 | 3,291 | 0 | 0 | 4.5 s |
+| The examples and the playground | 8 | 675 | 0 | 0 | 1.1 s |
+| The starter template | 2 | 101 | 0 | 0 | 0.6 s |
 
 Times are for one check from nothing, on AMD Ryzen 7 6800H with Radeon Graphics.
 
