@@ -446,7 +446,13 @@ export interface NativeListener {
 export interface ClassStep {
   /** The call, or the assignment. */
   readonly call: TsNode;
-  /** The `classList` method, or `set` for `className` and the `class` attribute. */
+  /**
+   * The `classList` method, `set` for `className` and the `class` attribute, or
+   * `stir`: here other code may run before the next line, since a signal or a
+   * store is written (effects, what a `Show` holds), an event is started (its
+   * handlers), code is called that isn't shown, or something is awaited. It has
+   * no element.
+   */
   readonly method: string;
   /** For `set`: the value it gives. */
   readonly to?: Value;
@@ -469,6 +475,11 @@ export interface ClassStep {
   readonly escaped: boolean;
   /** Which run it is in: a render, or one of a handler. */
   readonly run: number;
+  /** A number that grows with each element made: what it was at this step, and when the element was made. A step before that can't have changed it. */
+  readonly clock: number;
+  readonly born: number | undefined;
+  /** Whether it is in a loop or a callback that runs many times: what is written after it may have run before it. */
+  readonly repeats: boolean;
 }
 
 /** What a handler does with its event; see {@link Interpreter.trace}. */
@@ -776,6 +787,10 @@ const REQUESTS: ReadonlySet<string> = new Set(["fetchOk", "fetchJson"]);
 const MAX_LOOKUPS = 64;
 /** How many calls {@link Interpreter.renderCuts} follows. */
 const MAX_CUTS = 256;
+/** DOM methods that run an event's handlers before they return. */
+const STARTS_EVENTS: ReadonlySet<string> = new Set(["click", "focus", "blur", "dispatchEvent", "requestSubmit", "reset", "showModal", "showPopover", "hidePopover", "togglePopover"]);
+/** Classes of the JavaScript and DOM libraries that run no other code when they are made. */
+const PLAIN_CLASSES: ReadonlySet<string> = new Set(["AbortController", "Array", "Blob", "Date", "Error", "FormData", "Headers", "Map", "RegExp", "Set", "TypeError", "URL", "URLSearchParams", "WeakMap", "WeakSet"]);
 /** Methods that change a `classList`. */
 export const CLASS_CHANGES: ReadonlySet<string> = new Set(["add", "remove", "toggle", "replace"]);
 /** Methods that look for text in `className`, or for a class in `classList`. */
@@ -1889,6 +1904,7 @@ export class Interpreter {
         if (n.expression !== undefined) {
           const items = this.eval(file, n.expression, env, into);
           on = this.uses(this.reach(items, undefined, n.expression, file), "list", n.expression, file);
+          if (n.kind === K.ForOfStatement && /^for\s+await\b/.test(n.getText(file.file))) this.stirs(n);
           single = n.kind === K.ForOfStatement && items.k === "arr" && items.single === true;
           const list = n.initializer as Partial<ListNode> | undefined;
           const loopVar = n.kind === K.ForOfStatement ? list?.declarations?.[0] : undefined;
@@ -2208,6 +2224,7 @@ export class Interpreter {
       case K.AwaitExpression: {
         const v = this.eval(file, (node as ExpressionHolder).expression, env, out);
         this.awaited(node, file);
+        this.stirs(node);
         return v;
       }
       case K.NonNullExpression: {
@@ -2295,7 +2312,9 @@ export class Interpreter {
         const args = (n.arguments ?? []).map((arg) => this.eval(file, arg, env, out));
         const reads = args.reduce((all, a, i) => readsAnd(all, this.reach(a, undefined, n.arguments![i]!, file)), NO_READS);
         // new Set(["Enter", " "])
-        if (args[0]?.k === "arr" && n.expression.getText(file.file) === "Set") return args[0];
+        const made = n.expression.getText(file.file);
+        if (args[0]?.k === "arr" && made === "Set") return args[0];
+        if (!PLAIN_CLASSES.has(made)) this.stirs(node);
         return madeFrom(file.types.get(node) ?? { k: "?", is: "obj" }, reads);
       }
       case K.DeleteExpression:
@@ -2307,6 +2326,7 @@ export class Interpreter {
         if (this.isFunction(node) || node.kind === K.ClassExpression) return UNKNOWN;
         let reads = NO_READS;
         node.forEachChild((c) => { reads = readsAnd(reads, readsOf(this.eval(file, c, env, out))); });
+        if (node.kind === K.TaggedTemplateExpression) this.stirs(node);
         // What the type of a value is doesn't change
         return madeFrom(file.types.get(node) ?? UNKNOWN, node.kind === K.TypeOfExpression ? NO_READS : reads);
       }
@@ -2443,6 +2463,7 @@ export class Interpreter {
 
   /** Note that `target` is assigned, if it is part of a signal or a store and a computed runs. */
   private changes(file: TreeFile, target: TsNode, env: Env): void {
+    this.stirsBy(file, target, env);
     if (this.computing === undefined || this.tracing !== undefined) return;
     const K = this.K;
     const n = this.unwrap(target);
@@ -2466,6 +2487,7 @@ export class Interpreter {
   /** Note a write to `key` of `object`, when that is certainly one to a signal or a store others can see. */
   private changed(object: Value, key: string | undefined, node: TsNode, what: TsNode, file: TreeFile): void {
     const { computing } = this;
+    this.stirs(node);
     if (computing === undefined || this.tracing !== undefined || this.settling) return;
     const there = alternatives(object).filter((o) => !(o.k === "lit" && (o.v === undefined || o.v === null)));
     const isWritten = (o: Value): boolean => {
@@ -2478,6 +2500,7 @@ export class Interpreter {
 
   /** Note that a method of the JavaScript library changes a list or an object in a store. */
   private changedBy(name: string, call: CallNode, file: TreeFile, receiver: Value | undefined, args: readonly Value[]): void {
+    if (STARTS_EVENTS.has(name) || name === "assign" || (MUTATORS.has(name) && (receiver === undefined || alternatives(receiver).some((a) => a.k === "sig" || a.k === "?" || a.store !== undefined)))) this.stirs(call);
     if (this.computing === undefined) return;
     const callee = this.unwrap(call.expression);
     if (MUTATORS.has(name) && receiver !== undefined && callee.kind === this.K.PropertyAccessExpression) {
@@ -3183,9 +3206,13 @@ export class Interpreter {
 
   /** Run `fn` unless it is already running or the budget is spent. With a name, it is a component call. */
   private guarded(fn: Closure, args: readonly Value[], call: CallNode, file: TreeFile, out: RenderNode[], name: string | undefined, direct = false): Value {
-    if (fn.node.body === undefined) this.declared(fn, call, file, args[0], direct ? call.arguments[0] : undefined);
+    if (fn.node.body === undefined) {
+      this.declared(fn, call, file, args[0], direct ? call.arguments[0] : undefined);
+      this.stirs(call);
+    }
     if (name !== undefined && this.isRecursion(fn.node, call, this.frame)) {
       const value = this.runAgain(fn, args, call, file, name, direct);
+      this.stirs(call);
       const node: RenderOpaque = { kind: "opaque", call, file, frame: this.frame, why: "recursion" };
       const cut: SelfCall = { fn, args, call, file, name, direct };
       this.selfCalls.set(node, cut);
@@ -3196,6 +3223,7 @@ export class Interpreter {
     if (this.budget <= 0 || this.depth >= MAX_DEPTH) {
       out.push({ kind: "opaque", call, file, frame: this.frame, why: "budget" });
       if (!this.settling) this.lose(call, file, "limit");
+      this.stirs(call);
       if (this.follows === false) this.follows = undefined;
       return UNKNOWN;
     }
@@ -3535,8 +3563,9 @@ export class Interpreter {
     const declared = ref !== undefined ? this.evalRef(ref) : undefined;
     if (declared?.k === "fn") return this.refine(file, call, this.guarded(declared.fn, values, call, file, out, name, true));
     const result = madeFrom(file.types.get(call) ?? UNKNOWN, this.givenBy(values, call, file));
-    // It may read anything
+    // It may read anything, and write any signal
     if (this.follows === false) this.follows = undefined;
+    this.stirs(call);
     for (const v of values) this.escape(v);
     if (this.tracing !== undefined) {
       if (values.some((v) => alternatives(v).some((a) => a.k === "event"))) {
@@ -3973,11 +4002,13 @@ export class Interpreter {
   }
 
   /** What a {@link ClassStep} says about when it runs, and how it finds the element. */
-  private classStep(el: RenderElement | undefined): Pick<ClassStep, "el" | "before" | "late" | "settled" | "escaped" | "run"> {
+  private classStep(el: RenderElement | undefined): Pick<ClassStep, "el" | "before" | "late" | "settled" | "escaped" | "run" | "clock" | "born" | "repeats"> {
     const late = this.late || this.tracing !== undefined;
     const born = el !== undefined ? this.born.get(el) : undefined;
+    let repeats = false;
+    for (let c = this.course; c !== undefined; c = c.around) repeats ||= c.repeat;
     const settled = !late && born !== undefined && this.mode === "render" && born.within === this.owned && this.isSure(el!) && !this.missing.some((m) => m.why === "await");
-    return { el, before: el === undefined ? undefined : late ? this.classAfterRendering(el) : this.renderedClass.has(el) ? this.renderedClass.get(el) : el.attrs.get("class")?.value, late, settled, escaped: el?.escaped === true, run: this.runs };
+    return { el, before: el === undefined ? undefined : late ? this.classAfterRendering(el) : this.renderedClass.has(el) ? this.renderedClass.get(el) : el.attrs.get("class")?.value, late, settled, escaped: el?.escaped === true, run: this.runs, clock: this.clock, born: born?.at, repeats };
   }
 
   /**
@@ -3987,8 +4018,10 @@ export class Interpreter {
    */
   private beforeLate(el: Growing, after: (before: Value | undefined) => Value | undefined): void {
     const late = this.late || this.tracing !== undefined;
-    if (late && !this.renderedClass.has(el)) this.renderedClass.set(el, el.attrs.get("class")?.value);
-    // (the branches of an `if` aren't put together for it)
+    // (the branches of an `if` aren't put together for it: in one, what the others leave isn't known)
+    const born = this.born.get(el)?.at ?? 0;
+    const inBranch = this.tracing === undefined && this.forks.some((f) => born < f.at);
+    if (late && !this.renderedClass.has(el)) this.renderedClass.set(el, inBranch ? STRING : el.attrs.get("class")?.value);
     else if (!late && this.renderedClass.has(el)) this.renderedClass.set(el, this.forks.length > 0 ? STRING : after(this.renderedClass.get(el)) ?? STRING);
   }
 
@@ -4005,6 +4038,21 @@ export class Interpreter {
   private noteFoundSet(on: Value, node: TsNode, to: Value): void {
     if (!this.noting || this.settling || this.scenario !== undefined || !alternatives(on).every((a) => a.k === "dom")) return;
     for (const a of alternatives(on)) if (a.k === "dom") this.classSteps.push({ call: node, method: "set", names: [], force: undefined, to, ...this.classStep(undefined), current: a.from === "currentTarget", selector: a.selector });
+  }
+
+  /** Keep that other code may run here, before the next line, for {@link classSteps}. */
+  private stirs(node: TsNode): void {
+    if (this.noting && !this.settling && this.scenario === undefined) this.classSteps.push({ call: node, method: "stir", names: [], force: undefined, ...this.classStep(undefined), current: false, selector: undefined });
+  }
+
+  /** The same for an assignment, unless it is to a variable or to a property of an element. */
+  private stirsBy(file: TreeFile, target: TsNode, env: Env): void {
+    if (!this.noting || this.settling || this.scenario !== undefined) return;
+    const n = this.unwrap(target);
+    if (n.kind === this.K.Identifier) return;
+    const holder = n.kind === this.K.PropertyAccessExpression ? this.unwrap((n as AccessNode).expression) : undefined;
+    const on = holder?.kind === this.K.Identifier || holder?.kind === this.K.PropertyAccessExpression ? this.eval(file, holder, env, []) : UNKNOWN;
+    if (!alternatives(on).every((a) => a.k === "el" || a.k === "dom")) this.stirs(n);
   }
 
   /** Keep whose classes a call like `el.className.includes("card")` or `el.classList.contains("card")` reads. */

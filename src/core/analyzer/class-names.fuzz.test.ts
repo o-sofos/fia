@@ -6,8 +6,10 @@
  * (some of which wait), by a reference, by one kept in a variable and by
  * `query()`, and ask for classes everywhere. Each runs many times, with random
  * outcomes of its conditions and random clicks: a reported test is never true.
- * The other way around holds for what renders in a straight line: a test there
- * that is never true is reported.
+ * The other way around holds for what renders in a straight line, until a signal
+ * is written: a test there that is never true is reported. What a component does
+ * besides is only what the analyzer can follow (`Math.random()`, a `Map`): after
+ * a call to code it doesn't see, it says nothing.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -38,6 +40,8 @@ class Writer {
   private readonly lines: string[] = [];
   private readonly plain: number[] = [];
   private left = 16;
+  /** Whether what is written runs again when `shown` changes: writing it there could go on forever. */
+  private follows = false;
   constructor(r: Rng) { this.r = r; }
 
   private put(line: string): void { this.lines.push(line.replaceAll("@", String(this.lines.length + 1))); }
@@ -50,48 +54,62 @@ class Writer {
     const name = this.r.pick(CLASSES);
     const other = this.r.pick(CLASSES);
     const kind = this.r.weighted([
-      [6, "ask"], [5, "change"], [1, "helper"], [1, "found"], [1, "kept"],
+      [6, "ask"], [5, "change"], ...(this.follows ? [] : [[1, "write"], [1, "again"]] as const), [1, "helper"], [1, "found"], [1, "kept"],
       ...(depth < 3 ? [[2, "if"], [1, "loop"], [1, "effect"], [1, "show"], [1, "timer"], [3, "handler"], [1, "inner"], [1, "callback"]] as const : []),
     ] as const);
-    const open = (line: string, close: string, inner = els): void => { this.put(line); this.block(depth + 1, inner); this.put(close); };
+    const open = (line: string, close: string, inner = els, follows = this.follows): void => {
+      const before = this.follows;
+      this.put(line);
+      this.follows = follows;
+      this.block(depth + 1, inner);
+      this.follows = before;
+      this.put(close);
+    };
     switch (kind) {
       case "ask":
         if (straight) this.plain.push(this.lines.length + 1);
-        return this.put(`look(@, ${el}.classList.contains("${name}"));`);
+        return this.put(`look.set(@, ${el}.classList.contains("${name}"));`);
       case "change": return this.put(this.r.pick([
-        `${el}.classList.add("${name}");`, `${el}.classList.add("${name}", "${other}");`, `${el}.classList.remove("${name}");`, `${el}.classList.toggle("${name}");`, `${el}.classList.toggle("${name}", at());`,
+        `${el}.classList.add("${name}");`, `${el}.classList.add("${name}", "${other}");`, `${el}.classList.remove("${name}");`, `${el}.classList.toggle("${name}");`, `${el}.classList.toggle("${name}", Math.random() === 0);`,
         `${el}.classList.replace("${name}", "${other}");`, `${el}.className = "${name} ${other}";`, `${el}.setAttribute("class", "${name}");`, `${el}.removeAttribute("class");`,
       ]));
+      case "write": return this.put(this.r.pick(["shown.value = true;", "shown.value = false;", "shown.value = !shown.value;"]));
+      case "again":
+        // An effect, or what a `Show` holds, gives a class that is then replaced: writing the signal brings it back at once
+        this.put(this.r.pick([`$e(() => { if (shown.value) ${el}.classList.add("${name}"); });`, `Show(shown, () => { ${el}.className = "${name}"; });`]));
+        this.put(this.r.pick([`${el}.className = "${other}";`, `${el}.classList.remove("${name}");`]));
+        if (this.r.bool(0.7)) this.put(this.r.pick(["shown.value = true;", "shown.value = !shown.value;"]));
+        return this.put(`look.set(@, ${el}.classList.contains("${name}"));`);
       case "helper": return this.put(this.r.pick([`mark(${el});`, `clear(${el});`, `unmark(${el}, "${name}");`, `ask(${el});`]));
       case "found": return this.put(this.r.pick(['found("main");', 'found("#two");', `{ const q = query("main"); if (q.ok) q.value.classList.add("${name}"); }`, `{ const q = query("#two"); if (q.ok) q.value.className = "${name}"; }`]));
       case "kept": return this.put(this.r.pick([`kept = ${el};`, `kept?.classList.add("${name}");`, `kept?.classList.remove("${name}");`]));
       case "if":
-        this.put("if (at()) {");
+        this.put("if (Math.random() === 0) {");
         this.block(depth + 1, els);
         if (this.r.bool()) { this.put("} else {"); this.block(depth + 1, els); }
         return this.put("}");
-      case "loop": return open(this.r.pick(["for (const _ of [1, 2]) {", "for (let i = 0; i < 2; i++) {", "while (at()) {"]), "}");
+      case "loop": return open(this.r.pick(["for (const _ of [1, 2]) {", "for (let i = 0; i < 2; i++) {", "while (Math.random() === 0) {"]), "}");
       case "callback": return open(this.r.pick(["[1, 2].forEach(() => {", "twice(() => {", "batch(() => {", "untrack(() => {"]), "});");
-      case "effect": return open(this.r.pick(["$e(() => { shown.value;", "$e(() => { if (!shown.value) return;"]), "});");
-      case "show": return open("Show(shown, () => {", "});");
-      case "timer": return open(this.r.pick(["setTimeout(() => {", "queueMicrotask(() => {", "onMount(() => {"]), "});");
-      case "handler": return open(this.r.pick(['button("Go", () => {', 'button("Go", async () => {', 'button("Go", { onclick: (e) => {']), "");
+      case "effect": return open(this.r.pick(["$e(() => { shown.value;", "$e(() => { if (!shown.value) return;"]), "});", els, true);
+      case "show": return open("Show(shown, () => {", "});", els, true);
+      case "timer": return open(this.r.pick(["setTimeout(() => {", "queueMicrotask(() => {", "onMount(() => {"]), "});", els, false);
+      case "handler": return open(this.r.pick(['button("Go", () => {', 'button("Go", async () => {', 'button("Go", { onclick: (e) => {']), "", els, false);
       case "inner": return open("div((el@) => {", "});", [...els, `el${this.lines.length + 1}`]);
     }
   }
   write(name: string): Program {
-    const start = this.r.pick(['class: "a"', 'class: "a b"', 'class: ["a", at() && "c"]', "class: { a: true, b: false }", "title: \"t\""]);
+    const start = this.r.pick(['class: "a"', 'class: "a b"', 'class: ["a", Math.random() === 0 && "c"]', "class: { a: true, b: false }", "title: \"t\""]);
     this.put('import { $, $e, Mut, Show, batch, button, div, main, query, untrack } from "fia";');
-    this.put("export function App(at: () => boolean, look: (line: number, has: boolean) => void, setTimeout: (run: () => void) => void, queueMicrotask: (run: () => void) => void) {");
+    this.put("export function App(look: Map<number, boolean>) {");
     this.put("const shown = $(Mut(false));");
     this.put("let kept: HTMLElement | undefined;");
     this.put('const mark = (to: HTMLElement): void => { to.classList.add("d"); };');
     this.put("const clear = (to: HTMLElement): void => { to.className = \"\"; };");
     this.put("const unmark = (to: HTMLElement, name: string): void => { to.classList.remove(name); };");
-    this.put('const ask = (to: HTMLElement): void => { look(@, to.classList.contains("d")); };');
+    this.put('const ask = (to: HTMLElement): void => { look.set(@, to.classList.contains("d")); };');
     this.put('const found = (what: "main" | "#two"): void => { const q = query(what); if (q.ok) q.value.classList.add("c"); };');
     this.put("const twice = (body: () => void): void => { body(); body(); };");
-    this.put("void [kept, mark, clear, unmark, ask, found, twice, batch, untrack, setTimeout, queueMicrotask];");
+    this.put("void [kept, mark, clear, unmark, ask, found, twice, batch, untrack];");
     this.put(`return main({ ${start} }, (one, onMount) => {`);
     this.put("void onMount;");
     this.put('button("Show", () => { shown.value = !shown.value; });');
@@ -112,21 +130,24 @@ class Writer {
   }
 }
 
-type App = (at: () => boolean, look: (line: number, has: boolean) => void, setTimeout: (run: () => void) => void, queueMicrotask: (run: () => void) => void) => HTMLElement;
+type App = (look: { set(line: number, has: boolean): void }) => HTMLElement;
+type Later = (run: () => void) => void;
 
 interface Seen { readonly there: Set<number>; readonly ran: Set<number> }
 
 /** Add the lines on which a class was there, in many runs, and those that ran. Stops when `done` says so. */
 async function watch(source: string, { there, ran }: Seen, from: number, tries: number, done = (): boolean => false): Promise<void> {
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(source.replace(/^import .*$/m, "").replace(/^export /m, ""));
-  const app = new Function("fia", `const { $, $e, Mut, Show, batch, button, div, main, query, untrack } = fia;\n${js}\nreturn App;`)(fia) as App;
+  const app = new Function("fia", "Math", "setTimeout", "queueMicrotask", `const { $, $e, Mut, Show, batch, button, div, main, query, untrack } = fia;\n${js}\nreturn App;`) as (lib: typeof fia, math: { random(): number }, setTimeout: Later, queueMicrotask: Later) => App;
   for (let i = from; i < from + tries && !done(); i++) {
     const random = rng(i + 1);
-    let budget = 400; // of true conditions: while (at()) ends
+    let budget = 400; // of true conditions: a `while` ends
     const timers: (() => void)[] = [];
     const host = document.createElement("section");
     document.body.append(host);
-    const stop = fia.mount(() => app(() => random.bool(0.5) && budget-- > 0, (line, has) => { ran.add(line); if (has) there.add(line); }, (run) => { timers.push(run); }, (run) => { timers.push(run); }), host);
+    const later: Later = (run) => { timers.push(run); };
+    const make = app(fia, { random: () => (random.bool(0.5) && budget-- > 0 ? 0 : 1) }, later, later);
+    const stop = fia.mount(() => make({ set: (line, has) => { ran.add(line); if (has) there.add(line); } }), host);
     for (let step = 0; step < 14; step++) {
       const buttons = [...host.querySelectorAll("button")];
       if (timers.length > 0 && random.bool(0.3)) timers.splice(random.int(timers.length), 1)[0]!();
@@ -141,8 +162,8 @@ async function watch(source: string, { there, ran }: Seen, from: number, tries: 
 
 /** The lines of plain rendering that never see the class they ask for, and aren't reported. */
 function missed(p: Program, { there, ran }: Seen, reported: readonly number[]): number[] {
-  // What a loop, or code Fia runs again, changes is left open from there on; and a lookup, or a variable, may be any element
-  const open = p.source.split("\n").findIndex((line, i) => i > 11 && /^(?:for|while|\[1, 2\]|twice|\$e|Show|kept|found|\{ const q)\b|^\$e|^\[1|^\{ const q/.test(line)) + 1;
+  // What a loop, or code Fia runs again or later, changes is left open from there on; so it is after a signal is written, which may run any of it; and a lookup, or a variable, may be any element
+  const open = p.source.split("\n").findIndex((line, i) => i > 11 && /^(?:for|while|\[1, 2\]|twice|\$e|Show|onMount|setTimeout|queueMicrotask|kept|found|shown)\b|^\$e|^\[1|^\{ const q/.test(line)) + 1;
   return p.plain.filter((l) => (open === 0 || l < open) && ran.has(l) && !there.has(l) && !reported.includes(l));
 }
 

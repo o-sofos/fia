@@ -98,30 +98,31 @@ export function neverHas(call: CallNode, name: string, file: TreeFile, rules: Tr
     if (s.method === "remove" || s.method === "contains") return false;
     return (s.method === "replace" ? s.names.slice(1) : s.names).some((n) => n === undefined || fits(n));
   };
+  const enclosing = (n: TsNode): TsNode | undefined => { for (let p = n.parent; p !== undefined; p = p.parent) if (interpreter.isFunction(p)) return p; return undefined; };
+  const here = enclosing(call);
+  const isSettled = (s: ClassStep): boolean => s.settled && !isStirred(s, steps);
+  const ran = own.every(isSettled) ? rules.trees(file).filter((r) => here === undefined || r.runs.has(here)).map((r) => r.runs) : [];
   const has = new Set<string>();
   for (const s of own) {
     const { el } = s;
-    if (el === undefined || el.open || (s.settled ? s.escaped : el.escaped) || bySignal(el.attrs.get("class")?.value)) return undefined;
-    const texts = [...(s.late ? [] : [classTexts(s.before)]), ...(s.settled ? [] : [classTexts(interpreter.classAfterRendering(el))])];
+    if (el === undefined || el.open || (isSettled(s) ? s.escaped : el.escaped) || bySignal(el.attrs.get("class")?.value)) return undefined;
+    const texts = [...(s.late ? [] : [classTexts(s.before)]), ...(isSettled(s) ? [] : [classTexts(interpreter.classAfterRendering(el))])];
     if (texts.some((t) => t === undefined || t.some((text) => text.includes(ANY_TEXT) || fits(text)))) return undefined;
     // (an unknown name some other code adds may be this one)
-    if (!s.settled && steps.some((o) => isOn(o, el) && o.call !== call && (o.method === "set" ? classTexts(o.to) === undefined : o.method !== "remove" && o.names.includes(undefined)))) return undefined;
+    if (!isSettled(s) && steps.some((o) => isOn(o, el) && o.call !== call && (o.method === "set" ? classTexts(o.to) === undefined : o.method !== "remove" && o.names.includes(undefined)))) return undefined;
     const states = statesAt(s, steps, interpreter);
     if ((states.get(name) ?? "no") !== "no") return undefined;
     for (const [other, there] of states) if (there !== "no") has.add(other);
   }
 
   // The code that gives a class like it: is it known to give it to these elements, which was counted, or to others?
-  const settled = own.every((s) => s.settled);
-  const enclosing = (n: TsNode): TsNode | undefined => { for (let p = n.parent; p !== undefined; p = p.parent) if (interpreter.isFunction(p)) return p; return undefined; };
-  const here = enclosing(call);
-  const ran = settled ? rules.trees(file).filter((r) => here === undefined || r.runs.has(here)).map((r) => r.runs) : [];
+  const settled = own.every(isSettled);
   for (const site of lookups.givesClass(name)) {
     const fn = enclosing(site.node);
     if (settled && fn !== undefined && !ran.some((runs) => runs.has(fn))) continue;
     if (settled && own.every((s) => isAfter(site, fn, s, file))) continue;
     if (!settled) classStepsOf(site.file, rules, interpreter);
-    const all = steps.filter((s) => s.call === site.node && !s.current);
+    const all = steps.filter((s) => s.call === site.node && s.method !== "stir" && !s.current);
     const seen = settled ? all.filter((s) => own.some((o) => o.run === s.run && steps.indexOf(s) < steps.indexOf(o))) : all;
     // It runs, and not before
     if (seen.length === 0 && all.length > 0) continue;
@@ -198,18 +199,20 @@ function statesAt(own: ClassStep, steps: readonly ClassStep[], interpreter: Inte
     const has = texts.map(classWords);
     for (const name of [...all, ...has.flat()]) states.set(name, has.every((h) => h.includes(name)) ? "yes" : has.some((h) => h.includes(name)) ? "maybe" : "no");
   }
-  if (own.settled) {
+  const stirred = isStirred(own, steps);
+  if (own.settled && !stirred) {
     // (what it did to an element it looked for may be to this one)
     for (const s of earlier) if (s.run === own.run && s.el === undefined && isOn(s, el)) for (const [name, has] of changedBy(s, states)) if (has !== states.get(name)) may(name);
     return states;
   }
-  // What isn't in this run may have happened or not, in any order: until nothing more can change
+  // What isn't in this run may have happened or not, in any order: until nothing more can change. So may
+  // rendering that isn't settled: what a `Show` holds runs again when it is shown, after all the rest
   for (let size = -1, seen = 0; size !== seen;) {
     size = seen;
-    for (const s of on) if (s.late || !own.late) for (const [name, has] of changedBy(s, states)) if (has !== states.get(name)) may(name);
+    for (const s of on) if (stirred || s.late || !s.settled || !own.late) for (const [name, has] of changedBy(s, states)) if (has !== states.get(name)) may(name);
     seen = [...states.values()].filter((has) => has === "maybe").length;
   }
-  if (!own.late) return states;
+  if (!own.late || stirred) return states;
   // What this run did before
   const here = functionOf(own.call, K);
   for (const s of earlier) if (isOn(s, el) && s.call !== own.call && s.run === own.run) {
@@ -217,6 +220,20 @@ function statesAt(own: ClassStep, steps: readonly ClassStep[], interpreter: Inte
     for (const [name, has] of changedBy(s, states)) if (sure) states.set(name, has); else if (has !== states.get(name)) may(name);
   }
   return states;
+}
+
+/**
+ * Whether other code may have run between the lines that led to a step: then
+ * their order says nothing. For code that runs later that is so too when
+ * rendering changed the element's classes after it, since the later code starts
+ * from what rendering left.
+ */
+function isStirred(own: ClassStep, steps: readonly ClassStep[]): boolean {
+  const at = steps.indexOf(own);
+  const wasThere = (o: ClassStep, stir: ClassStep): boolean => o.born === undefined || o.born <= stir.clock;
+  return steps.some((s, i) => s.method === "stir" && (s.run === own.run && s.late === own.late
+    ? (i < at || own.repeats) && wasThere(own, s)
+    : own.late && !s.late && own.el !== undefined && steps.some((o, j) => j > i && o.run === s.run && !o.late && isOn(o, own.el!) && wasThere(o, s))));
 }
 
 /** What a step makes of the classes it names. */
