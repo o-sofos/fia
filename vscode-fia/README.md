@@ -15,6 +15,7 @@ It also reports what it can't prove accessible, such as a field with no label or
 
 - **Copy the answer** from the hover of anything underlined: your own line with the fix in it, and an example of the correct code. Each has a **Copy** link.
 - **Quick fixes** write the change. Where it takes your words, such as alt text, the cursor is on them, and the words it wrote are an error until you replace them. `"source.fixAll.fia"` in `editor.codeActionsOnSave` applies the ones that need no judgement. Where only you can decide what to write, the menu still copies an example of correct code.
+- **Classes as you type**: in `el.classList.contains("")` and `remove("")` you get the classes the element has at that point, and in `add("")` those it doesn't have. It follows the `add()`, `remove()` and `className` before it.
 - **Hover an element** for its role, its accessible name, and where the name comes from.
 - **Hover a handler** for the elements it hears the event from, the control a keyboard reaches it with, and what stops the event on the way.
 

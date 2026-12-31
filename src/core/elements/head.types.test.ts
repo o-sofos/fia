@@ -35,7 +35,7 @@ describe("<title>", () => {
     const t4 = title({ textContent: "About", lang: "en" });
 
     assertType<Equal<typeof t3.id, "page-title">>(true);
-    assertType<Equal<typeof t4.lang, "en">>(true);
+    assertType<Equal<typeof t4.lang, string>>(true);
     expect(t1.textContent).toBe("My App");
     expect(t2.textContent).toBe("Inbox (2)");
     name.value = "Drafts";
@@ -71,10 +71,10 @@ describe("<base>", () => {
 
     // Not the text given: the DOM resolves a URL
     assertType<Equal<typeof b1.href, string>>(true);
-    assertType<Equal<typeof b2.target, "_blank">>(true);
+    assertType<Equal<typeof b2.target, string>>(true);
     assertType<Equal<typeof b3.href, string>>(true);
-    assertType<Equal<typeof b4.target, "_top">>(true);
-    assertType<Equal<typeof b5.target, "_self">>(true);
+    assertType<Equal<typeof b4.target, string>>(true);
+    assertType<Equal<typeof b5.target, string>>(true);
 
     expect(b1.getAttribute("href")).toBe("https://example.com/");
     expect(b2.getAttribute("target")).toBe("_blank");
@@ -112,10 +112,10 @@ describe("<link>", () => {
     const rss = link({ rel: "alternate", href: "/feed.xml", type: "application/rss+xml" });
     const canon = link({ rel: "canonical", href: "https://example.com/" });
 
-    assertType<Equal<typeof css.rel, "stylesheet">>(true);
-    assertType<Equal<typeof css.disabled, boolean extends typeof css.disabled ? never : true>>(true);
-    assertType<Equal<typeof preloadFont.as, "font">>(true);
-    assertType<Equal<typeof canon.rel, "canonical">>(true);
+    assertType<Equal<typeof css.rel, string>>(true);
+    assertType<Equal<typeof css.disabled, boolean>>(true);
+    assertType<Equal<typeof preloadFont.as, string>>(true);
+    assertType<Equal<typeof canon.rel, string>>(true);
 
     expect(preloadImgSet.getAttribute("imagesrcset")).toBe("/hero-1x.webp 1x, /hero-2x.webp 2x");
     expect(preloadImgSet.getAttribute("imagesizes")).toBe("100vw");
@@ -335,9 +335,9 @@ describe("<meta>", () => {
     const og = meta({ property: "og:type", content: "website" });
     const ip = meta({ itemProp: "name", content: "Fia" });
 
-    assertType<Equal<typeof desc.name, "description">>(true);
-    assertType<Equal<typeof desc.content, "My app">>(true);
-    assertType<Equal<typeof card.content, "summary_large_image">>(true);
+    assertType<Equal<typeof desc.name, string>>(true);
+    assertType<Equal<typeof desc.content, string>>(true);
+    assertType<Equal<typeof card.content, string>>(true);
     assertType<Equal<typeof cs.content, "light" | "dark">>(true);
 
     expect(c.getAttribute("charset")).toBe("utf-8");
@@ -402,9 +402,9 @@ describe("<style>", () => {
     const s5 = style({ textContent: "a { color: blue; }", disabled: true });
     const s6 = style();
 
-    assertType<Equal<typeof s3.media, "print">>(true);
-    assertType<Equal<typeof s4.media, "screen">>(true);
-    assertType<Equal<typeof s5.disabled, true>>(true);
+    assertType<Equal<typeof s3.media, string>>(true);
+    assertType<Equal<typeof s4.media, string>>(true);
+    assertType<Equal<typeof s5.disabled, boolean>>(true);
 
     expect(s1.textContent).toBe("body { margin: 0; }");
     expect(s2.textContent).toBe("p { color: red; }");
@@ -457,9 +457,9 @@ describe("<script>", () => {
     const data = script({ type: "application/json", id: "state" }, { count: 3, ok: true });
 
     assertType<Equal<typeof ext.src, string>>(true);
-    assertType<Equal<typeof mod.type, "module">>(true);
-    assertType<Equal<typeof map.type, "importmap">>(true);
-    assertType<Equal<typeof ld.type, "application/ld+json">>(true);
+    assertType<Equal<typeof mod.type, string>>(true);
+    assertType<Equal<typeof map.type, string>>(true);
+    assertType<Equal<typeof ld.type, string>>(true);
 
     expect(ext.getAttribute("src")).toBe("/app.js");
     expect(ext.hasAttribute("defer")).toBe(true);
@@ -534,7 +534,7 @@ describe("<template>", () => {
         span("Inside template");
       },
     );
-    assertType<Equal<typeof t.shadowRootMode, "open">>(true);
+    assertType<Equal<typeof t.shadowRootMode, string>>(true);
     expect(t.content.querySelector("span")?.textContent).toBe("Inside template");
     expect(t.getAttribute("shadowrootmode")).toBe("open");
     expect(t.getAttribute("shadowrootdelegatesfocus")).toBe("");

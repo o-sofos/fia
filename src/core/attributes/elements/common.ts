@@ -51,8 +51,8 @@ export interface MetadataAttributes {
     id?: Bindable<string>;
     /**
      * CSS class(es) for the element: a string, an array (`["item", done && "done"]`),
-     * or an object of `{ name: boolean }`. The element's `classList` takes only
-     * these names, and switches by hand only those of an array or an object.
+     * or an object of `{ name: boolean }`. Add and remove others later with the
+     * element's `classList`, or let a signal decide them.
      */
     class?: ClassValue;
     /** Alias for class to support React-style className. */

@@ -395,6 +395,57 @@ export const App = () => main(() => {
     expect(offered(new Range(3, 6, 3, 6))).toEqual([]);
   }, 30_000);
 
+  test("in a classList call it suggests the classes the element has by then, as the quote is typed", async () => {
+    const source = (last: string): string => `import { main } from "fia";
+export const App = () => main({ class: "old-css ninja" }, (el) => {
+  el.classList.add("bro");
+  el.classList.remove("ninja");
+  ${last}
+});
+`;
+    state = freshState();
+    const restart = installTs7();
+    const doc = new TextDocument(app, source(""));
+    state.documents.push(doc);
+    server!.change(app, source(""));
+    await start();
+    expect(state.triggers).toEqual(['"', "'", "`"]);
+    const cancelled = { isCancellationRequested: false };
+    const suggested = (code: string) => {
+      doc.edit(source(code.replace("|", "")));
+      return state.completions!.provideCompletionItems(doc, { line: 4, character: 2 + code.indexOf("|") }, cancelled);
+    };
+    // Not connected yet
+    expect(await suggested('el.classList.contains("|");')).toBeUndefined();
+    restart(sdk());
+    await until(() => state.log.find((l) => l.includes("Connected")), "the connection");
+
+    // The language server gets the text a moment after the editor asks
+    const code = 'el.classList.contains("|");';
+    const asked = suggested(code);
+    await Bun.sleep(30);
+    server!.change(app, doc.getText());
+    const items = (await asked)!;
+    expect(items.map((i) => [i.label, i.detail])).toEqual([["bro", "on the element"], ["old-css", "on the element"]]);
+    expect(items[0]!.range).toEqual(new Range(4, 25, 4, 25));
+
+    const now = async (line: string): Promise<string[] | undefined> => {
+      const wanted = suggested(line);
+      server!.change(app, doc.getText());
+      return (await wanted)?.map((i) => i.label);
+    };
+    expect(await now('el.classList.add("|");')).toEqual(["ninja"]);
+    expect(await now('el.classList.remove("old-|");')).toEqual(["bro", "old-css"]);
+    expect(await now('el.classList.replace(\'bro\', "|");')).toEqual(["ninja"]);
+    // Anywhere else it doesn't even ask
+    expect(await now('el.setAttribute("|", "");')).toBeUndefined();
+    cancelled.isCancellationRequested = true;
+    expect(await now('el.classList.add("|");')).toBeUndefined();
+    cancelled.isCancellationRequested = false;
+    state.settings.set("fia.check.enable", false);
+    expect(await now('el.classList.add("|");')).toBeUndefined();
+  }, 30_000);
+
   test("without the TypeScript 7 extension, it offers to install it and does nothing else", async () => {
     state = freshState();
     state.answers.push("Install");

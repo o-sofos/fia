@@ -140,7 +140,7 @@ describe("the extension's session on TypeScript 7.1's language server", () => {
     // Only this test's folder: opening Fia's own source above loads this repo's project too, whose apps may have problems of their own
     const here = [...byFile].filter(([file]) => file.startsWith(dir + "/"));
     expect(here.flatMap(([, problems]) => problems).map((p) => p.code)).toEqual(["W104"]);
-  }, 30_000);
+  }, 120_000); // that repo project takes nearly 30 s by itself
   test("a call to a package's component is checked with the package's summary", async () => {
     const wrong = `import { Icon } from "ui";\nimport { div } from "fia";\nexport const App = () => div(() => { Icon(""); });\n`;
     server!.change(app, wrong);

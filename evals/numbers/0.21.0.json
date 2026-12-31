@@ -1,6 +1,6 @@
 {
   "version": "0.21.0",
-  "date": "2026-12-30",
+  "date": "2026-12-31",
   "typescript": "7.0.2",
   "cpu": "AMD Ryzen 7 6800H with Radeon Graphics",
   "apps": [
@@ -9,8 +9,8 @@
       "files": 49,
       "lines": 3670,
       "problems": [],
-      "notSeen": 0,
-      "seconds": 4.1
+      "notSeen": 2,
+      "seconds": 3.9
     },
     {
       "name": "The examples and the playground",

@@ -197,6 +197,34 @@ export function alternatives(v: Value): readonly Value[] {
   return v.k === "one" ? v.of : [v];
 }
 
+/** The texts of the classes a `class` value gives, one for each way it may turn out; undefined when the source leaves it open. */
+export function classTexts(v: Value | undefined): readonly string[] | undefined {
+  if (v === undefined) return [""];
+  const texts = new Set<string>();
+  /** Every way to take one of each. */
+  const each = (parts: readonly (readonly string[] | undefined)[]): readonly string[] | undefined =>
+    parts.reduce<readonly string[] | undefined>((all, part) => {
+      if (all === undefined || part === undefined || all.length * part.length > MAX_TEXTS) return undefined;
+      return all.flatMap((a) => part.map((p) => `${a} ${p}`));
+    }, [""]);
+  for (const a of alternatives(v)) {
+    const some = a.k === "lit" ? [typeof a.v === "string" ? a.v : ""]
+      : a.k === "bool" ? [""] // `shown && "wide"`: a boolean gives no class
+      : a.k === "str" && a.form !== undefined && !a.form.includes(ANY_TEXT) ? [a.form]
+      : a.k === "arr" && a.items !== undefined ? each(a.items.map(classTexts))
+      : a.k === "obj" && !a.open ? each([...a.props].map(([name, { value }]) => {
+        if (alternatives(value).some((x) => x.k === "sig")) return undefined;
+        const on = truthy(value);
+        return on === undefined ? [name, ""] : [on ? name : ""];
+      })) : undefined;
+    if (some === undefined) return undefined;
+    for (const text of some) texts.add(classWords(text).join(" "));
+  }
+  return texts.size > MAX_TEXTS ? undefined : [...texts];
+}
+/** The classes in a text, each once. */
+export const classWords = (text: string): string[] => [...new Set(text.split(/\s+/).filter((w) => w !== ""))];
+
 const NO_READS: readonly Read[] = [];
 /** Reads kept for one value: enough to report, and it bounds what a loop of helpers adds up. */
 const MAX_READS = 12;
@@ -412,6 +440,35 @@ export interface NativeListener {
   readonly sure: boolean;
   /** Whether it is added in `onMount`, after those added while rendering. */
   readonly late: boolean;
+}
+
+/** A `classList` call the interpreter ran. */
+export interface ClassStep {
+  /** The call, or the assignment. */
+  readonly call: TsNode;
+  /** The `classList` method, or `set` for `className` and the `class` attribute. */
+  readonly method: string;
+  /** For `set`: the value it gives. */
+  readonly to?: Value;
+  /** The classes given to it; undefined for one the source doesn't fix. */
+  readonly names: readonly (string | undefined)[];
+  /** What the second argument of `toggle()` asks for: `flip` without one, undefined when the source doesn't say. */
+  readonly force: boolean | "flip" | undefined;
+  /** Undefined for `e.currentTarget`, the element a handler is on, and for one the interpreter doesn't know. */
+  readonly el: RenderElement | undefined;
+  readonly current: boolean;
+  /** For an element the DOM gave: the selector it was looked for with. */
+  readonly selector: string | undefined;
+  /** The element's `class` when it ran. */
+  readonly before: Value | undefined;
+  /** Whether it runs after rendering: in a handler, a timer or `onMount`. */
+  readonly late: boolean;
+  /** Whether nothing but the code before it in this run can have changed the classes: it renders the element, and runs once for it. */
+  readonly settled: boolean;
+  /** Whether the element had been handed to code that isn't followed. */
+  readonly escaped: boolean;
+  /** Which run it is in: a render, or one of a handler. */
+  readonly run: number;
 }
 
 /** What a handler does with its event; see {@link Interpreter.trace}. */
@@ -719,8 +776,10 @@ const REQUESTS: ReadonlySet<string> = new Set(["fetchOk", "fetchJson"]);
 const MAX_LOOKUPS = 64;
 /** How many calls {@link Interpreter.renderCuts} follows. */
 const MAX_CUTS = 256;
-/** Methods that look for text in a string. */
-export const CLASS_TESTS: ReadonlySet<string> = new Set(["includes", "indexOf", "match"]);
+/** Methods that change a `classList`. */
+export const CLASS_CHANGES: ReadonlySet<string> = new Set(["add", "remove", "toggle", "replace"]);
+/** Methods that look for text in `className`, or for a class in `classList`. */
+export const CLASS_TESTS: ReadonlySet<string> = new Set(["includes", "indexOf", "match", "contains"]);
 /** Fia functions that run their callback at once, in the current parent, */
 export const INLINE: ReadonlySet<string> = new Set(["fragment", "batch", "untrack", "root", "runWithOwner", "tryCatch"]);
 /** and of these, the ones that run it outside the effect or computed around them. */
@@ -862,7 +921,7 @@ export class Interpreter {
   /** Which code that may not run, or runs many times, runs now. */
   private course: Course | undefined;
   /** The elements created since the last root began, what ran then, and the nodes they were put among: only those may be changed. */
-  private born = new Map<RenderElement, { readonly at: number; readonly course: Course | undefined; readonly among: RenderNode[] | undefined }>();
+  private born = new Map<RenderElement, { readonly at: number; readonly course: Course | undefined; readonly among: RenderNode[] | undefined; readonly within: object | undefined }>();
   /** The element each element made without Fia was put in. */
   private readonly holder = new WeakMap<RenderElement, RenderElement>();
   /** The elements that code put in another element: they have a place, wherever they were created. */
@@ -948,8 +1007,18 @@ export class Interpreter {
   readonly traced = new Set<TsNode>();
   /** The arguments each `query()`, `queryAll()` and `closest()` was seen to be called with. */
   readonly lookups = new Map<CallNode, readonly { readonly selector: Value; readonly from: Value | undefined }[]>();
-  /** The elements whose `className` a call was seen to look for text in. */
+  /** The elements whose `className` a call was seen to look for text in, or whose `classList` for a class. */
   readonly classTests = new Map<CallNode, Value>();
+  /** The `classList` calls and other changes of a `class` that ran, in order (class-names-at.ts). */
+  readonly classSteps: ClassStep[] = [];
+  /** Whether what runs now is code as the app runs it: a handler run by itself says nothing about its elements. */
+  noting = true;
+  /** The `class` of the elements that code running after rendering changes, as rendering leaves it. */
+  private readonly renderedClass = new WeakMap<RenderElement, Value | undefined>();
+  /** Counts the runs, for {@link ClassStep.run}. */
+  private runs = 0;
+  /** The content Fia owns that runs now: a branch of `Show`, an item of `Each`. It may run again, or later. */
+  private owned: object | undefined;
 
   constructor(K: TsSyntaxKind, files: ReadonlyMap<string, TreeFile>, styles: ReadonlyMap<string, FileStyles> = new Map()) {
     this.K = K;
@@ -1026,6 +1095,8 @@ export class Interpreter {
 
   private reset(): void {
     this.budget = MAX_NODES;
+    this.runs++;
+    this.owned = undefined;
     this.frame = undefined;
     this.depth = 0;
     this.sure = true;
@@ -1453,7 +1524,11 @@ export class Interpreter {
 
   /** Run content that Fia owns: a branch of `Show` or `Catch`, an item of `Each`. */
   private inside<T>(body: () => T): T {
-    return this.lacking(NOTHING, () => this.as(this.content, body));
+    const { owned } = this;
+    this.owned = {};
+    const result = this.lacking(NOTHING, () => this.as(this.content, body));
+    this.owned = owned;
+    return result;
   }
 
   /** The mode of content Fia renders untracked: a branch of `Show`, an item of `Each`. */
@@ -2469,6 +2544,7 @@ export class Interpreter {
     const object = this.eval(file, holder, env, out);
     const prop = left.kind === this.K.PropertyAccessExpression ? (left as AccessNode).name.getText(file.file) : undefined;
     if (prop !== undefined && CONTENT_PROPS.has(prop) && this.tracing === undefined && this.fill(file, left, prop, object, node, value, env, out)) return;
+    if (prop === "className") this.noteFoundSet(object, node, value);
     if (object.k !== "el" || prop === undefined) { this.escape(object); return; }
     const el = object.el as Growing;
     if (this.tracing !== undefined && this.scenario !== undefined) return;
@@ -2481,6 +2557,7 @@ export class Interpreter {
     if (LIVE_PROPS.has(prop)) return;
     const attrs = el.attrs as Map<string, PropValue>;
     const name = attrName(prop);
+    if (name === "class") this.noteClassSet(el, node, value);
     this.change(el);
     const before = attrs.get(name)?.value ?? (el.open ? UNKNOWN : UNDEFINED);
     attrs.set(name, { value: this.isSure(el) ? value : oneOf([before, value]), node, file });
@@ -2531,7 +2608,7 @@ export class Interpreter {
     return { k: "el", el };
   }
 
-  private bear(el: RenderElement, among?: RenderNode[]): void { this.born.set(el, { at: ++this.clock, course: this.course, among }); }
+  private bear(el: RenderElement, among?: RenderNode[]): void { this.born.set(el, { at: ++this.clock, course: this.course, among, within: this.owned }); }
 
   /** Take an element from where it is, to put it somewhere else; false when it may be somewhere else already. */
   private take(el: RenderElement): boolean {
@@ -3766,6 +3843,8 @@ export class Interpreter {
     if (name === "addEventListener" && this.tracing === undefined && args[1] !== undefined && (receiver === undefined || !alternatives(receiver).some((r) => r.k === "el"))) {
       for (const a of alternatives(args[1])) if (a.k === "fn") this.heard.push({ handler: a.fn, at: { node: call.arguments[1] ?? call, file }, frame: this.frame });
     }
+    this.noteClassStep(file, call, name, args, env);
+    if ((name === "setAttribute" || name === "removeAttribute") && receiver !== undefined && args[0]?.k === "lit" && String(args[0].v).toLowerCase() === "class") this.noteFoundSet(receiver, call, name === "setAttribute" ? args[1] ?? UNKNOWN : UNDEFINED);
     const known = this.libraryValue(name, receiver, args) ?? (name === "createElement" || name === "createElementNS" ? this.create(file, call, name, args) : name === "createTextNode" ? args[0] : undefined);
     if (known !== undefined) return known;
     if (this.tracing === undefined) {
@@ -3803,6 +3882,7 @@ export class Interpreter {
         else if ((name === "setAttribute" || name === "removeAttribute" || name === "toggleAttribute") && receiver?.k === "el" && this.tracing === undefined && type?.k === "lit" && typeof type.v === "string" && !type.v.startsWith("on") && (name !== "setAttribute" || handler !== undefined)) {
           const attrs = el.attrs as Map<string, PropValue>;
           const attribute = type.v.toLowerCase();
+          if (attribute === "class") this.noteClassSet(el, call, name === "setAttribute" ? handler! : UNDEFINED);
           this.change(el);
           const sure = this.isSure(el);
           const before = attrs.get(attribute)?.value ?? (el.open ? UNKNOWN : UNDEFINED);
@@ -3841,21 +3921,96 @@ export class Interpreter {
     return file.types.get(call) ?? UNKNOWN;
   }
 
-  /** `box.classList.add("open")`. */
+  /** `box.classList.add("open")`: the classes the element then has, or that they aren't known. */
   private classes(el: Growing, name: string, args: readonly Value[], file: TreeFile, call: CallNode): void {
-    if (name === "contains" || name === "item") return;
-    const before = el.attrs.get("class");
-    const added = args.map((a) => (a.k === "lit" && typeof a.v === "string" ? a.v : undefined));
-    if (name !== "add" || added.includes(undefined) || !this.isSure(el) || (before !== undefined && before.value.k !== "lit")) return this.open(el, "class", call, file);
-    const own = before?.value.k === "lit" && typeof before.value.v === "string" ? `${before.value.v} ` : "";
+    if (!CLASS_CHANGES.has(name)) return;
+    this.beforeLate(el, (before) => this.classesAfter(el, before, name, args));
+    const value = this.classesAfter(el, el.attrs.get("class")?.value, name, args);
+    if (value === undefined) return this.open(el, "class", call, file);
     this.change(el);
-    (el.attrs as Map<string, PropValue>).set("class", { value: lit(own + added.join(" ")), node: call.arguments[0] ?? call, file });
+    (el.attrs as Map<string, PropValue>).set("class", { value, node: call.arguments[0] ?? call, file });
   }
 
-  /** Keep whose `className` a call like `el.className.includes("card")` reads. */
+  /** What a `classList` method makes of a `class`; undefined when that isn't known. */
+  private classesAfter(el: Growing, before: Value | undefined, name: string, args: readonly Value[]): Value | undefined {
+    const texts = this.isSure(el) ? classTexts(before) : undefined;
+    const names = args.slice(0, name === "toggle" ? 1 : undefined).map((a) => (a.k === "lit" && typeof a.v === "string" ? a.v : undefined));
+    // "item-2" may be the `item-${i}` it has
+    const mayBe = (word: string): boolean => word.includes(ANY_NUMBER) && names.some((n) => n?.startsWith(word.slice(0, word.indexOf(ANY_NUMBER))));
+    if (texts === undefined || !names.every((n) => n !== undefined) || texts.some((t) => classWords(t).some(mayBe))) return undefined;
+    const after = texts.flatMap((text): string[] => {
+      const has = classWords(text);
+      const without = has.filter((w) => !names.includes(w));
+      const [one = "", other = ""] = names;
+      switch (name) {
+        case "add": return [[...has, ...names].join(" ")];
+        case "remove": return [without.join(" ")];
+        case "replace": return [has.includes(one) ? has.map((w) => (w === one ? other : w)).join(" ") : text];
+        default: {
+          const force = args[1] === undefined || (args[1].k === "lit" && args[1].v === undefined) ? !has.includes(one) : truthy(args[1]);
+          return [...(force !== false ? [[...has, one].join(" ")] : []), ...(force !== true ? [without.join(" ")] : [])];
+        }
+      }
+    });
+    return oneOf([...new Set(after.map((text) => classWords(text).join(" ")))].map((text): Value => (text.includes(ANY_NUMBER) ? { k: "str", form: text } : lit(text))));
+  }
+
+  /** Keep what a `classList` call finds, for {@link classSteps}. */
+  private noteClassStep(file: TreeFile, call: CallNode, method: string, args: readonly Value[], env: Env): void {
+    if (!this.noting || this.settling || this.scenario !== undefined || !(CLASS_CHANGES.has(method) || method === "contains")) return;
+    const callee = this.unwrap(call.expression);
+    const list = callee.kind === this.K.PropertyAccessExpression ? this.unwrap((callee as AccessNode).expression) : undefined;
+    if (list?.kind !== this.K.PropertyAccessExpression || (list as AccessNode).name.getText(file.file) !== "classList") return;
+    const holder = this.unwrap((list as AccessNode).expression);
+    const names = args.slice(0, method === "toggle" ? 1 : undefined).map((a) => (a.k === "lit" && typeof a.v === "string" ? a.v : undefined));
+    const force = args[1] === undefined ? "flip" : truthy(args[1]);
+    // (what is around the element was evaluated already: only which one it is matters here)
+    const holds = holder.kind === this.K.Identifier || holder.kind === this.K.PropertyAccessExpression ? this.eval(file, holder, env, []) : UNKNOWN;
+    for (const on of alternatives(holds)) {
+      const el = on.k === "el" ? on.el : undefined;
+      this.classSteps.push({ call, method, names, force, ...this.classStep(el), current: on.k === "dom" && on.from === "currentTarget", selector: on.k === "dom" ? on.selector : undefined });
+    }
+  }
+
+  /** What a {@link ClassStep} says about when it runs, and how it finds the element. */
+  private classStep(el: RenderElement | undefined): Pick<ClassStep, "el" | "before" | "late" | "settled" | "escaped" | "run"> {
+    const late = this.late || this.tracing !== undefined;
+    const born = el !== undefined ? this.born.get(el) : undefined;
+    const settled = !late && born !== undefined && this.mode === "render" && born.within === this.owned && this.isSure(el!) && !this.missing.some((m) => m.why === "await");
+    return { el, before: el === undefined ? undefined : late ? this.classAfterRendering(el) : this.renderedClass.has(el) ? this.renderedClass.get(el) : el.attrs.get("class")?.value, late, settled, escaped: el?.escaped === true, run: this.runs };
+  }
+
+  /**
+   * Before an element's `class` changes. By code that runs after rendering:
+   * keep how rendering left it. By rendering, after such code was read (a
+   * timer's callback): `after` says what that becomes.
+   */
+  private beforeLate(el: Growing, after: (before: Value | undefined) => Value | undefined): void {
+    const late = this.late || this.tracing !== undefined;
+    if (late && !this.renderedClass.has(el)) this.renderedClass.set(el, el.attrs.get("class")?.value);
+    // (the branches of an `if` aren't put together for it)
+    else if (!late && this.renderedClass.has(el)) this.renderedClass.set(el, this.forks.length > 0 ? STRING : after(this.renderedClass.get(el)) ?? STRING);
+  }
+
+  /** The `class` of an element when rendering has ended. */
+  classAfterRendering(el: RenderElement): Value | undefined { return this.renderedClass.has(el) ? this.renderedClass.get(el) : el.attrs.get("class")?.value; }
+
+  /** Keep that code gives an element other classes, for {@link classSteps}. */
+  private noteClassSet(el: Growing, node: TsNode, to: Value): void {
+    if (this.noting && !this.settling && this.scenario === undefined) this.classSteps.push({ call: node, method: "set", names: [], force: undefined, to, ...this.classStep(el), current: false, selector: undefined });
+    this.beforeLate(el, () => (this.isSure(el) ? to : undefined));
+  }
+
+  /** The same for elements the DOM gave: which one it is isn't known, only how it was looked for. */
+  private noteFoundSet(on: Value, node: TsNode, to: Value): void {
+    if (!this.noting || this.settling || this.scenario !== undefined || !alternatives(on).every((a) => a.k === "dom")) return;
+    for (const a of alternatives(on)) if (a.k === "dom") this.classSteps.push({ call: node, method: "set", names: [], force: undefined, to, ...this.classStep(undefined), current: a.from === "currentTarget", selector: a.selector });
+  }
+
+  /** Keep whose classes a call like `el.className.includes("card")` or `el.classList.contains("card")` reads. */
   private noteClassTest(file: TreeFile, call: CallNode, read: TsNode, env: Env): void {
     const names = this.unwrap(read);
-    if (names.kind !== this.K.PropertyAccessExpression || (names as AccessNode).name.getText(file.file) !== "className") return;
+    if (names.kind !== this.K.PropertyAccessExpression || (names as AccessNode).name.getText(file.file) !== (file.libOf.get(call) === "contains" ? "classList" : "className")) return;
     const on = this.eval(file, (names as AccessNode).expression, env, []);
     const before = this.classTests.get(call);
     this.classTests.set(call, before === undefined ? on : oneOf([before, on]));

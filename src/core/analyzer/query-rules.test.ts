@@ -316,7 +316,7 @@ describe("W125: the DOM's own lookups", () => {
   });
 });
 
-describe("W123: a class looked for in the text of className", () => {
+describe("W123: a class looked for in the text of className, or that nothing gives", () => {
   test("a text no class has, and one that is part of another class", async () => {
     const source = page(`
 div({ class: "main" }, (main) => { if (main.className.includes("aasd")) return; }); // W123
@@ -339,6 +339,70 @@ div({ class: "main" }, (el) => { el.className = text; if (el.className.includes(
     expect(fix?.applicability).toBe("safe");
     expect(applyEdits(own, fix!.edits)).toContain("if (el.classList.contains(\"main\")) return;");
     await holds({ "app.ts": last });
+  });
+
+  test("a class that nothing gives the element", async () => {
+    const seen = await holds({ "app.ts": page(`
+div({ class: "main" }, (el) => { if (el.classList.contains("mian")) return; }); // W123
+div({ class: "main domain" }, (el) => { if (el.classList.contains("mai")) return; }); // W123
+div({ class: ["main", shown && "wide"] }, (el) => { if (el.classList.contains("tall")) return; }); // W123
+div({ class: { main: true, "is-on": false } }, (el) => { if (el.classList?.contains("is-off")) return; }); // W123
+div({ class: \`item-\${n}\` }, (el) => { if (el.classList.contains("item-x")) return; }); // W123
+div({ class: "main domain" }, (el) => { if (el.classList.contains("main")) return; });
+div({ class: ["main", shown && "wide"] }, (el) => { if (el.classList.contains("wide")) return; });
+div({ class: { main: true, "is-on": false } }, (el) => { if (el.classList.contains("is-on")) return; }); // W123
+div({ class: \`item-\${n}\` }, (el) => { if (el.classList.contains("item-2")) return; });
+div({ class: text }, (el) => { if (el.classList.contains("other")) return; });
+div({ class: "main" }, (el) => { if (el.contains(document.activeElement)) return; });
+`) });
+    expect(seen.problems[0]?.message).toContain('el.classList.contains("mian") is always false: el only has "main" here, and nothing that runs before gives it "mian". Ask for one it has, add this one first, or remove the test.');
+  });
+
+  test("a class that code gives the element, before or after it is asked for", async () => {
+    // Before, in a handler, in another function, and as part of a longer text
+    await holds({ "app.ts": page(`
+section({ class: "old" }, (el) => { el.classList.add("super"); el.classList.remove("old"); if (el.classList.contains("super")) return; });
+div({ class: "card" }, (el) => { button("Open", { onclick: () => { el.classList.toggle("open"); } }); if (el.classList.contains("open")) return; }); // W123
+div({ class: "card" }, (el) => { button("Open", { onclick: () => { el.classList.toggle("open"); } }); button("Look", { onclick: () => { if (el.classList.contains("open")) save(); } }); });
+div({ class: "card" }, (el) => { mark(el); if (el.classList.contains("marked")) return; });
+div({ class: "card" }, (el) => { if (el.classList.contains("late")) return; }); // W123
+div({ class: "card" }, (el) => { button("Look", { onclick: () => { if (el.classList.contains("late")) save(); } }); });
+`, `function mark(el: HTMLElement) { el.classList.replace("card", "marked"); }
+export const change = (el: HTMLElement) => { el.className = "very late"; };`) });
+    // It had the class when it was asked
+    await holds({ "app.ts": page(`
+div({ class: "card old" }, (el) => { if (el.classList.contains("old")) el.title = "Old"; el.classList.remove("old"); });
+div({ class: "first" }, (el) => { if (el.classList.contains("first")) el.title = "First"; el.className = "second"; });
+div({ class: "first big" }, (el) => { if (el.className.includes("first")) el.title = "First"; el.setAttribute("class", "third"); });
+div({ class: "left" }, (el) => { if (el.classList.contains("left")) el.classList.replace("left", "right"); });
+div({ class: "gone" }, (el) => { if (el.classList.contains("gone")) el.removeAttribute("class"); });
+`) });
+    // It had the class once, or gets it only afterwards
+    const seen = await holds({ "app.ts": page(`
+section({ class: "old-css ninja" }, (el) => { el.classList.add("bros"); el.classList.remove("ninja"); if (el.classList.contains("a")) return; }); // W123
+div({ class: "old ninja" }, (el) => { el.classList.remove("ninja"); if (el.classList.contains("ninja")) return; }); // W123
+div({ class: "card" }, (el) => { if (el.classList.contains("soon")) return; el.classList.add("soon"); }); // W123
+div({ class: "card" }, (el) => { if (el.classList.contains("")) return; }); // W123
+div((el) => { if (el.classList.contains("card")) return; }); // W123
+div({ class: "md:flex p-1.5" }, (el) => { if (el.classList.contains("lg:flex")) return; }); // W123
+div({ class: "md:flex p-1.5" }, (el) => { if (el.classList.contains("md:flex") && el.classList.contains("p-1.5")) return; });
+div({ class: "card" }, (el) => { if (shown) el.classList.add("wide"); if (el.classList.contains("wide")) return; });
+`) });
+    expect(seen.problems.map((p) => p.message).join("\n")).toContain('el only has "bros", "old-css" here');
+    // What the rest of the project does to other elements, or to any, can't come in between
+    await holds({ "app.ts": page(`
+section({ class: "card" }, (el) => { console.log(el.classList); if (el.classList.contains("open")) return; }); // W123
+section({ class: "card" }, (el) => { if (el.classList.contains("open")) return; const q = query("section"); if (q.ok) q.value.className = "open"; }); // W123
+section({ class: "card" }, (el) => { const q = query("section"); if (q.ok) q.value.className = "open"; if (el.classList.contains("open")) return; });
+`, `export const change = (el: HTMLElement) => { for (const name of ["class", "title"]) el.setAttribute(name, text); };`) });
+    // Code that runs later, or again, may find what other code did
+    await holds({ "app.ts": page(`
+div({ class: "card" }, (el) => { for (let i = 0; i < 2; i++) { if (el.classList.contains("twice")) save(); el.classList.add("twice"); } });
+div({ class: "card" }, (el) => { button("Look", { onclick: async () => { await null; if (el.classList.contains("waited")) save(); } }); button("Go", { onclick: () => { el.classList.add("waited"); } }); });
+div({ class: "card" }, (el) => { setTimeout(() => { if (el.classList.contains("timed")) save(); }, 100); el.classList.add("timed"); });
+`) });
+    // One whose name isn't known may be any
+    await holds({ "app.ts": page(`div({ class: "card" }, (el) => { button("Look", { onclick: () => { if (el.classList.contains("open")) save(); } }); });`, `export const change = (el: HTMLElement) => { el.classList.add(text); };`) });
   });
 });
 

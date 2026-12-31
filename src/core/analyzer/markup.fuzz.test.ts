@@ -20,7 +20,7 @@ import { SyntaxKind } from "typescript/unstable/ast";
 import { div } from "../mod";
 import { checkProperty, render, type Rng } from "../../testing/mod";
 import { parseMarkup, type MarkupNode } from "./markup";
-import { Interpreter, alternatives, type FnNode, type RenderElement, type RenderNode, type Value } from "./render-tree";
+import { ANY_NUMBER, Interpreter, alternatives, classTexts, classWords, type FnNode, type RenderElement, type RenderNode, type Value } from "./render-tree";
 import { TypeFacts, readTreeFile } from "./tree-file";
 
 const LEAF = ["b", "em", "span", "a", "button"] as const;
@@ -58,6 +58,16 @@ class Writer {
       [1, () => '`<ul>${NAMES.map((name) => Row(name, n)).join("")}</ul>`'],
     ])();
   }
+  /** A change or two to an element's classes, at times on one path only. */
+  private classes(name: string): string {
+    const { r } = this;
+    const a = (): string => r.pick(['"on"', '"off"', '"big"', '"n1"']);
+    const change = (): string => r.pick([
+      `${name}.classList.add(${a()});`, `${name}.classList.add(${a()}, ${a()});`, `${name}.classList.remove(${a()});`, `${name}.classList.toggle(${a()});`,
+      `${name}.classList.toggle(${a()}, ${this.cond()});`, `${name}.classList.replace(${a()}, ${a()});`, `${name}.className = ${r.pick(['"big on"', "text", "`big n${n}`", '(flag ? "on" : "off big")'])};`,
+    ]);
+    return Array.from({ length: 1 + r.int(4) }, () => (r.int(4) === 0 ? `if (${this.cond()}) ${change()}` : change())).join(" ");
+  }
   /** `leave` is how code here can stop early: with `continue` and `break` only in a loop of its own function. */
   private statement(depth: number, into: readonly string[], leave: readonly string[] = ["return"]): string {
     const { r } = this;
@@ -66,7 +76,7 @@ class Writer {
       const name = `e${this.id++}`;
       const tag = r.pick([...LEAF, ...BOX]);
       const fill = r.pick([`${name}.textContent = ${this.str()};`, `${name}.append(${this.str()});`, `${name}.innerHTML = ${this.markup()};`, "", ...(depth < 3 ? [Array.from({ length: 2 }, () => this.statement(depth + 1, [name], leave)).join("\n")] : [])]);
-      const set = r.pick(["", `${name}.title = ${this.str()};`, `${name}.setAttribute("title", ${this.str()});`, `if (${this.cond()}) ${name}.title = ${this.str()};`, `${name}.title = "z"; ${name}.removeAttribute("title");`]);
+      const set = r.pick(["", `${name}.title = ${this.str()};`, `${name}.setAttribute("title", ${this.str()});`, `if (${this.cond()}) ${name}.title = ${this.str()};`, `${name}.title = "z"; ${name}.removeAttribute("title");`, this.classes(name)]);
       const put = r.pick([`${box}.append(${name});`, `${box}.appendChild(${name});`, `${box}.prepend(${name});`, `${box}.append(${this.str()}, ${name});`, `if (${this.cond()}) ${box}.append(${name});`, ""]);
       return `const ${name} = document.createElement("${tag}");\n${r.bool() ? `${set}\n${fill}\n${put}` : `${put}\n${fill}\n${set}`}`;
     };
@@ -89,7 +99,7 @@ class Writer {
   private body(depth: number, into: readonly string[], leave: readonly string[]): string {
     const { r } = this;
     const outer = r.pick(into);
-    const set = r.pick([`${outer}.title = ${this.str()};`, `${outer}.setAttribute("title", ${this.str()});`, `${outer}.removeAttribute("title");`]);
+    const set = r.pick([`${outer}.title = ${this.str()};`, `${outer}.setAttribute("title", ${this.str()});`, `${outer}.removeAttribute("title");`, this.classes(outer)]);
     return `{\n${Array.from({ length: 1 + r.int(2) }, () => this.statement(depth, into, leave)).join("\n")}\n${r.bool() ? `if (${this.cond()}) ${r.pick(leave)};\n${set}\n` : ""}}`;
   }
   write(): string {
@@ -125,10 +135,17 @@ const admits = (v: Value | undefined, actual: string | null): boolean => (v === 
     default: return actual !== null;
   }
 }));
+/** Whether an element may have these classes: exactly them, when the tree knows. */
+const wears = (v: Value | undefined, el: Element): boolean => {
+  const texts = classTexts(v);
+  const has = [...el.classList];
+  const fits = (word: string, name: string): boolean => new RegExp(`^${word.replaceAll(ANY_NUMBER, "\\d+")}$`).test(name);
+  return texts === undefined || texts.map(classWords).some((all) => has.every((name) => all.some((w) => fits(w, name))) && all.every((w) => has.some((name) => fits(w, name))));
+};
 const words = (nodes: readonly RenderNode[]): readonly RenderNode[] => nodes.filter((n) => !(n.kind === "element" && n.made === "text"));
 
 function matches(node: RenderElement, el: Element): boolean {
-  if (node.tag !== `html:${el.localName}` || !admits(node.attrs.get("title")?.value, el.getAttribute("title"))) return false;
+  if (node.tag !== `html:${el.localName}` || !admits(node.attrs.get("title")?.value, el.getAttribute("title")) || !wears(node.attrs.get("class")?.value, el)) return false;
   if (node.text !== undefined && node.children.length === 0 && !admits(node.text.value, (el.textContent ?? "").replace(/\s+/g, " "))) return false;
   return reach(node.children, [...el.children], new Set([0])).has(el.children.length);
 }
@@ -151,7 +168,7 @@ function reach(nodes: readonly RenderNode[], els: readonly Element[], from: Read
 }
 const value = (v: Value | undefined): string => (v === undefined ? "" : alternatives(v).map((a) => (a.k === "lit" ? JSON.stringify(a.v) ?? "undefined" : a.k)).join("|"));
 const show = (nodes: readonly RenderNode[], indent = ""): string => nodes.map((n) => {
-  if (n.kind === "element") return `${indent}${n.made === "text" ? "(text)" : n.tag} ${value(n.text?.value)} title=${value(n.attrs.get("title")?.value)}${n.escaped ? " ESCAPED" : ""}\n${show(n.children, `${indent}  `)}`;
+  if (n.kind === "element") return `${indent}${n.made === "text" ? "(text)" : n.tag} ${value(n.text?.value)} title=${value(n.attrs.get("title")?.value)} class=${value(n.attrs.get("class")?.value)}${n.escaped ? " ESCAPED" : ""}\n${show(n.children, `${indent}  `)}`;
   if (n.kind === "alt") return `${indent}either\n${n.branches.map((b) => show(b, `${indent}  `)).join(`${indent}or\n`)}`;
   return n.kind === "opaque" ? `${indent}opaque\n` : `${indent}${n.kind}\n${show(n.body, `${indent}  `)}`;
 }).join("");
