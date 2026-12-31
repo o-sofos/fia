@@ -468,16 +468,23 @@ input({
 });
 
 // Text/interactive/anchor/img factories resolve to the generic overloads, so
-// props narrow the returned element and style values get validated.
+// an id narrows the returned element and style values get validated. What else
+// the props gave is where it starts: code may write any value the DOM takes.
 {
   const d = div({ id: "main", style: { display: "grid" } });
   const id: "main" = d.id;
   const display: "grid" | (string & {}) = d.style.display;
   d.style.setProperty("--x", "1"); // declaration methods survive narrowing
   const b = button("Save", { type: "submit" });
-  const type: "submit" = b.type;
+  const type: "submit" | "reset" | "button" = b.type;
+  b.type = "button";
+  // @ts-expect-error - not a type a button has
+  b.type = "sumbit";
   const s = span({ title: "hint" }, () => {});
-  const title: "hint" = s.title;
+  const title: string = s.title;
+  s.title = "other";
+  // @ts-expect-error - the id stays
+  d.id = "other";
   void id;
   void display;
   void type;

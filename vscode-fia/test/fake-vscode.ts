@@ -110,6 +110,15 @@ export class Hover {
   readonly range: Range;
   constructor(contents: MarkdownString | readonly MarkdownString[], range: Range) { this.contents = contents instanceof MarkdownString ? [contents] : contents; this.range = range; }
 }
+export class CompletionItem {
+  detail: string | undefined;
+  sortText: string | undefined;
+  range: Range | undefined;
+  readonly label: string;
+  readonly kind: number;
+  constructor(label: string, kind: number) { this.label = label; this.kind = kind; }
+}
+export const CompletionItemKind = { Value: 11 } as const;
 export const DiagnosticSeverity = { Error: 0, Warning: 1, Information: 2, Hint: 3 } as const;
 export const ProgressLocation = { Notification: 15 } as const;
 export class Diagnostic {
@@ -138,8 +147,11 @@ export class TextDocument {
     this.text = text;
     this.languageId = languageId;
   }
-  getText(): string {
-    return this.text;
+  getText(range?: Range): string {
+    if (range === undefined) return this.text;
+    const lines = this.text.split("\n");
+    const at = ({ line, character }: { readonly line: number; readonly character: number }): number => lines.slice(0, line).reduce((sum, l) => sum + l.length + 1, 0) + character;
+    return this.text.slice(at(range.start), at(range.end));
   }
   lineAt(line: number): { readonly text: string } {
     return { text: this.text.split("\n")[line] ?? "" };
@@ -157,11 +169,17 @@ export interface CodeActions {
 export interface Hovers {
   provideHover(doc: TextDocument, position: { readonly line: number; readonly character: number }): Promise<Hover | undefined>;
 }
+export interface Completions {
+  provideCompletionItems(doc: TextDocument, position: { readonly line: number; readonly character: number }, token: { readonly isCancellationRequested: boolean }): Promise<CompletionItem[] | undefined>;
+}
 
 /** Everything a test can read or drive. */
 export interface FakeState {
   codeActions: CodeActions | undefined;
   hovers: Hovers | undefined;
+  completions: Completions | undefined;
+  /** The characters that ask for suggestions as they are typed. */
+  triggers: readonly string[];
   documents: TextDocument[];
   settings: Map<string, unknown>;
   diagnostics: Map<string, Diagnostic[]>;
@@ -185,6 +203,8 @@ export function freshState(): FakeState {
   return {
     codeActions: undefined,
     hovers: undefined,
+    completions: undefined,
+    triggers: [],
     documents: [],
     settings: new Map(),
     diagnostics: new Map(),
@@ -212,7 +232,7 @@ export function fakeVscode(state: () => FakeState): Record<string, unknown> {
   const logger = (level: string) => (text: string): void => void state().log.push(`${level}: ${text}`);
   return {
     Uri, Range, Diagnostic, DiagnosticSeverity, ProgressLocation, Location, DiagnosticRelatedInformation,
-    CodeActionKind, CodeAction, SnippetString, TextEdit, SnippetTextEdit: TextEdit, WorkspaceEdit, MarkdownString, Hover,
+    CodeActionKind, CodeAction, SnippetString, TextEdit, SnippetTextEdit: TextEdit, WorkspaceEdit, MarkdownString, Hover, CompletionItem, CompletionItemKind,
     window: {
       createOutputChannel: () => ({ info: logger("info"), warn: logger("warn"), error: logger("error"), dispose() {} }),
       showInformationMessage: message,
@@ -228,6 +248,11 @@ export function fakeVscode(state: () => FakeState): Record<string, unknown> {
       },
       registerHoverProvider: (_selector: unknown, provider: Hovers) => {
         state().hovers = provider;
+        return { dispose() {} };
+      },
+      registerCompletionItemProvider: (_selector: unknown, provider: Completions, ...triggers: string[]) => {
+        state().completions = provider;
+        state().triggers = triggers;
         return { dispose() {} };
       },
       createDiagnosticCollection: () => ({

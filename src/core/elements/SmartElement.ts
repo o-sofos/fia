@@ -1,7 +1,7 @@
 import type { Signal } from "../reactivity/reactivity";
 import type { AssignableString } from "./elements";
 import type { ClassText, WithClasses } from "./class-names";
-import type { AttributeMethods, AttributeText, AttributesOf, DatasetOf, TypedAttributes } from "./element-attributes";
+import type { AttributeMethods, AttributeText, AttributesOf, DatasetOf, Stays, TypedAttributes } from "./element-attributes";
 
 /**
  * The element type a factory returns: the real DOM element, narrowed by the
@@ -10,12 +10,15 @@ import type { AttributeMethods, AttributeText, AttributesOf, DatasetOf, TypedAtt
  * Soundness rules (each one is pinned by elements.types.test.ts):
  * - It is always assignable wherever its plain element is expected (`mount`,
  *   `appendChild`, `HTMLCanvasElement` variables, DOM APIs).
- * - A prop narrows a property only when it describes what the DOM really
- *   holds after creation: the key exists on the element, it is not an event
- *   handler, and its (signal-unwrapped) value fits the DOM property type.
- *   `input({ min: 1 }).min` stays `string`, because the DOM returns `"1"`.
- *   Attribute-only keys such as `class` or `aria-*` do not become properties,
- *   and `ariaBusy: false` reads `"false"`, as the DOM has it.
+ * - A value given as a prop is where its property starts: code may write
+ *   another (`el.title = "Saved"`), so it has its DOM type. Only the `id` and
+ *   what a signal decides narrow the property ({@link Stays}).
+ * - Those narrow it only when they describe what the DOM really holds: the key
+ *   exists on the element, it is not an event handler, and its unwrapped value
+ *   fits the DOM property type. An input's `min` stays `string` for a signal
+ *   of numbers, because the DOM returns `"1"`. Attribute-only keys such as
+ *   `aria-*` do not become properties, and an `ariaBusy` signal of booleans
+ *   reads `"true"` or `"false"`, as the DOM has it.
  * - It has no member that is `any`, for any tag: see known-members.types.test.ts.
  * - What people or the browser change isn't narrowed ({@link Changing}): an
  *   input's `value`, whether a `<details>` is `open`, an `href` that reads back
@@ -79,7 +82,7 @@ type Replaced<K, V> = K extends "crossOrigin" | "preload" ? ("" extends V ? true
 /** What a prop's property reads: an ARIA one gives its attribute's text, `"false"` for `ariaBusy: false`. */
 type ReadsAs<K, V> = K extends `aria${string}` ? AttributeText<"aria-", V> : V;
 
-/** A prop narrows its DOM property only if the key exists there and the value fits it. */
+/** A prop that stays narrows its DOM property only if the key exists there and the value fits it. */
 type NarrowsProperty<El, K, V> = K extends "style"
   ? false
   : K extends keyof El
@@ -93,7 +96,7 @@ type NarrowsProperty<El, K, V> = K extends "style"
     : false;
 
 export type NarrowedProps<El, P, Tag = never> = {
-  -readonly [K in keyof P as K extends Changing<Tag> ? never : NarrowsProperty<El, K, ReadsAs<K, Unwrap<P[K]>>> extends true ? K : never]: ReadsAs<K, Unwrap<P[K]>>;
+  -readonly [K in keyof P as Stays<K, P[K]> extends false ? never : K extends Changing<Tag> ? never : NarrowsProperty<El, K, ReadsAs<K, Unwrap<P[K]>>> extends true ? K : never]: ReadsAs<K, Unwrap<P[K]>>;
 };
 
 /**

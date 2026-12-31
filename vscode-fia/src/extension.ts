@@ -21,6 +21,11 @@ const OTHERS_DELAY = 750;
 /** When the language server hasn't caught up with the editor yet, ask again this soon, this often. */
 const RETRY_DELAY = 100;
 const MAX_RETRIES = 20;
+/** The same while someone waits for suggestions, which are of no use late. */
+const SUGGEST_DELAY = 20;
+const MAX_SUGGEST_RETRIES = 25;
+/** What comes before the cursor in a text given to a `classList` method, on its line or the ones above it. */
+const IN_CLASS_LIST = /\.classList\s*\??\.\s*(?:add|remove|toggle|replace|contains)\s*\([^()]*$/;
 /** If TypeScript 7's language server hasn't started by then, it is probably turned off. */
 const START_TIMEOUT = 20_000;
 const LANGUAGES = new Set(["typescript", "typescriptreact", "javascript", "javascriptreact"]);
@@ -238,6 +243,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     return new vscode.Hover(remedy === undefined ? explained : [remedy.text, explained], new vscode.Range(said.line - 1, said.column - 1, said.endLine - 1, said.endColumn - 1));
   }
 
+  /** The classes that make sense in a `classList` call: which ones the element has by then. */
+  async function classNames(doc: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken): Promise<vscode.CompletionItem[] | undefined> {
+    const from = new vscode.Range(Math.max(0, position.line - 3), 0, position.line, position.character);
+    if (!checkable(doc) || !IN_CLASS_LIST.test(doc.getText(from))) return undefined;
+    const text = doc.getText();
+    for (let attempt = 0; attempt <= MAX_SUGGEST_RETRIES; attempt++) {
+      if (session === undefined || token.isCancellationRequested) return undefined;
+      const found = await session.classNames(doc.uri.fsPath, position.line, position.character, text).catch((error: unknown) => void log.warn(`Suggesting classes failed: ${String(error)}`));
+      // The language server may not have the quote just typed yet
+      if (found === "behind") {
+        await new Promise((resolve) => setTimeout(resolve, SUGGEST_DELAY));
+        continue;
+      }
+      const range = found !== undefined ? new vscode.Range(found.line - 1, found.column - 1, found.endLine - 1, found.endColumn - 1) : undefined;
+      return found?.names.map(({ name, has }) => {
+        const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Value);
+        item.detail = has === "yes" ? "on the element" : has === "maybe" ? "may be on the element" : "not on the element now";
+        // Certain ones first; a class can hold characters VS Code would take for the end of a word
+        item.sortText = `${has === "maybe" ? 1 : 0}${name}`;
+        if (range !== undefined) item.range = range;
+        return item;
+      });
+    }
+    return undefined;
+  }
+
   let hovers: vscode.Disposable | undefined;
   /**
    * Of the hovers for one place, VS Code shows the last registered first. So
@@ -331,6 +362,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       scheduleAll(0);
     }),
     vscode.languages.registerCodeActionsProvider(SELECTOR, { provideCodeActions: actions }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix, FIX_ALL] }),
+    vscode.languages.registerCompletionItemProvider(SELECTOR, { provideCompletionItems: classNames }, '"', "'", "`"),
     // Only the Copy links in a hover run it, so the Command Palette doesn't list it
     vscode.commands.registerCommand(COPY_COMMAND, async (text: unknown) => {
       if (typeof text !== "string") return;
