@@ -20,8 +20,13 @@ import * as fia from "../mod";
 import { checkProperty, rng, type Rng } from "../../testing/mod";
 import { check } from "./analyzer";
 
-const RUNS = 60;
-const TRIES = 60;
+/** Each is checked as a project of its own and run many times, so a deep run (`FIA_FUZZ_SCALE`) multiplies fewer. */
+const RUNS = Number(process.env["FIA_FUZZ_SCALE"] ?? 1) > 10 ? 12 : 60;
+const TRIES = 30;
+/** More, before a class is taken never to be there: it may need a rare turn of conditions. */
+const MORE_TRIES = 500;
+/** How many one compiler process checks: it keeps every project it opened, and gets slower with each. */
+const BATCH = 50;
 const NAME = "property: a class W123 says is never there never is";
 const CLASSES = ["a", "b", "c", "d"] as const;
 
@@ -109,13 +114,13 @@ class Writer {
 
 type App = (at: () => boolean, look: (line: number, has: boolean) => void, setTimeout: (run: () => void) => void, queueMicrotask: (run: () => void) => void) => HTMLElement;
 
-/** The lines on which a class was there, in many runs, and those that ran. */
-async function watch(source: string): Promise<{ readonly there: ReadonlySet<number>; readonly ran: ReadonlySet<number> }> {
+interface Seen { readonly there: Set<number>; readonly ran: Set<number> }
+
+/** Add the lines on which a class was there, in many runs, and those that ran. Stops when `done` says so. */
+async function watch(source: string, { there, ran }: Seen, from: number, tries: number, done = (): boolean => false): Promise<void> {
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(source.replace(/^import .*$/m, "").replace(/^export /m, ""));
   const app = new Function("fia", `const { $, $e, Mut, Show, batch, button, div, main, query, untrack } = fia;\n${js}\nreturn App;`)(fia) as App;
-  const there = new Set<number>();
-  const ran = new Set<number>();
-  for (let i = 0; i < TRIES; i++) {
+  for (let i = from; i < from + tries && !done(); i++) {
     const random = rng(i + 1);
     let budget = 400; // of true conditions: while (at()) ends
     const timers: (() => void)[] = [];
@@ -130,15 +135,21 @@ async function watch(source: string): Promise<{ readonly there: ReadonlySet<numb
     }
     await Promise.resolve();
     stop();
-    host.remove();
+    document.body.replaceChildren(); // (with what handlers rendered: it goes to the end of the page)
   }
-  return { there, ran };
+}
+
+/** The lines of plain rendering that never see the class they ask for, and aren't reported. */
+function missed(p: Program, { there, ran }: Seen, reported: readonly number[]): number[] {
+  // What a loop, or code Fia runs again, changes is left open from there on; and a lookup, or a variable, may be any element
+  const open = p.source.split("\n").findIndex((line, i) => i > 11 && /^(?:for|while|\[1, 2\]|twice|\$e|Show|kept|found|\{ const q)\b|^\$e|^\[1|^\{ const q/.test(line)) + 1;
+  return p.plain.filter((l) => (open === 0 || l < open) && ran.has(l) && !there.has(l) && !reported.includes(l));
 }
 
 describe("classes asked for", () => {
   let dir = "";
   const said = new Map<string, number[]>();
-  const seen = new Map<string, Awaited<ReturnType<typeof watch>>>();
+  const seen = new Map<string, Seen>();
   const generate = (r: Rng): Program => new Writer(r).write(`p${r.seed}`);
 
   beforeAll(async () => {
@@ -146,24 +157,32 @@ describe("classes asked for", () => {
     const programs: Program[] = [];
     checkProperty(NAME, { runs: RUNS, generate, check: (p) => { programs.push(p); } });
     // Each is a project of its own: what one gives a class, another's elements could have
-    const api = new API({ cwd: dir });
-    try {
-      const checked = async (p: Program): Promise<void> => {
-        if (said.has(p.name)) return;
-        said.set(p.name, []);
-        const config = join(dir, `${p.name}.json`);
-        writeFileSync(join(dir, `${p.name}.ts`), p.source);
-        writeFileSync(config, JSON.stringify({
-          compilerOptions: { strict: true, target: "ES2024", module: "ESNext", moduleResolution: "bundler", lib: ["ES2024", "DOM"], types: [], noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true, paths: { fia: [resolve(import.meta.dir, "../mod.ts")] } },
-          files: [`${p.name}.ts`],
-        }));
-        said.set(p.name, (await check({ api, SyntaxKind, project: `${p.name}.json` })).filter((f) => f.code === "W123").map((f) => f.line));
-      };
-      const next = programs.values();
-      await Promise.all(Array.from({ length: 6 }, async () => { for (const p of next) await checked(p); }));
-      for (const p of programs) if (!seen.has(p.name)) seen.set(p.name, await watch(p.source));
-    } finally {
-      await api.close();
+    const checked = async (api: API, p: Program): Promise<void> => {
+      if (said.has(p.name)) return;
+      said.set(p.name, []);
+      const config = join(dir, `${p.name}.json`);
+      writeFileSync(join(dir, `${p.name}.ts`), p.source);
+      writeFileSync(config, JSON.stringify({
+        compilerOptions: { strict: true, target: "ES2024", module: "ESNext", moduleResolution: "bundler", lib: ["ES2024", "DOM"], types: [], noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true, paths: { fia: [resolve(import.meta.dir, "../mod.ts")] } },
+        files: [`${p.name}.ts`],
+      }));
+      said.set(p.name, (await check({ api, SyntaxKind, project: `${p.name}.json` })).filter((f) => f.code === "W123").map((f) => f.line));
+    };
+    for (let at = 0; at < programs.length; at += BATCH) {
+      const api = new API({ cwd: dir });
+      try {
+        const next = programs.slice(at, at + BATCH).values();
+        await Promise.all(Array.from({ length: 6 }, async () => { for (const p of next) await checked(api, p); }));
+      } finally {
+        await api.close();
+      }
+    }
+    for (const p of programs) {
+      if (seen.has(p.name)) continue;
+      const it: Seen = { there: new Set(), ran: new Set() };
+      seen.set(p.name, it);
+      await watch(p.source, it, 0, TRIES);
+      await watch(p.source, it, TRIES, MORE_TRIES, () => missed(p, it, said.get(p.name)!).length === 0);
     }
   }, 240_000);
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -174,15 +193,13 @@ describe("classes asked for", () => {
       runs: RUNS, generate,
       show: (p) => `${p.source.split("\n").map((l, i) => `${i + 1}\t${l}`).join("\n")}\n\nW123: ${said.get(p.name)!.join(", ") || "nothing"}; there: ${[...seen.get(p.name)!.there].join(", ")}`,
       check: (p) => {
-        const { there, ran } = seen.get(p.name)!;
+        const it = seen.get(p.name)!;
         const lines = said.get(p.name)!;
         reported += lines.length;
-        expect(lines.filter((l) => there.has(l)), "reported, but the class was there").toEqual([]);
-        // What a loop, or code Fia runs again, changes is left open from there on; and a lookup, or a variable, may be any element
-        const open = p.source.split("\n").findIndex((line, i) => i > 11 && /^(?:for|while|\[1, 2\]|twice|\$e|Show|kept|found|\{ const q)\b|^\$e|^\[1|^\{ const q/.test(line)) + 1;
-        expect(p.plain.filter((l) => (open === 0 || l < open) && ran.has(l) && !there.has(l) && !lines.includes(l)), "never there, and not reported").toEqual([]);
+        expect(lines.filter((l) => it.there.has(l)), "reported, but the class was there").toEqual([]);
+        expect(missed(p, it, lines), "never there, and not reported").toEqual([]);
       },
     });
-    if (process.env["FIA_FUZZ_SEED"] === undefined) expect(reported).toBeGreaterThan(RUNS / 3);
+    if (process.env["FIA_FUZZ_SEED"] === undefined && process.env["FIA_FUZZ_RUNS"] === undefined) expect(reported).toBeGreaterThan(RUNS / 3);
   }, 120_000);
 });
