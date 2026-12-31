@@ -54,7 +54,7 @@ async function holds(files: Readonly<Record<string, string>>, unchecked: readonl
 }
 
 /** A page with `content` in its main element, and code after it. */
-const page = (content: string, after = "", imports = ""): string => `import { $, Each, Match, Mut, Portal, Show, body, button, closest, dialog, div, form, h1, input, label, li, main, mount, p, query, queryAll, section, span, svg, svgCircle, ul } from "fia";
+const page = (content: string, after = "", imports = ""): string => `import { $, $e, Each, Match, Mut, Portal, Show, body, button, closest, dialog, div, form, h1, input, label, li, main, mount, p, query, queryAll, section, span, svg, svgCircle, ul } from "fia";
 ${imports}
 declare const n: number; declare const text: string; declare const shown: boolean;
 declare const rows: readonly { readonly id: string; readonly kind: "a" | "b" }[];
@@ -400,6 +400,9 @@ section({ class: "card" }, (el) => { const q = query("section"); if (q.ok) q.val
 div({ class: "card" }, (el) => { for (let i = 0; i < 2; i++) { if (el.classList.contains("twice")) save(); el.classList.add("twice"); } });
 div({ class: "card" }, (el) => { button("Look", { onclick: async () => { await null; if (el.classList.contains("waited")) save(); } }); button("Go", { onclick: () => { el.classList.add("waited"); } }); });
 div({ class: "card" }, (el) => { setTimeout(() => { if (el.classList.contains("timed")) save(); }, 100); el.classList.add("timed"); });
+div({ class: "card" }, (el) => { Show(open, () => { el.className = "shown"; button("Look", { onclick: () => { if (el.classList.contains("shown")) save(); } }); }); el.className = "done"; });
+div({ class: "card" }, (el) => { $e(() => { if (open.value) el.className = "lit"; }); el.className = "done"; button("Look", { onclick: () => { if (el.classList.contains("lit")) save(); } }); });
+div({ class: "card" }, (el) => { el.className = "early"; el.className = "done"; button("Look", { onclick: () => { if (el.classList.contains("early")) save(); } }); }); // W123
 `) });
     // One whose name isn't known may be any
     await holds({ "app.ts": page(`div({ class: "card" }, (el) => { button("Look", { onclick: () => { if (el.classList.contains("open")) save(); } }); });`, `export const change = (el: HTMLElement) => { el.classList.add(text); };`) });

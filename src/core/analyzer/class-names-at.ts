@@ -203,10 +203,11 @@ function statesAt(own: ClassStep, steps: readonly ClassStep[], interpreter: Inte
     for (const s of earlier) if (s.run === own.run && s.el === undefined && isOn(s, el)) for (const [name, has] of changedBy(s, states)) if (has !== states.get(name)) may(name);
     return states;
   }
-  // What isn't in this run may have happened or not, in any order: until nothing more can change
+  // What isn't in this run may have happened or not, in any order: until nothing more can change. So may
+  // rendering that isn't settled: what a `Show` holds runs again when it is shown, after all the rest
   for (let size = -1, seen = 0; size !== seen;) {
     size = seen;
-    for (const s of on) if (s.late || !own.late) for (const [name, has] of changedBy(s, states)) if (has !== states.get(name)) may(name);
+    for (const s of on) if (s.late || !s.settled || !own.late) for (const [name, has] of changedBy(s, states)) if (has !== states.get(name)) may(name);
     seen = [...states.values()].filter((has) => has === "maybe").length;
   }
   if (!own.late) return states;
