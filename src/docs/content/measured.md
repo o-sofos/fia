@@ -38,8 +38,8 @@ For 5 of the mistakes reported, nothing went wrong when the app ran. The codes r
 
 | App | Files | Lines | Problems reported | Calls it couldn't follow | Time |
 |---|---|---|---|---|---|
-| The docs site, with its demos | 49 | 3,670 | 0 | 2 | 3.9 s |
-| The examples and the playground | 8 | 675 | 0 | 0 | 1.0 s |
+| The docs site, with its demos | 49 | 3,670 | 0 | 2 | 4.1 s |
+| The examples and the playground | 8 | 675 | 0 | 0 | 0.9 s |
 | The starter template | 2 | 101 | 0 | 0 | 0.5 s |
 
 Times are for one check from nothing, on AMD Ryzen 7 6800H with Radeon Graphics.

@@ -10,7 +10,7 @@
       "lines": 3670,
       "problems": [],
       "notSeen": 2,
-      "seconds": 3.9
+      "seconds": 4.1
     },
     {
       "name": "The examples and the playground",
@@ -18,7 +18,7 @@
       "lines": 675,
       "problems": [],
       "notSeen": 0,
-      "seconds": 1
+      "seconds": 0.9
     },
     {
       "name": "The starter template",
@@ -102,7 +102,7 @@
     {"app":"inbox","kind":"too-late","outcome":"analyzer","line":34,"was":"span(message.from);","now":"setTimeout(() => { span(message.from); }, 0);","reported":["W103"],"raised":["W103","W250"]},
     {"app":"inbox","kind":"too-late","outcome":"analyzer","line":36,"was":"button(message.subject);","now":"setTimeout(() => { button(message.subject); }, 0);","reported":["W103","W219"],"raised":["W103","W112","W250"]},
     {"app":"inbox","kind":"too-late","outcome":"analyzer","line":37,"was":"button(\"Archive\", { class: \"archive\", ariaLabel: `Archive ${message.subject}`...","now":"setTimeout(() => { button(\"Archive\", { class: \"archive\", ariaLabel: `Archive ...","reported":["W103"],"raised":["W103","W112","W250"]},
-    {"app":"inbox","kind":"too-late","outcome":"analyzer","line":42,"was":"p(\"Nothing here.\");","now":"setTimeout(() => { p(\"Nothing here.\"); }, 0);","reported":["W103"],"raised":["W103"]},
+    {"app":"inbox","kind":"too-late","outcome":"analyzer","line":42,"was":"p(\"Nothing here.\");","now":"setTimeout(() => { p(\"Nothing here.\"); }, 0);","reported":["W103"],"raised":[]},
     {"app":"inbox","kind":"too-late","outcome":"analyzer","line":43,"was":"p({ ariaLive: \"polite\" }, () => { span(body); });","now":"setTimeout(() => { p({ ariaLive: \"polite\" }, () => { span(body); }); }, 0);","reported":["W103"],"raised":["W101","W103"]},
     {"app":"inbox","kind":"too-late","outcome":"analyzer","line":43,"was":"span(body);","now":"setTimeout(() => { span(body); }, 0);","reported":["W103"],"raised":["W101","W103","W250"]},
     {"app":"inbox","kind":"assigned","outcome":"analyzer","line":12,"was":"state.messages.length === 0","now":"state.messages.length = 0","reported":["W102"],"raised":[]},
@@ -551,10 +551,10 @@
     {"app":"todo","kind":"too-late","outcome":"analyzer","line":48,"was":"div(() => { for (const f of [\"All\", \"Active\", \"Done\"] as const) { button(f, {...","now":"setTimeout(() => { div(() => { for (const f of [\"All\", \"Active\", \"Done\"] as c...","reported":["W103"],"raised":["W101","W103","W250"]},
     {"app":"todo","kind":"too-late","outcome":"analyzer","line":50,"was":"button(f, { ariaPressed: $(() => (state.filter === f ? \"true\" : \"false\")) }, ...","now":"setTimeout(() => { button(f, { ariaPressed: $(() => (state.filter === f ? \"tr...","reported":["W103"],"raised":["W101","W103","W250"]},
     {"app":"todo","kind":"too-late","outcome":"analyzer","line":54,"was":"ul(() => { Each( visible, (todo) => li(() => { label(() => { input({ type: \"c...","now":"setTimeout(() => { ul(() => { Each( visible, (todo) => li(() => { label(() =>...","reported":["W103"],"raised":["W101","W103"]},
-    {"app":"todo","kind":"too-late","outcome":"analyzer","line":59,"was":"label(() => { input({ type: \"checkbox\", checked: todo.done, onchange: (e) => ...","now":"setTimeout(() => { label(() => { input({ type: \"checkbox\", checked: todo.done...","reported":["W103"],"raised":["W103"]},
-    {"app":"todo","kind":"too-late","outcome":"analyzer","line":60,"was":"input({ type: \"checkbox\", checked: todo.done, onchange: (e) => setDone(todo.i...","now":"setTimeout(() => { input({ type: \"checkbox\", checked: todo.done, onchange: (e...","reported":["W103","W205","W241"],"raised":["W103"]},
-    {"app":"todo","kind":"too-late","outcome":"analyzer","line":61,"was":"span(` ${todo.text} `);","now":"setTimeout(() => { span(` ${todo.text} `); }, 0);","reported":["W103","W205"],"raised":["W103"]},
-    {"app":"todo","kind":"too-late","outcome":"analyzer","line":63,"was":"button(\"Delete\", () => (state.todos = state.todos.filter((t) => t.id !== todo...","now":"setTimeout(() => { button(\"Delete\", () => (state.todos = state.todos.filter((...","reported":["W103"],"raised":["W103"]},
+    {"app":"todo","kind":"too-late","outcome":"analyzer","line":59,"was":"label(() => { input({ type: \"checkbox\", checked: todo.done, onchange: (e) => ...","now":"setTimeout(() => { label(() => { input({ type: \"checkbox\", checked: todo.done...","reported":["W103"],"raised":[]},
+    {"app":"todo","kind":"too-late","outcome":"analyzer","line":60,"was":"input({ type: \"checkbox\", checked: todo.done, onchange: (e) => setDone(todo.i...","now":"setTimeout(() => { input({ type: \"checkbox\", checked: todo.done, onchange: (e...","reported":["W103","W205","W241"],"raised":[]},
+    {"app":"todo","kind":"too-late","outcome":"analyzer","line":61,"was":"span(` ${todo.text} `);","now":"setTimeout(() => { span(` ${todo.text} `); }, 0);","reported":["W103","W205"],"raised":[]},
+    {"app":"todo","kind":"too-late","outcome":"analyzer","line":63,"was":"button(\"Delete\", () => (state.todos = state.todos.filter((t) => t.id !== todo...","now":"setTimeout(() => { button(\"Delete\", () => (state.todos = state.todos.filter((...","reported":["W103"],"raised":[]},
     {"app":"todo","kind":"too-late","outcome":"analyzer","line":69,"was":"p($(() => `${left.value} ${left.value === 1 ? \"item\" : \"items\"} left`));","now":"setTimeout(() => { p($(() => `${left.value} ${left.value === 1 ? \"item\" : \"it...","reported":["W103"],"raised":["W101","W103","W250"]},
     {"app":"todo","kind":"too-late","outcome":"analyzer","line":70,"was":"button(\"Clear done\", { disabled: $(() => state.todos.every((t) => !t.done)) }...","now":"setTimeout(() => { button(\"Clear done\", { disabled: $(() => state.todos.every...","reported":["W103"],"raised":["W101","W103","W250"]},
     {"app":"todo","kind":"assigned","outcome":"compiler","line":16,"was":"filter === \"All\"","now":"filter = \"All\"","reported":[],"raised":[]},
