@@ -358,6 +358,47 @@ div({ class: "main" }, (el) => { if (el.contains(document.activeElement)) return
     expect(seen.problems[0]?.message).toContain('el.classList.contains("mian") is always false: el only has "main" here, and nothing that runs before gives it "mian". Ask for one it has, add this one first, or remove the test.');
   });
 
+  test("no order is taken for granted once other code may have run", async () => {
+    // Later code in one branch says nothing about the other, nor about what comes after both
+    await holds({ "app.ts": page(`
+div({ class: "kept" }, (el) => { if (shown) { el.className = "off"; setTimeout(() => { el.classList.add("timed"); }, 100); } else if (el.classList.contains("kept")) save(); });
+div({ class: "still" }, (el) => { if (shown) { el.className = "off"; queueMicrotask(() => { el.classList.remove("off"); }); } if (el.classList.contains("still")) save(); });
+div({ class: "then" }, (el, onMount) => { if (shown) { el.className = "off"; onMount(() => { el.classList.remove("off"); }); } button("Look", { onclick: () => { if (el.classList.contains("then")) save(); } }); });
+div(() => { if (shown) div({ class: "inner" }, (el) => { setTimeout(() => { el.classList.add("timed"); }, 100); if (el.classList.contains("never")) save(); }); }); // W123
+`) });
+    // In a loop, what is written after it runs before it the next time
+    await holds({ "app.ts": page(`
+div({ class: "card" }, (el) => { button("On", { onclick: () => { el.classList.add("again"); } }); button("Look", { onclick: () => { el.classList.remove("again"); for (const x of [1, 2]) { if (el.classList.contains("again")) save(); open.value = x > 1; } } }); });
+div({ class: "card" }, (el) => { button("On", { onclick: () => { el.classList.add("each"); } }); button("Look", { onclick: () => { el.classList.remove("each"); [1, 2].forEach((x) => { if (el.classList.contains("each")) save(); open.value = x > 1; }); } }); });
+div({ class: "card" }, (el) => { button("On", { onclick: () => { el.classList.add("asked"); } }); button("Look", { onclick: () => { el.classList.remove("asked"); while (n > 1) { look(el); open.value = true; } } }); });
+div({ class: "card" }, (el) => { button("On", { onclick: () => { el.classList.add("after"); } }); button("Look", { onclick: () => { el.classList.remove("after"); if (el.classList.contains("after")) save(); open.value = true; } }); }); // W123
+`, `function look(el: HTMLElement) { if (el.classList.contains("asked")) save(); }`) });
+    // Code that gives the class to an element nobody knows may give it to this one
+    await holds({ "app.ts": page(`
+div({ class: "card" }, (el) => { keep.push(el); button("Look", { onclick: () => { if (el.classList.contains("kept")) save(); } }); });
+div({ class: "card" }, (el) => { keep.push(el); button("Look", { onclick: () => { if (el.classList.contains("named")) save(); } }); });
+`, `const keep: HTMLElement[] = [];
+export const later = () => { keep[0]!.className = "kept"; api.box.className = "named"; api.box.setAttribute("class", "named"); };
+declare const api: { readonly box: HTMLElement };`) });
+    // Each handler takes a class away that another gives, and asks for it after a line that may run other code
+    const between = {
+      value: "open.value = true;", step: "count.value++;", less: "--count.value;", add: "count.value += 1;", call: "open(true);", index: 'open["value"] = true;', pair: "[open.value] = [true];",
+      key: "store.on = true;", known: 'store["on"] = true;', gone: "delete store.sizes[text];", push: "store.list.push(1);", assign: "Object.assign(store, { on: true });", deep: "store.deep.on = true;",
+      batched: "batch(() => { open.value = true; });", helper: "flip();", given: "flipIt(open);", callback: "[1].forEach(() => { open.value = true; });", component: "Child();", perhaps: "if (shown) open.value = true;",
+      outside: "outside();", method: "api.go();", made: "new Thing();", tagged: "tag`x`;", awaited: "await null;", each: "for await (const x of [1]) void x;",
+      // These run nothing else
+      nothing: "", variable: "let i = 1; i++; void i;", title: 'el.title = "x"; el.hidden = true;', read: "void open.value;", list: "void [1].map((x) => x + 1); for (const x of [1]) void x;", built: "void new Map(); void new Date();", log: 'console.log("x");',
+    };
+    const quiet = ["nothing", "variable", "title", "read", "list", "built", "log"];
+    const lines = Object.entries(between).map(([name, code]) => `div({ class: "card" }, (el) => { button("On", { onclick: () => { el.classList.add("${name}"); } }); button("Look", { onclick: ${code.includes("await") ? "async " : ""}() => { el.classList.remove("${name}"); ${code} if (el.classList.contains("${name}")) save(); } }); });${quiet.includes(name) ? " // W123" : ""}`);
+    await holds({ "app.ts": page(`\n${lines.join("\n")}\n`, `declare function outside(): void; declare function tag(t: TemplateStringsArray): void; declare const api: { go(): void }; declare class Thing {}
+const count = $(Mut(0));
+const store = $(Mut({ on: false, sizes: {} as Record<string, number>, list: [] as number[], deep: { on: false } })) as { on: boolean; sizes: Record<string, number>; list: number[]; deep: { on: boolean } };
+function flip() { open.value = true; }
+function flipIt(to: { value: boolean }) { to.value = true; }
+function Child() { open.value = true; }`, 'import { batch } from "fia";') });
+  });
+
   test("a class that code gives the element, before or after it is asked for", async () => {
     // Before, in a handler, in another function, and as part of a longer text
     await holds({ "app.ts": page(`
@@ -403,6 +444,20 @@ div({ class: "card" }, (el) => { setTimeout(() => { if (el.classList.contains("t
 div({ class: "card" }, (el) => { Show(open, () => { el.className = "shown"; button("Look", { onclick: () => { if (el.classList.contains("shown")) save(); } }); }); el.className = "done"; });
 div({ class: "card" }, (el) => { $e(() => { if (open.value) el.className = "lit"; }); el.className = "done"; button("Look", { onclick: () => { if (el.classList.contains("lit")) save(); } }); });
 div({ class: "card" }, (el) => { el.className = "early"; el.className = "done"; button("Look", { onclick: () => { if (el.classList.contains("early")) save(); } }); }); // W123
+div({ class: "card" }, (el) => { $e(() => { if (open.value) el.className = "now"; }); el.className = "done"; open.value = true; if (el.classList.contains("now")) save(); });
+div({ class: "card" }, (el) => { Show(open, () => { el.className = "again"; }); el.className = "done"; open.value = true; if (el.classList.contains("again")) save(); });
+div({ class: "card" }, (el) => { $e(() => { if (open.value) el.classList.add("back"); }); button("Look", { onclick: () => { el.classList.remove("back"); open.value = true; if (el.classList.contains("back")) save(); } }); });
+`) });
+    // Rendering that starts an event runs its handler at once; a handler elsewhere that does changes nothing here
+    await holds({ "app.ts": page(`
+div({ class: "card" }, (el) => { const go = button("Go", { onclick: () => { el.className = "clicked"; } }); button("Look", { onclick: () => { el.className = "done"; go.click(); if (el.classList.contains("clicked")) save(); } }); });
+div({ class: "card" }, (el) => { const go = button("Go", { onclick: () => { el.classList.add("other"); } }); button("Look", { onclick: () => { el.classList.remove("other"); go.click(); if (el.classList.contains("other")) save(); } }); });
+div({ class: "card" }, (el) => { const go = button("Go", { onclick: () => { el.classList.add("helped"); } }); button("Look", { onclick: () => { el.classList.remove("helped"); press(go); if (el.classList.contains("helped")) save(); } }); });
+div({ class: "card" }, (el) => { button("On", { onclick: () => { el.classList.add("plain"); } }); button("Look", { onclick: () => { el.classList.remove("plain"); if (el.classList.contains("plain")) el.title = "Never"; } }); }); // W123
+`, `function press(to: HTMLElement) { to.click(); }
+body(() => { const el = div({ class: "card" }); const go = button("Go", { onclick: () => { el.className = "gone"; } }); el.className = "done"; go.click(); if (el.classList.contains("gone")) save(); });`) });
+    await holds({ "app.ts": page(`
+div({ class: "card" }, (el) => { const go = button("Go", { onclick: () => { el.className = "clicked"; } }); button("Look", { onclick: () => { go.focus(); } }); if (el.classList.contains("clicked")) save(); }); // W123
 `) });
     // One whose name isn't known may be any
     await holds({ "app.ts": page(`div({ class: "card" }, (el) => { button("Look", { onclick: () => { if (el.classList.contains("open")) save(); } }); });`, `export const change = (el: HTMLElement) => { el.classList.add(text); };`) });
