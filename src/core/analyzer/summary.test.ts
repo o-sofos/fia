@@ -376,6 +376,25 @@ describe("a package that uses another package", () => {
   });
 });
 
+describe("a getter a package's component reads", () => {
+  test("may run other code, unless its source says that it only reads", async () => {
+    const clock = { "node_modules/@acme/clock/package.json": manifest("@acme/clock", "1.0.0"), "node_modules/@acme/clock/dist/index.d.ts": "export declare class Clock { get now(): number; }\nexport declare const clock: Clock;\n" };
+    const lamp = await kit("@acme/lamp", "1.0.0", `import { $, Mut } from "fia";
+import { clock } from "@acme/clock";
+export const lit = $(Mut(false));
+const lamp = { get flip() { lit.value = !lit.value; return 1; }, get on() { return lit.value; } };
+export function Flip(): void { void lamp.flip; }
+export function Look(): void { void lamp.on; }
+export function Time(): void { void clock.now; }
+export function Taken(): void { const { now } = clock; void now; }
+`, clock);
+    const asks = (name: string): string => `div({ class: "card" }, (el) => { button("On", { onclick: () => { el.classList.add("${name}"); } }); button("Ask", { onclick: () => { el.classList.remove("${name}"); ${name}(); if (el.classList.contains("${name}")) save(); } }); });`;
+    const app = folderWith({ "src/app.ts": `import { button, div } from "fia";\nimport { Flip, Look, Taken, Time } from "@acme/lamp";\ndeclare function save(): void;\nexport function App(): void {\n${["Flip", "Look", "Time", "Taken"].map(asks).join("\n")}\n}\n`, ...clock });
+    install(app, "@acme/lamp", lamp, { "dist/index.d.ts": "export declare function Flip(): void;\nexport declare function Look(): void;\nexport declare function Time(): void;\nexport declare function Taken(): void;\n" });
+    expect(await app.problems()).toMatchObject({ found: ["src/app.ts:6 W123"] });
+  });
+});
+
 describe("who a mistake is reported to", () => {
   test("a mistake inside the package is its author's: the summary isn't written, and an app hears nothing of it", async () => {
     const ui = folderWith({ "package.json": manifest("@acme/ui", "1.0.0"), "fia-analyzer.json": JSON.stringify({ components: { ".": "src/index.ts" } }), "src/index.ts": `import { img } from "fia";\nexport function Photo(): void { img({ src: "/a.jpg" }); }\n` });

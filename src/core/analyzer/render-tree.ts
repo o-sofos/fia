@@ -19,6 +19,7 @@
 
 import type { TsNode, TsSourceFile, TsSyntaxKind } from "./analyzer";
 import type { FileStyles } from "./cascade";
+import { actingGetters, type ActingGetters } from "./getters";
 import { MAX_HOLES, MarkupSpot, buildMarkup, decode, holeAt, parseMarkup, textNode, type MarkupHole } from "./markup";
 import type { QualTag } from "./nesting";
 import type { Spot } from "./tree-rules";
@@ -690,6 +691,8 @@ export interface TreeFile {
   readonly foreign: ReadonlyMap<TsNode, ForeignRef>;
   /** Calls, constructors and template tags from outside the project, such as a package's: what they put on the page isn't known. */
   readonly external: ReadonlySet<TsNode>;
+  /** Where it reads a property that is declared as a getter, and the file that declares it. */
+  readonly getters: ReadonlyMap<TsNode, string>;
   /** Tags of the element functions used as a value (`[h2, h3]`, `wrap(span)`) or called by a name that stands for several (`tags[level]()`): what calls them isn't known. */
   readonly passed: ReadonlySet<QualTag>;
   /** Whether it sets `document.title`. */
@@ -788,9 +791,11 @@ const MAX_LOOKUPS = 64;
 /** How many calls {@link Interpreter.renderCuts} follows. */
 const MAX_CUTS = 256;
 /** DOM methods that run an event's handlers before they return. */
-const STARTS_EVENTS: ReadonlySet<string> = new Set(["click", "focus", "blur", "dispatchEvent", "requestSubmit", "reset", "showModal", "showPopover", "hidePopover", "togglePopover"]);
+export const STARTS_EVENTS: ReadonlySet<string> = new Set(["click", "focus", "blur", "dispatchEvent", "requestSubmit", "reset", "showModal", "showPopover", "hidePopover", "togglePopover"]);
 /** Classes of the JavaScript and DOM libraries that run no other code when they are made. */
-const PLAIN_CLASSES: ReadonlySet<string> = new Set(["AbortController", "Array", "Blob", "Date", "Error", "FormData", "Headers", "Map", "RegExp", "Set", "TypeError", "URL", "URLSearchParams", "WeakMap", "WeakSet"]);
+export const PLAIN_CLASSES: ReadonlySet<string> = new Set(["AbortController", "Array", "Blob", "Date", "Error", "FormData", "Headers", "Map", "RegExp", "Set", "TypeError", "URL", "URLSearchParams", "WeakMap", "WeakSet"]);
+/** Functions of the JavaScript library that read every property of an object they are given. */
+const READS_ALL: ReadonlySet<string> = new Set(["values", "entries", "stringify", "structuredClone"]);
 /** Methods that change a `classList`. */
 export const CLASS_CHANGES: ReadonlySet<string> = new Set(["add", "remove", "toggle", "replace"]);
 /** Methods that look for text in `className`, or for a class in `classList`. */
@@ -1028,6 +1033,8 @@ export class Interpreter {
   readonly classSteps: ClassStep[] = [];
   /** Whether what runs now is code as the app runs it: a handler run by itself says nothing about its elements. */
   noting = true;
+  /** The getters of the project that do something, once a read asks. */
+  private getters: ActingGetters | undefined;
   /** The `class` of the elements that code running after rendering changes, as rendering leaves it. */
   private readonly renderedClass = new WeakMap<RenderElement, Value | undefined>();
   /** Counts the runs, for {@link ClassStep.run}. */
@@ -2046,10 +2053,12 @@ export class Interpreter {
       if (name.kind === K.ObjectBindingPattern) {
         const key = this.propertyKey(file, el.propertyName ?? el.name);
         if (el.dotDotDotToken !== undefined) {
+          this.stirsCopying(this.rest(v, taken), el);
           this.bind(file, el, madeFrom(this.rest(v, taken), this.reach(v, undefined, el, file)), env, out);
           continue;
         }
         if (key !== undefined) taken.add(key);
+        this.stirsReading(v, key, el, file);
         this.bind(file, el, this.access(v, key, key === undefined ? UNKNOWN : this.property(v, key), el, file), env, out);
       } else {
         const i = (name as PatternNode).elements.indexOf(el);
@@ -2082,7 +2091,10 @@ export class Interpreter {
       env.set(d, (kept !== undefined ? unnamed(kept) : undefined) ?? file.types.get(name) ?? UNKNOWN);
       return;
     }
-    for (const el of (name as PatternNode).elements) this.bindUnknown(file, el, env);
+    for (const el of (name as PatternNode).elements) {
+      if (name.kind === this.K.ObjectBindingPattern && el.name !== undefined) this.stirsReading(UNKNOWN, this.propertyKey(file, el.propertyName ?? el.name), el, file);
+      this.bindUnknown(file, el, env);
+    }
   }
 
   /** Names declared directly in a scope, by the node that opens it. */
@@ -2259,6 +2271,7 @@ export class Interpreter {
         const a = node as AccessNode;
         const object = this.eval(file, a.expression, env, out);
         const name = a.name.getText(file.file);
+        this.stirsReading(object, name, node, file);
         const v = this.assumed(object, name, file, node) ?? this.access(object, name, this.refine(file, node, this.property(object, name)), node, file);
         if (this.tracing !== undefined && object.k !== "event" && object.k !== "dom" && object.k !== "el" && isSwitch(v) && !DOM_STATE.has(name)) this.switches++;
         return v;
@@ -2267,6 +2280,7 @@ export class Interpreter {
         const a = node as ElementAccessNode;
         const object = this.eval(file, a.expression, env, out);
         const key = this.eval(file, a.argumentExpression, env, out);
+        if (key.k !== "num") this.stirsReading(object, key.k === "lit" ? String(key.v) : undefined, node, file);
         if (object.k === "obj" && (key.k === "str" || key.k === "lit") && key.key === true) {
           // { ArrowUp: up, ArrowDown: down }[e.key]
           for (const name of object.props.keys()) this.tracing?.keys.add(name);
@@ -2501,6 +2515,7 @@ export class Interpreter {
   /** Note that a method of the JavaScript library changes a list or an object in a store. */
   private changedBy(name: string, call: CallNode, file: TreeFile, receiver: Value | undefined, args: readonly Value[]): void {
     if (STARTS_EVENTS.has(name) || name === "assign" || (MUTATORS.has(name) && (receiver === undefined || alternatives(receiver).some((a) => a.k === "sig" || a.k === "?" || a.store !== undefined)))) this.stirs(call);
+    if (READS_ALL.has(name) && args[0] !== undefined) this.stirsCopying(args[0], call);
     if (this.computing === undefined) return;
     const callee = this.unwrap(call.expression);
     if (MUTATORS.has(name) && receiver !== undefined && callee.kind === this.K.PropertyAccessExpression) {
@@ -3051,6 +3066,7 @@ export class Interpreter {
     for (const p of node.properties) {
       if (p.kind === K.SpreadAssignment) {
         const spread = p.expression !== undefined ? this.eval(file, p.expression, env, out) : UNKNOWN;
+        this.stirsCopying(spread, p);
         const alts = alternatives(spread).map((a) => (a.k === "lit" ? { k: "obj" as const, props: new Map<string, PropValue>(), open: false } : a));
         const known = alts.filter((a) => a.k === "obj");
         if (known.length < alts.length) {
@@ -4043,6 +4059,29 @@ export class Interpreter {
   /** Keep that other code may run here, before the next line, for {@link classSteps}. */
   private stirs(node: TsNode): void {
     if (this.noting && !this.settling && this.scenario === undefined) this.classSteps.push({ call: node, method: "stir", names: [], force: undefined, ...this.classStep(undefined), current: false, selector: undefined });
+  }
+
+  /** The same for reading `key` of an object, any of them when undefined, if that may run a getter that does something. */
+  private stirsReading(object: Value, key: string | undefined, node: TsNode, file: TreeFile): void {
+    if (!this.noting || this.settling || this.scenario !== undefined) return;
+    const declared = file.getters.get(node);
+    if (declared !== undefined && !this.files.has(declared)) return this.stirs(node);
+    const { names, defined, unnamed } = (this.getters ??= actingGetters(this.files.values(), this.K));
+    if (!unnamed && (key === undefined ? names.size === 0 : !names.has(key))) return;
+    if (alternatives(object).some((a) => a.k === "?" || (a.k === "obj" && (a.open || (key === undefined ? defined.size > 0 : defined.has(key)) || this.hasAccessor(a, (name) => key === undefined || name === key))))) this.stirs(node);
+  }
+
+  /** The same for reading all an object has itself: `{ ...box }`, `Object.values(box)`. */
+  private stirsCopying(object: Value, node: TsNode): void {
+    if (!this.noting || this.settling || this.scenario !== undefined) return;
+    const { copied, unnamed } = (this.getters ??= actingGetters(this.files.values(), this.K));
+    if (!unnamed && copied.size === 0) return;
+    if (alternatives(object).some((a) => a.k === "?" || (a.k === "obj" && (a.open || this.hasAccessor(a, (name) => copied.has(name)))))) this.stirs(node);
+  }
+
+  /** Whether an object literal has a getter (or a setter, which may come with one) of such a name. */
+  private hasAccessor(object: Extract<Value, { k: "obj" }>, isIt: (name: string) => boolean): boolean {
+    return [...object.props].some(([name, { node }]) => (node.kind === this.K.GetAccessor || node.kind === this.K.SetAccessor) && isIt(name));
   }
 
   /** The same for an assignment, unless it is to a variable or to a property of an element. */

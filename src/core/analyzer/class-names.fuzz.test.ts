@@ -31,6 +31,8 @@ const MORE_TRIES = 500;
 const BATCH = 50;
 const NAME = "property: a class W123 says is never there never is";
 const CLASSES = ["a", "b", "c", "d"] as const;
+/** Reads that write a signal: each runs a getter. */
+const GETTERS = ["void box.flip;", 'void box["flip"];', "{ const { flip } = box; void flip; }", "void { ...box };", "void Object.values(box);", "void thing.turn;", "void typed.through;", "void outer.box.flip;"] as const;
 
 interface Program { readonly name: string; readonly source: string; /** The lines that ask in a straight line of rendering. */ readonly plain: readonly number[] }
 
@@ -54,7 +56,7 @@ class Writer {
     const name = this.r.pick(CLASSES);
     const other = this.r.pick(CLASSES);
     const kind = this.r.weighted([
-      [6, "ask"], [5, "change"], ...(this.follows ? [] : [[1, "write"], [1, "again"]] as const), [1, "helper"], [1, "found"], [1, "kept"],
+      [6, "ask"], [5, "change"], ...(this.follows ? [] : [[1, "write"], [1, "again"], [1, "getter"]] as const), [1, "plain"], [1, "helper"], [1, "found"], [1, "kept"],
       ...(depth < 3 ? [[2, "if"], [1, "loop"], [1, "effect"], [1, "show"], [1, "timer"], [3, "handler"], [1, "inner"], [1, "callback"]] as const : []),
     ] as const);
     const open = (line: string, close: string, inner = els, follows = this.follows): void => {
@@ -78,8 +80,11 @@ class Writer {
         // An effect, or what a `Show` holds, gives a class that is then replaced: writing the signal brings it back at once
         this.put(this.r.pick([`$e(() => { if (shown.value) ${el}.classList.add("${name}"); });`, `Show(shown, () => { ${el}.className = "${name}"; });`]));
         this.put(this.r.pick([`${el}.className = "${other}";`, `${el}.classList.remove("${name}");`]));
-        if (this.r.bool(0.7)) this.put(this.r.pick(["shown.value = true;", "shown.value = !shown.value;"]));
+        if (this.r.bool(0.7)) this.put(this.r.pick(["shown.value = true;", "shown.value = !shown.value;", ...GETTERS]));
         return this.put(`look.set(@, ${el}.classList.contains("${name}"));`);
+      case "getter": return this.put(this.r.pick(GETTERS));
+      // These getters only read
+      case "plain": return this.put(this.r.pick(["void thing.calm;", "void thing.size;", "{ const { calm } = thing; void calm; }"]));
       case "helper": return this.put(this.r.pick([`mark(${el});`, `clear(${el});`, `unmark(${el}, "${name}");`, `ask(${el});`]));
       case "found": return this.put(this.r.pick(['found("main");', 'found("#two");', `{ const q = query("main"); if (q.ok) q.value.classList.add("${name}"); }`, `{ const q = query("#two"); if (q.ok) q.value.className = "${name}"; }`]));
       case "kept": return this.put(this.r.pick([`kept = ${el};`, `kept?.classList.add("${name}");`, `kept?.classList.remove("${name}");`]));
@@ -109,7 +114,10 @@ class Writer {
     this.put('const ask = (to: HTMLElement): void => { look.set(@, to.classList.contains("d")); };');
     this.put('const found = (what: "main" | "#two"): void => { const q = query(what); if (q.ok) q.value.classList.add("c"); };');
     this.put("const twice = (body: () => void): void => { body(); body(); };");
-    this.put("void [kept, mark, clear, unmark, ask, found, twice, batch, untrack];");
+    this.put("const box = { get flip() { shown.value = !shown.value; return 1; }, get through() { return this.flip; } };");
+    this.put("class Thing { width = 1; get turn() { shown.value = true; return 1; } get calm() { return shown.value; } get size() { return this.width * 2; } }");
+    this.put("const thing = new Thing(); const typed: { readonly through: number } = box; const outer = { box };");
+    this.put("void [kept, mark, clear, unmark, ask, found, twice, batch, untrack, thing, typed, outer];");
     this.put(`return main({ ${start} }, (one, onMount) => {`);
     this.put("void onMount;");
     this.put('button("Show", () => { shown.value = !shown.value; });');
@@ -163,7 +171,7 @@ async function watch(source: string, { there, ran }: Seen, from: number, tries: 
 /** The lines of plain rendering that never see the class they ask for, and aren't reported. */
 function missed(p: Program, { there, ran }: Seen, reported: readonly number[]): number[] {
   // What a loop, or code Fia runs again or later, changes is left open from there on; so it is after a signal is written, which may run any of it; and a lookup, or a variable, may be any element
-  const open = p.source.split("\n").findIndex((line, i) => i > 11 && /^(?:for|while|\[1, 2\]|twice|\$e|Show|onMount|setTimeout|queueMicrotask|kept|found|shown)\b|^\$e|^\[1|^\{ const q/.test(line)) + 1;
+  const open = p.source.split("\n").findIndex((line, i) => i > 14 && /^(?:for|while|\[1, 2\]|twice|\$e|Show|onMount|setTimeout|queueMicrotask|kept|found|shown|void box|void \{|void Object|void thing\.turn|void typed|void outer)\b|^\$e|^\[1|^void \{|^\{ const (?:q|\{ flip)/.test(line)) + 1;
   return p.plain.filter((l) => (open === 0 || l < open) && ran.has(l) && !there.has(l) && !reported.includes(l));
 }
 
