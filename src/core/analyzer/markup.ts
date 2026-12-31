@@ -350,5 +350,5 @@ export function markupFile(fileName: string, text: string): TreeFile {
     },
   };
   const none = new Map<never, never>();
-  return { file, source: text, fia: none, tagOf: none, factoryOf: none, helperOf: none, libOf: none, targets: none, imports: none, types: none, globalListeners: [], foreign: new Map(), external: new Set(), passed: new Set(), setsTitle: false, css: [], made: [], decls: none, loads: { files: [], unresolved: [], computed: false } };
+  return { file, source: text, fia: none, tagOf: none, factoryOf: none, helperOf: none, libOf: none, targets: none, imports: none, types: none, globalListeners: [], foreign: new Map(), external: new Set(), getters: new Map(), passed: new Set(), setsTitle: false, css: [], made: [], decls: none, loads: { files: [], unresolved: [], computed: false } };
 }

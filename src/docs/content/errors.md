@@ -905,7 +905,7 @@ div({ class: "main domain" }, (el) => {
 
 While a component renders, only the code before the test counts. A handler, a timer or an effect can run after any other code, so there the class is reported only when no code in the project may have given it to this element.
 
-Some lines let other code run before the next one: writing a signal or a store runs the effects that read it, `click()` runs the handlers, and an `await` or a call into a package can run anything. After such a line, a class that other code gives this element is no longer reported, even if you removed it just before.
+Some lines let other code run before the next one: writing a signal or a store runs the effects that read it, `click()` runs the handlers, and an `await` or a call into a package can run anything. So can reading a property whose getter does more than read: `box.open` in `{ get open() { count.value++; return true; } }`. After such a line, a class that other code gives this element is no longer reported, even if you removed it just before.
 
 Looking for the start of a dynamic class is fine: `` class: `item-${i}` `` and `className.includes("item-")`.
 

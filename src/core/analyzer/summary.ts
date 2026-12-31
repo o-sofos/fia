@@ -45,6 +45,8 @@ interface FileData {
   readonly imports: readonly (readonly [node: number, to: RefData])[];
   readonly foreign: readonly (readonly [node: number, to: ForeignRef])[];
   readonly external: readonly number[];
+  /** Where it reads a getter that is declared outside the package. Missing in older summaries. */
+  readonly getters?: readonly number[];
   readonly decls: readonly number[];
   readonly listeners: readonly (Omit<GlobalListener, "call"> & { readonly call: number })[];
   readonly passed: readonly QualTag[];
@@ -335,6 +337,7 @@ export function writeSummary({ K, root, versions, files, exports }: SummarySourc
       types: [...types.values()],
       targets: each(file.targets, refOf), imports: each(file.imports, refOf), foreign: each(file.foreign, ({ module, exported, name }): ForeignRef => ({ module, exported, name })),
       external: [...file.external].flatMap((n) => ids.get(n) ?? []),
+      getters: [...file.getters].flatMap(([n, path]) => (order.has(path) ? [] : ids.get(n) ?? [])),
       decls: [...file.decls.values()].flatMap((n) => ids.get(n) ?? []),
       listeners: file.globalListeners.flatMap(({ call, ...listener }) => { const id = ids.get(call); return id === undefined ? [] : [{ ...listener, call: id }]; }),
       passed: [...file.passed], setsTitle: file.setsTitle,
@@ -431,6 +434,7 @@ function revive(summary: SummaryData, root: string, K: TsSyntaxKind): PackageSum
       foreign: new Map(data.foreign.map(([id, to]) => [at(id), to])),
       types: new Map(data.types.flatMap(([value, ids]) => { const v = valueFrom(value); return ids.map((id): [TsNode, Value] => [at(id), v]); })),
       external: new Set(data.external.map(at)),
+      getters: new Map((data.getters ?? []).map((id) => [at(id), ""])),
       decls: new Map(data.decls.map((id) => [declKey(file, at(id)), at(id)])),
       globalListeners: data.listeners.map((l) => ({ ...l, type: l.type, call: callAt(l.call) })),
       passed: new Set(data.passed), setsTitle: data.setsTitle,

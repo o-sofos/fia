@@ -399,6 +399,43 @@ function flipIt(to: { value: boolean }) { to.value = true; }
 function Child() { open.value = true; }`, 'import { batch } from "fia";') });
   });
 
+  test("a getter read between the lines may run other code", async () => {
+    const between = {
+      literal: "void box.on;", index: 'void box["on"];', keyed: "void box[text as \"on\"];", taken: "const { on } = box; void on;", renamed: "const { on: it } = box; void it;", into: "let on = 0; ({ on } = box); void on;", rest: "const { ...all } = box; void all;", copied: "void { ...box };",
+      listed: "void Object.values(box);", written: "void JSON.stringify(box);", instance: "void thing.on;", own: "void Thing.count;", typed: "void seen.on;", given: "take(box);", inline: "takes(box);", through: "void outer.inner;", hidden: "void outer.first;", deep: "void deep.box.on;", perhaps: "void maybe?.on;",
+      declared: "void api.live;", declaredIn: "void ext.live;", outsideDeep: "void api.ext.live;", defined: "void odd.set;", redefined: "void changed.later;", used: "if (thing.on > 1) save();", argued: "Number(thing.on);", compound: "box.on += 1;",
+      // These only read, whatever they are called
+      sum: "void quiet.sum;", doubled: "void quiet.doubled;", both: "void quiet.both;", taking: "const { sum } = quiet; void sum;", copying: "void { ...quiet };", instanceQuiet: "void thing.size;",
+      plain: "void user.name; const { name } = user; void name;", dom: "void el.className; void el.childNodes.length; void el.classList.length; void document.title; void location.href;", page: "void window.innerWidth; void [1].length; void text.length;", signal: "void open.value; void open.peek();",
+    };
+    const quiet = ["sum", "doubled", "both", "taking", "copying", "instanceQuiet", "plain", "dom", "page", "signal"];
+    const lines = Object.entries(between).map(([name, code]) => `div({ class: "card" }, (el) => { button("On", { onclick: () => { el.classList.add("${name}"); } }); button("Look", { onclick: () => { el.classList.remove("${name}"); ${code} if (el.classList.contains("${name}")) save(); } }); });${quiet.includes(name) ? " // W123" : ""}`);
+    await holds({
+      "app.ts": page(`\n${lines.join("\n")}\n`, `const box = { get on(): number { open.value = true; return 1; }, set on(_: number) {} };
+class Thing { get on() { flip(); return 1; } get size() { return this.width * 2; } width = 1; static get count() { open.value = !open.value; return 1; } }
+const thing = new Thing();
+const seen: Seen = box; interface Seen { readonly on: number }
+const outer = { get inner() { return box.on; }, get first() { const { on } = box; return on; } };
+const deep = { box };
+const maybe: Seen | undefined = shown ? box : undefined;
+const quiet = { n: 1, get sum() { return this.n + 1; }, get doubled() { return open.value ? 2 : 1; }, get both() { return this.sum; } };
+const user = { name: "Ada" };
+const odd = Object.defineProperty({} as { set: number }, "set", { get() { flip(); return 1; } });
+const changed = { later: 1 }; Object.defineProperty(changed, "later", { get: () => { flip(); return 1; } });
+declare const api: { get live(): number; readonly ext: Ext };
+declare const ext: Ext;
+function flip() { open.value = true; }
+function take(from: Seen) { void from.on; }
+function takes({ on }: Seen) { void on; }`, 'import type { Ext } from "./ext";'),
+      "ext.d.ts": "export declare class Ext { get live(): number; }",
+    });
+    // A proxy may have a getter of any name
+    await holds({ "app.ts": page(`
+div({ class: "card" }, (el) => { button("On", { onclick: () => { el.classList.add("on"); } }); button("Look", { onclick: () => { el.classList.remove("on"); void proxy.any; if (el.classList.contains("on")) save(); } }); });
+div({ class: "card" }, (el) => { button("On", { onclick: () => { el.classList.add("off"); } }); button("Look", { onclick: () => { el.classList.remove("off"); void open.value; if (el.classList.contains("off")) save(); } }); }); // W123
+`, "const proxy = new Proxy({ any: 1 }, { get: () => { open.value = true; return 1; } });") });
+  });
+
   test("a class that code gives the element, before or after it is asked for", async () => {
     // Before, in a handler, in another function, and as part of a longer text
     await holds({ "app.ts": page(`

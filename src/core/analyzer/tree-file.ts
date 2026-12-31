@@ -8,7 +8,7 @@
 import type { TsChecker, TsNode, TsProject, TsSourceFile, TsSymbol, TsSyntaxKind, TsType } from "./analyzer";
 import type { QualTag } from "./nesting";
 import { installedName } from "./packages";
-import { UNKNOWN, declKey, lit, oneOf, type CallNode, type DeclRef, type FiaCall, type ForeignRef, type GlobalListener, type Loads, type TreeFile, type Value } from "./render-tree";
+import { UNKNOWN, declKey, lit, oneOf, type CallNode, type DeclRef, type FiaCall, type ForeignRef, type GlobalListener, type Loads, type PatternNode, type TreeFile, type Value } from "./render-tree";
 
 /**
  * Fia's files that declare the types check() looks for, wherever the package
@@ -172,6 +172,18 @@ export class TypeFacts {
     return defaultInclude(path) || FIA_FILE.test(path) || this.isFia(path) || LIB_FILE.test(path) || RUNTIME_FILE.test(path) ? undefined : { name: symbol.name, path };
   }
 
+  /** The file that declares a property as a getter. Those of the browser, the runtime and Fia run none of the app's code. */
+  getterOf(property: TsSymbol | undefined): string | undefined {
+    const path = property?.declarations.find((d) => d.kind === this.K.GetAccessor)?.path;
+    return path === undefined || LIB_FILE.test(path) || RUNTIME_FILE.test(path) || FIA_FILE.test(path) || this.isFia(path) ? undefined : path;
+  }
+
+  /** Whether a type is a class or an interface that no file of the project declares. */
+  async isDeclaredElsewhere(type: TsType): Promise<boolean> {
+    const path = (await this.symbolOf(type))?.declarations[0]?.path;
+    return path !== undefined && !defaultInclude(path) && !LIB_FILE.test(path) && !RUNTIME_FILE.test(path) && !FIA_FILE.test(path) && !this.isFia(path);
+  }
+
   valueOf(type: TsType | undefined): Promise<Value> {
     if (type === undefined) return Promise.resolve(UNKNOWN);
     let known = this.values.get(type.id);
@@ -269,6 +281,7 @@ export async function importsOf(file: TsSourceFile, project: TsProject, K: TsSyn
 }
 
 interface Named extends TsNode { readonly name?: TsNode }
+interface ElementAccess extends TsNode { readonly argumentExpression: TsNode }
 
 /** What a symbol stands for, wherever it was imported or passed on from. */
 export async function targetOf(symbol: TsSymbol, project: TsProject, K: TsSyntaxKind): Promise<TsSymbol> {
@@ -291,6 +304,9 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
   const typed: TsNode[] = [];
   /** What `new` and a tagged template call. */
   const others: { readonly node: TsNode; readonly callee: TsNode }[] = [];
+  /** Where a property is read, by the node that names it, and the `{ a, b }` that take some out of an object. */
+  const reads: { readonly node: TsNode; readonly name: TsNode }[] = [];
+  const patterns: PatternNode[] = [];
   /** Names used as a value and not called. */
   const uncalled = new Set<string>();
   const importNames: TsNode[] = [];
@@ -340,6 +356,9 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
         if (name?.kind === K.Identifier) typed.push(name);
         break;
       }
+      case K.ObjectBindingPattern:
+        patterns.push(n as PatternNode);
+        break;
       case K.ImportSpecifier:
       case K.ImportClause:
       case K.NamespaceImport: {
@@ -352,6 +371,8 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
       case K.NewExpression: {
         if (n.kind === K.NewExpression) others.push({ node: n, callee: (n as CallNode).expression });
         const p = n.parent;
+        if (n.kind === K.PropertyAccessExpression && !(p?.kind === K.CallExpression && (p as CallNode).expression === n)) reads.push({ node: n, name: (n as Named).name! });
+        if (n.kind === K.ElementAccessExpression && (n as ElementAccess).argumentExpression.kind === K.StringLiteral) reads.push({ node: n, name: (n as ElementAccess).argumentExpression });
         const inner = p !== undefined && (p.kind === K.PropertyAccessExpression || p.kind === K.ElementAccessExpression || p.kind === K.CallExpression) && (p as CallNode).expression === n;
         if (!inner || isSignalRead(n)) typed.push(n);
         break;
@@ -390,13 +411,15 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
 
   // Every request about this file at once: the server answers in order
   const passedNames = importNames.filter((n) => uncalled.has(n.getText(file)));
-  const [calleeTypes, importSymbols, nodeTypes, moduleSymbols, otherTypes, passedTypes] = await Promise.all([
+  const [calleeTypes, importSymbols, nodeTypes, moduleSymbols, otherTypes, passedTypes, readSymbols, patternTypes] = await Promise.all([
     calls.length > 0 ? checker.getTypeAtLocation(calls.map((c) => c.expression)) : [],
     importNames.length > 0 ? checker.getSymbolAtLocation(importNames) : [],
     typed.length > 0 ? checker.getTypeAtLocation(typed) : [],
     specifiers.length > 0 ? checker.getSymbolAtLocation(specifiers) : [],
     others.length > 0 ? checker.getTypeAtLocation(others.map((o) => o.callee)) : [],
     passedNames.length > 0 ? checker.getTypeAtLocation(passedNames) : [],
+    reads.length > 0 ? checker.getSymbolAtLocation(reads.map((r) => r.name)) : [],
+    patterns.length > 0 ? checker.getTypeAtLocation(patterns) : [],
   ]);
 
   const callees = await Promise.all(calls.map((_, i) => facts.calleeOf(calleeTypes[i])));
@@ -416,6 +439,22 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     if (c.lib !== undefined) libOf.set(call, c.lib);
     if (c.target !== undefined) targets.set(call, refer(c.target));
   });
+
+  const getters = new Map<TsNode, string>();
+  reads.forEach(({ node }, i) => {
+    const path = facts.getterOf(readSymbols[i]);
+    if (path !== undefined) getters.set(node, path);
+  });
+  await Promise.all(patterns.map(async (pattern, i) => {
+    const type = patternTypes[i];
+    // What the project declares itself is found by name
+    if (type === undefined || !(await facts.isDeclaredElsewhere(type))) return;
+    await Promise.all(pattern.elements.map(async (el) => {
+      const name = el.propertyName ?? el.name;
+      const path = name?.kind === K.Identifier && el.dotDotDotToken === undefined ? facts.getterOf(await checker.getPropertyOfType(type, name.getText(file))) : undefined;
+      if (path !== undefined) getters.set(el, path);
+    }));
+  }));
 
   const globalListeners: GlobalListener[] = [];
   for (const call of calls) {
@@ -470,5 +509,5 @@ export async function readTreeFile(file: TsSourceFile, project: TsProject, K: Ts
     (plainCalls.length > 0 ? checker.getTypeAtLocation(plainCalls) : Promise.resolve([])).then((of) => Promise.all(plainCalls.map(async (c, i) => { types.set(c, await facts.valueOf(of[i])); }))),
   ]);
 
-  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, foreign, external, passed, setsTitle, made, css, decls, loads: loadsOf(calls, file, specifiers, moduleSymbols) }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
+  return { tree: { file, source: file.text, fia, tagOf, factoryOf, helperOf, libOf, targets, imports, types, globalListeners, foreign, external, getters, passed, setsTitle, made, css, decls, loads: loadsOf(calls, file, specifiers, moduleSymbols) }, calls, refFiles, dependsOn: filesOf(moduleSymbols) };
 }
