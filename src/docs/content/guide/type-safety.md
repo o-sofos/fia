@@ -213,7 +213,7 @@ ul({
 query("buton.save"); // ❌ there is no <buton>
 ```
 
-A selector with no tag, such as `"#save"`, gives an `Element`. Name the tag, `"button#save"`, to get a `HTMLButtonElement`: there is no cast to write, and none to get wrong. [`fia-analyzer`](#fia-check) then checks that something in your project creates such an element, and reports a lookup that can never find one ([W124](../errors.md#w124)).
+A selector with no tag, such as `"#save"`, gives an `Element`. Name the tag, `"button#save"`, to get a `HTMLButtonElement`: there is no cast to write, and none to get wrong. [`fia-analyzer`](#fia-check) then checks that something in your project creates such an element, and reports a lookup that can never find one ([W124](../errors.md#w124)). It also follows when elements come and go, through timers, frames, promises and `await`: a lookup after the last one was removed is reported too ([W127](../errors.md#w127)).
 
 ### What is written in a prop {#grammars}
 
@@ -499,6 +499,9 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W124](../errors.md#w124) | `query()`, `queryAll()` or `closest()` for an element, id or class nothing in the project creates |
 | [W125](../errors.md#w125) | `querySelector()`, `getElementById()` and the DOM's other lookups, whose `null` is easy to miss |
 | [W126](../errors.md#w126) | `fetch()`, which gives a 404 or a 500 as a normal answer |
+| [W127](../errors.md#w127) | `query()` or `queryAll()` at a time when nothing it looks for is on the page: it was removed before, or isn't there yet |
+| [W128](../errors.md#w128) | `remove()` on an element in its own children callback, before it has its place |
+| [W129](../errors.md#w129) | a change to an element that was removed and is never put back |
 | [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button, drawing, `object` or `embed` with no text alternative, or with a file name as one |
 | [W251](../errors.md#w251) | alt text that repeats the link, button or caption it is in |
 | [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as `"Say what it does"` |

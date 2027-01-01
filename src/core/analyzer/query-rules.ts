@@ -16,7 +16,9 @@
 import type { TsNode, TsSyntaxKind } from "./analyzer";
 import { layOut, type Place } from "./event-rules";
 import { editAt, type CheckFix } from "./fixes";
-import { importedBy, withoutEnding } from "./loads";
+import { LoadedTogether, importedBy, withoutEnding } from "./loads";
+import { formatTag } from "./nesting";
+import { Timeline, type Away, type Sought } from "./presence";
 import { ANY_NUMBER, ANY_TEXT, LOOKUPS, alternatives, attrName, lit, type CallNode, type FnNode, type Interpreter, type RenderElement, type RenderNode, type TreeFile, type Value } from "./render-tree";
 import { current, matches, meet, parseSelector, type Changed, type Described, type Selector } from "./selectors";
 import type { PlacedFinding, TreeRules } from "./tree-rules";
@@ -33,6 +35,17 @@ interface Spot {
   /** The call that renders it, and those of its ancestors. */
   readonly call: CallNode | undefined;
   readonly inside: ReadonlySet<CallNode>;
+  /** The file it is made in; undefined for one of an HTML file. */
+  readonly file: TreeFile | undefined;
+  /** For one that is rendered: itself. */
+  readonly made: RenderElement | undefined;
+}
+
+/** A reason there may be more elements than the source shows. */
+interface More {
+  readonly why: Unchecked;
+  /** Where it comes from; undefined when it goes for every file. */
+  readonly file: TreeFile | undefined;
 }
 
 /** Everything a lookup may find. */
@@ -40,6 +53,10 @@ interface World {
   readonly spots: readonly Spot[];
   /** Why there may be more than what is rendered; undefined when there isn't. */
   readonly more: Unchecked | undefined;
+  /** All those reasons, with the files they are in. */
+  readonly mores: readonly More[];
+  /** The files that render a page, or into one. */
+  readonly entries: readonly TreeFile[];
   /** The files the pages load; undefined when that isn't known. */
   readonly loaded: ReadonlySet<TreeFile> | undefined;
   readonly changed: Changed;
@@ -101,7 +118,7 @@ interface Changes {
   readonly takes: readonly ClassSite[];
   readonly ids: readonly string[];
   readonly attributes: readonly string[];
-  readonly made: readonly string[];
+  readonly made: readonly { readonly tag: string; readonly call: CallNode | undefined }[];
   readonly moves: boolean;
   readonly more: Unchecked | undefined;
 }
@@ -115,7 +132,7 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
   const take = (node: TsNode, forms: readonly string[] = [ANY_TEXT], keeps?: readonly string[]): void => { takes.push({ file, node, forms, ...(keeps !== undefined ? { keeps } : {}) }); };
   const ids: string[] = [];
   const attributes: string[] = [];
-  const made: string[] = [];
+  const made: { readonly tag: string; readonly call: CallNode | undefined }[] = [];
   let moves = false;
   let more: Unchecked | undefined;
   const text = (n: TsNode): string => n.getText(file.file);
@@ -179,7 +196,7 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
       }
       case K.NewExpression: {
         const tag = CONSTRUCTED.get(text((n as NewNode).expression));
-        if (tag !== undefined) made.push(`html:${tag}`);
+        if (tag !== undefined) made.push({ tag: `html:${tag}`, call: undefined });
         break;
       }
       case K.ForOfStatement: case K.ForInStatement:
@@ -211,7 +228,7 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
         const on = list === undefined ? undefined : member(list.of)?.name;
         const words = on === undefined ? undefined : TOKEN_LISTS.get(on);
         if (words !== undefined) attributes.push(words);
-        made.push(...(TABLE_PARTS.get(name) ?? []).map((tag) => `html:${tag}`));
+        made.push(...(TABLE_PARTS.get(name) ?? []).map((tag) => ({ tag: `html:${tag}`, call: undefined })));
         if (/^set(?:NamedItem|AttributeNode)/.test(name) || (name === "set" && text(call.expression) === "Reflect.set")) setNamed(undefined, undefined, call);
         if (on === "classList" && /^(?:add|remove|toggle|replace)$/.test(name)) {
           const forms = call.arguments.map((arg) => (spread ? [ANY_TEXT] : formsOf(valueOf(arg))));
@@ -226,7 +243,7 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
         else if (name === "createElement" || name === "createElementNS") {
           for (const form of formsOf(valueOf(name === "createElement" ? first : second))) {
             if (form.includes(ANY_TEXT)) more ??= "element";
-            else made.push(`html:${form.toLowerCase()}`);
+            else made.push({ tag: `html:${form.toLowerCase()}`, call });
           }
         } else if (PARSES.has(name)) more ??= "html";
         else if (name === "assign" && first?.kind !== K.ObjectLiteralExpression) {
@@ -331,6 +348,8 @@ export class Lookups {
   private world: World | undefined;
   private changes: readonly Changes[] | undefined;
   private readonly checked = new Map<TreeFile, CheckedLookups>();
+  private together: LoadedTogether | undefined;
+  private readonly timelines = new Map<TreeFile, ReturnType<Lookups["timelineOf"]>>();
 
   constructor(interpreter: Interpreter, rules: TreeRules, pages: readonly string[] | undefined, found: readonly string[]) {
     this.interpreter = interpreter;
@@ -404,12 +423,12 @@ export class Lookups {
     interpreter.executed.clear(); // from here on, what these runs run
     for (let fresh: readonly (readonly RenderNode[])[] = [...trees]; fresh.length > 0;) {
       // A component that calls itself: the tree has the first, and stops at the call
-      const cuts = interpreter.renderCuts(fresh, ran);
+      const cuts = interpreter.presence.loosely(undefined, () => interpreter.renderCuts(fresh, ran));
       endless ||= cuts === undefined;
       const started: (readonly RenderNode[])[] = [];
       for (const { file, fn } of this.unrun(ran)) {
         const lookups = new Map(interpreter.lookups);
-        started.push(interpreter.renderFunction(file, fn));
+        started.push(interpreter.presence.loosely(fn, () => interpreter.renderFunction(file, fn)));
         ran.add(fn);
         for (const inner of interpreter.executed) ran.add(inner);
         // A handler was run where it is written, which says more about what it looks for than running it alone
@@ -423,40 +442,42 @@ export class Lookups {
     const changes = this.changed;
     const moves = changes.some((c) => c.moves);
     let more: Unchecked | undefined;
-    if ([...interpreter.unfollowed.values()].some((u) => u.why === "limit") || endless) more = "limit";
+    const mores: More[] = [];
+    if ([...interpreter.unfollowed.values()].some((u) => u.why === "limit") || endless) { more = "limit"; mores.push({ why: "limit", file: undefined }); }
     // The handlers were run only for the elements they create: the summary is about what is rendered
     for (const call of interpreter.unfollowed.keys()) if (!before.has(call)) interpreter.unfollowed.delete(call);
 
     const html = (this.pages ?? this.found).map(readHtml);
-    const spots: Spot[] = html.flat().map(({ el, ancestors }) => ({ el, ancestors, whole: true, call: undefined, inside: new Set() }));
+    const spots: Spot[] = html.flat().map(({ el, ancestors }) => ({ el, ancestors, whole: true, call: undefined, file: undefined, made: undefined, inside: new Set() }));
     const seen = new Set<CallNode>();
     let page = this.pages !== undefined && html.length > 0;
     let mounts = false;
     const places = trees.map(layOut);
     const rendered = places.flat();
     for (const place of rendered) for (const at of this.around(place, html)) {
-      spots.push({ el: place.el, ancestors: at.ancestors, whole: at.whole, call: place.el.call, inside: new Set(place.ancestors.map((a) => a.call)) });
+      spots.push({ el: place.el, ancestors: at.ancestors, whole: at.whole, call: place.el.call, file: place.el.file, made: place.el, inside: new Set(place.ancestors.map((a) => a.call)) });
       seen.add(place.el.call);
       if (place.el.tag === "html:body") page = true;
-      if (place.el.attrs.has("innerhtml") || place.el.attrs.has("outerhtml") || place.el.attrs.has("contenteditable")) more ??= "html";
+      if (place.el.attrs.has("innerhtml") || place.el.attrs.has("outerhtml") || place.el.attrs.has("contenteditable")) { more ??= "html"; mores.push({ why: "html", file: place.el.file }); }
     }
-    for (const nodes of trees) mountsIn(nodes, (target) => {
+    for (const [i, nodes] of trees.entries()) mountsIn(nodes, (target) => {
       // Into something Fia renders, or into a file of HTML
       if (typeof target === "object") return;
       const selector = target?.startsWith("selector ") === true ? parseSelector(target.slice(9)) : undefined;
       if (selector !== undefined && rendered.some((p) => matches(p.el, p.ancestors, selector, false) === true)) return;
       if ((target === "body" || target?.startsWith("element ") === true) && page) return;
       mounts = true;
+      if (this.pages === undefined) mores.push({ why: "html-file", file: [...interpreter.files.values()][i] });
     });
     if (this.pages === undefined && mounts) more ??= "html-file";
     if (!page && !mounts) more ??= "no-page";
 
     // What no tree has: its tag is known, and nothing else about it
     for (const file of interpreter.files.values()) {
-      for (const [call, tag] of file.tagOf) if (!seen.has(call)) spots.push({ el: element(tag, new Map(), true), ancestors: [], whole: false, call, inside: new Set() });
+      for (const [call, tag] of file.tagOf) if (!seen.has(call)) spots.push({ el: element(tag, new Map(), true), ancestors: [], whole: false, call, file, made: undefined, inside: new Set() });
     }
-    for (const tag of new Set([...interpreter.files.values()].flatMap((f) => [...f.passed]))) spots.push({ el: element(tag, new Map(), true), ancestors: [], whole: false, call: undefined, inside: new Set() });
-    for (const tag of new Set(changes.flatMap((c) => c.made))) spots.push({ el: element(tag), ancestors: [], whole: false, call: undefined, inside: new Set() });
+    for (const file of interpreter.files.values()) for (const tag of file.passed) spots.push({ el: element(tag, new Map(), true), ancestors: [], whole: false, call: undefined, file, made: undefined, inside: new Set() });
+    for (const { made, file } of changes) for (const { tag, call } of made) spots.push({ el: element(tag), ancestors: [], whole: false, call, file, made: undefined, inside: new Set() });
 
     const of = { class: changes.flatMap((c) => c.classes.flatMap((f) => f.split(/\s+/))), id: changes.flatMap((c) => c.ids), attribute: changes.flatMap((c) => c.attributes) };
     const known = new Map<string, boolean>();
@@ -467,7 +488,7 @@ export class Lookups {
       if (is === undefined) known.set(key, (is = of[what].some((form) => meet(form, name)) || (what === "attribute" && (name === "class" || name === "id") && of[name].length > 0)));
       return is;
     };
-    return { spots, more, loaded: this.loadedBy(entries, spots), changed, moves };
+    return { spots, more, mores, entries, loaded: this.loadedBy(entries, spots), changed, moves };
   }
 
   /**
@@ -503,7 +524,7 @@ export class Lookups {
       next.push(...importedBy(file, files));
     }
     // document.createElement("script") may load any file
-    return this.changed.some((c) => loaded.has(c.file) && c.made.includes("html:script")) ? undefined : loaded;
+    return this.changed.some((c) => loaded.has(c.file) && c.made.some((m) => m.tag === "html:script")) ? undefined : loaded;
   }
 
   /** Why there may be more than the lookups in `file` can be compared with; undefined when there isn't. */
@@ -530,11 +551,63 @@ export class Lookups {
 
   /** Whether nothing can match: `false` also when it may. */
   private never(world: World, selector: Selector, from: ReadonlySet<CallNode> | undefined): boolean {
-    const { spots, changed, moves } = world;
-    return !spots.some((s) => {
-      if (from !== undefined && !moves && s.whole && ![...s.inside].some((c) => from.has(c))) return false;
-      return matches(s.el, moves ? [] : s.ancestors, selector, s.whole && !moves, undefined, changed) !== false;
+    return !world.spots.some((s) => this.mayMatch(world, s, selector, from));
+  }
+  private mayMatch({ changed, moves }: World, s: Spot, selector: Selector, from: ReadonlySet<CallNode> | undefined): boolean {
+    if (from !== undefined && !moves && s.whole && ![...s.inside].some((c) => from.has(c))) return false;
+    return matches(s.el, moves ? [] : s.ancestors, selector, s.whole && !moves, undefined, changed) !== false;
+  }
+
+  // ── W127 ───────────────────────────────────────────────────────────────────
+
+  /** What the pages that load a file do, and when; undefined when the source doesn't show all of it. */
+  private timelineOf(world: World, file: TreeFile): { readonly files: ReadonlySet<TreeFile>; readonly timeline: Timeline } | undefined {
+    if (this.timelines.has(file)) return this.timelines.get(file);
+    const { interpreter } = this;
+    this.together ??= new LoadedTogether(interpreter.files);
+    const files = new Set([...interpreter.files.values()].filter((f) => this.together!.together(f, file)));
+    const isOpen = !world.entries.some((e) => files.has(e)) || world.mores.some((m) => m.file === undefined || files.has(m.file)) || this.changed.some((c) => c.more !== undefined && files.has(c.file));
+    const found = isOpen ? undefined : {
+      files,
+      timeline: new Timeline(interpreter, interpreter.presence.roots.filter((r) => r.fn === undefined && files.has(r.file)), files, (text) => this.onlyOne(world, files, text)),
+    };
+    this.timelines.set(file, found);
+    return found;
+  }
+
+  /** The call that makes what a selector finds, when only one element of these files can match it, and it does for certain. */
+  private onlyOne(world: World, files: ReadonlySet<TreeFile>, text: string): CallNode | undefined {
+    const selector = parseSelector(text);
+    if (selector === undefined) return undefined;
+    const may = world.spots.filter((s) => (s.file === undefined || files.has(s.file)) && this.mayMatch(world, s, selector, undefined));
+    const [one] = may;
+    return may.length === 1 && matches(one!.el, world.moves ? [] : one!.ancestors, selector, one!.whole && !world.moves, undefined, world.changed) === true ? one!.call : undefined;
+  }
+
+  /** W127: a lookup that runs only when nothing it looks for is on the page. */
+  private untimely(world: World, call: CallNode, name: string, written: string, file: TreeFile, selectors: readonly Selector[], from: ReadonlySet<CallNode> | undefined): PlacedFinding | undefined {
+    const on = this.timelineOf(world, file);
+    if (on === undefined) return undefined;
+    const sought: Sought[] = [];
+    for (const s of world.spots) {
+      if ((s.file !== undefined && !on.files.has(s.file)) || !selectors.some((selector) => this.mayMatch(world, s, selector, from))) continue;
+      if (s.call === undefined) return undefined;
+      sought.push({ el: s.made, call: s.call });
+    }
+    const away = on.timeline.away(call, sought);
+    const why = away?.[0];
+    if (away === undefined || why === undefined) return undefined;
+    const related = away.slice(0, 3).flatMap(({ holder: { el, call: made, file: inFile }, by }) => {
+      const tag = el.kind === "element" ? formatTag(el.tag) : "What mount() renders";
+      return [
+        ...(by === undefined ? [] : [{ spot: { node: by.node, file: by.file }, says: `${tag} is removed here` }]),
+        { spot: { node: made.expression, file: inFile }, says: `${tag} is made here` },
+      ];
     });
+    return {
+      code: "W127", node: call.arguments[0]!, fixes: [], related,
+      message: `${explainAway(why, away.length)}, so ${name}(${written}) ${why.when === "gone" ? "always gives" : "gives"} ${name === "queryAll" ? "an empty list" : "a \"not-found\" error"}${why.when === "gone" ? ". Look for it before it is removed, or leave the lookup out." : ", or on a prerendered page the server's copy. Look for it later: after the call that makes it, or in its onMount()."}`,
+    };
   }
 
   /** Check the lookups in one file. */
@@ -568,7 +641,12 @@ export class Lookups {
       if (parsed.some((s) => s === undefined)) { skip("selector"); continue; }
       const selectors = parsed.filter((s) => s !== undefined);
       if (selectors.some(meansPage)) continue;
-      if (!selectors.every((s) => this.never(world, s, name === "closest" ? undefined : root === "page" || root === "unknown" ? undefined : root))) continue;
+      const from = name === "closest" || root === "page" || root === "unknown" ? undefined : root;
+      if (!selectors.every((s) => this.never(world, s, from))) {
+        const found = name === "closest" ? undefined : this.untimely(world, call, name, written, file, selectors, from);
+        if (found !== undefined) findings.push(found);
+        continue;
+      }
       if (root === "unknown") { skip("root"); continue; }
       const more = this.moreFor(world, file);
       if (more !== undefined) { skip(more); continue; }
@@ -594,7 +672,8 @@ export class Lookups {
     for (const v of values) {
       if (v === undefined) return "unknown";
       for (const a of alternatives(v)) {
-        if (a.k === "el") calls.add(a.el.call);
+        // (a variable that code assigns may hold another one by then)
+        if (a.k === "el") { if (this.interpreter.presence.doubtful.has(a.el)) return "unknown"; calls.add(a.el.call); }
         else if (a.k === "dom") page = true;
         else if (a.k !== "lit") return "unknown";
       }
@@ -626,6 +705,13 @@ export class Lookups {
       related: el?.call !== undefined ? [{ spot: { node: el.call.expression, file: el.file }, says: `<${tag}> is rendered here` }] : [],
     };
   }
+}
+
+/** Why what is looked for isn't there, as the start of a sentence. */
+function explainAway({ when, holder: { el } }: Away, count: number): string {
+  const what = el.kind === "element" ? formatTag(el.tag) : "What mount() renders";
+  const others = count > 1 ? `, and nothing else that could match is on the page then` : "";
+  return when === "gone" ? `${what} is removed before this runs${others}` : `${what} isn't on the page yet when this runs: it gets its place once its children are made${others}`;
 }
 
 const escapeName = (name: string): string => name.replace(/[^\w\uE000\uE001\u0080-\uffff-]/g, "\\$&").replace(/^\d/, (d) => `\\3${d} `);

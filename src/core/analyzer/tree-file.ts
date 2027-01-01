@@ -70,6 +70,8 @@ interface Callee {
   readonly tags?: readonly QualTag[];
 }
 
+/** What has an `append()` that isn't about elements. */
+const FIELDS: ReadonlySet<string> = new Set(["FormData", "Headers", "URLSearchParams"]);
 const NOTHING: Callee = { kind: undefined, factory: undefined, tag: undefined, helper: undefined, lib: undefined, target: undefined, external: false };
 const EXTERNAL: Callee = { ...NOTHING, external: true };
 
@@ -131,7 +133,11 @@ export class TypeFacts {
       return { ...NOTHING, kind, factory: symbol.name, tag: await this.readTag(type, symbol) };
     }
     if (kind !== undefined) return { ...NOTHING, kind };
-    if (LIB_FILE.test(decl.path) || TYPED_DOM_FILE.test(decl.path) || (TIMERS.has(symbol.name) && TIMER_FILE.test(decl.path)) || (symbol.name === "fetch" && FETCH_FILE.test(decl.path))) return { ...NOTHING, lib: symbol.name };
+    if (LIB_FILE.test(decl.path) || TYPED_DOM_FILE.test(decl.path) || (TIMERS.has(symbol.name) && TIMER_FILE.test(decl.path)) || (symbol.name === "fetch" && FETCH_FILE.test(decl.path))) {
+      // form.append("name", value) puts no element anywhere, as box.append(el) does: it is more like set()
+      const isField = symbol.name === "append" && FIELDS.has((await symbol.getParent())?.name ?? "");
+      return { ...NOTHING, lib: isField ? "set" : symbol.name };
+    }
     if (FIA_HELPER_FILE.test(decl.path)) return { ...NOTHING, helper: symbol.name };
     // Fia linked as source is like an installed one: what the analyzer knows about it is above, and running its code takes minutes
     if (this.isFia(decl.path)) return NOTHING;

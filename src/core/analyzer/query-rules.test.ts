@@ -126,7 +126,7 @@ p("b", { id: "cell-" + count.value + "-b" }); // W104
 p("c", { class: $(() => \`tab-\${count.value}\`) });
 const name = $(\`Big-\${count.value}\`.toLowerCase()); // W104
 p("d", { id: name.value });
-const now = query(\`#row-\${count.value}\`); // W104
+const now = query(\`#row-\${count.value}\`); // W104 W127
 if (now.ok) p("found");
 `, find(
       `query("#row-1"), query("#cell-2-b"), query(".tab-3"), query("#big-1"),`,
@@ -474,8 +474,8 @@ div({ class: "card" }, (el) => { if (shown) el.classList.add("wide"); if (el.cla
     // What the rest of the project does to other elements, or to any, can't come in between
     await holds({ "app.ts": page(`
 section({ class: "card" }, (el) => { console.log(el.classList); if (el.classList.contains("open")) return; }); // W123
-section({ class: "card" }, (el) => { if (el.classList.contains("open")) return; const q = query("section"); if (q.ok) q.value.className = "open"; }); // W123
-section({ class: "card" }, (el) => { const q = query("section"); if (q.ok) q.value.className = "open"; if (el.classList.contains("open")) return; });
+section({ class: "card" }, (el) => { if (el.classList.contains("open")) return; const q = query("section"); if (q.ok) q.value.className = "open"; }); // W123 W127
+section({ class: "card" }, (el) => { const q = query("section"); if (q.ok) q.value.className = "open"; if (el.classList.contains("open")) return; }); // W127
 `, `export const change = (el: HTMLElement) => { for (const name of ["class", "title"]) el.setAttribute(name, text); };`) });
     // Code that runs later, or again, may find what other code did
     await holds({ "app.ts": page(`
@@ -603,5 +603,480 @@ describe("the parts", () => {
     expect(nearest("mainPanel", ["main", "main-panel"])).toBe("main-panel");
     expect(nearest("setings", ["settings", "other"])).toBe("settings");
     expect(nearest("dialog", ["main"])).toBeUndefined();
+  });
+});
+
+/** By the code each is about first. Each is a page of its own, and the lines with W127, W128 or W129 at their end are the ones reported. */
+const TIMES: Readonly<Record<"W127" | "W128" | "W129", Readonly<Record<string, string>>>> = {
+  W127: {
+    "removed on the next line": `
+body(() => { 
+  const m = main(() => { h1("Hi"); });
+  m.remove();
+  const r = query("main"); // W127
+  if (r.ok) console.log(r.value);
+});
+`,
+    "removed in a microtask of its own callback, which works": `
+const open = $(Mut(true));
+body(() => {
+  main((mainElement) => {
+    const showExamples = $(Mut(false));
+    setTimeout(() => { showExamples.value = true; }, 1000);
+    h1("Fia", (h) => { h.classList.add("x"); });
+    Show(showExamples, () => { p("examples"); });
+    queueMicrotask(() => { mainElement.remove(); });
+  });
+  const r = query("main");
+  if (r.ok) console.log(r.value);
+  setTimeout(() => { const q = query("main"); if (q.ok) console.log(q.value); }, 0); // W127
+});
+`,
+    "append after remove, put back": `
+body((b) => {
+  const m = main(() => { h1("Hi"); });
+  m.remove();
+  m.append(document.createTextNode("11"));
+  b.append(m);
+  const r = query("main"); if (r.ok) console.log(r.value);
+});
+`,
+    "put back at document.body later": `
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  m.remove();
+  m.textContent = "x";
+  setTimeout(() => { document.body.append(m); }, 10);
+  const r = query("main"); if (r.ok) console.log(r.value);
+});
+`,
+    "child of removed": `
+body(() => {
+  const m = main(() => { h1("Hi", { id: "t" }); });
+  m.remove();
+  const r = query("#t"); if (r.ok) console.log(r.value); // W127
+  const q = query("h1", m); if (q.ok) console.log(q.value);
+});
+`,
+    "early": `
+body(() => {
+  const a = query("main"); if (a.ok) console.log(a.value); // W127
+  main(() => { h1("Hi");
+    const b = query("h1"); if (b.ok) console.log(b.value); // W127
+    queueMicrotask(() => { const c = query("h1"); if (c.ok) console.log(c.value); });
+  });
+});
+`,
+    "branch": `
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  if (cond) m.remove();
+  const a = query("main"); if (a.ok) console.log(a.value);
+  m.textContent = "x";
+});
+`,
+    "timers in order": `
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  setTimeout(() => m.remove(), 10);
+  setTimeout(() => { const a = query("main"); if (a.ok) console.log(a.value); }, 10); // W127
+  setTimeout(() => { const a = query("main"); if (a.ok) console.log(a.value); }, 5);
+  requestAnimationFrame(() => { const a = query("main"); if (a.ok) console.log(a.value); });
+});
+`,
+    "then chain": `
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  Promise.resolve().then(() => { m.remove(); }).then(() => { const a = query("main"); if (a.ok) console.log(a.value); }).catch(() => {}); // W127
+});
+`,
+    "handler": `
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  button("Close", { type: "button", onclick: () => { m.remove(); const a = query("main"); if (a.ok) console.log(a.value); } }); // W127
+});
+`,
+    "onMount remove": `
+body(() => {
+  main((m, onMount) => { h1("Hi"); onMount(() => { m.remove(); }); });
+  const a = query("main"); if (a.ok) console.log(a.value);
+});
+`,
+    "given away": `
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  m.remove();
+  ext(m);
+  m.append("x");
+  const a = query("main"); if (a.ok) console.log(a.value);
+});
+`,
+    "another main": `
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  m.remove();
+  if (cond) main(() => {});
+  const a = query("main"); if (a.ok) console.log(a.value);
+});
+`,
+    "result remove": `
+body(() => {
+  main(() => { h1("Hi"); });
+  const m = query("main");
+  if (m.ok) m.value.remove();
+  const a = query("main"); if (a.ok) console.log(a.value); // W127
+});
+`,
+    "formdata append": `
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  const data = new FormData(); data.append("x", String(cond)); new Headers().append("a", "b");
+  m.remove();
+  const a = query("main"); if (a.ok) console.log(a.value); // W127
+});
+`,
+    "replaceChildren": `
+body(() => {
+  const s = section(() => { p("one", { id: "one" }); });
+  s.replaceChildren();
+  const a = query("#one"); if (a.ok) console.log(a.value); // W127
+  const t = section(() => { p("two", { id: "two" }); });
+  t.textContent = "";
+  const b = query("#two"); if (b.ok) console.log(b.value); // W127
+});
+`,
+    "unmount": `
+body(() => { main(() => { div({ id: "host" }); }); });
+const un = mount(() => { p("x", { id: "x" }); }, "#host");
+if (un.ok) { un.value(); }
+const a = query("#x"); if (a.ok) console.log(a.value);
+`,
+    "$e keeps quiet for W128": `
+body(() => { main((m) => { const on = $(Mut(false)); $e(() => { if (on.value) m.remove(); }); $e(() => { void on.value; m.remove(); }); h1("x"); }); });
+`,
+    "after await in own callback": `
+body(() => { main((m) => { h1("x"); async function go() { await Promise.resolve(); m.remove(); } void go(); }); });
+`,
+    "a loop that waits goes on when the element has its place": `
+body(() => { main((m) => { h1("x"); async function go() { for (let i = 0; i < 2; i++) { m.remove(); await Promise.resolve(); } } void go(); }); });
+`,
+    "what is made after an await goes to the end of the page": `
+body(() => { main(() => { h1("x"); });
+  const s = section(() => { async function go() { await Promise.resolve(); div({ id: "aw" }); setTimeout(() => { const q = query("#aw"); if (q.ok) console.log(q.value); }, 50); } void go(); });
+  s.remove(); });
+`,
+    "a lookup that is too early finds nothing to remove": `
+body(() => { main(() => { h1("x"); p("a", { id: "th" });
+  const f = query("#th"); // W127
+  if (f.ok) f.value.remove(); });
+  const q = query("#th"); if (q.ok) console.log(q.value); });
+`,
+    "a function that a button made later calls too": `
+function look() { const q = query("#lo"); if (q.ok) console.log(q.value); }
+body(() => { main(() => { h1("x"); const d = div({ id: "lo" });
+  button("a", { type: "button", onclick: () => { button("b", { type: "button", onclick: () => { look(); } }); } });
+  setTimeout(() => { d.remove(); look(); }, 50); }); });
+`,
+    "removed through a variable that may hold another one by then": `
+body(() => { main(() => { h1("x"); }); let a = div({ id: "da" }); const b = div({ id: "db" }); if (cond) a = b; a.remove();
+  const q = query("#da"); if (q.ok) console.log(q.value); });
+setTimeout(() => { const q = query("#da"); if (q.ok) console.log(q.value); }, 0);
+`,
+    "child removed in parent callback works": `
+body(() => { main((m) => { const h = h1("x"); h.remove(); const q = query("h1"); if (q.ok) console.log(q.value); void m; }); }); // W127
+`,
+    "what Show makes again": `
+const open = $(Mut(true));
+body(() => { main(() => { h1("x"); Show(open, () => { const d = div({ id: "d" }); queueMicrotask(() => { d.remove(); }); }); }); });
+setTimeout(() => { const q = query("#d"); if (q.ok) console.log(q.value); }, 0);
+`,
+    "show removed at once": `
+const open = $(Mut(true));
+body(() => { main(() => { h1("x"); Show(open, () => { const d = div({ id: "d" }); d.remove(); }); }); });
+setTimeout(() => { const q = query("#d"); if (q.ok) console.log(q.value); }, 0); // W127
+`,
+    "component twice": `
+function Card(id: string) { const s = section({ class: "card" }, () => { p(id); }); return s; }
+body(() => { main(() => { h1("x"); const a = Card("a"); Card("b"); a.remove(); const q = query(".card"); if (q.ok) console.log(q.value); }); }); // W127
+setTimeout(() => { const q = query(".card"); if (q.ok) console.log(q.value); }, 0);
+`,
+    "both removed": `
+function Card(id: string) { const s = section({ class: "card" }, () => { p(id); }); return s; }
+body(() => { main(() => { h1("x"); const a = Card("a"); const b = Card("b"); a.remove(); b.remove(); }); });
+const q = query(".card"); if (q.ok) console.log(q.value); // W127
+`,
+    "each one is removed where it is made": `
+body(() => { main(() => { h1("x"); ul(() => { for (const i of [1, 2]) { const l = li(String(i)); l.remove(); } }); }); });
+const q = query("li"); if (q.ok) console.log(q.value); // W127
+`,
+    "cleared timer": `
+body(() => { const m = main(() => { h1("x"); }); const t = setTimeout(() => m.remove(), 0); if (cond) clearTimeout(t);
+  setTimeout(() => { const q = query("main"); if (q.ok) console.log(q.value); }, 10); });
+`,
+    "kept id, sure code in order elsewhere": `
+body(() => { const m = main(() => { h1("x"); }); m.remove(); const t = setTimeout(() => { const q = query("main"); if (q.ok) console.log(q.value); }, 10); ext(t); }); // W127
+`,
+    "early return": `
+body(() => { const m = main(() => { h1("x"); }); function f() { if (cond) return; m.remove(); } f(); const q = query("main"); if (q.ok) console.log(q.value); m.append("x"); });
+`,
+    "a removal that may not be reached": `
+body(() => { const m = main(() => { h1("x"); }); try { ext(1); m.remove(); } catch { } const q = query("main"); if (q.ok) console.log(q.value); });
+`,
+    "a variable that may hold another element": `
+body(() => { let m = main(() => { h1("x"); }); const n = main(() => {}); if (cond) m = n; m.remove(); const q = query("main"); if (q.ok) console.log(q.value); m.append("x"); });
+`,
+    "in object": `
+body(() => { const o = { m: main(() => { h1("x"); }) }; o.m.remove(); const q = query("main"); if (q.ok) console.log(q.value); o.m.append("x"); }); // W127
+`,
+    "read later": `
+body(() => { const m = main(() => { h1("x"); }); m.remove(); m.textContent = "a"; console.log(m.outerHTML); });
+`,
+    "moved element in": `
+body(() => { const m = main(() => { h1("x"); }); const s = section(() => { p("a"); }); m.remove(); m.append(s); const q = query("section"); if (q.ok) console.log(q.value); });
+`,
+    "measure offscreen": `
+body(() => { const m = div({ id: "m" }); m.remove(); m.textContent = "abc"; const w = m.offsetWidth; console.log(w); main(() => { h1("x"); }); });
+`,
+    "clone": `
+body(() => { const t = div({ id: "m" }); t.remove(); t.textContent = "abc"; main((mm) => { h1("x"); mm.append(t.cloneNode(true)); }); });
+`,
+    "replaceWith": `
+body(() => { const m = main(() => { h1("x"); }); const n = div({ id: "n" }); m.replaceWith(n); const q = query("main"); if (q.ok) console.log(q.value); const r = query("#n"); if (r.ok) console.log(r.value); }); // W127
+`,
+    "returned": `
+function Gone() { const d = div({ id: "d" }); d.remove(); d.textContent = "x"; return d; }
+body((b) => { main(() => { h1("x"); }); b.append(Gone()); const r = query("#d"); if (r.ok) console.log(r.value); });
+`,
+    "arrow gives": `
+body(() => { const m = main(() => { h1("x"); }); const f = () => m; m.remove(); m.title = "a"; document.body.append(f()); });
+`,
+    "queryAll": `
+body(() => { const m = main(() => { h1("x"); }); m.remove(); console.log(queryAll("main").length); }); // W127
+`,
+    "handlers, no order": `
+body(() => { const m = main(() => { h1("x"); button("a", { type: "button", onclick: () => { m2.remove(); } }); button("b", { type: "button", onclick: () => { const q = query("section"); if (q.ok) console.log(q.value); m2.append("x"); } }); }); const m2 = section(() => { p("s"); }); void m; });
+`,
+    "click before": `
+body(() => { const m = main(() => { h1("x"); }); m.remove(); m.click(); m.append("x"); });
+`,
+    "link removed then clicked": `
+body(() => { main(() => { h1("x"); }); const d = div({}); d.remove(); d.setAttribute("x", "y"); d.click(); });
+`,
+    "promise two": `
+body(() => { const m = main(() => { h1("x"); }); void Promise.resolve().then(() => { m.remove(); }); void Promise.resolve().then(() => { const q = query("main"); if (q.ok) console.log(q.value); }); });
+`,
+    "microtask nested then timer": `
+body(() => { const m = main(() => { h1("x"); }); queueMicrotask(() => { queueMicrotask(() => { m.remove(); }); }); setTimeout(() => { const q = query("main"); if (q.ok) console.log(q.value); }); }); // W127
+`,
+    "microtask nested vs microtask": `
+body(() => { const m = main(() => { h1("x"); }); queueMicrotask(() => { queueMicrotask(() => { m.remove(); }); }); queueMicrotask(() => { const q = query("main"); if (q.ok) console.log(q.value); }); });
+`,
+    "intervals with the same delay start in order": `
+body(() => { const m = main(() => { h1("x"); }); setInterval(() => { m.remove(); }, 10); setInterval(() => { const q = query("main"); if (q.ok) console.log(q.value); }, 10); }); // W127
+`,
+    "conditional await": `
+body(() => { const m = main(() => { h1("x"); }); async function go() { if (cond) await Promise.resolve(); const q = query("main"); if (q.ok) console.log(q.value); } void go(); m.remove(); });
+`,
+    "sync after await start": `
+body(() => { const m = main(() => { h1("x"); }); async function go() { await Promise.resolve(); const q = query("main"); if (q.ok) console.log(q.value); } void go(); m.remove(); }); // W127
+`,
+    "remove in parent child list": `
+body((b) => { const m = main(() => { h1("x"); }); b.removeChild(m); const q = query("main"); if (q.ok) console.log(q.value); }); // W127
+`,
+    "mapped": `
+body(() => { main(() => { h1("x"); const items = [1, 2].map((i) => p(String(i))); items.forEach((i) => i.remove()); }); const q = query("p"); if (q.ok) console.log(q.value); });
+`,
+    "fragment and portal": `
+body(() => { main(() => { h1("x"); fragment(() => { p("a", { id: "pa" }); }); }); Portal(() => { div({ id: "po" }); }); const q = query("#pa"); if (q.ok) console.log(q.value); const r = query("#po"); if (r.ok) console.log(r.value); });
+`,
+    "createElement": `
+body((b) => { main(() => { h1("x"); }); const s = document.createElement("section"); const q = query("section"); if (q.ok) console.log(q.value); b.append(s); const r = query("section"); if (r.ok) console.log(r.value); s.remove(); const t = query("section"); if (t.ok) console.log(t.value); }); // W127
+`,
+    "formdata append 1": `
+body(() => { const m = main(() => { h1("Hi"); }); m.remove(); const a = query("main"); if (a.ok) console.log(a.value); const data = new FormData(); data.append("x", String(cond)); }); // W127
+`,
+    "form data 2": `
+body(() => { const m = main(() => { h1("Hi"); }); const data = new FormData(); data.append("x", "y"); m.remove(); const a = query("main"); if (a.ok) console.log(a.value); }); // W127
+`,
+    "form data 3": `
+body(() => { const m = main(() => { h1("Hi"); }); new Headers().append("a", "b"); m.remove(); const a = query("main"); if (a.ok) console.log(a.value); }); // W127
+`,
+    "form data 4": `
+export function send(d: FormData, u: URLSearchParams, v: string) { d.append("a", v); u.append("b", v); }
+body(() => { const m = main(() => { h1("Hi"); }); m.remove(); const a = query("main"); if (a.ok) console.log(a.value); }); // W127
+`,
+  },
+  W128: {
+    "removed in its own callback, where it has no place yet": `
+body(() => {
+  main((el) => { h1("Hi"); el.remove(); // W128
+  });
+  const r = query("main");
+  if (r.ok) console.log(r.value);
+});
+`,
+    "own callback through helper": `
+function hide(e: HTMLElement) { e.remove(); }
+body(() => {
+  main((m) => { h1("Hi"); hide(m); // W128
+  });
+  const s = section(() => {}); hide(s);
+});
+`,
+    "before await in own callback": `
+body(() => { main((m) => { h1("x"); async function go() { m.remove(); await Promise.resolve(); } void go(); }); // W128
+});
+`,
+    "before() in a function that runs again later": `
+body(() => { main((m) => { const h = h1("x"); function put() { m.before(h); }
+  put(); // W128
+  queueMicrotask(put); }); });
+`,
+    "a function that a button made later calls too, by then it works": `
+body(() => { main((m) => { h1("x"); function off() { m.remove(); }
+  off(); // W128
+  button("a", { type: "button", onclick: () => { button("b", { type: "button", onclick: () => { off(); } }); } }); }); });
+`,
+    "forEach in own callback": `
+body(() => { main((m) => { h1("x"); [1].forEach(() => { m.remove(); }); }); // W128
+});
+`,
+    "child removes parent, and itself": `
+body(() => { main((m) => { h1("x", (h) => { h.remove(); }); // W128
+   section((s) => { p("a"); m.remove(); s.remove(); }); }); // W128 W128
+});
+`,
+  },
+  W129: {
+    "append after remove": `
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  m.remove();
+  m.append(document.createTextNode("11")); // W129
+});
+`,
+    "frames run in the order they are asked for": `
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  requestAnimationFrame(() => { m.remove(); });
+  requestAnimationFrame(() => { m.append("x"); }); // W129
+  requestAnimationFrame(() => { const a = query("main"); if (a.ok) console.log(a.value); }); // W127
+});
+`,
+    "await helper": `
+const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); });
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  async function hide() { await wait(100); m.remove(); }
+  async function go() {
+    const b = query("main"); if (b.ok) console.log(b.value);
+    await hide();
+    const a = query("main"); if (a.ok) console.log(a.value); // W127
+    m.classList.add("gone"); // W129
+  }
+  void go();
+});
+`,
+    "helper function": `
+function hide(e: HTMLElement) { e.remove(); }
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  hide(m);
+  const a = query("main"); if (a.ok) console.log(a.value); // W127
+  m.style.color = "red"; // W129
+  hide(m);
+});
+`,
+    "remove twice": `
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  m.remove();
+  m.remove(); // W129
+});
+`,
+    "early return inside": `
+body(() => { const m = main(() => { h1("x"); }); function f() { if (cond) return; m.remove(); m.append("y"); } f(); }); // W129
+`,
+    "not returned": `
+function Gone() { const d = div({ id: "d" }); d.remove(); d.textContent = "x"; } // W129
+body(() => { main(() => { h1("x"); }); Gone(); const r = query("#d"); if (r.ok) console.log(r.value); }); // W127
+`,
+  },
+};
+
+test("W124: a lookup in a variable that a function gives another element isn't checked", async () => {
+  await holds({ "app.ts": page(`
+let box = div(() => {});
+const fill = () => { const other = div(() => { p("In it"); }); box = other; };
+fill();
+const found = query("p", box); void found.ok;
+const fixed = div(() => {});
+const none = query("p", fixed); // W124
+`) });
+});
+
+describe("W127, W128 and W129: when an element is on the page", () => {
+  const head = `import { $, $e, Mut, Portal, Show, body, button, div, fragment, h1, li, main, mount, p, query, queryAll, section, ul } from "fia";
+export declare const cond: boolean; export declare const ext: (x: unknown) => void;
+`;
+  const ABOUT = /^W12[789]$/;
+  const timed = (seen: CheckReport): string[] => seen.problems.filter((p) => ABOUT.test(p.code)).map((p) => `${p.file.split("/").pop()}:${p.line} ${p.code}`).sort();
+  const marked = (files: Readonly<Record<string, string>>): string[] => Object.entries(files).flatMap(([file, source]) => source.split("\n").flatMap((line, i) => (/\/\/ ((?:W\d{3} ?)+)$/.exec(line)?.[1]?.split(" ") ?? []).filter((c) => ABOUT.test(c)).map((code) => `${file}:${i + 1} ${code}`))).sort();
+
+  /** Check the pages of one code as one project: none of them loads another. */
+  const held = async (code: keyof typeof TIMES): Promise<void> => {
+    const files = Object.fromEntries(Object.entries(TIMES[code]).map(([name, source]) => [`${name.replace(/\W+/g, "-")}.ts`, head + source]));
+    expect(Object.keys(files).length).toBe(Object.keys(TIMES[code]).length);
+    expect(timed(await report(files))).toEqual(marked(files));
+  };
+  test("W127: looked for when it isn't there, in every order the browser promises and in no other", () => held("W127"));
+  test("W128: removed before it has its place, and not what runs later", () => held("W128"));
+  test("W129: changed after it was removed for good, and not what is put back, read or handed on", () => held("W129"));
+
+  test("the message says what happened, and where", async () => {
+    const seen = await report({ "app.ts": `${head}body(() => {
+  const m = main(() => { h1("Hi"); });
+  m.remove();
+  const late = query("main"); if (late.ok) console.log(late.value);
+  m.append("x");
+  section((s) => { s.remove(); const early = query("section"); if (early.ok) console.log(early.value); });
+});
+` });
+    const of = (code: string) => seen.problems.filter((p) => p.code === code);
+    expect(of("W127").map((p) => p.message.split(" See https")[0])).toEqual([
+      '[Fia W127] <main> is removed before this runs, so query("main") always gives a "not-found" error. Look for it before it is removed, or leave the lookup out.',
+      '[Fia W127] <section> isn\'t on the page yet when this runs: it gets its place once its children are made, so query("section") gives a "not-found" error, or on a prerendered page the server\'s copy. Look for it later: after the call that makes it, or in its onMount().',
+    ]);
+    expect(of("W127")[0]?.related?.map((r) => `${r.line} ${r.message}`)).toEqual(["5 <main> is removed here", "4 <main> is made here"]);
+    expect(of("W128")[0]?.message).toContain("so in the browser remove() removes nothing here, and <section> is shown all the same");
+    expect(of("W129")[0]?.message).toContain("<main> was removed before this, and nothing puts it back, so nobody sees what append() changes");
+    expect(of("W129")[0]?.related?.map((r) => `${r.line} ${r.message}`)).toEqual(["5 <main> is removed here"]);
+  });
+
+  test("across the files a page loads, and not those of another page", async () => {
+    const files = {
+      "a.ts": `${head}import { hide, look } from "./shared";
+body(() => { const m = main(() => { h1("Hi"); }); hide(m); look(); });
+`,
+      "b.ts": `${head}import { find } from "./find";
+body(() => { main(() => { h1("Hi"); }); find(); });
+`,
+      "shared.ts": `import { query } from "fia";
+export function hide(el: HTMLElement): void { el.remove(); }
+export function look(): void { const m = query("main"); if (m.ok) console.log(m.value); } // W127
+`,
+      "find.ts": `import { query } from "fia";
+export function find(): void { const m = query("main"); if (m.ok) console.log(m.value); }
+`,
+    };
+    expect(timed(await report(files))).toEqual(marked(files));
+  });
+
+  test("silent when elements may come from where the source doesn't show", async () => {
+    const gone = `${head}body(() => { const m = main((el) => { h1("Hi"); CONTENT }); m.remove(); const q = query("main"); if (q.ok) console.log(q.value); });
+`;
+    for (const content of ["el.innerHTML = String(cond);", "ext(el);"]) expect(timed(await report({ "app.ts": gone.replace("CONTENT", content) }))).toEqual([]);
+    expect(timed(await report({ "app.ts": gone.replace("CONTENT", "void el;") }, { pages: ["<!doctype html><html lang=en><body><main></main></body></html>"] }))).toEqual([]);
+    expect(timed(await report({ "app.ts": gone.replace("CONTENT", "void el;") }))).toEqual(["app.ts:3 W127"]);
   });
 });

@@ -77,9 +77,13 @@ installed version of Fia differs from the docs, its type declarations win.
 - Look elements up with `query("button#save")`, `queryAll("li", list)` and
   `closest("li", e.target)`, never `querySelector` or `getElementById` (`W125`).
   They give a `Result` typed by the selector's tag: check `.ok`. Look only for
-  what the app renders (`W124`), and test classes with `classList.contains()`,
-  not `className.includes()` (`W123`). Dynamic classes go in a string
-  or an array, not in an object's key: ``class: `item item-${i}` ``.
+  what the app renders (`W124`), while it is on the page (`W127`), and test
+  classes with `classList.contains()`, not `className.includes()` (`W123`).
+  Dynamic classes go in a string or an array, not in an object's key:
+  ``class: `item item-${i}` ``.
+- An element gets its place when its children callback has ended. Call
+  `remove()` on it after that: on what the call returns, or in `onMount`
+  (`W128`). Don't change an element you removed for good (`W129`).
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
   `optgroup` also take a click handler after the text: `button("Save", save)`
   or `button("Save", props, save)`.
