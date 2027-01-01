@@ -321,6 +321,7 @@ describe("W123: a class looked for in the text of className, or that nothing giv
     const source = page(`
 div({ class: "main" }, (main) => { if (main.className.includes("aasd")) return; }); // W123
 div({ class: "main domain" }, (el) => { if (el.className.includes("main")) return; }); // W123
+div({ class: ["undone", shown && "done"] }, (el) => { if (el.className.includes("done")) return; }); // W123
 div({ class: ["main", shown && "wide"] }, (el) => { if (el.className.indexOf("tall") !== -1) return; }); // W123
 div({ class: { main: true, open } }, (el) => { if (el.className.match(/closed/)) return; }); // W123
 div({ class: \`item-\${n}\` }, (el) => { if (el.className.includes("row")) return; }); // W123
@@ -335,9 +336,12 @@ div({ class: "main" }, (el) => { el.className = text; if (el.className.includes(
     const seen = await holds({ "app.ts": own });
     const said = (part: string) => seen.problems.find((p) => p.message.includes(part));
     expect(said("aasd")?.message).toContain("is always false: \"aasd\" is in none of the classes this element is given: \"main\"");
-    const fix = said("domain")?.fixes?.[0];
+    const fix = said("undone")?.fixes?.[0];
     expect(fix?.applicability).toBe("safe");
-    expect(applyEdits(own, fix!.edits)).toContain("if (el.classList.contains(\"main\")) return;");
+    expect(applyEdits(own, fix!.edits)).toContain("if (el.classList.contains(\"done\")) return;");
+    // Asked for another way, it would be there each time: that is no fix
+    expect(said("always finds it")?.message).toContain('el has "main" from the start, and no code takes it away. Remove the test.');
+    expect(said("always finds it")?.fixes ?? []).toEqual([]);
     await holds({ "app.ts": last });
   });
 
@@ -348,7 +352,7 @@ div({ class: "main domain" }, (el) => { if (el.classList.contains("mai")) return
 div({ class: ["main", shown && "wide"] }, (el) => { if (el.classList.contains("tall")) return; }); // W123
 div({ class: { main: true, "is-on": false } }, (el) => { if (el.classList?.contains("is-off")) return; }); // W123
 div({ class: \`item-\${n}\` }, (el) => { if (el.classList.contains("item-x")) return; }); // W123
-div({ class: "main domain" }, (el) => { if (el.classList.contains("main")) return; });
+div({ class: "main domain" }, (el) => { if (el.classList.contains("main")) return; }); // W123
 div({ class: ["main", shown && "wide"] }, (el) => { if (el.classList.contains("wide")) return; });
 div({ class: { main: true, "is-on": false } }, (el) => { if (el.classList.contains("is-on")) return; }); // W123
 div({ class: \`item-\${n}\` }, (el) => { if (el.classList.contains("item-2")) return; });
@@ -439,21 +443,21 @@ div({ class: "card" }, (el) => { button("On", { onclick: () => { el.classList.ad
   test("a class that code gives the element, before or after it is asked for", async () => {
     // Before, in a handler, in another function, and as part of a longer text
     await holds({ "app.ts": page(`
-section({ class: "old" }, (el) => { el.classList.add("super"); el.classList.remove("old"); if (el.classList.contains("super")) return; });
+section({ class: "old" }, (el) => { el.classList.add("super"); el.classList.remove("old"); if (el.classList.contains("super")) return; }); // W123
 div({ class: "card" }, (el) => { button("Open", { onclick: () => { el.classList.toggle("open"); } }); if (el.classList.contains("open")) return; }); // W123
 div({ class: "card" }, (el) => { button("Open", { onclick: () => { el.classList.toggle("open"); } }); button("Look", { onclick: () => { if (el.classList.contains("open")) save(); } }); });
-div({ class: "card" }, (el) => { mark(el); if (el.classList.contains("marked")) return; });
+div({ class: "card" }, (el) => { mark(el); if (el.classList.contains("marked")) return; }); // W123
 div({ class: "card" }, (el) => { if (el.classList.contains("late")) return; }); // W123
 div({ class: "card" }, (el) => { button("Look", { onclick: () => { if (el.classList.contains("late")) save(); } }); });
 `, `function mark(el: HTMLElement) { el.classList.replace("card", "marked"); }
 export const change = (el: HTMLElement) => { el.className = "very late"; };`) });
-    // It had the class when it was asked
+    // It had the class when it was asked, each time
     await holds({ "app.ts": page(`
-div({ class: "card old" }, (el) => { if (el.classList.contains("old")) el.title = "Old"; el.classList.remove("old"); });
-div({ class: "first" }, (el) => { if (el.classList.contains("first")) el.title = "First"; el.className = "second"; });
+div({ class: "card old" }, (el) => { if (el.classList.contains("old")) el.title = "Old"; el.classList.remove("old"); }); // W123
+div({ class: "first" }, (el) => { if (el.classList.contains("first")) el.title = "First"; el.className = "second"; }); // W123
 div({ class: "first big" }, (el) => { if (el.className.includes("first")) el.title = "First"; el.setAttribute("class", "third"); });
-div({ class: "left" }, (el) => { if (el.classList.contains("left")) el.classList.replace("left", "right"); });
-div({ class: "gone" }, (el) => { if (el.classList.contains("gone")) el.removeAttribute("class"); });
+div({ class: "left" }, (el) => { if (el.classList.contains("left")) el.classList.replace("left", "right"); }); // W123
+div({ class: "gone" }, (el) => { if (el.classList.contains("gone")) el.removeAttribute("class"); }); // W123
 `) });
     // It had the class once, or gets it only afterwards
     const seen = await holds({ "app.ts": page(`
@@ -463,7 +467,7 @@ div({ class: "card" }, (el) => { if (el.classList.contains("soon")) return; el.c
 div({ class: "card" }, (el) => { if (el.classList.contains("")) return; }); // W123
 div((el) => { if (el.classList.contains("card")) return; }); // W123
 div({ class: "md:flex p-1.5" }, (el) => { if (el.classList.contains("lg:flex")) return; }); // W123
-div({ class: "md:flex p-1.5" }, (el) => { if (el.classList.contains("md:flex") && el.classList.contains("p-1.5")) return; });
+div({ class: "md:flex p-1.5" }, (el) => { if (el.classList.contains("md:flex") && el.classList.contains("p-1.5")) return; }); // W123 W123
 div({ class: "card" }, (el) => { if (shown) el.classList.add("wide"); if (el.classList.contains("wide")) return; });
 `) });
     expect(seen.problems.map((p) => p.message).join("\n")).toContain('el only has "bros", "old-css" here');
@@ -477,7 +481,7 @@ section({ class: "card" }, (el) => { const q = query("section"); if (q.ok) q.val
     await holds({ "app.ts": page(`
 div({ class: "card" }, (el) => { for (let i = 0; i < 2; i++) { if (el.classList.contains("twice")) save(); el.classList.add("twice"); } });
 div({ class: "card" }, (el) => { button("Look", { onclick: async () => { await null; if (el.classList.contains("waited")) save(); } }); button("Go", { onclick: () => { el.classList.add("waited"); } }); });
-div({ class: "card" }, (el) => { setTimeout(() => { if (el.classList.contains("timed")) save(); }, 100); el.classList.add("timed"); });
+div({ class: "card" }, (el) => { setTimeout(() => { if (el.classList.contains("timed")) save(); }, 100); el.classList.add("timed"); }); // W123
 div({ class: "card" }, (el) => { Show(open, () => { el.className = "shown"; button("Look", { onclick: () => { if (el.classList.contains("shown")) save(); } }); }); el.className = "done"; });
 div({ class: "card" }, (el) => { $e(() => { if (open.value) el.className = "lit"; }); el.className = "done"; button("Look", { onclick: () => { if (el.classList.contains("lit")) save(); } }); });
 div({ class: "card" }, (el) => { el.className = "early"; el.className = "done"; button("Look", { onclick: () => { if (el.classList.contains("early")) save(); } }); }); // W123
@@ -498,6 +502,75 @@ div({ class: "card" }, (el) => { const go = button("Go", { onclick: () => { el.c
 `) });
     // One whose name isn't known may be any
     await holds({ "app.ts": page(`div({ class: "card" }, (el) => { button("Look", { onclick: () => { if (el.classList.contains("open")) save(); } }); });`, `export const change = (el: HTMLElement) => { el.classList.add(text); };`) });
+  });
+});
+
+describe("W123: a class the element always has", () => {
+  test("where it is asked for", async () => {
+    const seen = await holds({ "app.ts": page(`
+div({ class: "card" }, (el) => { if (el.classList.contains("card")) save(); }); // W123
+div({ class: "card" }, (el) => { el.classList.add("x"); if (!el.classList.contains("x")) save(); }); // W123
+div({ class: "card" }, (el) => { if (shown) el.classList.add("x"); else el.className = "x y"; if (el.classList.contains("x")) save(); }); // W123
+div({ class: "card" }, (el) => { button("Look", { onclick: () => { el.classList.add("y"); if (el.classList.contains("y")) save(); } }); }); // W123
+div({ class: text }, (el) => { el.classList.add("z"); if (el.classList.contains("z")) save(); }); // W123
+div({ class: "card" }, (el) => { setTimeout(() => { if (el.classList.contains("card")) save(); }, 100); }); // W123
+div({ class: "gone" }, (el) => { if (el.classList.contains("gone")) save(); el.classList.remove("gone"); }); // W123
+`) });
+    expect(seen.problems[0]?.message).toContain('el.classList.contains("card") is always true: el has "card" each time the code gets here, and nothing that runs before takes it away. Remove the test, or ask for a class that comes and goes.');
+  });
+
+  test("not when something may take it away, or the source doesn't say", async () => {
+    // By every way there is, in a handler, before another one asks
+    const ways = {
+      remove: 'el.classList.remove("remove");', toggle: 'el.classList.toggle("toggle");', force: 'el.classList.toggle("force", shown);', replace: 'el.classList.replace("replace", "other");', set: 'el.className = "other";',
+      attribute: 'el.setAttribute("class", "other");', none: 'el.removeAttribute("class");', named: "el.classList.remove(text);", node: 'el.attributes.removeNamedItem("class");', removedNs: 'el.removeAttributeNS(null, "class");', assigned: 'Object.assign(el, { className: "other" });', list: "const { classList } = el; void classList;",
+    };
+    const keeps = { add: 'el.classList.add("other");', forced: 'el.classList.toggle("forced", true);', others: 'el.classList.remove("other");', rewritten: 'el.className = "rewritten other";' };
+    const line = ([name, code]: readonly [string, string], mark = "") => `div({ class: "${name}" }, (el) => { button("Go", { onclick: () => { ${code} } }); button("Look", { onclick: () => { if (el.classList.contains("${name}")) save(); } }); });${mark}`;
+    for (const way of Object.entries(ways)) await holds({ "app.ts": page(`\n${line(way)}\n`) });
+    await holds({ "app.ts": page(`\n${Object.entries(keeps).map((k) => line(k, " // W123")).join("\n")}\n`) });
+    await holds({ "app.ts": page(`
+div({ class: ["card", shown && "wide"] }, (el) => { if (el.classList.contains("wide")) save(); });
+div({ class: "a" }, (el) => { if (shown) el.classList.remove("a"); if (el.classList.contains("a")) save(); });
+div({ class: "b" }, (el) => { for (const x of [1, 2]) { if (el.classList.contains("b")) save(); if (x > 1) el.classList.remove("b"); } });
+div({ class: "c" }, (el) => { $e(() => { if (open.value) el.classList.remove("c"); }); open.value = true; if (el.classList.contains("c")) save(); });
+div({ class: "card" }, (el) => { $e(() => { if (open.value) el.classList.remove("d"); }); button("Look", { onclick: () => { el.classList.add("d"); open.value = true; if (el.classList.contains("d")) save(); } }); });
+div({ class: "card" }, (el) => { button("Off", { onclick: () => { el.classList.remove("e"); } }); button("Look", { onclick: async () => { el.classList.add("e"); await null; if (el.classList.contains("e")) save(); } }); });
+div({ class: "card" }, (el) => { button("Look", { onclick: () => { el.classList.add("f"); el.classList.remove(text); if (el.classList.contains("f")) save(); } }); });
+section({ class: "g" }, (el) => { const q = query("section"); if (q.ok) q.value.className = "other"; if (el.classList.contains("g")) save(); });
+div({ class: "h" }, (el) => { button("Look", { onclick: () => { if (el.classList.contains("h")) { el.classList.remove("h"); save(); } } }); });
+div({ class: text }, (el) => { if (el.classList.contains("i")) save(); });
+`) });
+    // Added and taken away again, or the other way round, in one handler
+    const both = await holds({ "app.ts": page(`
+div({ class: "card" }, (el) => { button("Look", { onclick: () => { el.classList.add("j"); el.classList.remove("j"); if (el.classList.contains("j")) save(); } }); }); // W123
+div({ class: "card" }, (el) => { button("Look", { onclick: () => { el.classList.remove("k"); el.classList.add("k"); if (el.classList.contains("k")) save(); } }); }); // W123
+div({ class: "card" }, (el) => { button("Look", { onclick: () => { el.classList.add("l"); el.classList.replace("l", "m"); if (el.classList.contains("l")) save(); } }); }); // W123
+`) });
+    expect(both.problems.map((p) => /contains\("(.)"\) is always (\w+)/.exec(p.message)?.slice(1).join(" "))).toEqual(["j false", "k true", "l false"]);
+    // Code that takes it from an element nobody knows
+    await holds({ "app.ts": page(`div({ class: "card" }, (el) => { button("Look", { onclick: () => { if (el.classList.contains("card")) save(); } }); });`, `export const change = (el: HTMLElement) => { el.classList.remove("card"); };`) });
+    // Handed to code that can't be followed
+    await holds({ "kit.d.ts": "export declare function animate(el: Element): void;", "app.ts": page(`div({ class: "card" }, (el) => { animate(el); if (el.classList.contains("card")) save(); });`, "", `import { animate } from "./kit";`) });
+    // A helper that asks for several elements, one of which has it
+    await holds({ "app.ts": page(`
+div({ class: "card" }, (el) => { look(el); });
+div({ class: "other" }, (el) => { look(el); });
+`, `function look(el: HTMLElement) { if (el.classList.contains("card")) save(); }`) });
+  });
+
+  test("a test's expectation is one on purpose", async () => {
+    await holds({ "app.test.ts": `import { div, mount } from "fia";
+declare function expect(value: unknown): { toBe(value: unknown): void }; declare function assert(value: unknown): void;
+const app = mount(() => div({ class: "card" }), "#app"); if (!app.ok) console.error(app.error.message);
+export const Card = () => div({ class: "card" }, (el) => {
+expect(el.classList.contains("card")).toBe(true);
+expect(el.classList.contains("open")).toBe(false);
+assert(!el.classList.contains("open"));
+console.assert(el.classList.contains("card"));
+if (el.classList.contains("card")) console.log("card"); // W123
+});
+` });
   });
 });
 

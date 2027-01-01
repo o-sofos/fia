@@ -4033,7 +4033,10 @@ export class Interpreter {
    * timer's callback): `after` says what that becomes.
    */
   private beforeLate(el: Growing, after: (before: Value | undefined) => Value | undefined): void {
-    const late = this.late || this.tracing !== undefined;
+    // What is only tried out changes nothing yet: how it really runs comes after, or was seen
+    if (this.settling) return;
+    // (a function run by itself, as nothing in the project calls it or Fia calls it later, isn't part of rendering)
+    const late = this.late || this.tracing !== undefined || !this.noting;
     // (the branches of an `if` aren't put together for it: in one, what the others leave isn't known)
     const born = this.born.get(el)?.at ?? 0;
     const inBranch = this.tracing === undefined && this.forks.some((f) => born < f.at);

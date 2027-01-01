@@ -1522,7 +1522,7 @@ function fixSafely(source: string, problems: readonly CheckProblem[]): string {
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1139)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1140)
 
 
 ### `audit` {#audit}
@@ -1614,7 +1614,8 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
   submits its form; **W121**: a `document` or `window` listener a component
   never removes.
 - **W123**: `className.includes("main")`, which finds text and not a class,
-  and `classList.contains("mian")`, which nothing adds.
+  and `classList.contains("mian")`, which nothing adds, or a class the
+  element always has there.
 - **W124**: `query("dialog")` when nothing the project creates can match.
 - **W125**: `querySelector()` and the DOM's other lookups, whose `null` is
   easy to miss: `query()` gives a `Result` (off with `strictErrors: false`).
@@ -1733,7 +1734,7 @@ await api.close();
 console.log(`${proven.length} problems the source proves`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L575)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L576)
 
 
 ### `CheckCache` {#CheckCache}
@@ -1863,7 +1864,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L836)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L837)
 
 
 ### `checkProject` {#checkProject}
@@ -1911,7 +1912,7 @@ await api.close();
 for (const { selector, why } of report.lookups) console.log(`not checked: ${selector} (${why})`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L618)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L619)
 
 
 ### `classNamesAt` {#classNamesAt}
@@ -1961,7 +1962,7 @@ async function complete(at: Pick<CheckFileOptions, "project" | "SyntaxKind" | "f
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L977)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L978)
 
 
 ### `closest` {#closest}
@@ -2121,7 +2122,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L904)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L905)
 
 
 ### `fetchJson` {#fetchJson}
@@ -2280,7 +2281,7 @@ console.error(formatProblem(problem, "/project"));
 //   fix: Pass the signal itself: count
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1038)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1039)
 
 
 ### `formatSummary` {#formatSummary}
@@ -2320,7 +2321,7 @@ const report = { problems: [], files: ["/project/src/App.ts"], unfollowed: [], l
 console.log(formatSummary(report, "/project")); // fia-analyzer: no problems in 1 file
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1079)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1080)
 
 
 ### `isErr` {#isErr}
@@ -2646,7 +2647,7 @@ async function writeComponents(fs: CheckerFiles, root: string, version: string):
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L729)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L730)
 
 
 ### `tryAsync` {#tryAsync}
@@ -3858,7 +3859,7 @@ interface CheckClassName {
 
 A class to suggest in a `classList` call; see {@link classNamesAt}.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L915)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L916)
 
 
 ### `CheckClassNames` {#CheckClassNames}
@@ -3880,7 +3881,7 @@ interface CheckClassNames {
 
 What {@link classNamesAt} suggests, and the text it replaces: what is between the quotes.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L923)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L924)
 
 
 ### `CheckCode` {#CheckCode}
@@ -4001,7 +4002,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L756)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L757)
 
 
 ### `CheckFix` {#CheckFix}
@@ -4044,7 +4045,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L850)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L851)
 
 
 ### `CheckLookup` {#CheckLookup}
@@ -4339,7 +4340,7 @@ interface ComponentSummary {
 
 What {@link summarizeComponents} made.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L677)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L678)
 
 
 ### `Context` {#Context}
@@ -5874,7 +5875,7 @@ interface SummarizeOptions extends Pick<CheckOptions, "api" | "SyntaxKind" | "pr
 
 What {@link summarizeComponents} needs: the compiler, the package's project, and what the package exports.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L667)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L668)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}

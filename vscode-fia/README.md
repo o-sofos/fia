@@ -30,7 +30,7 @@ The editor shows the same problems as `bun run check` (`fia-analyzer`), with the
 | W106 | an effect that writes a signal or a store key it has just read, itself or in a function it calls |
 | W109–W111 | a `Result` nobody looks at; `throw` and `try`/`catch` |
 | W112–W121 | elements where they can't be, and handlers that can't work: a `stopPropagation()` that silences them, a button that also submits its form, a listener never removed |
-| W123–W125 | looking for a class, an element or an id that nothing creates, and the DOM's own lookups, whose `null` is easy to miss |
+| W123–W125 | looking for a class, an element or an id that nothing creates, testing for a class that is always there, and the DOM's own lookups, whose `null` is easy to miss |
 | W126 | `fetch()`, which gives a 404 or a 500 as a normal answer |
 | W2xx | [accessibility](https://o-sofos.github.io/fia/#/guide/accessibility): what the source doesn't prove everyone can use |
 | P301 | `delete` of a property the type declares, which makes V8 store the object as a slow dictionary |

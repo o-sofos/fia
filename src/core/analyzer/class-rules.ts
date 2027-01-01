@@ -3,7 +3,8 @@
  * is true, so `el.className.includes("main")` finds more than the class; and
  * text that is in none of the classes an element is given finds nothing. Nor
  * does `el.classList.contains("mian")`, when the element can't have that class
- * by then: `neverHas()` in `class-names-at.ts` follows what ran before it.
+ * by then. And a class it always has by then needs no test. `answerOf()` in
+ * `class-names-at.ts` follows what ran before the test.
  *
  * Reported only when that is so for every element the call was seen to ask
  * about. Text looked for in `className` is compared with every class the
@@ -12,8 +13,8 @@
 
 import type { TsNode } from "./analyzer";
 import { editAt, type CheckFix } from "./fixes";
-import { ANY_TEXT, CLASS_TESTS, alternatives, type Interpreter, type RenderElement, type TreeFile, type Value } from "./render-tree";
-import { bySignal, neverHas } from "./class-names-at";
+import { ANY_TEXT, CLASS_TESTS, alternatives, classTexts, classWords, type CallNode, type Interpreter, type RenderElement, type TreeFile, type Value } from "./render-tree";
+import { answerOf, bySignal } from "./class-names-at";
 import type { Lookups } from "./query-rules";
 import { LOOSE, current, meet } from "./selectors";
 import type { PlacedFinding, TreeRules } from "./tree-rules";
@@ -41,6 +42,14 @@ function namesIn(value: Value): readonly string[] | undefined {
 
 const listed = (names: readonly string[]): string => names.map((n) => `"${n.replace(/[\uE000\uE001]/g, "…")}"`).join(", ");
 
+/** Whether a test says what the answer has to be: `expect(el.classList.contains("open")).toBe(true)`. That it is always so is the point. */
+function isAsserted(call: TsNode, K: Interpreter["K"], text: (n: TsNode) => string): boolean {
+  let at = call;
+  while (at.parent !== undefined && (at.parent.kind === K.ParenthesizedExpression || at.parent.kind === K.PrefixUnaryExpression)) at = at.parent;
+  const outer = at.parent;
+  return outer?.kind === K.CallExpression && (outer as CallNode).expression !== at && /^(?:expect|assert|console\.assert)\b/.test(text((outer as CallNode).expression));
+}
+
 /** Find the tests of one file. */
 export function classTests(file: TreeFile, interpreter: Interpreter, rules: TreeRules, lookups: Lookups): PlacedFinding[] {
   const found: PlacedFinding[] = [];
@@ -60,14 +69,19 @@ export function classTests(file: TreeFile, interpreter: Interpreter, rules: Tree
       found.push({ code: "W123", node: call, message: `${text(call)} is always false: no class has an empty name. Ask for one the element has, or remove the test.` });
       continue;
     }
+    if (method === "contains" && isAsserted(call, K, text)) continue;
     const on = interpreter.classTests.get(call);
     const elements = on === undefined ? [] : alternatives(on);
     if (elements.length === 0 || !elements.every((e) => e.k === "el")) continue;
     const subject = text(((call.expression as AccessNode).expression as AccessNode).expression);
     if (method === "contains") {
-      const never = neverHas(call, plain, file, rules, interpreter, lookups);
-      if (never !== undefined) {
-        const why = never.has.length === 0 ? `${subject} has no class here` : `${subject} only has ${listed(never.has)} here`;
+      const answer = answerOf(call, plain, file, rules, interpreter, lookups);
+      if (answer?.there === true) {
+        found.push({ code: "W123", node: call, message: `${text(call)} is always true: ${subject} has "${plain}" each time the code gets here, and nothing that runs before takes it away. Remove the test, or ask for a class that comes and goes.` });
+        continue;
+      }
+      if (answer !== undefined) {
+        const why = answer.has.length === 0 ? `${subject} has no class here` : `${subject} only has ${listed(answer.has)} here`;
         found.push({ code: "W123", node: call, message: `${text(call)} is always false: ${why}, and nothing that runs before gives it "${plain}". Ask for one it has, add this one first, or remove the test.` });
         continue;
       }
@@ -93,6 +107,12 @@ export function classTests(file: TreeFile, interpreter: Interpreter, rules: Tree
       const why = all.length === 0 ? "this element is given no class" : whole ? `this element is only given ${listed(all)}, and no code adds "${plain}"` : `"${plain}" is in none of the classes this element is given: ${listed(all)}`;
       found.push({ code: "W123", node: call, message: `${text(call)} ${never}: ${why}. ${whole ? "Ask for one it has, or add this one." : `Ask for one it has with ${subject}.classList.contains().`}` });
     } else if (!whole && inside.length > 0 && names.has(plain)) {
+      // (a class it always has needs no test: asking for it another way would be reported too)
+      const always = (elements as readonly { readonly el: RenderElement }[]).every(({ el }) => classTexts(el.attrs.get("class")?.value)?.every((t) => classWords(t).includes(plain))) && lookups.givesClass(plain).length === 0 && lookups.takesClass(plain).length === 0;
+      if (always) {
+        found.push({ code: "W123", node: call, message: `${text(call)} looks for text, not for a class, and always finds it: ${subject} has "${plain}" from the start, and no code takes it away. Remove the test.` });
+        continue;
+      }
       const fixes: CheckFix[] = method === "includes" ? [{ title: `Ask for the class: classList.contains("${plain}")`, applicability: "safe", edits: [editAt(file.file, read.name.getStart(file.file), call.end, `classList.contains("${plain}")`)] }] : [];
       found.push({ code: "W123", node: call, fixes, message: `${text(call)} looks for text, not for a class: it also finds "${plain}" in ${listed(inside)}. Use ${subject}.classList.contains("${plain}").` });
     }
