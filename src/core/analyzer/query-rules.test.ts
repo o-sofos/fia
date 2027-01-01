@@ -519,16 +519,19 @@ div({ class: "gone" }, (el) => { if (el.classList.contains("gone")) save(); el.c
     expect(seen.problems[0]?.message).toContain('el.classList.contains("card") is always true: el has "card" each time the code gets here, and nothing that runs before takes it away. Remove the test, or ask for a class that comes and goes.');
   });
 
-  test("not when something may take it away, or the source doesn't say", async () => {
-    // By every way there is, in a handler, before another one asks
+  // (a test for each way: together they take about as long as one test may)
+  describe("not when a handler may take it away before another one asks", () => {
     const ways = {
       remove: 'el.classList.remove("remove");', toggle: 'el.classList.toggle("toggle");', force: 'el.classList.toggle("force", shown);', replace: 'el.classList.replace("replace", "other");', set: 'el.className = "other";',
       attribute: 'el.setAttribute("class", "other");', none: 'el.removeAttribute("class");', named: "el.classList.remove(text);", node: 'el.attributes.removeNamedItem("class");', removedNs: 'el.removeAttributeNS(null, "class");', assigned: 'Object.assign(el, { className: "other" });', list: "const { classList } = el; void classList;",
     };
     const keeps = { add: 'el.classList.add("other");', forced: 'el.classList.toggle("forced", true);', others: 'el.classList.remove("other");', rewritten: 'el.className = "rewritten other";' };
     const line = ([name, code]: readonly [string, string], mark = "") => `div({ class: "${name}" }, (el) => { button("Go", { onclick: () => { ${code} } }); button("Look", { onclick: () => { if (el.classList.contains("${name}")) save(); } }); });${mark}`;
-    for (const way of Object.entries(ways)) await holds({ "app.ts": page(`\n${line(way)}\n`) });
-    await holds({ "app.ts": page(`\n${Object.entries(keeps).map((k) => line(k, " // W123")).join("\n")}\n`) });
+    for (const way of Object.entries(ways)) test(way[0], async () => { await holds({ "app.ts": page(`\n${line(way)}\n`) }); });
+    test("but when it changes other classes", async () => { await holds({ "app.ts": page(`\n${Object.entries(keeps).map((k) => line(k, " // W123")).join("\n")}\n`) }); });
+  });
+
+  test("not when other code may take it away, or the source doesn't say", async () => {
     await holds({ "app.ts": page(`
 div({ class: ["card", shown && "wide"] }, (el) => { if (el.classList.contains("wide")) save(); });
 div({ class: "a" }, (el) => { if (shown) el.classList.remove("a"); if (el.classList.contains("a")) save(); });
@@ -541,13 +544,18 @@ section({ class: "g" }, (el) => { const q = query("section"); if (q.ok) q.value.
 div({ class: "h" }, (el) => { button("Look", { onclick: () => { if (el.classList.contains("h")) { el.classList.remove("h"); save(); } } }); });
 div({ class: text }, (el) => { if (el.classList.contains("i")) save(); });
 `) });
-    // Added and taken away again, or the other way round, in one handler
+  });
+
+  test("added and taken away again, or the other way round, in one handler", async () => {
     const both = await holds({ "app.ts": page(`
 div({ class: "card" }, (el) => { button("Look", { onclick: () => { el.classList.add("j"); el.classList.remove("j"); if (el.classList.contains("j")) save(); } }); }); // W123
 div({ class: "card" }, (el) => { button("Look", { onclick: () => { el.classList.remove("k"); el.classList.add("k"); if (el.classList.contains("k")) save(); } }); }); // W123
 div({ class: "card" }, (el) => { button("Look", { onclick: () => { el.classList.add("l"); el.classList.replace("l", "m"); if (el.classList.contains("l")) save(); } }); }); // W123
 `) });
     expect(both.problems.map((p) => /contains\("(.)"\) is always (\w+)/.exec(p.message)?.slice(1).join(" "))).toEqual(["j false", "k true", "l false"]);
+  });
+
+  test("not when other functions have the element, or ask for several", async () => {
     // Code that takes it from an element nobody knows
     await holds({ "app.ts": page(`div({ class: "card" }, (el) => { button("Look", { onclick: () => { if (el.classList.contains("card")) save(); } }); });`, `export const change = (el: HTMLElement) => { el.classList.remove("card"); };`) });
     // Handed to code that can't be followed
