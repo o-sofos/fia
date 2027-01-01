@@ -215,7 +215,9 @@ export class TreeRules {
     interpreter.computed.clear();
     interpreter.strays.length = 0;
     interpreter.heard.length = 0;
+    interpreter.presence.keeping = interpreter.noting && others.length === 0;
     const rendered = fn === undefined ? interpreter.renderModule(file) : interpreter.renderFunction(file, fn, mode);
+    interpreter.presence.keeping = false;
     const html = fn === undefined ? this.options.pages?.find((p) => p.entries.has(file.file.fileName)) : undefined;
     const on = html !== undefined ? mountOn(html, rendered, interpreter.K) : undefined;
     const nodes = on?.nodes ?? rendered;

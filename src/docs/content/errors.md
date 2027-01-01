@@ -51,6 +51,9 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W124](#w124) | `fia-analyzer` | When the source shows everything the project renders. A tag that doesn't exist (`"buton"`) and a broken selector are compiler errors. |
 | [W125](#w125) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`. |
 | [W126](#w126) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows `fetch()` in favor of `fetchJson()` and `fetchOk()`, except to hand on a `Request` made elsewhere. |
+| [W127](#w127) | `fia-analyzer` | When the source shows everything the project renders, and the order of the code is one the browser promises. What a signal shows or hides isn't followed. |
+| [W128](#w128) | `fia-analyzer` | In the element's own children callback, also through the functions called there. Code that runs later, such as a microtask, a timer or `onMount`, is fine. |
+| [W129](#w129) | `fia-analyzer` | When the source shows all that is done with the element, and nothing puts it back, reads it or hands it on. |
 | [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. |
 | [W202](#w202) | `fia-analyzer` | For alt text written in the source. The audit reports the rest. |
 | [W203](#w203) | `fia-analyzer` | `button()` with no arguments is a compiler error. |
@@ -1009,6 +1012,104 @@ else console.error(user.error.kind);
 | `fetch(url, { method: "POST", body })`, a file, text or a stream | `fetchOk(url, { method: "POST", body })` |
 
 [Requests](guide/type-safety.md#requests) has the shapes and every failure. `fetch(event.request)` is fine: a service worker hands on a request the page made, and gives it the answer as it is. `fetch.call()` and `fetch.bind()` aren't reported. `strictErrors: false` turns this rule off, with W110, W111 and W125; `"rules": { "W126": "off" }` turns off only this one.
+
+### W127
+
+**A lookup runs when nothing it looks for is on the page.** The element was removed before, or doesn't have its place yet, so the answer is known without running the code:
+
+```ts
+body(() => {
+  const intro = main(() => { h1("Welcome"); });
+  intro.remove();
+  const found = query("main"); // ❌ W127: <main> was removed two lines up
+});
+```
+
+Look for it while it is there, or leave the lookup out:
+
+```ts
+body(() => {
+  const intro = main(() => { h1("Welcome"); });
+  const found = query("main");
+  if (found.ok) found.value.classList.add("leaving");
+  setTimeout(() => { intro.remove(); }, 300);
+});
+```
+
+The check knows in which order code runs, through function calls and callbacks:
+
+| This runs first | and this after it |
+|---|---|
+| a line, with the functions it calls | the next line |
+| all the code that runs now | the microtasks, promises, timers, frames, handlers and `onMount` callbacks it starts |
+| a microtask | timers, frames and handlers |
+| microtasks, and frames | those started after them |
+| a timer | one started later with the same delay or a longer one |
+| what you `await` | the code after the `await` |
+| a step of a `then()` chain | the next step |
+
+Nothing else has an order: a frame and a timer, two requests, two handlers. A lookup is reported only when *every* element it could find is out of reach each time it runs. One that is removed in only one branch, put back later, made again by `Show`, or given to a library may be there, and that is what the `Result` is for.
+
+The other way around, an element gets its place on the page when its children are done. Until then, a lookup can't find it, or anything in it:
+
+```ts
+body(() => {
+  main((el) => {
+    h1("Welcome");
+    const early = query("h1"); // ❌ W127: <main> isn't on the page yet
+    const inside = query("h1", el); // ✅ looks in the element itself
+  });
+});
+```
+
+On a page `fia build` prerendered, such an early lookup finds the element the server wrote, so the same code gives two answers. Use the element you have, or look later: after the call, or in `onMount`.
+
+### W128
+
+**`remove()` runs before the element has its place.** Fia puts an element on the page when its children callback has ended. In that callback it is nowhere, so there is nothing to remove it from, and it is shown after all. `before()`, `after()` and `replaceWith()` do nothing there either:
+
+```ts
+main((el) => {
+  h1("Welcome");
+  el.remove(); // ❌ W128: <main> is shown all the same
+});
+```
+
+On a prerendered page it is the other way around: there the element is the server's, and it goes. Remove the element when it has its place. Code that runs later is fine:
+
+```ts
+const splash = section(() => { h2("Loading"); });
+splash.remove(); // ✅ it has its place now
+
+main((el, onMount) => {
+  h1("Welcome");
+  queueMicrotask(() => { el.remove(); }); // ✅ runs when <main> is on the page
+  onMount(() => { el.focus(); });
+});
+```
+
+To decide whether something is shown, use `if`, or [`Show`](guide/control-flow.md) when a signal decides.
+
+### W129
+
+**An element changes after it was removed.** Nothing puts it back, so nobody sees the change:
+
+```ts
+const notice = section(() => { h2("Saved"); });
+notice.remove();
+notice.append("Just now"); // ❌ W129: nobody sees what append() changes
+```
+
+Make the change before you remove the element, or put it back on the page. Then the order is right, and nothing is reported:
+
+```ts
+const notice = section(() => { h2("Saved"); });
+notice.remove();
+notice.append("Just now");
+document.body.append(notice); // ✅ shown, with the new text
+```
+
+It counts for text, attributes, classes, styles and a second `remove()`, in the [order code runs in](#w127). Only an element the source shows all of is reported: one that is returned, kept in a list, read (`outerHTML`, `cloneNode()`), clicked or given to a library may still matter.
 
 ## Performance
 

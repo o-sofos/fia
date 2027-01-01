@@ -1231,7 +1231,7 @@ ul({
 query("buton.save"); // ❌ there is no <buton>
 \`\`\`
 
-A selector with no tag, such as \`"#save"\`, gives an \`Element\`. Name the tag, \`"button#save"\`, to get a \`HTMLButtonElement\`: there is no cast to write, and none to get wrong. [\`fia-analyzer\`](#fia-check) then checks that something in your project creates such an element, and reports a lookup that can never find one ([W124](../errors.md#w124)).
+A selector with no tag, such as \`"#save"\`, gives an \`Element\`. Name the tag, \`"button#save"\`, to get a \`HTMLButtonElement\`: there is no cast to write, and none to get wrong. [\`fia-analyzer\`](#fia-check) then checks that something in your project creates such an element, and reports a lookup that can never find one ([W124](../errors.md#w124)). It also follows when elements come and go, through timers, frames, promises and \`await\`: a lookup after the last one was removed is reported too ([W127](../errors.md#w127)).
 
 ### What is written in a prop {#grammars}
 
@@ -1517,6 +1517,9 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W124](../errors.md#w124) | \`query()\`, \`queryAll()\` or \`closest()\` for an element, id or class nothing in the project creates |
 | [W125](../errors.md#w125) | \`querySelector()\`, \`getElementById()\` and the DOM's other lookups, whose \`null\` is easy to miss |
 | [W126](../errors.md#w126) | \`fetch()\`, which gives a 404 or a 500 as a normal answer |
+| [W127](../errors.md#w127) | \`query()\` or \`queryAll()\` at a time when nothing it looks for is on the page: it was removed before, or isn't there yet |
+| [W128](../errors.md#w128) | \`remove()\` on an element in its own children callback, before it has its place |
+| [W129](../errors.md#w129) | a change to an element that was removed and is never put back |
 | [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button, drawing, \`object\` or \`embed\` with no text alternative, or with a file name as one |
 | [W251](../errors.md#w251) | alt text that repeats the link, button or caption it is in |
 | [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as \`"Say what it does"\` |
@@ -3415,9 +3418,13 @@ installed version of Fia differs from the docs, its type declarations win.
 - Look elements up with \`query("button#save")\`, \`queryAll("li", list)\` and
   \`closest("li", e.target)\`, never \`querySelector\` or \`getElementById\` (\`W125\`).
   They give a \`Result\` typed by the selector's tag: check \`.ok\`. Look only for
-  what the app renders (\`W124\`), and test classes with \`classList.contains()\`,
-  not \`className.includes()\` (\`W123\`). Dynamic classes go in a string
-  or an array, not in an object's key: \`\`class: \`item item-\${i}\` \`\`.
+  what the app renders (\`W124\`), while it is on the page (\`W127\`), and test
+  classes with \`classList.contains()\`, not \`className.includes()\` (\`W123\`).
+  Dynamic classes go in a string or an array, not in an object's key:
+  \`\`class: \`item item-\${i}\` \`\`.
+- An element gets its place when its children callback has ended. Call
+  \`remove()\` on it after that: on what the call returns, or in \`onMount\`
+  (\`W128\`). Don't change an element you removed for good (\`W129\`).
 - Handlers go in props (\`onclick: save\`). \`button\`, \`summary\`, \`option\` and
   \`optgroup\` also take a click handler after the text: \`button("Save", save)\`
   or \`button("Save", props, save)\`.
@@ -3684,6 +3691,9 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W124](#w124) | \`fia-analyzer\` | When the source shows everything the project renders. A tag that doesn't exist (\`"buton"\`) and a broken selector are compiler errors. |
 | [W125](#w125) | \`fia-analyzer\` | On by default (\`strictErrors: false\` opts out). Disallows the DOM's own lookups in favor of \`query()\`, \`queryAll()\` and \`closest()\`. |
 | [W126](#w126) | \`fia-analyzer\` | On by default (\`strictErrors: false\` opts out). Disallows \`fetch()\` in favor of \`fetchJson()\` and \`fetchOk()\`, except to hand on a \`Request\` made elsewhere. |
+| [W127](#w127) | \`fia-analyzer\` | When the source shows everything the project renders, and the order of the code is one the browser promises. What a signal shows or hides isn't followed. |
+| [W128](#w128) | \`fia-analyzer\` | In the element's own children callback, also through the functions called there. Code that runs later, such as a microtask, a timer or \`onMount\`, is fine. |
+| [W129](#w129) | \`fia-analyzer\` | When the source shows all that is done with the element, and nothing puts it back, reads it or hands it on. |
 | [W201](#w201) | \`fia-analyzer\` | \`img\` without \`alt\` is a compiler error. |
 | [W202](#w202) | \`fia-analyzer\` | For alt text written in the source. The audit reports the rest. |
 | [W203](#w203) | \`fia-analyzer\` | \`button()\` with no arguments is a compiler error. |
@@ -4642,6 +4652,104 @@ else console.error(user.error.kind);
 | \`fetch(url, { method: "POST", body })\`, a file, text or a stream | \`fetchOk(url, { method: "POST", body })\` |
 
 [Requests](guide/type-safety.md#requests) has the shapes and every failure. \`fetch(event.request)\` is fine: a service worker hands on a request the page made, and gives it the answer as it is. \`fetch.call()\` and \`fetch.bind()\` aren't reported. \`strictErrors: false\` turns this rule off, with W110, W111 and W125; \`"rules": { "W126": "off" }\` turns off only this one.
+
+### W127
+
+**A lookup runs when nothing it looks for is on the page.** The element was removed before, or doesn't have its place yet, so the answer is known without running the code:
+
+\`\`\`ts
+body(() => {
+  const intro = main(() => { h1("Welcome"); });
+  intro.remove();
+  const found = query("main"); // ❌ W127: <main> was removed two lines up
+});
+\`\`\`
+
+Look for it while it is there, or leave the lookup out:
+
+\`\`\`ts
+body(() => {
+  const intro = main(() => { h1("Welcome"); });
+  const found = query("main");
+  if (found.ok) found.value.classList.add("leaving");
+  setTimeout(() => { intro.remove(); }, 300);
+});
+\`\`\`
+
+The check knows in which order code runs, through function calls and callbacks:
+
+| This runs first | and this after it |
+|---|---|
+| a line, with the functions it calls | the next line |
+| all the code that runs now | the microtasks, promises, timers, frames, handlers and \`onMount\` callbacks it starts |
+| a microtask | timers, frames and handlers |
+| microtasks, and frames | those started after them |
+| a timer | one started later with the same delay or a longer one |
+| what you \`await\` | the code after the \`await\` |
+| a step of a \`then()\` chain | the next step |
+
+Nothing else has an order: a frame and a timer, two requests, two handlers. A lookup is reported only when *every* element it could find is out of reach each time it runs. One that is removed in only one branch, put back later, made again by \`Show\`, or given to a library may be there, and that is what the \`Result\` is for.
+
+The other way around, an element gets its place on the page when its children are done. Until then, a lookup can't find it, or anything in it:
+
+\`\`\`ts
+body(() => {
+  main((el) => {
+    h1("Welcome");
+    const early = query("h1"); // ❌ W127: <main> isn't on the page yet
+    const inside = query("h1", el); // ✅ looks in the element itself
+  });
+});
+\`\`\`
+
+On a page \`fia build\` prerendered, such an early lookup finds the element the server wrote, so the same code gives two answers. Use the element you have, or look later: after the call, or in \`onMount\`.
+
+### W128
+
+**\`remove()\` runs before the element has its place.** Fia puts an element on the page when its children callback has ended. In that callback it is nowhere, so there is nothing to remove it from, and it is shown after all. \`before()\`, \`after()\` and \`replaceWith()\` do nothing there either:
+
+\`\`\`ts
+main((el) => {
+  h1("Welcome");
+  el.remove(); // ❌ W128: <main> is shown all the same
+});
+\`\`\`
+
+On a prerendered page it is the other way around: there the element is the server's, and it goes. Remove the element when it has its place. Code that runs later is fine:
+
+\`\`\`ts
+const splash = section(() => { h2("Loading"); });
+splash.remove(); // ✅ it has its place now
+
+main((el, onMount) => {
+  h1("Welcome");
+  queueMicrotask(() => { el.remove(); }); // ✅ runs when <main> is on the page
+  onMount(() => { el.focus(); });
+});
+\`\`\`
+
+To decide whether something is shown, use \`if\`, or [\`Show\`](guide/control-flow.md) when a signal decides.
+
+### W129
+
+**An element changes after it was removed.** Nothing puts it back, so nobody sees the change:
+
+\`\`\`ts
+const notice = section(() => { h2("Saved"); });
+notice.remove();
+notice.append("Just now"); // ❌ W129: nobody sees what append() changes
+\`\`\`
+
+Make the change before you remove the element, or put it back on the page. Then the order is right, and nothing is reported:
+
+\`\`\`ts
+const notice = section(() => { h2("Saved"); });
+notice.remove();
+notice.append("Just now");
+document.body.append(notice); // ✅ shown, with the new text
+\`\`\`
+
+It counts for text, attributes, classes, styles and a second \`remove()\`, in the [order code runs in](#w127). Only an element the source shows all of is reported: one that is returned, kept in a list, read (\`outerHTML\`, \`cloneNode()\`), clicked or given to a library may still matter.
 
 ## Performance
 
@@ -6537,7 +6645,7 @@ count.value = 1; // ❌ read-only
 The repository's \`evals/\` suite gives coding agents app tasks (a todo list, a validated form, an async search) with only these docs to go on, and scores the result against hidden tests written with \`fia/testing\`. A task agents keep failing points at a page or an API to improve. \`bun run eval --agent '<command>'\` runs it; \`evals/README.md\` explains the tasks and the scoring.
 
 \`bun run measure\` plants mistakes in the same apps and counts how many are caught before they run. [What is caught, measured](measured.md) shows the results for the newest release.
-`;var yn=[{title:"Getting started",pages:[{slug:"introduction",source:Qo},{slug:"installation",source:es}]},{title:"Tutorial",pages:[{slug:"tutorial/1-first-app",source:ts},{slug:"tutorial/2-signals",source:ns},{slug:"tutorial/3-stores",source:as},{slug:"tutorial/4-lists-and-conditions",source:os},{slug:"tutorial/5-components",source:ss},{slug:"tutorial/6-effects",source:rs}]},{title:"Guides",pages:[{slug:"guide/elements",source:is},{slug:"guide/reactivity",source:ls},{slug:"guide/stores",source:ds},{slug:"guide/control-flow",source:cs},{slug:"guide/components",source:hs},{slug:"guide/accessibility",source:us},{slug:"guide/performance",source:ps},{slug:"guide/type-safety",source:ms},{slug:"guide/dev-and-build",source:Es},{slug:"guide/server-rendering",source:As},{slug:"guide/testing",source:Ss},{slug:"guide/debugging",source:Ts},{slug:"guide/svg",source:fs}]},{title:"Migrating",pages:[{slug:"migrate/from-react",source:gs},{slug:"migrate/from-vue",source:ys},{slug:"migrate/from-solid",source:bs}]},{title:"Best practices",pages:[{slug:"best-practices",source:ws},{slug:"agents",source:vs},{slug:"examples",source:Ms}]},{title:"Reference",pages:[{slug:"api",source:null},{slug:"errors",source:ks},{slug:"measured",source:xs},{slug:"contributing",source:Cs}]}];function ha(e){let t=[];for(let n of e)if(n.type==="paragraph")t.push(xe(n.text));else if(n.type==="code")t.push(n.code);else if(n.type==="list")t.push(...n.items.map(ha));else if(n.type==="quote")t.push(ha(n.blocks));else if(n.type==="table")t.push([n.head,...n.rows].map((a)=>a.map(xe).join(" ")).join(" "));return t.join(" ").replace(/\s+/g," ").trim()}function Ws(e,t,n){let a=[],o={href:`#/${e}`,pageTitle:t,heading:t,text:"",kind:"page"},s=[],r=()=>{o.text=ha(s),a.push(o)};for(let i of n)if(i.type==="heading"&&(i.level===2||i.level===3))r(),o={href:`#/${e}#${i.id}`,pageTitle:t,heading:xe(i.text),text:"",kind:"section"},s=[];else if(i.type!=="heading"||i.level>3)s.push(i);return r(),a}var Ri=(e)=>e.toLowerCase().split(/[\s,;:()"'`]+/).filter(Boolean);function Ps(e,t,n=12){let a=Ri(t);if(!a.length)return[];let o=[];for(let s of e){let r=s.heading.toLowerCase(),i=r.split(/[^\w$]+/),h=s.pageTitle.toLowerCase(),g=s.text.toLowerCase(),f=0,y=!0;for(let b of a){let u=0;if(i.includes(b))u+=16;else if(i.some((w)=>w.startsWith(b)))u+=10;else if(r.includes(b))u+=6;if(h.includes(b))u+=3;let m=g.indexOf(b);if(m>=0){let w=0;for(let A=m;A>=0&&w<5;A=g.indexOf(b,A+b.length))w++;u+=1+w*.4}if(u===0){y=!1;break}f+=u}if(!y)continue;if(s.kind==="api"&&r===a.join(" "))f+=40;if(s.kind==="page")f+=2;o.push({doc:s,score:f,snippet:Li(s.text,a)})}return o.sort((s,r)=>r.score-s.score).slice(0,n)}function Li(e,t){let n=e.toLowerCase();for(let a of t){let o=n.indexOf(a);if(o<0)continue;let s=Math.max(0,o-50),r=Math.min(e.length,o+a.length+70);return[(s>0?"…":"")+e.slice(s,o),e.slice(o,o+a.length),e.slice(o+a.length,r)+(r<e.length?"…":"")]}return e?["","",e.slice(0,120)+(e.length>120?"…":"")]:null}function ua(e){let t=Do(e),n=t.find((o)=>o.type==="heading"&&o.level===1),a=[];for(let o of t)if(o.type==="heading"&&o.level>1)a.push({level:o.level,text:xe(o.text),id:o.id});return{blocks:t,title:n&&n.type==="heading"?xe(n.text):null,headings:a}}function Fs(e,t){let n=[];for(let a of e)for(let o of a.pages){let s=o.source??t[o.slug];if(s===void 0)return I(`[docs] no source for page "${o.slug}"`);let{blocks:r,title:i,headings:h}=ua(s);n.push({slug:o.slug,title:i??o.slug,section:a.title,file:o.source===null?null:`src/docs/content/${o.slug}.md`,source:s,blocks:r,headings:h,prev:null,next:null})}return n.forEach((a,o)=>{a.prev=n[o-1]??null,a.next=n[o+1]??null}),J(n)}var Te={version:"0.22.0",repo:"https://github.com/o-sofos/fia",sizes:[{name:"full",gzip:18811},{name:"signals-only",gzip:3222},{name:"elements-only",gzip:6877},{name:"hello-world",gzip:6864}],caught:{all:105,accessibility:74},benchmark:{date:"2026-12-27",chrome:"159",cpu:"AMD Ryzen 7 6800H with Radeon Graphics",samples:15,frameworks:[{name:"Vanilla JS",version:"",score:1},{name:"Fia",version:"0.17.0",score:1.1360905021061987},{name:"Solid",version:"2.0.6",score:1.1050247819671941},{name:"Solid",version:"1.9.21",score:1.1014724878292805},{name:"Svelte",version:"5.63.0",score:1.1632864475592364},{name:"Vue",version:"3.5.48",score:1.262534099757629},{name:"React",version:"19.3.1",score:1.4468201237813094},{name:"Angular",version:"22.3.4",score:1.4017963778247633}],tests:[{name:"Create 1,000 rows",ms:[50.5,60.2,54.3,54.5,55.4,60.4,63.8,78.2]},{name:"Replace 1,000 rows",ms:[54.2,65.5,61,60.6,63.9,69.2,72.6,79.2]},{name:"Update every 10th row",ms:[27.4,29.4,30.9,30.3,32,33.7,37.3,32.7]},{name:"Select a row",ms:[6,6.3,7,7.5,11.6,8.4,11.4,11.2]},{name:"Swap two rows",ms:[33,35.5,36.9,37.2,37.8,38.7,230,41.8]},{name:"Remove a row",ms:[26.3,27.6,28.2,27.4,28.8,34.6,30.5,31.7]},{name:"Create 10,000 rows",ms:[567.1,647.7,616.5,611.2,627.1,665.7,781.9,747.1]},{name:"Add 1,000 rows to 1,000",ms:[60.2,68.4,64.1,62.5,65.3,70.3,73.4,81.7]},{name:"Clear 1,000 rows",ms:[20.6,25,24.4,25.5,25.8,32.6,41.8,36.1]}]},demos:{count:`import { $, Mut, button, div, p } from "fia";
+`;var yn=[{title:"Getting started",pages:[{slug:"introduction",source:Qo},{slug:"installation",source:es}]},{title:"Tutorial",pages:[{slug:"tutorial/1-first-app",source:ts},{slug:"tutorial/2-signals",source:ns},{slug:"tutorial/3-stores",source:as},{slug:"tutorial/4-lists-and-conditions",source:os},{slug:"tutorial/5-components",source:ss},{slug:"tutorial/6-effects",source:rs}]},{title:"Guides",pages:[{slug:"guide/elements",source:is},{slug:"guide/reactivity",source:ls},{slug:"guide/stores",source:ds},{slug:"guide/control-flow",source:cs},{slug:"guide/components",source:hs},{slug:"guide/accessibility",source:us},{slug:"guide/performance",source:ps},{slug:"guide/type-safety",source:ms},{slug:"guide/dev-and-build",source:Es},{slug:"guide/server-rendering",source:As},{slug:"guide/testing",source:Ss},{slug:"guide/debugging",source:Ts},{slug:"guide/svg",source:fs}]},{title:"Migrating",pages:[{slug:"migrate/from-react",source:gs},{slug:"migrate/from-vue",source:ys},{slug:"migrate/from-solid",source:bs}]},{title:"Best practices",pages:[{slug:"best-practices",source:ws},{slug:"agents",source:vs},{slug:"examples",source:Ms}]},{title:"Reference",pages:[{slug:"api",source:null},{slug:"errors",source:ks},{slug:"measured",source:xs},{slug:"contributing",source:Cs}]}];function ha(e){let t=[];for(let n of e)if(n.type==="paragraph")t.push(xe(n.text));else if(n.type==="code")t.push(n.code);else if(n.type==="list")t.push(...n.items.map(ha));else if(n.type==="quote")t.push(ha(n.blocks));else if(n.type==="table")t.push([n.head,...n.rows].map((a)=>a.map(xe).join(" ")).join(" "));return t.join(" ").replace(/\s+/g," ").trim()}function Ws(e,t,n){let a=[],o={href:`#/${e}`,pageTitle:t,heading:t,text:"",kind:"page"},s=[],r=()=>{o.text=ha(s),a.push(o)};for(let i of n)if(i.type==="heading"&&(i.level===2||i.level===3))r(),o={href:`#/${e}#${i.id}`,pageTitle:t,heading:xe(i.text),text:"",kind:"section"},s=[];else if(i.type!=="heading"||i.level>3)s.push(i);return r(),a}var Ri=(e)=>e.toLowerCase().split(/[\s,;:()"'`]+/).filter(Boolean);function Ps(e,t,n=12){let a=Ri(t);if(!a.length)return[];let o=[];for(let s of e){let r=s.heading.toLowerCase(),i=r.split(/[^\w$]+/),h=s.pageTitle.toLowerCase(),g=s.text.toLowerCase(),f=0,y=!0;for(let b of a){let u=0;if(i.includes(b))u+=16;else if(i.some((w)=>w.startsWith(b)))u+=10;else if(r.includes(b))u+=6;if(h.includes(b))u+=3;let m=g.indexOf(b);if(m>=0){let w=0;for(let A=m;A>=0&&w<5;A=g.indexOf(b,A+b.length))w++;u+=1+w*.4}if(u===0){y=!1;break}f+=u}if(!y)continue;if(s.kind==="api"&&r===a.join(" "))f+=40;if(s.kind==="page")f+=2;o.push({doc:s,score:f,snippet:Li(s.text,a)})}return o.sort((s,r)=>r.score-s.score).slice(0,n)}function Li(e,t){let n=e.toLowerCase();for(let a of t){let o=n.indexOf(a);if(o<0)continue;let s=Math.max(0,o-50),r=Math.min(e.length,o+a.length+70);return[(s>0?"…":"")+e.slice(s,o),e.slice(o,o+a.length),e.slice(o+a.length,r)+(r<e.length?"…":"")]}return e?["","",e.slice(0,120)+(e.length>120?"…":"")]:null}function ua(e){let t=Do(e),n=t.find((o)=>o.type==="heading"&&o.level===1),a=[];for(let o of t)if(o.type==="heading"&&o.level>1)a.push({level:o.level,text:xe(o.text),id:o.id});return{blocks:t,title:n&&n.type==="heading"?xe(n.text):null,headings:a}}function Fs(e,t){let n=[];for(let a of e)for(let o of a.pages){let s=o.source??t[o.slug];if(s===void 0)return I(`[docs] no source for page "${o.slug}"`);let{blocks:r,title:i,headings:h}=ua(s);n.push({slug:o.slug,title:i??o.slug,section:a.title,file:o.source===null?null:`src/docs/content/${o.slug}.md`,source:s,blocks:r,headings:h,prev:null,next:null})}return n.forEach((a,o)=>{a.prev=n[o-1]??null,a.next=n[o+1]??null}),J(n)}var Te={version:"0.22.0",repo:"https://github.com/o-sofos/fia",sizes:[{name:"full",gzip:18811},{name:"signals-only",gzip:3222},{name:"elements-only",gzip:6877},{name:"hello-world",gzip:6864}],caught:{all:108,accessibility:74},benchmark:{date:"2026-12-27",chrome:"159",cpu:"AMD Ryzen 7 6800H with Radeon Graphics",samples:15,frameworks:[{name:"Vanilla JS",version:"",score:1},{name:"Fia",version:"0.17.0",score:1.1360905021061987},{name:"Solid",version:"2.0.6",score:1.1050247819671941},{name:"Solid",version:"1.9.21",score:1.1014724878292805},{name:"Svelte",version:"5.63.0",score:1.1632864475592364},{name:"Vue",version:"3.5.48",score:1.262534099757629},{name:"React",version:"19.3.1",score:1.4468201237813094},{name:"Angular",version:"22.3.4",score:1.4017963778247633}],tests:[{name:"Create 1,000 rows",ms:[50.5,60.2,54.3,54.5,55.4,60.4,63.8,78.2]},{name:"Replace 1,000 rows",ms:[54.2,65.5,61,60.6,63.9,69.2,72.6,79.2]},{name:"Update every 10th row",ms:[27.4,29.4,30.9,30.3,32,33.7,37.3,32.7]},{name:"Select a row",ms:[6,6.3,7,7.5,11.6,8.4,11.4,11.2]},{name:"Swap two rows",ms:[33,35.5,36.9,37.2,37.8,38.7,230,41.8]},{name:"Remove a row",ms:[26.3,27.6,28.2,27.4,28.8,34.6,30.5,31.7]},{name:"Create 10,000 rows",ms:[567.1,647.7,616.5,611.2,627.1,665.7,781.9,747.1]},{name:"Add 1,000 rows to 1,000",ms:[60.2,68.4,64.1,62.5,65.3,70.3,73.4,81.7]},{name:"Clear 1,000 rows",ms:[20.6,25,24.4,25.5,25.8,32.6,41.8,36.1]}]},demos:{count:`import { $, Mut, button, div, p } from "fia";
 
 /** The landing page's example: its body is the code shown next to it (ui/examples.ts) */
 export default function Count() {

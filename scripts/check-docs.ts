@@ -331,7 +331,7 @@ await time("samples", async () => {
   // with "❌ W104" must fail with that code, as @ts-expect-error must fail.
   // Samples are fragments of a component's body, so the rules about the top
   // level of a module (W101, and W103 there) don't apply to them.
-  const PROJECT_WIDE: ReadonlySet<string> = new Set(["W123", "W124"]);
+  const PROJECT_WIDE: ReadonlySet<string> = new Set(["W123", "W124", "W127"]);
   const tsApi = new API({ cwd: ROOT });
   try {
     // The samples live under node_modules/.cache, which check() skips by default
@@ -355,7 +355,7 @@ await time("samples", async () => {
     // These depend on everything a project renders and changes. A fragment looks up what is somewhere else, so only
     // a sample that shows such a mistake is held to them, as a project of its own.
     for (const [name, sample] of files) {
-      if (!readFileSync(join(dir, name), "utf8").match(/❌ W12[34]\b/)) continue;
+      if (!readFileSync(join(dir, name), "utf8").match(/❌ W12[347]\b/)) continue;
       const project = join(dir, `${name}.tsconfig.json`);
       writeFileSync(project, JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { incremental: false, tsBuildInfoFile: null }, include: ["./fia-globals.d.ts", `./${name}`], exclude: [] }));
       for (const problem of await check({ api: tsApi, SyntaxKind, project, include })) {

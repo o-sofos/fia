@@ -2403,7 +2403,7 @@ ul({
 query("buton.save"); // ❌ there is no <buton>
 ```
 
-A selector with no tag, such as `"#save"`, gives an `Element`. Name the tag, `"button#save"`, to get a `HTMLButtonElement`: there is no cast to write, and none to get wrong. [`fia-analyzer`](#fia-check) then checks that something in your project creates such an element, and reports a lookup that can never find one ([W124](../errors.md#w124)).
+A selector with no tag, such as `"#save"`, gives an `Element`. Name the tag, `"button#save"`, to get a `HTMLButtonElement`: there is no cast to write, and none to get wrong. [`fia-analyzer`](#fia-check) then checks that something in your project creates such an element, and reports a lookup that can never find one ([W124](../errors.md#w124)). It also follows when elements come and go, through timers, frames, promises and `await`: a lookup after the last one was removed is reported too ([W127](../errors.md#w127)).
 
 ### What is written in a prop {#grammars}
 
@@ -2677,6 +2677,9 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W124](../errors.md#w124) | `query()`, `queryAll()` or `closest()` for an element, id or class nothing in the project creates |
 | [W125](../errors.md#w125) | `querySelector()`, `getElementById()` and the DOM's other lookups, whose `null` is easy to miss |
 | [W126](../errors.md#w126) | `fetch()`, which gives a 404 or a 500 as a normal answer |
+| [W127](../errors.md#w127) | `query()` or `queryAll()` at a time when nothing it looks for is on the page: it was removed before, or isn't there yet |
+| [W128](../errors.md#w128) | `remove()` on an element in its own children callback, before it has its place |
+| [W129](../errors.md#w129) | a change to an element that was removed and is never put back |
 | [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button, drawing, `object` or `embed` with no text alternative, or with a file name as one |
 | [W251](../errors.md#w251) | alt text that repeats the link, button or caption it is in |
 | [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as `"Say what it does"` |
@@ -5033,9 +5036,13 @@ installed version of Fia differs from the docs, its type declarations win.
 - Look elements up with `query("button#save")`, `queryAll("li", list)` and
   `closest("li", e.target)`, never `querySelector` or `getElementById` (`W125`).
   They give a `Result` typed by the selector's tag: check `.ok`. Look only for
-  what the app renders (`W124`), and test classes with `classList.contains()`,
-  not `className.includes()` (`W123`). Dynamic classes go in a string
-  or an array, not in an object's key: ``class: `item item-${i}` ``.
+  what the app renders (`W124`), while it is on the page (`W127`), and test
+  classes with `classList.contains()`, not `className.includes()` (`W123`).
+  Dynamic classes go in a string or an array, not in an object's key:
+  ``class: `item item-${i}` ``.
+- An element gets its place when its children callback has ended. Call
+  `remove()` on it after that: on what the call returns, or in `onMount`
+  (`W128`). Don't change an element you removed for good (`W129`).
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
   `optgroup` also take a click handler after the text: `button("Save", save)`
   or `button("Save", props, save)`.
@@ -7021,7 +7028,7 @@ function fixSafely(source: string, problems: readonly CheckProblem[]): string {
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1140)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1146)
 
 
 ### `audit` {#audit}
@@ -7120,6 +7127,11 @@ Reported (each is also a `fia/dev` runtime warning; see the errors page):
   easy to miss: `query()` gives a `Result` (off with `strictErrors: false`).
 - **W126**: `fetch()`, which gives a 500 as a normal answer: `fetchJson()`
   and `fetchOk()` give a `Result` (off with `strictErrors: false`).
+- **W127**: `query("main")` when every `<main>` was removed before it runs, or
+  isn't on the page yet, through calls, `await`, promises, frames and timers.
+- **W128**: `remove()` on an element in its own children callback: it gets its
+  place only once that has ended.
+- **W129**: a change to an element that was removed and never comes back.
 - **W223**: interactive control nested inside `<a>` or `<button>`, directly
   or through helper functions (including across imported files).
 - **W210** and **W235**: headings that skip a level or come before the
@@ -7233,7 +7245,7 @@ await api.close();
 console.log(`${proven.length} problems the source proves`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L576)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L582)
 
 
 ### `CheckCache` {#CheckCache}
@@ -7363,7 +7375,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L837)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L843)
 
 
 ### `checkProject` {#checkProject}
@@ -7411,7 +7423,7 @@ await api.close();
 for (const { selector, why } of report.lookups) console.log(`not checked: ${selector} (${why})`);
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L619)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L625)
 
 
 ### `classNamesAt` {#classNamesAt}
@@ -7461,7 +7473,7 @@ async function complete(at: Pick<CheckFileOptions, "project" | "SyntaxKind" | "f
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L978)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L984)
 
 
 ### `closest` {#closest}
@@ -7621,7 +7633,7 @@ await snapshot.dispose();
 await api.close();
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L905)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L911)
 
 
 ### `fetchJson` {#fetchJson}
@@ -7780,7 +7792,7 @@ console.error(formatProblem(problem, "/project"));
 //   fix: Pass the signal itself: count
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1039)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1045)
 
 
 ### `formatSummary` {#formatSummary}
@@ -7820,7 +7832,7 @@ const report = { problems: [], files: ["/project/src/App.ts"], unfollowed: [], l
 console.log(formatSummary(report, "/project")); // fia-analyzer: no problems in 1 file
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1080)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L1086)
 
 
 ### `isErr` {#isErr}
@@ -8146,7 +8158,7 @@ async function writeComponents(fs: CheckerFiles, root: string, version: string):
 }
 ```
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L730)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L736)
 
 
 ### `tryAsync` {#tryAsync}
@@ -9358,7 +9370,7 @@ interface CheckClassName {
 
 A class to suggest in a `classList` call; see {@link classNamesAt}.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L916)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L922)
 
 
 ### `CheckClassNames` {#CheckClassNames}
@@ -9380,14 +9392,14 @@ interface CheckClassNames {
 
 What {@link classNamesAt} suggests, and the text it replaces: what is between the quotes.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L924)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L930)
 
 
 ### `CheckCode` {#CheckCode}
 
 ```ts
 type CheckCode =
-  | "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W123" | "W124" | "W125" | "W126"
+  | "W101" | "W102" | "W103" | "W104" | "W106" | "W109" | "W110" | "W111" | "W112" | "W113" | "W114" | "W115" | "W116" | "W117" | "W118" | "W119" | "W120" | "W121" | "W122" | "W123" | "W124" | "W125" | "W126" | "W127" | "W128" | "W129"
   | "W201" | "W202" | "W203" | "W204" | "W205" | "W206" | "W207" | "W208" | "W209"
   | "W210" | "W211" | "W213" | "W214" | "W215" | "W216" | "W217" | "W218" | "W219"
   | "W220" | "W221" | "W222" | "W223" | "W224" | "W225" | "W226" | "W227" | "W228" | "W229"
@@ -9501,7 +9513,7 @@ interface CheckFileOptions {
 
 What {@link checkFile} needs: a project that is already open, its `SyntaxKind` enum, and the file to check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L757)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L763)
 
 
 ### `CheckFix` {#CheckFix}
@@ -9544,7 +9556,7 @@ interface CheckHover {
 
 What {@link explain} says about a piece of code.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L851)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L857)
 
 
 ### `CheckLookup` {#CheckLookup}
@@ -9573,7 +9585,7 @@ interface CheckLookup {
 
 A `query()`, `queryAll()` or `closest()` that {@link checkProject} couldn't check.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L358)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L359)
 
 
 ### `CheckOptions` {#CheckOptions}
@@ -9623,7 +9635,7 @@ interface CheckOptions {
 
 What {@link check} needs: the TypeScript API, its `SyntaxKind` enum, and the project to read.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L231)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L232)
 
 
 ### `CheckPackage` {#CheckPackage}
@@ -9682,7 +9694,7 @@ interface CheckProblem {
 
 One mistake found by {@link check}.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L295)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L296)
 
 
 ### `CheckRelated` {#CheckRelated}
@@ -9706,7 +9718,7 @@ interface CheckRelated {
 
 Code a {@link CheckProblem} is about, besides the place it is reported at.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L328)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L329)
 
 
 ### `CheckReport` {#CheckReport}
@@ -9728,7 +9740,7 @@ interface CheckReport {
 
 What {@link checkProject} found, and how much of the project it saw.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L344)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L345)
 
 
 ### `CheckUnfollowed` {#CheckUnfollowed}
@@ -9754,7 +9766,7 @@ interface CheckUnfollowed {
 
 A call {@link checkProject} couldn't follow to what it renders.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L379)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L380)
 
 
 ### `Child` {#Child}
@@ -9839,7 +9851,7 @@ interface ComponentSummary {
 
 What {@link summarizeComponents} made.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L678)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L684)
 
 
 ### `Context` {#Context}
@@ -11374,7 +11386,7 @@ interface SummarizeOptions extends Pick<CheckOptions, "api" | "SyntaxKind" | "pr
 
 What {@link summarizeComponents} needs: the compiler, the package's project, and what the package exports.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L668)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L674)
 
 
 ### `SVGAnimationEventHandlers` {#SVGAnimationEventHandlers}
@@ -11671,7 +11683,7 @@ type TsApi = TsApi70 | TsApi71;
 
 An instance of `API` from TypeScript 7.0 (`typescript/unstable/async`) or 7.1 (`typescript/async`).
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L199)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L200)
 
 
 ### `TsApi70` {#TsApi70}
@@ -11685,7 +11697,7 @@ interface TsApi70 {
 
 An instance of `API` from TypeScript 7.0's `typescript/unstable/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L187)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L188)
 
 
 ### `TsApi71` {#TsApi71}
@@ -11699,7 +11711,7 @@ interface TsApi71 {
 
 An instance of `API` from TypeScript 7.1's `typescript/async`.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L193)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L194)
 
 
 ### `TsChecker` {#TsChecker}
@@ -11727,7 +11739,7 @@ interface TsChecker {
 
 The type checker of a TypeScript project.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L146)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L147)
 
 
 ### `TsIntersectionType` {#TsIntersectionType}
@@ -11741,7 +11753,7 @@ interface TsIntersectionType extends TsType {
 
 An intersection type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L140)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L141)
 
 
 ### `TsNode` {#TsNode}
@@ -11765,7 +11777,7 @@ interface TsNode {
 
 A syntax node from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L66)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L67)
 
 
 ### `TsProject` {#TsProject}
@@ -11786,7 +11798,7 @@ interface TsProject {
 
 A TypeScript project opened from a tsconfig.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L166)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L167)
 
 
 ### `TsSnapshot` {#TsSnapshot}
@@ -11802,7 +11814,7 @@ interface TsSnapshot {
 
 A snapshot of the projects a TypeScript API has open.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L179)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L180)
 
 
 ### `TsSourceFile` {#TsSourceFile}
@@ -11822,7 +11834,7 @@ interface TsSourceFile extends TsNode {
 
 A parsed source file from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L82)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L83)
 
 
 ### `TsSymbol` {#TsSymbol}
@@ -11840,7 +11852,7 @@ interface TsSymbol {
 
 A symbol from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L94)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L95)
 
 
 ### `TsSyntaxKind` {#TsSyntaxKind}
@@ -11877,7 +11889,7 @@ type TsSyntaxKind = Readonly<
 
 The members of TypeScript's `SyntaxKind` enum that check() reads.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L202)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L203)
 
 
 ### `TsType` {#TsType}
@@ -11915,7 +11927,7 @@ interface TsType {
 
 A type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L104)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L105)
 
 
 ### `TsUnionType` {#TsUnionType}
@@ -11929,7 +11941,7 @@ interface TsUnionType extends TsType {
 
 A union type from the TypeScript compiler API.
 
-Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L134)
+Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/analyzer/analyzer.ts#L135)
 
 
 ### `TypedEvent` {#TypedEvent}
@@ -12129,6 +12141,9 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W124](#w124) | `fia-analyzer` | When the source shows everything the project renders. A tag that doesn't exist (`"buton"`) and a broken selector are compiler errors. |
 | [W125](#w125) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`. |
 | [W126](#w126) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows `fetch()` in favor of `fetchJson()` and `fetchOk()`, except to hand on a `Request` made elsewhere. |
+| [W127](#w127) | `fia-analyzer` | When the source shows everything the project renders, and the order of the code is one the browser promises. What a signal shows or hides isn't followed. |
+| [W128](#w128) | `fia-analyzer` | In the element's own children callback, also through the functions called there. Code that runs later, such as a microtask, a timer or `onMount`, is fine. |
+| [W129](#w129) | `fia-analyzer` | When the source shows all that is done with the element, and nothing puts it back, reads it or hands it on. |
 | [W201](#w201) | `fia-analyzer` | `img` without `alt` is a compiler error. |
 | [W202](#w202) | `fia-analyzer` | For alt text written in the source. The audit reports the rest. |
 | [W203](#w203) | `fia-analyzer` | `button()` with no arguments is a compiler error. |
@@ -13062,6 +13077,104 @@ else console.error(user.error.kind);
 | `fetch(url, { method: "POST", body })`, a file, text or a stream | `fetchOk(url, { method: "POST", body })` |
 
 [Requests](guide/type-safety.md#requests) has the shapes and every failure. `fetch(event.request)` is fine: a service worker hands on a request the page made, and gives it the answer as it is. `fetch.call()` and `fetch.bind()` aren't reported. `strictErrors: false` turns this rule off, with W110, W111 and W125; `"rules": { "W126": "off" }` turns off only this one.
+
+### W127
+
+**A lookup runs when nothing it looks for is on the page.** The element was removed before, or doesn't have its place yet, so the answer is known without running the code:
+
+```ts
+body(() => {
+  const intro = main(() => { h1("Welcome"); });
+  intro.remove();
+  const found = query("main"); // ❌ W127: <main> was removed two lines up
+});
+```
+
+Look for it while it is there, or leave the lookup out:
+
+```ts
+body(() => {
+  const intro = main(() => { h1("Welcome"); });
+  const found = query("main");
+  if (found.ok) found.value.classList.add("leaving");
+  setTimeout(() => { intro.remove(); }, 300);
+});
+```
+
+The check knows in which order code runs, through function calls and callbacks:
+
+| This runs first | and this after it |
+|---|---|
+| a line, with the functions it calls | the next line |
+| all the code that runs now | the microtasks, promises, timers, frames, handlers and `onMount` callbacks it starts |
+| a microtask | timers, frames and handlers |
+| microtasks, and frames | those started after them |
+| a timer | one started later with the same delay or a longer one |
+| what you `await` | the code after the `await` |
+| a step of a `then()` chain | the next step |
+
+Nothing else has an order: a frame and a timer, two requests, two handlers. A lookup is reported only when *every* element it could find is out of reach each time it runs. One that is removed in only one branch, put back later, made again by `Show`, or given to a library may be there, and that is what the `Result` is for.
+
+The other way around, an element gets its place on the page when its children are done. Until then, a lookup can't find it, or anything in it:
+
+```ts
+body(() => {
+  main((el) => {
+    h1("Welcome");
+    const early = query("h1"); // ❌ W127: <main> isn't on the page yet
+    const inside = query("h1", el); // ✅ looks in the element itself
+  });
+});
+```
+
+On a page `fia build` prerendered, such an early lookup finds the element the server wrote, so the same code gives two answers. Use the element you have, or look later: after the call, or in `onMount`.
+
+### W128
+
+**`remove()` runs before the element has its place.** Fia puts an element on the page when its children callback has ended. In that callback it is nowhere, so there is nothing to remove it from, and it is shown after all. `before()`, `after()` and `replaceWith()` do nothing there either:
+
+```ts
+main((el) => {
+  h1("Welcome");
+  el.remove(); // ❌ W128: <main> is shown all the same
+});
+```
+
+On a prerendered page it is the other way around: there the element is the server's, and it goes. Remove the element when it has its place. Code that runs later is fine:
+
+```ts
+const splash = section(() => { h2("Loading"); });
+splash.remove(); // ✅ it has its place now
+
+main((el, onMount) => {
+  h1("Welcome");
+  queueMicrotask(() => { el.remove(); }); // ✅ runs when <main> is on the page
+  onMount(() => { el.focus(); });
+});
+```
+
+To decide whether something is shown, use `if`, or [`Show`](guide/control-flow.md) when a signal decides.
+
+### W129
+
+**An element changes after it was removed.** Nothing puts it back, so nobody sees the change:
+
+```ts
+const notice = section(() => { h2("Saved"); });
+notice.remove();
+notice.append("Just now"); // ❌ W129: nobody sees what append() changes
+```
+
+Make the change before you remove the element, or put it back on the page. Then the order is right, and nothing is reported:
+
+```ts
+const notice = section(() => { h2("Saved"); });
+notice.remove();
+notice.append("Just now");
+document.body.append(notice); // ✅ shown, with the new text
+```
+
+It counts for text, attributes, classes, styles and a second `remove()`, in the [order code runs in](#w127). Only an element the source shows all of is reported: one that is returned, kept in a list, read (`outerHTML`, `cloneNode()`), clicked or given to a library may still matter.
 
 ## Performance
 

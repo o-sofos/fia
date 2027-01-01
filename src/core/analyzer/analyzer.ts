@@ -49,6 +49,7 @@ import { TreeRules, type PlacedFinding } from "./tree-rules";
 import { Lookups } from "./query-rules";
 import { suggestClasses } from "./class-names-at";
 import { classTests } from "./class-rules";
+import { lifeProblems } from "./presence";
 
 export { CheckCache } from "./cache";
 export type { CheckCode } from "./codes";
@@ -462,6 +463,11 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *   easy to miss: `query()` gives a `Result` (off with `strictErrors: false`).
  * - **W126**: `fetch()`, which gives a 500 as a normal answer: `fetchJson()`
  *   and `fetchOk()` give a `Result` (off with `strictErrors: false`).
+ * - **W127**: `query("main")` when every `<main>` was removed before it runs, or
+ *   isn't on the page yet, through calls, `await`, promises, frames and timers.
+ * - **W128**: `remove()` on an element in its own children callback: it gets its
+ *   place only once that has ended.
+ * - **W129**: a change to an element that was removed and never comes back.
  * - **W223**: interactive control nested inside `<a>` or `<button>`, directly
  *   or through helper functions (including across imported files).
  * - **W210** and **W235**: headings that skip a level or come before the
@@ -1569,7 +1575,7 @@ async function checkSource(
   const missing = lookups.check(tree).findings;
   // A closest() that finds nothing anywhere finds nothing from here either
   const said = new Set(missing.map((m) => m.node.parent));
-  for (const { code, node, message, fixes, related } of [...rules.check(tree).filter((f) => f.code !== "W118" || !said.has(f.node)), ...missing, ...classTests(tree, interpreter, rules, lookups)]) report(code, node, message, fixes, related);
+  for (const { code, node, message, fixes, related } of [...rules.check(tree).filter((f) => f.code !== "W118" || !said.has(f.node)), ...missing, ...classTests(tree, interpreter, rules, lookups), ...lifeProblems(tree, interpreter)]) report(code, node, message, fixes, related);
   if (fia.size === 0) return allowed();
 
   // 3. Which accesses are on a writable signal (one batched request)
