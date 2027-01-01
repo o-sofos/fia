@@ -746,7 +746,7 @@ Without settings, every rule is an error, and [questions](#review) aren't asked.
 | `accessibility` | `"strict"` | `"proven"` reports only the accessibility mistakes the source proves |
 | `review` | `false` | `true` also [asks about](#review) what only a person can judge. The questions are printed and never fail the check |
 | `strictErrors` | `true` | `false` allows `throw`, `try`/`catch`, `fetch()` and the DOM's own lookups |
-| `pages` | `[]` | The HTML files your app is mounted into, so that `query()` may find their elements ([W124](../errors.md#w124)) |
+| `pages` | `[]` | The HTML files your app is mounted into, so that lookups are compared with their elements too ([W124](../errors.md#w124), [W127](../errors.md#w127)) |
 | `components` | the manifest's `exports` | For a package: the TypeScript file of each entry point, for [`--components`](#fia-check-packages) |
 | `rules` | `{}` | `"error"`, `"warning"` or `"off"` for single codes. A warning is printed and doesn't fail the check |
 
