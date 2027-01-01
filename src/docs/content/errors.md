@@ -1050,6 +1050,8 @@ The check knows in which order code runs, through function calls and callbacks:
 
 Nothing else has an order: a frame and a timer, two requests, two handlers. A lookup is reported only when *every* element it could find is out of reach each time it runs. One that is removed in only one branch, put back later, made again by `Show`, or given to a library may be there, and that is what the `Result` is for.
 
+In an app that calls `mount()`, name its HTML file in [`pages`](guide/type-safety.md#fia-check-config). Without it, nothing is reported here, since the element may be in that file.
+
 The other way around, an element gets its place on the page when its children are done. Until then, a lookup can't find it, or anything in it:
 
 ```ts
