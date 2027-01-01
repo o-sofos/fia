@@ -5,8 +5,8 @@
  * - A string, an array and an object are where the element starts: it is
  *   written once, and `classList` and `className` work as in the DOM. Which
  *   classes it has later depends on what ran, which no type can know:
- *   `fia-analyzer` follows it, reports asking for one that nothing in the
- *   project gives it (W123), and tells the editor which to suggest.
+ *   `fia-analyzer` follows it, reports asking for one that it can't have there
+ *   or always has (W123), and tells the editor which to suggest.
  * - What a signal decides is the signal's: the next change would overwrite
  *   what `classList.add()` did, so that is an error, and only the names the
  *   signal can give can be asked for.

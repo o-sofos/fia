@@ -75,20 +75,24 @@ function classStepsOf(tree: TreeFile, rules: TreeRules, interpreter: Interpreter
   return steps;
 }
 
-/** What {@link neverHas} says about the classes an element has where it is asked for one it hasn't. */
-export interface NeverHas { readonly has: readonly string[] }
+/** What a `contains()` always finds, and every class the element may have there. */
+export interface ClassAnswer { readonly there: boolean; readonly has: readonly string[] }
 
 /**
- * Whether an element never has a class when `call` asks for it, with
- * `contains()`: it doesn't then, and nothing in the project may have given it
- * the class before. Undefined when it may, or when the source doesn't say.
+ * What `call` always finds when it asks for a class with `contains()`:
+ *
+ * - never there: the element doesn't have it then, and nothing in the project
+ *   may have given it the class before;
+ * - always there: it has it then, and nothing may have taken it away.
+ *
+ * Undefined when that differs, or when the source doesn't say.
  *
  * While a component renders, nothing else runs: only what this run did before
  * counts. A handler, a timer or an effect may come after any code of the
- * project, so there every place that gives a class of this name has to be
- * known to give it to other elements.
+ * project, so there every place that gives (or takes) a class of this name has
+ * to be known to do that to other elements.
  */
-export function neverHas(call: CallNode, name: string, file: TreeFile, rules: TreeRules, interpreter: Interpreter, lookups: Lookups): NeverHas | undefined {
+export function answerOf(call: CallNode, name: string, file: TreeFile, rules: TreeRules, interpreter: Interpreter, lookups: Lookups): ClassAnswer | undefined {
   const steps = classStepsOf(file, rules, interpreter);
   const own = steps.filter((s) => s.call === call && !s.current);
   if (own.length === 0) return undefined;
@@ -98,26 +102,34 @@ export function neverHas(call: CallNode, name: string, file: TreeFile, rules: Tr
     if (s.method === "remove" || s.method === "contains") return false;
     return (s.method === "replace" ? s.names.slice(1) : s.names).some((n) => n === undefined || fits(n));
   };
+  const mayTake = (s: ClassStep): boolean => {
+    if (s.method === "set") return classTexts(s.to)?.some((text) => !classWords(text).includes(name)) ?? true;
+    if (s.method === "add" || s.method === "contains" || (s.method === "toggle" && s.force === true)) return false;
+    return (s.method === "replace" ? s.names.slice(0, 1) : s.names).some((n) => n === undefined || n === name);
+  };
   const enclosing = (n: TsNode): TsNode | undefined => { for (let p = n.parent; p !== undefined; p = p.parent) if (interpreter.isFunction(p)) return p; return undefined; };
   const here = enclosing(call);
   const isSettled = (s: ClassStep): boolean => s.settled && !isStirred(s, steps);
   const ran = own.every(isSettled) ? rules.trees(file).filter((r) => here === undefined || r.runs.has(here)).map((r) => r.runs) : [];
   const has = new Set<string>();
+  const found = new Set(own.map((s) => (s.el === undefined ? undefined : statesAt(s, steps, interpreter).get(name) ?? "no")));
+  const there = found.has("yes");
+  if (found.size > 1 || found.has(undefined) || found.has("maybe")) return undefined;
+  const mayChange = there ? mayTake : mayGive;
   for (const s of own) {
     const { el } = s;
     if (el === undefined || el.open || (isSettled(s) ? s.escaped : el.escaped) || bySignal(el.attrs.get("class")?.value)) return undefined;
+    if (there) continue;
     const texts = [...(s.late ? [] : [classTexts(s.before)]), ...(isSettled(s) ? [] : [classTexts(interpreter.classAfterRendering(el))])];
     if (texts.some((t) => t === undefined || t.some((text) => text.includes(ANY_TEXT) || fits(text)))) return undefined;
     // (an unknown name some other code adds may be this one)
     if (!isSettled(s) && steps.some((o) => isOn(o, el) && o.call !== call && (o.method === "set" ? classTexts(o.to) === undefined : o.method !== "remove" && o.names.includes(undefined)))) return undefined;
-    const states = statesAt(s, steps, interpreter);
-    if ((states.get(name) ?? "no") !== "no") return undefined;
-    for (const [other, there] of states) if (there !== "no") has.add(other);
+    for (const [other, is] of statesAt(s, steps, interpreter)) if (is !== "no") has.add(other);
   }
 
-  // The code that gives a class like it: is it known to give it to these elements, which was counted, or to others?
+  // The code that gives a class like it, or takes it away: is it known to do that to these elements, which was counted, or to others?
   const settled = own.every(isSettled);
-  for (const site of lookups.givesClass(name)) {
+  for (const site of there ? lookups.takesClass(name) : lookups.givesClass(name)) {
     const fn = enclosing(site.node);
     if (settled && fn !== undefined && !ran.some((runs) => runs.has(fn))) continue;
     if (settled && own.every((s) => isAfter(site, fn, s, file))) continue;
@@ -126,12 +138,12 @@ export function neverHas(call: CallNode, name: string, file: TreeFile, rules: Tr
     const seen = settled ? all.filter((s) => own.some((o) => o.run === s.run && steps.indexOf(s) < steps.indexOf(o))) : all;
     // It runs, and not before
     if (seen.length === 0 && all.length > 0) continue;
-    const elsewhere = (s: ClassStep): boolean => s.el !== undefined || !mayGive(s) || (s.selector !== undefined && own.every((o) => !mayFind(s.selector!, o.el!)));
+    const elsewhere = (s: ClassStep): boolean => s.el !== undefined || !mayChange(s) || (s.selector !== undefined && own.every((o) => !mayFind(s.selector!, o.el!)));
     if (seen.length === 0 || !seen.every(elsewhere)) return undefined;
     // The same element, as another component that uses this one has it
-    if (!settled && seen.some((s) => s.el !== undefined && mayGive(s) && own.some((o) => o.el !== s.el && o.el!.call === s.el!.call))) return undefined;
+    if (!settled && seen.some((s) => s.el !== undefined && mayChange(s) && own.some((o) => o.el !== s.el && o.el!.call === s.el!.call))) return undefined;
   }
-  return { has: [...has].sort() };
+  return { there, has: [...has].sort() };
 }
 
 /** Whether code runs after a step each time: it is written after it, in a function (or a module) that also makes the element, a new one each time. */
@@ -200,7 +212,17 @@ function statesAt(own: ClassStep, steps: readonly ClassStep[], interpreter: Inte
     for (const name of [...all, ...has.flat()]) states.set(name, has.every((h) => h.includes(name)) ? "yes" : has.some((h) => h.includes(name)) ? "maybe" : "no");
   }
   const stirred = isStirred(own, steps);
+  /** Go through what this run did to it before. */
+  const follow = (): void => {
+    const here = functionOf(own.call, K);
+    for (const s of earlier) if (isOn(s, el) && s.call !== own.call && s.run === own.run) {
+      const sure = s.el === el && functionOf(s.call, K) === here && holds(s.call, own.call, K);
+      for (const [name, has] of changedBy(s, states)) if (sure) states.set(name, has); else if (has !== states.get(name)) may(name);
+    }
+  };
   if (own.settled && !stirred) {
+    // The classes it began with come from data: what was done to it since still holds
+    if (texts === undefined) follow();
     // (what it did to an element it looked for may be to this one)
     for (const s of earlier) if (s.run === own.run && s.el === undefined && isOn(s, el)) for (const [name, has] of changedBy(s, states)) if (has !== states.get(name)) may(name);
     return states;
@@ -212,13 +234,7 @@ function statesAt(own: ClassStep, steps: readonly ClassStep[], interpreter: Inte
     for (const s of on) if (stirred || s.late || !s.settled || !own.late) for (const [name, has] of changedBy(s, states)) if (has !== states.get(name)) may(name);
     seen = [...states.values()].filter((has) => has === "maybe").length;
   }
-  if (!own.late || stirred) return states;
-  // What this run did before
-  const here = functionOf(own.call, K);
-  for (const s of earlier) if (isOn(s, el) && s.call !== own.call && s.run === own.run) {
-    const sure = s.el === el && functionOf(s.call, K) === here && holds(s.call, own.call, K);
-    for (const [name, has] of changedBy(s, states)) if (sure) states.set(name, has); else if (has !== states.get(name)) may(name);
-  }
+  if (own.late && !stirred) follow();
   return states;
 }
 
@@ -240,6 +256,8 @@ function isStirred(own: ClassStep, steps: readonly ClassStep[]): boolean {
 function changedBy(s: ClassStep, states: ReadonlyMap<string, HasClass>): [string, HasClass][] {
   const names = s.names.filter((n): n is string => n !== undefined && n !== "");
   const [one, other] = names;
+  // One whose name isn't known may be any it has
+  if (s.names.includes(undefined) && (s.method === "remove" || s.method === "toggle" || s.method === "replace")) return [...states].flatMap(([n, has]): [string, HasClass][] => (has === "yes" || names.includes(n) ? [[n, "maybe"]] : []));
   const was = (name: string): HasClass => states.get(name) ?? "no";
   switch (s.method) {
     case "set": {

@@ -74,7 +74,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   W120: { by: "check", note: "When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit." },
   W121: { by: "check", note: "In a function that renders elements, when it never removes the listener." },
   W122: { by: "check", note: "A comment that allows a rule must give a reason, and must have something to allow." },
-  W123: { by: "check", note: "When the source shows that the element can't have the class where it is asked for one. For classes a signal decides, `classList.contains()` with one it never gives is a compiler error." },
+  W123: { by: "check", note: "When the source shows that the element can't have the class where it is asked for one, or always has it. For classes a signal decides, `classList.contains()` with one it never gives is a compiler error." },
   W124: { by: "check", note: "When the source shows everything the project renders. A tag that doesn't exist (`\"buton\"`) and a broken selector are compiler errors." },
   W125: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`." },
   W126: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `fetch()` in favor of `fetchJson()` and `fetchOk()`, except to hand on a `Request` made elsewhere." },

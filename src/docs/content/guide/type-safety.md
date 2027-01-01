@@ -144,7 +144,10 @@ for (let i = 0; i < 3; i++) {
 main({ class: "card old" }, (el) => {
   el.classList.add("new");
   el.classList.remove("old");
-  if (el.classList.contains("new")) el.title = "New"; // suggested: "card" and "new"
+  button("Seen", () => { el.classList.remove("new"); });
+  button("Rename", () => {
+    if (el.classList.contains("new")) el.title = "New"; // suggested: "card" and "new"
+  });
 });
 ```
 
@@ -173,12 +176,13 @@ div({ class: { card: true, open } }, (el) => {
 });
 ```
 
-Asking for a class the element can't have by then is a mistake the types can't see. [`fia-analyzer`](#fia-check) follows the element and reports it ([W123](../errors.md#w123)):
+Asking for a class the element can't have by then, or always has, is a mistake the types can't see. [`fia-analyzer`](#fia-check) follows the element and reports it ([W123](../errors.md#w123)):
 
 ```ts
 main({ class: "card old" }, (el) => {
   el.classList.remove("old");
   if (el.classList.contains("old")) return; // ❌ W123: always false, it was just removed
+  if (el.classList.contains("card")) el.title = "Card"; // ❌ W123: always true, nothing takes it away
 });
 ```
 
@@ -491,7 +495,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W120](../errors.md#w120) | a button in a form that runs its click handler and submits too |
 | [W121](../errors.md#w121) | a `document` or `window` listener a component never removes |
 | [W122](../errors.md#w122) | an `@fia-allow` comment with no reason, or with nothing to allow |
-| [W123](../errors.md#w123) | `className.includes("main")`, which finds text and not a class |
+| [W123](../errors.md#w123) | `className.includes("main")`, which finds text and not a class, and `classList.contains()` whose answer is always the same |
 | [W124](../errors.md#w124) | `query()`, `queryAll()` or `closest()` for an element, id or class nothing in the project creates |
 | [W125](../errors.md#w125) | `querySelector()`, `getElementById()` and the DOM's other lookups, whose `null` is easy to miss |
 | [W126](../errors.md#w126) | `fetch()`, which gives a 404 or a 500 as a normal answer |

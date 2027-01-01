@@ -79,13 +79,15 @@ function formsOf(v: Value): readonly string[] {
 /** The attribute of a `dataset` property: `rowId` → `data-row-id`. */
 const dataName = (prop: string): string => `data-${prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 
-/** Code that gives an element classes. */
+/** Code that gives an element classes, or takes them away. */
 export interface ClassSite {
   readonly file: TreeFile;
   /** The call, or what is assigned: what a {@link ClassStep} is at. */
   readonly node: TsNode;
   /** The classes, as forms; {@link ANY_TEXT} for those the source doesn't fix. */
   readonly forms: readonly string[];
+  /** For code that writes the whole `class`, and so takes all others away: what it writes, one for each way it may turn out. */
+  readonly keeps?: readonly string[];
 }
 
 /** What the code of one file does to elements besides rendering them. */
@@ -95,6 +97,8 @@ interface Changes {
   readonly classes: readonly string[];
   /** Where it gives an element classes, and which. Taking one away gives none. */
   readonly gives: readonly ClassSite[];
+  /** Where it takes classes away, or may. */
+  readonly takes: readonly ClassSite[];
   readonly ids: readonly string[];
   readonly attributes: readonly string[];
   readonly made: readonly string[];
@@ -107,6 +111,8 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
   const classes: string[] = [];
   const gives: ClassSite[] = [];
   const give = (node: TsNode, ...forms: readonly string[]): void => { classes.push(...forms); gives.push({ file, node, forms }); };
+  const takes: ClassSite[] = [];
+  const take = (node: TsNode, forms: readonly string[] = [ANY_TEXT], keeps?: readonly string[]): void => { takes.push({ file, node, forms, ...(keeps !== undefined ? { keeps } : {}) }); };
   const ids: string[] = [];
   const attributes: string[] = [];
   const made: string[] = [];
@@ -115,14 +121,14 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
   const text = (n: TsNode): string => n.getText(file.file);
   const valueOf = (n: TsNode | undefined): Value => (n === undefined ? { k: "?" } : interpreter.valueAt(file, n));
   const set = (name: string, value: Value, at: TsNode): void => {
-    if (name === "class") give(at, ...formsOf(value));
+    if (name === "class") { const forms = formsOf(value); give(at, ...forms); take(at, [ANY_TEXT], forms); }
     else if (name === "id") ids.push(...formsOf(value));
     else attributes.push(name);
   };
-  const setNamed = (name: TsNode | undefined, value: TsNode | undefined, at: TsNode, takes = false): void => {
+  const setNamed = (name: TsNode | undefined, value: TsNode | undefined, at: TsNode, removes = false): void => {
     for (const form of formsOf(valueOf(name))) {
-      if (form.includes(ANY_TEXT)) { if (takes) classes.push(ANY_TEXT); else give(at, ANY_TEXT); ids.push(ANY_TEXT); attributes.push(ANY_TEXT); }
-      else if (takes && form.toLowerCase() === "class") classes.push(ANY_TEXT);
+      if (form.includes(ANY_TEXT)) { if (removes) classes.push(ANY_TEXT); else give(at, ANY_TEXT); take(at); ids.push(ANY_TEXT); attributes.push(ANY_TEXT); }
+      else if (removes && form.toLowerCase() === "class") { classes.push(ANY_TEXT); take(at); }
       else set(form.toLowerCase(), valueOf(value), at);
     }
   };
@@ -135,7 +141,7 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
   };
   /** A list handed on: `const { classList } = el`, `Object.assign(el.dataset, …)`. What is done with it isn't followed. */
   const handedOn = (name: string, at: TsNode): void => {
-    if (name === "classList") give(at, ANY_TEXT);
+    if (name === "classList") { give(at, ANY_TEXT); take(at); }
     else if (name === "dataset") attributes.push(dataName(ANY_TEXT));
     else attributes.push(...[TOKEN_LISTS.get(name)].filter((a) => a !== undefined));
   };
@@ -153,7 +159,7 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
       const from = member(to.of)?.name;
       if (HTML_PROPS.has(name)) more ??= "html";
       else if (from === "dataset") attributes.push(dataName(name));
-      else if (from === "classList" || name === "classList") give(right ?? left, ANY_TEXT);
+      else if (from === "classList" || name === "classList") { give(right ?? left, ANY_TEXT); take(right ?? left); }
       else set(attrName(name), right === undefined ? { k: "str" } : valueOf(right), right ?? left);
     } else if (left.kind === K.ElementAccessExpression) {
       // el[name] = value, and el.dataset[key] = value
@@ -209,12 +215,14 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
         if (/^set(?:NamedItem|AttributeNode)/.test(name) || (name === "set" && text(call.expression) === "Reflect.set")) setNamed(undefined, undefined, call);
         if (on === "classList" && /^(?:add|remove|toggle|replace)$/.test(name)) {
           const forms = call.arguments.map((arg) => (spread ? [ANY_TEXT] : formsOf(valueOf(arg))));
+          if (name !== "add") take(call, name === "remove" || spread ? forms.flat() : forms[0]);
           if (name === "remove") classes.push(...forms.flat());
           else if (name === "replace" && !spread) { classes.push(...(forms[0] ?? [])); give(call, ...forms.slice(1).flat()); }
           else give(call, ...forms.flat());
         } else if (/^(?:set|toggle)Attribute$/.test(name)) setNamed(first, second, call);
         else if (name === "removeAttribute") setNamed(first, undefined, call, true);
         else if (/^setAttribute(?:NS|Node|NodeNS)$/.test(name)) setNamed(undefined, undefined, call);
+        else if (/^remove(?:NamedItem(?:NS)?|Attribute(?:NS|Node))$/.test(name)) take(call);
         else if (name === "createElement" || name === "createElementNS") {
           for (const form of formsOf(valueOf(name === "createElement" ? first : second))) {
             if (form.includes(ANY_TEXT)) more ??= "element";
@@ -235,7 +243,7 @@ function changesOf(file: TreeFile, interpreter: Interpreter, K: TsSyntaxKind): C
     n.forEachChild(visit);
   };
   file.file.forEachChild(visit);
-  return { file, classes, gives, ids, attributes, made, moves, more };
+  return { file, classes, gives, takes, ids, attributes, made, moves, more };
 }
 
 /** Whether what a function outside the project returns lets it have put something on the page, as `unfollowed` has it. */
@@ -339,6 +347,12 @@ export class Lookups {
   /** The code of the project that may give an element the class `name`. */
   givesClass(name: string): readonly ClassSite[] {
     return this.changed.flatMap((c) => c.gives.filter((g) => g.forms.some((form) => form.split(/\s+/).some((f) => meet(f, name)))));
+  }
+
+  /** The code of the project that may take the class `name` away from an element. */
+  takesClass(name: string): readonly ClassSite[] {
+    const isKept = ({ keeps }: ClassSite): boolean => keeps !== undefined && keeps.length > 0 && keeps.every((text) => text.split(/\s+/).includes(name));
+    return this.changed.flatMap((c) => c.takes.filter((t) => !isKept(t) && t.forms.some((form) => meet(form, name))));
   }
 
   /** Whether code sets a class with this text in it; `whole`: a class of this name, alone or with others. */

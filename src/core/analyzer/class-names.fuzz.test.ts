@@ -1,13 +1,15 @@
 /**
- * Property test: where W123 says `classList.contains()` is always false, it is.
+ * Property test: where W123 says `classList.contains()` is always false, or
+ * always true, it is.
  *
  * Random components change the classes of two elements while they render, in
  * branches, loops, helpers, effects, `Show`, timers, `onMount` and handlers
  * (some of which wait), by a reference, by one kept in a variable and by
  * `query()`, and ask for classes everywhere. Each runs many times, with random
- * outcomes of its conditions and random clicks: a reported test is never true.
- * The other way around holds for what renders in a straight line, until a signal
- * is written: a test there that is never true is reported. What a component does
+ * outcomes of its conditions and random clicks: a reported test always gives
+ * the answer W123 says. The other way around holds for what renders in a
+ * straight line, until a signal is written: a test there that always gives the
+ * same answer is reported. What a component does
  * besides is only what the analyzer can follow (`Math.random()`, a `Map`): after
  * a call to code it doesn't see, it says nothing.
  */
@@ -29,7 +31,7 @@ const TRIES = 30;
 const MORE_TRIES = 500;
 /** How many one compiler process checks: it keeps every project it opened, and gets slower with each. */
 const BATCH = 50;
-const NAME = "property: a class W123 says is never there never is";
+const NAME = "property: a class W123 says is never there, or always, is";
 const CLASSES = ["a", "b", "c", "d"] as const;
 /** Reads that write a signal: each runs a getter. */
 const GETTERS = ["void box.flip;", 'void box["flip"];', "{ const { flip } = box; void flip; }", "void { ...box };", "void Object.values(box);", "void thing.turn;", "void typed.through;", "void outer.box.flip;"] as const;
@@ -141,10 +143,13 @@ class Writer {
 type App = (look: { set(line: number, has: boolean): void }) => HTMLElement;
 type Later = (run: () => void) => void;
 
-interface Seen { readonly there: Set<number>; readonly ran: Set<number> }
+/** The lines on which a class was there, and those on which it wasn't. */
+interface Seen { readonly there: Set<number>; readonly gone: Set<number> }
+/** The lines reported, by the answer they are said to give. */
+interface Said { readonly never: readonly number[]; readonly always: readonly number[] }
 
-/** Add the lines on which a class was there, in many runs, and those that ran. Stops when `done` says so. */
-async function watch(source: string, { there, ran }: Seen, from: number, tries: number, done = (): boolean => false): Promise<void> {
+/** Add what each line found, in many runs. Stops when `done` says so. */
+async function watch(source: string, { there, gone }: Seen, from: number, tries: number, done = (): boolean => false): Promise<void> {
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(source.replace(/^import .*$/m, "").replace(/^export /m, ""));
   const app = new Function("fia", "Math", "setTimeout", "queueMicrotask", `const { $, $e, Mut, Show, batch, button, div, main, query, untrack } = fia;\n${js}\nreturn App;`) as (lib: typeof fia, math: { random(): number }, setTimeout: Later, queueMicrotask: Later) => App;
   for (let i = from; i < from + tries && !done(); i++) {
@@ -155,7 +160,7 @@ async function watch(source: string, { there, ran }: Seen, from: number, tries: 
     document.body.append(host);
     const later: Later = (run) => { timers.push(run); };
     const make = app(fia, { random: () => (random.bool(0.5) && budget-- > 0 ? 0 : 1) }, later, later);
-    const stop = fia.mount(() => make({ set: (line, has) => { ran.add(line); if (has) there.add(line); } }), host);
+    const stop = fia.mount(() => make({ set: (line, has) => { (has ? there : gone).add(line); } }), host);
     for (let step = 0; step < 14; step++) {
       const buttons = [...host.querySelectorAll("button")];
       if (timers.length > 0 && random.bool(0.3)) timers.splice(random.int(timers.length), 1)[0]!();
@@ -168,16 +173,16 @@ async function watch(source: string, { there, ran }: Seen, from: number, tries: 
   }
 }
 
-/** The lines of plain rendering that never see the class they ask for, and aren't reported. */
-function missed(p: Program, { there, ran }: Seen, reported: readonly number[]): number[] {
+/** The lines of plain rendering that always give the same answer, and aren't reported. */
+function missed(p: Program, { there, gone }: Seen, { never, always }: Said): number[] {
   // What a loop, or code Fia runs again or later, changes is left open from there on; so it is after a signal is written, which may run any of it; and a lookup, or a variable, may be any element
   const open = p.source.split("\n").findIndex((line, i) => i > 14 && /^(?:for|while|\[1, 2\]|twice|\$e|Show|onMount|setTimeout|queueMicrotask|kept|found|shown|void box|void \{|void Object|void thing\.turn|void typed|void outer)\b|^\$e|^\[1|^void \{|^\{ const (?:q|\{ flip)/.test(line)) + 1;
-  return p.plain.filter((l) => (open === 0 || l < open) && ran.has(l) && !there.has(l) && !reported.includes(l));
+  return p.plain.filter((l) => (open === 0 || l < open) && ((gone.has(l) && !there.has(l) && !never.includes(l)) || (there.has(l) && !gone.has(l) && !always.includes(l))));
 }
 
 describe("classes asked for", () => {
   let dir = "";
-  const said = new Map<string, number[]>();
+  const said = new Map<string, Said>();
   const seen = new Map<string, Seen>();
   const generate = (r: Rng): Program => new Writer(r).write(`p${r.seed}`);
 
@@ -188,14 +193,16 @@ describe("classes asked for", () => {
     // Each is a project of its own: what one gives a class, another's elements could have
     const checked = async (api: API, p: Program): Promise<void> => {
       if (said.has(p.name)) return;
-      said.set(p.name, []);
+      said.set(p.name, { never: [], always: [] });
       const config = join(dir, `${p.name}.json`);
       writeFileSync(join(dir, `${p.name}.ts`), p.source);
       writeFileSync(config, JSON.stringify({
         compilerOptions: { strict: true, target: "ES2024", module: "ESNext", moduleResolution: "bundler", lib: ["ES2024", "DOM"], types: [], noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true, paths: { fia: [resolve(import.meta.dir, "../mod.ts")] } },
         files: [`${p.name}.ts`],
       }));
-      said.set(p.name, (await check({ api, SyntaxKind, project: `${p.name}.json` })).filter((f) => f.code === "W123").map((f) => f.line));
+      const found = (await check({ api, SyntaxKind, project: `${p.name}.json` })).filter((f) => f.code === "W123");
+      const lines = (answer: string): number[] => found.filter((f) => f.message.includes(answer)).map((f) => f.line);
+      said.set(p.name, { never: lines("is always false"), always: lines("is always true") });
     };
     for (let at = 0; at < programs.length; at += BATCH) {
       const api = new API({ cwd: dir });
@@ -208,7 +215,7 @@ describe("classes asked for", () => {
     }
     for (const p of programs) {
       if (seen.has(p.name)) continue;
-      const it: Seen = { there: new Set(), ran: new Set() };
+      const it: Seen = { there: new Set(), gone: new Set() };
       seen.set(p.name, it);
       await watch(p.source, it, 0, TRIES);
       await watch(p.source, it, TRIES, MORE_TRIES, () => missed(p, it, said.get(p.name)!).length === 0);
@@ -217,18 +224,20 @@ describe("classes asked for", () => {
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   test(NAME, () => {
-    let reported = 0;
+    const reported = { never: 0, always: 0 };
     checkProperty(NAME, {
       runs: RUNS, generate,
-      show: (p) => `${p.source.split("\n").map((l, i) => `${i + 1}\t${l}`).join("\n")}\n\nW123: ${said.get(p.name)!.join(", ") || "nothing"}; there: ${[...seen.get(p.name)!.there].join(", ")}`,
+      show: (p) => `${p.source.split("\n").map((l, i) => `${i + 1}\t${l}`).join("\n")}\n\nW123: ${JSON.stringify(said.get(p.name))}; there: ${[...seen.get(p.name)!.there].join(", ")}; not there: ${[...seen.get(p.name)!.gone].join(", ")}`,
       check: (p) => {
         const it = seen.get(p.name)!;
         const lines = said.get(p.name)!;
-        reported += lines.length;
-        expect(lines.filter((l) => it.there.has(l)), "reported, but the class was there").toEqual([]);
-        expect(missed(p, it, lines), "never there, and not reported").toEqual([]);
+        reported.never += lines.never.length;
+        reported.always += lines.always.length;
+        expect(lines.never.filter((l) => it.there.has(l)), "reported as never there, but it was").toEqual([]);
+        expect(lines.always.filter((l) => it.gone.has(l)), "reported as always there, but it wasn't").toEqual([]);
+        expect(missed(p, it, lines), "always the same, and not reported").toEqual([]);
       },
     });
-    if (process.env["FIA_FUZZ_SEED"] === undefined && process.env["FIA_FUZZ_RUNS"] === undefined) expect(reported).toBeGreaterThan(RUNS / 3);
+    if (process.env["FIA_FUZZ_SEED"] === undefined && process.env["FIA_FUZZ_RUNS"] === undefined) for (const count of Object.values(reported)) expect(count).toBeGreaterThan(RUNS / 6);
   }, 120_000);
 });

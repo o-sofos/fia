@@ -47,7 +47,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W120](#w120) | `fia-analyzer` | When the click handler doesn't call `preventDefault()`, and the form has another submit button or nothing that handles the submit. |
 | [W121](#w121) | `fia-analyzer` | In a function that renders elements, when it never removes the listener. |
 | [W122](#w122) | `fia-analyzer` | A comment that allows a rule must give a reason, and must have something to allow. |
-| [W123](#w123) | `fia-analyzer` | When the source shows that the element can't have the class where it is asked for one. For classes a signal decides, `classList.contains()` with one it never gives is a compiler error. |
+| [W123](#w123) | `fia-analyzer` | When the source shows that the element can't have the class where it is asked for one, or always has it. For classes a signal decides, `classList.contains()` with one it never gives is a compiler error. |
 | [W124](#w124) | `fia-analyzer` | When the source shows everything the project renders. A tag that doesn't exist (`"buton"`) and a broken selector are compiler errors. |
 | [W125](#w125) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows the DOM's own lookups in favor of `query()`, `queryAll()` and `closest()`. |
 | [W126](#w126) | `fia-analyzer` | On by default (`strictErrors: false` opts out). Disallows `fetch()` in favor of `fetchJson()` and `fetchOk()`, except to hand on a `Request` made elsewhere. |
@@ -874,11 +874,11 @@ Only accessibility rules (`W2xx`) can be allowed. The `W1xx` codes report code t
 
 ### W123
 
-**A test for a class gives the wrong answer: `className` was searched for text, or `classList` was asked for a class the element can't have by then.** `className` is one string, so `includes("main")` is also true for `"domain"`. And when none of the element's classes contain the text, the answer is always `false`:
+**A test for a class gives the wrong answer: `className` was searched for text, or `classList` was asked for a class the element can't have by then, or always has.** `className` is one string, so `includes("main")` is also true for `"domain"`. And when none of the element's classes contain the text, the answer is always `false`:
 
 ```ts
 div({ class: "main domain" }, (el) => {
-  if (el.className.includes("main")) return; // ❌ W123: also finds "domain"
+  if (el.className.includes("main")) return; // ❌ W123: a text in both, so always found
   if (el.className.includes("aside")) return; // ❌ W123: always false
 });
 ```
@@ -886,8 +886,9 @@ div({ class: "main domain" }, (el) => {
 `classList.contains()` asks for a whole class, and the [VS Code extension](guide/type-safety.md#fia-check-editor) suggests the ones the element has by then:
 
 ```ts
-div({ class: "main domain" }, (el) => {
-  if (el.classList.contains("main")) el.title = "The main part";
+div({ class: "card" }, (el) => {
+  button("Open", () => { el.classList.toggle("open"); });
+  button("Save", () => { if (el.classList.contains("open")) el.title = "Saved while open"; });
 });
 ```
 
@@ -903,9 +904,21 @@ div({ class: "main domain" }, (el) => {
 });
 ```
 
-While a component renders, only the code before the test counts. A handler, a timer or an effect can run after any other code, so there the class is reported only when no code in the project may have given it to this element.
+So is a class it always has at that point. The test decides nothing, and what you wrote for the other case never runs:
 
-Some lines let other code run before the next one: writing a signal or a store runs the effects that read it, `click()` runs the handlers, and an `await` or a call into a package can run anything. So can reading a property whose getter does more than read: `box.open` in `{ get open() { count.value++; return true; } }`. After such a line, a class that other code gives this element is no longer reported, even if you removed it just before.
+```ts
+div({ class: "card" }, (el) => {
+  if (el.classList.contains("card")) el.title = "Card"; // ❌ W123: always true
+  el.classList.add("new");
+  if (!el.classList.contains("new")) return; // ❌ W123: just added
+});
+```
+
+Remove the test, or ask for a class that comes and goes. What a test of your own expects isn't reported: `expect(el.classList.contains("card")).toBe(true)`, and the same for `assert()` and `console.assert()`.
+
+While a component renders, only the code before the test counts. A handler, a timer or an effect can run after any other code, so there the class is reported only when no code in the project may have given it to this element, or taken it away from it.
+
+Some lines let other code run before the next one: writing a signal or a store runs the effects that read it, `click()` runs the handlers, and an `await` or a call into a package can run anything. So can reading a property whose getter does more than read: `box.open` in `{ get open() { count.value++; return true; } }`. After such a line, a class that other code gives this element is no longer reported, even if you removed it just before; nor is one that other code takes away, even if you just added it.
 
 Looking for the start of a dynamic class is fine: `` class: `item-${i}` `` and `className.includes("item-")`.
 

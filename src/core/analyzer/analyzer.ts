@@ -455,7 +455,8 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *   submits its form; **W121**: a `document` or `window` listener a component
  *   never removes.
  * - **W123**: `className.includes("main")`, which finds text and not a class,
- *   and `classList.contains("mian")`, which nothing adds.
+ *   and `classList.contains("mian")`, which nothing adds, or a class the
+ *   element always has there.
  * - **W124**: `query("dialog")` when nothing the project creates can match.
  * - **W125**: `querySelector()` and the DOM's other lookups, whose `null` is
  *   easy to miss: `query()` gives a `Result` (off with `strictErrors: false`).
