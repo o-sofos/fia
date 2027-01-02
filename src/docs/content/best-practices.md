@@ -98,6 +98,8 @@ p(`Count: ${count.value}`);            // ❌ W104: renders "Count: 0" forever
 | Mistake | What happens | Fix |
 |---|---|---|
 | `p(count.value)` | The text never updates | `p(count)` or `p($(() => …))` |
+| `p({ class: "note" }, signal)` | Compile error: children go after props, and a signal isn't a callback | `p(signal, { class: "note" })` |
+| `button("Open", open)`, with a signal | Compile error: a click would write the event into it | `button("Open", () => (open.value = true))` |
 | `const { name } = store` | `name` is frozen at its first value | Read `store.name` in the binding |
 | `button("Save", props, () => { span("…") })` | The callback is the click handler, so nothing renders | `button({ ...props, textContent: "Save" }, () => …)` |
 | Writing a read-only signal or key | Compile error; throws at runtime | `Mut(...)` or list the key in `$(obj, "key")` |

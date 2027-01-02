@@ -220,7 +220,7 @@ import type { ContainerAttributes, ContentAttributes, DataAttributes, GlobalAttr
 import type { ElementAria } from "../a11y/aria-types.ts";
 import type { FlatAria, OfferedAria, RowsOf } from "./aria-props.ts";
 import type { ReactiveCSSProperties } from "../css/css-types.ts";
-import type { Bindable, Signal } from "../reactivity/reactivity.ts";
+import type { Bindable, NotASignal, Signal } from "../reactivity/reactivity.ts";
 import type {
     AnchorAttrs,
     ImgAttrs,
@@ -438,6 +438,12 @@ export type TypedEvent<E, Ev extends Event = Event> = Ev & {
 };
 
 /**
+ * A handler of the event `Ev` on the element `E`. A signal isn't one, though it
+ * can be called: a click would write the event into it.
+ */
+export type Handler<E, Ev extends Event = Event> = ((event: TypedEvent<E, Ev>) => void) & NotASignal<"A signal can't be a handler. Pass a function: () => (signal.value = …)">;
+
+/**
  * Precise event handler types with exact event types AND element-typed currentTarget.
  *
  * Benefits:
@@ -448,158 +454,156 @@ export type TypedEvent<E, Ev extends Event = Event> = Ev & {
  */
 export type PreciseEventHandlers<E extends Element> = {
     // Mouse events (click/auxclick/contextmenu are PointerEvents per spec)
-    onclick?: (event: TypedEvent<E, PointerEvent>) => void;
-    onauxclick?: (event: TypedEvent<E, PointerEvent>) => void;
-    oncontextmenu?: (event: TypedEvent<E, PointerEvent>) => void;
-    ondblclick?: (event: TypedEvent<E, MouseEvent>) => void;
-    onmousedown?: (event: TypedEvent<E, MouseEvent>) => void;
-    onmouseenter?: (event: TypedEvent<E, MouseEvent>) => void;
-    onmouseleave?: (event: TypedEvent<E, MouseEvent>) => void;
-    onmousemove?: (event: TypedEvent<E, MouseEvent>) => void;
-    onmouseout?: (event: TypedEvent<E, MouseEvent>) => void;
-    onmouseover?: (event: TypedEvent<E, MouseEvent>) => void;
-    onmouseup?: (event: TypedEvent<E, MouseEvent>) => void;
+    onclick?: Handler<E, PointerEvent>;
+    onauxclick?: Handler<E, PointerEvent>;
+    oncontextmenu?: Handler<E, PointerEvent>;
+    ondblclick?: Handler<E, MouseEvent>;
+    onmousedown?: Handler<E, MouseEvent>;
+    onmouseenter?: Handler<E, MouseEvent>;
+    onmouseleave?: Handler<E, MouseEvent>;
+    onmousemove?: Handler<E, MouseEvent>;
+    onmouseout?: Handler<E, MouseEvent>;
+    onmouseover?: Handler<E, MouseEvent>;
+    onmouseup?: Handler<E, MouseEvent>;
 
     // Keyboard events
-    onkeydown?: (event: TypedEvent<E, KeyboardEvent>) => void;
-    onkeypress?: (event: TypedEvent<E, KeyboardEvent>) => void;
-    onkeyup?: (event: TypedEvent<E, KeyboardEvent>) => void;
+    onkeydown?: Handler<E, KeyboardEvent>;
+    onkeypress?: Handler<E, KeyboardEvent>;
+    onkeyup?: Handler<E, KeyboardEvent>;
 
     // Focus events
-    onblur?: (event: TypedEvent<E, FocusEvent>) => void;
-    onfocus?: (event: TypedEvent<E, FocusEvent>) => void;
-    onfocusin?: (event: TypedEvent<E, FocusEvent>) => void;
-    onfocusout?: (event: TypedEvent<E, FocusEvent>) => void;
+    onblur?: Handler<E, FocusEvent>;
+    onfocus?: Handler<E, FocusEvent>;
+    onfocusin?: Handler<E, FocusEvent>;
+    onfocusout?: Handler<E, FocusEvent>;
 
     // Form events
-    onbeforeinput?: (event: TypedEvent<E, InputEvent>) => void;
-    onchange?: (event: TypedEvent<E, Event>) => void;
-    onformdata?: (event: TypedEvent<E, FormDataEvent>) => void;
-    oninput?: (event: TypedEvent<E, InputEvent>) => void;
-    oninvalid?: (event: TypedEvent<E, Event>) => void;
-    onreset?: (event: TypedEvent<E, Event>) => void;
-    onsubmit?: (event: TypedEvent<E, SubmitEvent>) => void;
+    onbeforeinput?: Handler<E, InputEvent>;
+    onchange?: Handler<E, Event>;
+    onformdata?: Handler<E, FormDataEvent>;
+    oninput?: Handler<E, InputEvent>;
+    oninvalid?: Handler<E, Event>;
+    onreset?: Handler<E, Event>;
+    onsubmit?: Handler<E, SubmitEvent>;
 
     // Drag events
-    ondrag?: (event: TypedEvent<E, DragEvent>) => void;
-    ondragend?: (event: TypedEvent<E, DragEvent>) => void;
-    ondragenter?: (event: TypedEvent<E, DragEvent>) => void;
-    ondragleave?: (event: TypedEvent<E, DragEvent>) => void;
-    ondragover?: (event: TypedEvent<E, DragEvent>) => void;
-    ondragstart?: (event: TypedEvent<E, DragEvent>) => void;
-    ondrop?: (event: TypedEvent<E, DragEvent>) => void;
+    ondrag?: Handler<E, DragEvent>;
+    ondragend?: Handler<E, DragEvent>;
+    ondragenter?: Handler<E, DragEvent>;
+    ondragleave?: Handler<E, DragEvent>;
+    ondragover?: Handler<E, DragEvent>;
+    ondragstart?: Handler<E, DragEvent>;
+    ondrop?: Handler<E, DragEvent>;
 
     // Touch events
-    ontouchcancel?: (event: TypedEvent<E, TouchEvent>) => void;
-    ontouchend?: (event: TypedEvent<E, TouchEvent>) => void;
-    ontouchmove?: (event: TypedEvent<E, TouchEvent>) => void;
-    ontouchstart?: (event: TypedEvent<E, TouchEvent>) => void;
+    ontouchcancel?: Handler<E, TouchEvent>;
+    ontouchend?: Handler<E, TouchEvent>;
+    ontouchmove?: Handler<E, TouchEvent>;
+    ontouchstart?: Handler<E, TouchEvent>;
 
     // Pointer events
-    ongotpointercapture?: (event: TypedEvent<E, PointerEvent>) => void;
-    onlostpointercapture?: (event: TypedEvent<E, PointerEvent>) => void;
-    onpointercancel?: (event: TypedEvent<E, PointerEvent>) => void;
-    onpointerdown?: (event: TypedEvent<E, PointerEvent>) => void;
-    onpointerenter?: (event: TypedEvent<E, PointerEvent>) => void;
-    onpointerleave?: (event: TypedEvent<E, PointerEvent>) => void;
-    onpointermove?: (event: TypedEvent<E, PointerEvent>) => void;
-    onpointerout?: (event: TypedEvent<E, PointerEvent>) => void;
-    onpointerover?: (event: TypedEvent<E, PointerEvent>) => void;
-    onpointerup?: (event: TypedEvent<E, PointerEvent>) => void;
+    ongotpointercapture?: Handler<E, PointerEvent>;
+    onlostpointercapture?: Handler<E, PointerEvent>;
+    onpointercancel?: Handler<E, PointerEvent>;
+    onpointerdown?: Handler<E, PointerEvent>;
+    onpointerenter?: Handler<E, PointerEvent>;
+    onpointerleave?: Handler<E, PointerEvent>;
+    onpointermove?: Handler<E, PointerEvent>;
+    onpointerout?: Handler<E, PointerEvent>;
+    onpointerover?: Handler<E, PointerEvent>;
+    onpointerup?: Handler<E, PointerEvent>;
     /** High-frequency pointer moves (secure contexts) */
-    onpointerrawupdate?: (event: TypedEvent<E, PointerEvent>) => void;
+    onpointerrawupdate?: Handler<E, PointerEvent>;
 
     // Wheel events
-    onwheel?: (event: TypedEvent<E, WheelEvent>) => void;
+    onwheel?: Handler<E, WheelEvent>;
 
     // Clipboard events
-    oncopy?: (event: TypedEvent<E, ClipboardEvent>) => void;
-    oncut?: (event: TypedEvent<E, ClipboardEvent>) => void;
-    onpaste?: (event: TypedEvent<E, ClipboardEvent>) => void;
+    oncopy?: Handler<E, ClipboardEvent>;
+    oncut?: Handler<E, ClipboardEvent>;
+    onpaste?: Handler<E, ClipboardEvent>;
 
     // Animation events
-    onanimationcancel?: (event: TypedEvent<E, AnimationEvent>) => void;
-    onanimationend?: (event: TypedEvent<E, AnimationEvent>) => void;
-    onanimationiteration?: (event: TypedEvent<E, AnimationEvent>) => void;
-    onanimationstart?: (event: TypedEvent<E, AnimationEvent>) => void;
+    onanimationcancel?: Handler<E, AnimationEvent>;
+    onanimationend?: Handler<E, AnimationEvent>;
+    onanimationiteration?: Handler<E, AnimationEvent>;
+    onanimationstart?: Handler<E, AnimationEvent>;
 
     // Transition events
-    ontransitioncancel?: (event: TypedEvent<E, TransitionEvent>) => void;
-    ontransitionend?: (event: TypedEvent<E, TransitionEvent>) => void;
-    ontransitionrun?: (event: TypedEvent<E, TransitionEvent>) => void;
-    ontransitionstart?: (event: TypedEvent<E, TransitionEvent>) => void;
+    ontransitioncancel?: Handler<E, TransitionEvent>;
+    ontransitionend?: Handler<E, TransitionEvent>;
+    ontransitionrun?: Handler<E, TransitionEvent>;
+    ontransitionstart?: Handler<E, TransitionEvent>;
 
     // Selection events
-    onselect?: (event: TypedEvent<E, Event>) => void;
-    onselectionchange?: (event: TypedEvent<E, Event>) => void;
-    onselectstart?: (event: TypedEvent<E, Event>) => void;
+    onselect?: Handler<E, Event>;
+    onselectionchange?: Handler<E, Event>;
+    onselectstart?: Handler<E, Event>;
 
     // Composition events (IME)
-    oncompositionend?: (event: TypedEvent<E, CompositionEvent>) => void;
-    oncompositionstart?: (event: TypedEvent<E, CompositionEvent>) => void;
-    oncompositionupdate?: (event: TypedEvent<E, CompositionEvent>) => void;
+    oncompositionend?: Handler<E, CompositionEvent>;
+    oncompositionstart?: Handler<E, CompositionEvent>;
+    oncompositionupdate?: Handler<E, CompositionEvent>;
 
     // Media events
-    onabort?: (event: TypedEvent<E, Event>) => void;
-    oncanplay?: (event: TypedEvent<E, Event>) => void;
-    oncanplaythrough?: (event: TypedEvent<E, Event>) => void;
-    ondurationchange?: (event: TypedEvent<E, Event>) => void;
-    onemptied?: (event: TypedEvent<E, Event>) => void;
-    onended?: (event: TypedEvent<E, Event>) => void;
+    onabort?: Handler<E, Event>;
+    oncanplay?: Handler<E, Event>;
+    oncanplaythrough?: Handler<E, Event>;
+    ondurationchange?: Handler<E, Event>;
+    onemptied?: Handler<E, Event>;
+    onended?: Handler<E, Event>;
     /** Elements fire a plain Event on load failure (ErrorEvent is only for script errors on window/workers) */
-    onerror?: (event: TypedEvent<E, Event>) => void;
-    onloadeddata?: (event: TypedEvent<E, Event>) => void;
-    onloadedmetadata?: (event: TypedEvent<E, Event>) => void;
-    onloadstart?: (event: TypedEvent<E, Event>) => void;
-    onpause?: (event: TypedEvent<E, Event>) => void;
-    onplay?: (event: TypedEvent<E, Event>) => void;
-    onplaying?: (event: TypedEvent<E, Event>) => void;
-    onprogress?: (event: TypedEvent<E, ProgressEvent>) => void;
-    onratechange?: (event: TypedEvent<E, Event>) => void;
-    onseeked?: (event: TypedEvent<E, Event>) => void;
-    onseeking?: (event: TypedEvent<E, Event>) => void;
-    onstalled?: (event: TypedEvent<E, Event>) => void;
-    onsuspend?: (event: TypedEvent<E, Event>) => void;
-    ontimeupdate?: (event: TypedEvent<E, Event>) => void;
-    onvolumechange?: (event: TypedEvent<E, Event>) => void;
-    onwaiting?: (event: TypedEvent<E, Event>) => void;
-    oncuechange?: (event: TypedEvent<E, Event>) => void;
+    onerror?: Handler<E, Event>;
+    onloadeddata?: Handler<E, Event>;
+    onloadedmetadata?: Handler<E, Event>;
+    onloadstart?: Handler<E, Event>;
+    onpause?: Handler<E, Event>;
+    onplay?: Handler<E, Event>;
+    onplaying?: Handler<E, Event>;
+    onprogress?: Handler<E, ProgressEvent>;
+    onratechange?: Handler<E, Event>;
+    onseeked?: Handler<E, Event>;
+    onseeking?: Handler<E, Event>;
+    onstalled?: Handler<E, Event>;
+    onsuspend?: Handler<E, Event>;
+    ontimeupdate?: Handler<E, Event>;
+    onvolumechange?: Handler<E, Event>;
+    onwaiting?: Handler<E, Event>;
+    oncuechange?: Handler<E, Event>;
 
     // Loading events
-    onload?: (event: TypedEvent<E, Event>) => void;
+    onload?: Handler<E, Event>;
 
     // Scroll events
-    onscroll?: (event: TypedEvent<E, Event>) => void;
-    onscrollend?: (event: TypedEvent<E, Event>) => void;
+    onscroll?: Handler<E, Event>;
+    onscrollend?: Handler<E, Event>;
 
     // Resize events
-    onresize?: (event: TypedEvent<E, UIEvent>) => void;
+    onresize?: Handler<E, UIEvent>;
 
     // Toggle events (details, popover)
-    onbeforetoggle?: (event: TypedEvent<E, ToggleEvent>) => void;
-    ontoggle?: (event: TypedEvent<E, ToggleEvent>) => void;
+    onbeforetoggle?: Handler<E, ToggleEvent>;
+    ontoggle?: Handler<E, ToggleEvent>;
 
     // Invoker commands (<button commandfor command>)
-    oncommand?: (event: TypedEvent<E, CommandEvent>) => void;
+    oncommand?: Handler<E, CommandEvent>;
 
     // Fullscreen
-    onfullscreenchange?: (event: TypedEvent<E, Event>) => void;
-    onfullscreenerror?: (event: TypedEvent<E, Event>) => void;
+    onfullscreenchange?: Handler<E, Event>;
+    onfullscreenerror?: Handler<E, Event>;
 
     // Dialog events
-    oncancel?: (event: TypedEvent<E, Event>) => void;
-    onclose?: (event: TypedEvent<E, Event>) => void;
+    oncancel?: Handler<E, Event>;
+    onclose?: Handler<E, Event>;
 
     // Canvas context events
-    oncontextlost?: (event: TypedEvent<E, Event>) => void;
-    oncontextrestored?: (event: TypedEvent<E, Event>) => void;
+    oncontextlost?: Handler<E, Event>;
+    oncontextrestored?: Handler<E, Event>;
 
     // Misc
-    onbeforematch?: (event: TypedEvent<E, Event>) => void;
-    onslotchange?: (event: TypedEvent<E, Event>) => void;
-    onsecuritypolicyviolation?: (
-        event: TypedEvent<E, SecurityPolicyViolationEvent>,
-    ) => void;
+    onbeforematch?: Handler<E, Event>;
+    onslotchange?: Handler<E, Event>;
+    onsecuritypolicyviolation?: Handler<E, SecurityPolicyViolationEvent>;
 };
 
 // =============================================================================

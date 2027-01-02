@@ -999,6 +999,18 @@ export interface WritableSignal<T> extends Signal<T> {
   set value(v: Widen<T>);
 }
 
+/**
+ * What a callback has and a signal doesn't. A signal can be called too, so
+ * without this it would pass as content or as a handler: nothing would show or
+ * happen, and a writable one would be written to. Only in the types: `Why` is
+ * what the compile error says.
+ * @internal
+ */
+export interface NotASignal<Why extends string = "A signal can't render content. Show it as text: p(signal), or p(signal, { class: 'note' })"> {
+  /** Only a signal has it. */
+  readonly peek?: Why;
+}
+
 /** Marks a function as a signal (on the shared prototypes, so no per-signal property). */
 const SIGNAL = Symbol("signal");
 

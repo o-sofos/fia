@@ -489,7 +489,7 @@ const colors = $(["red", "green", "blue"]);
 p($(() => colors.join(", ")));
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1962)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1974)
 
 
 ### `$e` {#$e}
@@ -623,7 +623,7 @@ const title: MaybeSignal<string> = "Inbox";
 const text = isSignal(title) ? title.value : title; // "Inbox"
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2059)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2071)
 
 
 ### `Mut` {#Mut}
@@ -650,7 +650,7 @@ user.age++;
 user.name = "Grace";
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1316)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1328)
 
 
 ### `onCleanup` {#onCleanup}
@@ -862,7 +862,7 @@ p($(() => (isActive("home") ? "Home (current)" : "Home")));
 route.value = "about"; // only the "home" and "about" links update
 ```
 
-Exported from `fia`, `fia/signals`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1235)
+Exported from `fia`, `fia/signals`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1247)
 
 
 ### `Shallow` {#Shallow}
@@ -888,7 +888,7 @@ $e(() => console.log(`${selectedRows.value.length} selected`));
 selectedRows.value = [1, 4]; // logs "2 selected"
 ```
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1343)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1355)
 
 
 ### `signal` {#signal}
@@ -1003,7 +1003,7 @@ const colors = $(["red", "green", "blue"]);
 p($(() => colors.join(", ")));
 ```
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1962)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1974)
 
 
 ### `untrack` {#untrack}
@@ -1085,7 +1085,7 @@ Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/bl
 ### `Catch` {#Catch}
 
 ```ts nocheck
-function Catch(render: () => void, fallback: (error: unknown, reset: () => void) => void): void;
+function Catch(render: (() => void) & NotASignal, fallback: ((error: unknown, reset: () => void) => void) & NotASignal): void;
 ```
 
 Error boundary: renders `render`, and if it throws, or an effect, binding
@@ -1133,13 +1133,13 @@ Catch(
 );
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L328)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L329)
 
 
 ### `Each` {#Each}
 
 ```ts nocheck
-function Each<T>(items: readonly T[] | (() => readonly T[]), render: (item: T, index: number) => void, keyFn?: (item: T, index: number) => string | number): void;
+function Each<T>(items: readonly T[] | (() => readonly T[]), render: ((item: T, index: number) => void) & NotASignal, keyFn?: (item: T, index: number) => string | number): void;
 ```
 
 High-performance keyed list rendering with efficient reconciliation.
@@ -1182,7 +1182,7 @@ Each(() => todos.items, (todo) => {
 }, (todo) => todo.id);
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L559)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L560)
 
 
 ### `Match` {#Match}
@@ -1252,15 +1252,15 @@ Match(() => state.load, "status", {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L1189)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L1190)
 
 
 ### `Portal` {#Portal}
 
 ```ts nocheck
-function Portal(target: Element, render: () => void): void;
-function Portal<const S extends SelectorText>(target: CheckSelector<S>, render: () => void): Result<void, FiaError<"E103">>;
-function Portal<const S extends SelectorText>(target: Element | CheckSelector<S>, render: () => void): void | Result<void, FiaError<"E103">>;
+function Portal(target: Element, render: (() => void) & NotASignal): void;
+function Portal<const S extends SelectorText>(target: CheckSelector<S>, render: (() => void) & NotASignal): Result<void, FiaError<"E103">>;
+function Portal<const S extends SelectorText>(target: Element | CheckSelector<S>, render: (() => void) & NotASignal): void | Result<void, FiaError<"E103">>;
 ```
 
 Render `render`'s content into another element, such as `document.body`
@@ -1296,7 +1296,7 @@ function modal(target: Element | string): void {
 }
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L421)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L422)
 
 
 ### `Show` {#Show}
@@ -1340,7 +1340,7 @@ Show(() => loading.value, {
 });
 ```
 
-Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L225)
+Exported from `fia`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/control/control.ts#L226)
 
 
 ## Execution context {#execution-context}
@@ -1366,13 +1366,13 @@ div(() => {
 });
 ```
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L158)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L159)
 
 
 ### `fragment` {#fragment}
 
 ```ts nocheck
-function fragment(children: () => void): DocumentFragment;
+function fragment(children: (() => void) & NotASignal): DocumentFragment;
 ```
 
 Execute a callback with a DocumentFragment as the context.
@@ -1402,7 +1402,7 @@ function Stats(): void {
 dl(() => Stats());
 ```
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L201)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L202)
 
 
 ## Element utilities {#element-utilities}
@@ -3681,7 +3681,7 @@ Branded string type that prevents union simplification.
 This allows `"1rem" | AssignableString` to remain as-is instead of
 being simplified to just `string` or `CSSLength`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L325)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L328)
 
 
 ### `AuditOptions` {#AuditOptions}
@@ -3748,7 +3748,7 @@ type Bindable<T> = T | Signal<T | null | undefined>;
 An attribute/property value: a static value, or a signal that may also be
 `null`/`undefined` — which removes the attribute (or resets the property).
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2031)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2043)
 
 
 ### `BuildOptions` {#BuildOptions}
@@ -3849,7 +3849,7 @@ input is a text input). This is where the names come from before anything is
 written, and the values always: inside `role: "…"` an editor looks at nothing
 else, so what `UnlockedAria` and `VariantCheck` add comes too late for it.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L780)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L784)
 
 
 ### `CheckClassName` {#CheckClassName}
@@ -4282,17 +4282,18 @@ type Child =
 Valid child types for element content.
 Can be text, numbers, booleans, reactive signals, elements, or render callbacks.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L305)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L308)
 
 
 ### `ChildrenCallback` {#ChildrenCallback}
 
 ```ts nocheck
-type ChildrenCallback<E> = (el: E, onMount: OnMountCallback) => void;
+type ChildrenCallback<E> = ((el: E, onMount: OnMountCallback) => void) & NotASignal;
 ```
 
 Callback for creating child elements within a parent.
 Receives the parent element reference and an onMount helper.
+A signal isn't one, though it can be called: pass it as the text, which goes first.
 
 ```ts nocheck
 div((el, onMount) => {
@@ -4301,7 +4302,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L299)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L302)
 
 
 ### `ColgroupElementFactory` {#ColgroupElementFactory}
@@ -4361,7 +4362,7 @@ interface ExecutionContext {
 Interface for any object that can act as a parent context.
 Usually an HTMLElement, but can be a proxy for reactive blocks.
 
-Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L16)
+Exported from `fia`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/context/context.ts#L17)
 
 
 ### `ContextKey` {#ContextKey}
@@ -4411,7 +4412,7 @@ Style objects are validated one level deeper: `const P` inference means the
 object is checked by assignability, not as a fresh literal, so without this
 misspelled CSS properties (`colr`, `widht`) would slip through silently.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L92)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L93)
 
 
 ### `DevOptions` {#DevOptions}
@@ -4471,7 +4472,7 @@ Helper to make Omit distributive over unions.
 This ensures that keys unique to specific union members (like 'capture' on file input)
 are preserved, and discriminated unions stay discriminated.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L48)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L49)
 
 
 ### `DocumentElementFactory` {#DocumentElementFactory}
@@ -4521,7 +4522,7 @@ type DOMPropertyKey =
 Properties that should be set as DOM properties rather than attributes.
 These properties have special behavior and must be set directly on the element.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L413)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L416)
 
 
 ### `ElementFactory` {#ElementFactory}
@@ -4655,7 +4656,7 @@ type CardProps = ElementProps<"section"> & { heading: string };
 const Card = ({ heading, ...props }: CardProps) => section(props, () => h2(heading));
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L696)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L700)
 
 
 ### `Err` {#Err}
@@ -4859,7 +4860,7 @@ type HeadProps<K extends keyof HTMLElementTagNameMap, Attrs> = Attrs & EventHand
 
 Props of an element in `<head>` whose variants its own factory declares: as offered, or with every variant's keys. @internal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L841)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L845)
 
 
 ### `HtmlBundle` {#HtmlBundle}
@@ -4952,7 +4953,7 @@ type ImageProps = Mark & LiteralStyle<Omit<ImgAttrs, "src" | "alt">> & OfferedAr
 
 The props of `img(src, alt, props)`. @internal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L838)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L842)
 
 
 ### `ImgElementFactory` {#ImgElementFactory}
@@ -5033,7 +5034,7 @@ interface InteractiveElementFactory<
   (text: TextContent): E<K>;
 
   /** Create element with text and click handler shorthand */
-  (text: TextContent, onclick: (e: TypedEvent<E<K>, PointerEvent>) => void): E<K>;
+  (text: TextContent, onclick: Handler<E<K>, PointerEvent>): E<K>;
 
   /** Create element with text content and props */
   <const P extends LooseElementProps<K>>(
@@ -5045,7 +5046,7 @@ interface InteractiveElementFactory<
   <const P extends LooseElementProps<K>>(
     text: TextContent,
     props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
-    onclick: (e: TypedEvent<E<K>, PointerEvent>) => void,
+    onclick: Handler<E<K>, PointerEvent>,
   ): SmartElement<K, P>;
 
   /** Create element with props only (generic, for SmartElement inference) */
@@ -5147,7 +5148,7 @@ type LinkProps = Mark & LiteralStyle<Omit<AnchorAttrs, "href">> & OfferedAria<"a
 
 The props of `a(href, text, props)`: a link's, without the `href` it already has. @internal
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L835)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/attributes/html-attributes.ts#L839)
 
 
 ### `MaybeSignal` {#MaybeSignal}
@@ -5159,7 +5160,7 @@ type MaybeSignal<T> = T | Signal<T>;
 A value that can be either a static value `T` or a `Signal<T>`.
 Used for reactive properties and content.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2025)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L2037)
 
 
 ### `MetaElementFactory` {#MetaElementFactory}
@@ -5194,7 +5195,7 @@ type Mutable<T> = { value: T;[MUTABLE]: true };
 
 Wrapper for mutable primitive values
 
-Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1293)
+Exported from `fia`, `fia/signals`, `fia/elements`, `fia/control` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1305)
 
 
 ### `NetworkFailure` {#NetworkFailure}
@@ -5286,7 +5287,7 @@ div((el, onMount) => {
 });
 ```
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L285)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L287)
 
 
 ### `PrerenderDom` {#PrerenderDom}
@@ -5328,7 +5329,7 @@ type Renderable = string | number | boolean | null | undefined;
 Types that can be rendered as text content in an element.
 Includes primitives that will be converted to strings.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L241)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L242)
 
 
 ### `RenderToStringAsyncOptions` {#RenderToStringAsyncOptions}
@@ -5557,7 +5558,7 @@ type ShallowValue<T> = { value: T; [SHALLOW]: true };
 
 Wrapper for shallow (non-proxied) writable signals
 
-Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1321)
+Exported from `fia`, `fia/signals` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/reactivity/reactivity.ts#L1333)
 
 
 ### `Shape` {#Shape}
@@ -5636,7 +5637,7 @@ type SmartSVGElement<K extends keyof SVGElementPropsMap, P> = Omit<SVGWithClasse
 
 An SVG element's DOM type, with the `id`, the classes and the attributes it was created with.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L959)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L962)
 
 
 ### `SpeculationDocumentRule` {#SpeculationDocumentRule}
@@ -5888,9 +5889,9 @@ Exported from `fia/analyzer`, `fia/check` · [Source](https://github.com/o-sofos
 
 ```ts nocheck
 interface SVGAnimationEventHandlers<E extends Element = SVGElement> {
-    onbegin?: (event: TypedEvent<E, Event>) => void;
-    onend?: (event: TypedEvent<E, Event>) => void;
-    onrepeat?: (event: TypedEvent<E, Event>) => void;
+    onbegin?: Handler<E, Event>;
+    onend?: Handler<E, Event>;
+    onrepeat?: Handler<E, Event>;
 }
 ```
 
@@ -5903,8 +5904,8 @@ Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src
 
 ```ts nocheck
 interface SVGElementFactory<K extends keyof SVGElementPropsMap> {
-    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, children: () => void): SmartSVGElement<K, P>;
-    (children: () => void): SVGElementOf<K>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, children: (() => void) & NotASignal): SmartSVGElement<K, P>;
+    (children: (() => void) & NotASignal): SVGElementOf<K>;
     <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>): SmartSVGElement<K, P>;
     (): SVGElementOf<K>;
 }
@@ -5914,7 +5915,7 @@ An SVG container element factory (`svg`, `g`, `defs`, …): call it with
 props, a children callback, both, or nothing. Creates the element in the
 SVG namespace and appends it to the current parent.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L968)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L971)
 
 
 ### `SVGElementOf` {#SVGElementOf}
@@ -5960,7 +5961,7 @@ Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src
 ```ts nocheck
 interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
     <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, text: string | number | Signal<unknown>): SmartSVGElement<K, P>;
-    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, children: () => void): SmartSVGElement<K, P>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, children: (() => void) & NotASignal): SmartSVGElement<K, P>;
     <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>): SmartSVGElement<K, P>;
     (text: string | number | Signal<unknown>): SVGElementOf<K>;
     (): SVGElementOf<K>;
@@ -5970,7 +5971,7 @@ interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
 An SVG element factory for elements that hold text (`text`, `tspan`,
 `title`, …): pass the text (or a signal of it) with or without props.
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L985)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L988)
 
 
 ### `SVGVoidElementFactory` {#SVGVoidElementFactory}
@@ -5984,7 +5985,7 @@ interface SVGVoidElementFactory<K extends keyof SVGElementPropsMap> {
 
 An SVG element factory that takes props only (`circle`, `rect`, `path`, …).
 
-Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L976)
+Exported from `fia/svg` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/svg/svg.ts#L979)
 
 
 ### `TemplateElementFactory` {#TemplateElementFactory}
@@ -6059,9 +6060,10 @@ type TextContent = string | number | Signal<string | number>;
 ```
 
 Text content that can be passed as a shorthand first argument.
-Supports static strings, numbers, or reactive signals.
+Supports static strings, numbers, or signals of them. For a signal of
+something else, derive what people read: `$(() => (on.value ? "On" : "Off"))`.
 
-Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L247)
+Exported from `fia`, `fia/elements` · [Source](https://github.com/o-sofos/fia/blob/main/src/core/elements/elements.ts#L249)
 
 
 ### `TextElementFactory` {#TextElementFactory}

@@ -17,7 +17,7 @@ import {
   type TextContent,
 } from "./elements";
 import type { SmartElement } from "./SmartElement";
-import type { TypedEvent } from "../attributes/html-attributes";
+import type { Handler } from "../attributes/html-attributes";
 
 /**
  * Factory for interactive elements with text + handler shorthand.
@@ -49,7 +49,7 @@ export interface InteractiveElementFactory<
   (text: TextContent): E<K>;
 
   /** Create element with text and click handler shorthand */
-  (text: TextContent, onclick: (e: TypedEvent<E<K>, PointerEvent>) => void): E<K>;
+  (text: TextContent, onclick: Handler<E<K>, PointerEvent>): E<K>;
 
   /** Create element with text content and props */
   <const P extends LooseElementProps<K>>(
@@ -61,7 +61,7 @@ export interface InteractiveElementFactory<
   <const P extends LooseElementProps<K>>(
     text: TextContent,
     props: P & ContextualValidateProps<P, DeclaredProps<K>, K>,
-    onclick: (e: TypedEvent<E<K>, PointerEvent>) => void,
+    onclick: Handler<E<K>, PointerEvent>,
   ): SmartElement<K, P>;
 
   /** Create element with props only (generic, for SmartElement inference) */

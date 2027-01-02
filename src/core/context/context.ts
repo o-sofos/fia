@@ -8,6 +8,7 @@
  */
 
 import { diagnoseHook } from "../errors";
+import type { NotASignal } from "../reactivity/reactivity";
 
 /**
  * Interface for any object that can act as a parent context.
@@ -198,7 +199,7 @@ export function debugContext(): void {
  * dl(() => Stats());
  * ```
  */
-export function fragment(children: () => void): DocumentFragment {
+export function fragment(children: (() => void) & NotASignal): DocumentFragment {
   const frag = document.createDocumentFragment();
   // Hydrating: nodes the server rendered stay where they are
   if (hydration !== undefined) hydration.share(frag);

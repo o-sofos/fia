@@ -87,10 +87,10 @@ installed version of Fia differs from the docs, its type declarations win.
   (`W129`).
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
   `optgroup` also take a click handler after the text: `button("Save", save)`
-  or `button("Save", props, save)`.
+  or `button("Save", props, save)`. A handler is a function, never a signal.
 - Text elements are **text-first, props-second**: `p("Text", props)`. Passing
-  text after props (`p(props, "Text")`) is invalid — the second argument after
-  props must be a children callback.
+  text or a signal after props (`p(props, "Text")`, `p(props, signal)`) is
+  invalid — the second argument after props must be a children callback.
 - Preferred typed shorthands: `a("#link", "Text", props)`, `button("Text", props)`,
   `h1("Text", props)`, `p("Text", props)`.
 - `class` and `className` are identical in type and runtime behavior

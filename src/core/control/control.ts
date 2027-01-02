@@ -21,6 +21,7 @@ import {
   readsSignals,
   type Owner,
   type Signal,
+  type NotASignal,
 } from "../reactivity/reactivity";
 import { diagnoseHook, fiaError, fiaMessage, type FiaError } from "../errors";
 import type { CheckSelector, SelectorText } from "../css/selector";
@@ -187,8 +188,8 @@ export type Truthy<T> = Exclude<T, false | 0 | 0n | "" | null | undefined>;
  * `then` receives a signal of the shown value, narrowed to `V`.
  */
 export type ShowBranches<V> =
-  | ((value: Signal<V>) => void)
-  | { then: (value: Signal<V>) => void; else?: () => void };
+  | (((value: Signal<V>) => void) & NotASignal)
+  | { then: ((value: Signal<V>) => void) & NotASignal; else?: (() => void) & NotASignal };
 
 /**
  * Reactive conditional rendering.
@@ -325,7 +326,7 @@ const CATCH_FAILED = "Catch:failed";
  *   }),
  * );
  */
-export function Catch(render: () => void, fallback: (error: unknown, reset: () => void) => void): void {
+export function Catch(render: (() => void) & NotASignal, fallback: ((error: unknown, reset: () => void) => void) & NotASignal): void {
   const region = createRegion("Catch");
   const attempt = $(Mut(0));
   let failed = false;
@@ -418,9 +419,9 @@ export function Catch(render: () => void, fallback: (error: unknown, reset: () =
  *   if (placed && !placed.ok) console.error(placed.error.message);
  * }
  */
-export function Portal(target: Element, render: () => void): void;
-export function Portal<const S extends SelectorText>(target: CheckSelector<S>, render: () => void): Result<void, FiaError<"E103">>;
-export function Portal<const S extends SelectorText>(target: Element | CheckSelector<S>, render: () => void): void | Result<void, FiaError<"E103">>;
+export function Portal(target: Element, render: (() => void) & NotASignal): void;
+export function Portal<const S extends SelectorText>(target: CheckSelector<S>, render: (() => void) & NotASignal): Result<void, FiaError<"E103">>;
+export function Portal<const S extends SelectorText>(target: Element | CheckSelector<S>, render: (() => void) & NotASignal): void | Result<void, FiaError<"E103">>;
 export function Portal(target: Element | string, render: () => void): void | Result<void, FiaError<"E103">> {
   const isSelector = typeof target === "string";
   let host: Element | null;
@@ -558,7 +559,7 @@ function getItemKey<T>(
  */
 export function Each<T>(
   items: readonly T[] | (() => readonly T[]),
-  render: (item: T, index: number) => void,
+  render: ((item: T, index: number) => void) & NotASignal,
   keyFn?: (item: T, index: number) => string | number,
 ): void {
   const region = createRegion("Each");

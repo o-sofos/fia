@@ -8,11 +8,11 @@
  */
 
 import { getCurrentExecutionContext, pushExecutionContext, popExecutionContext, hydration, type ExecutionContext } from "../context/context";
-import { effect, type Signal, isSignal, type MaybeSignal } from "../reactivity/reactivity";
+import { effect, type Signal, isSignal, type MaybeSignal, type NotASignal } from "../reactivity/reactivity";
 import type { Reject } from "../attributes/aria-props";
 import type { GrammarCheck } from "../attributes/grammar";
 import type { AccessibilityProps } from "../attributes/elements/common";
-import type { PreciseEventHandlers, SVGEvents, TypedEvent } from "../attributes/html-attributes";
+import type { Handler, PreciseEventHandlers, SVGEvents } from "../attributes/html-attributes";
 import type { ClassText, SVGWithClasses } from "../elements/class-names";
 import type { AttributeMethods, Stays, TypedAttributes } from "../elements/element-attributes";
 
@@ -243,9 +243,9 @@ export type SVGEventHandlers<E extends Element = SVGElement> = Pick<PreciseEvent
 
 /** SMIL timing events on animate/animateMotion/animateTransform/set */
 export interface SVGAnimationEventHandlers<E extends Element = SVGElement> {
-    onbegin?: (event: TypedEvent<E, Event>) => void;
-    onend?: (event: TypedEvent<E, Event>) => void;
-    onrepeat?: (event: TypedEvent<E, Event>) => void;
+    onbegin?: Handler<E, Event>;
+    onend?: Handler<E, Event>;
+    onrepeat?: Handler<E, Event>;
 }
 
 // =============================================================================
@@ -941,7 +941,10 @@ export type SVGProps<K extends keyof SVGElementPropsMap> = SVGElementPropsMap[K]
     (SVGElementPropsMap[K] extends SVGAnimationTarget ? SVGAnimationEventHandlers<SVGElementOf<K>> : unknown);
 
 /** What the props P of an SVG element may not hold: names the element doesn't have, and values their attributes don't take. */
-type CheckSVGProps<K extends keyof SVGElementPropsMap, P> = Reject<P, Exclude<keyof P, keyof SVGProps<K>>> & GrammarCheck<K, P>;
+type CheckSVGProps<K extends keyof SVGElementPropsMap, P> = Reject<P, Exclude<keyof P, keyof SVGProps<K>>> & OrUnknown<GrammarCheck<K, P>>;
+
+/** An empty `{}` among the props would let a signal or a function pass as props: TypeScript then no longer asks for one they share. */
+type OrUnknown<T> = [keyof T] extends [never] ? unknown : T;
 
 /** The name of an SVG prop's attribute: `strokeWidth` → `stroke-width`, `viewBox` as it is. */
 type SVGAttributeName<K> =
@@ -966,8 +969,8 @@ export type SmartSVGElement<K extends keyof SVGElementPropsMap, P> = Omit<SVGWit
  * SVG namespace and appends it to the current parent.
  */
 export interface SVGElementFactory<K extends keyof SVGElementPropsMap> {
-    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, children: () => void): SmartSVGElement<K, P>;
-    (children: () => void): SVGElementOf<K>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, children: (() => void) & NotASignal): SmartSVGElement<K, P>;
+    (children: (() => void) & NotASignal): SVGElementOf<K>;
     <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>): SmartSVGElement<K, P>;
     (): SVGElementOf<K>;
 }
@@ -984,7 +987,7 @@ export interface SVGVoidElementFactory<K extends keyof SVGElementPropsMap> {
  */
 export interface SVGTextElementFactory<K extends keyof SVGElementPropsMap> {
     <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, text: string | number | Signal<unknown>): SmartSVGElement<K, P>;
-    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, children: () => void): SmartSVGElement<K, P>;
+    <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>, children: (() => void) & NotASignal): SmartSVGElement<K, P>;
     <const P extends SVGProps<K>>(props: P & CheckSVGProps<K, P>): SmartSVGElement<K, P>;
     (text: string | number | Signal<unknown>): SVGElementOf<K>;
     (): SVGElementOf<K>;

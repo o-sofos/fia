@@ -130,9 +130,8 @@ describe("a signal is always text", () => {
   });
 
   test("any other signal renders as text too, never as children", () => {
-    // A signal is callable, so the types accept it where a children callback
-    // goes; at runtime it is text, so it can't run as a callback.
     const flag = $(Mut(false));
+    // @ts-expect-error: say what people read, such as $(() => (flag.value ? "On" : "Off"))
     const el = span(flag);
     flag.value = true;
     expect(el.textContent).toBe("true");
