@@ -10,6 +10,7 @@
  */
 
 import type { TsNode } from "./analyzer";
+import { matches, parseSelector } from "./selectors";
 import { alternatives, type CallNode, type Closure, type FnNode, type Frame, type RenderDetached, type RenderElement, type TreeFile, type Value } from "./render-tree";
 
 /** Code that may not run, or not to its end, each time the code around it does: a branch, a loop, what follows a possible `return`. */
@@ -144,9 +145,19 @@ export const PUTS: ReadonlyMap<string, readonly [from: number, to?: number]> = n
 ]);
 /** Methods that take an element away, or put something next to it. */
 const ACTS: ReadonlySet<string> = new Set(["remove", "removeChild", "replaceWith", "replaceChild", "before", "after"]);
+/** Methods that change what is in an element in a way the steps don't show. */
+const REBUILDS = /^(?:insertAdjacentHTML|setHTML(?:Unsafe)?|insertRow|insertCell|create(?:THead|TFoot|TBody|Caption)|delete(?:Row|Cell|THead|TFoot|Caption)|write(?:ln)?|extractContents|deleteContents|execCommand)$/;
 const COPIES: ReadonlySet<string> = new Set(["cloneNode", "cloneContents"]);
 /** Methods that make a node nobody else has. */
 const MAKES = /^(?:create(?:Element|ElementNS|TextNode|Comment)|cloneNode)$/;
+
+/** Lists longer than this are gone through once, as any list is. */
+const MAX_EACH = 16;
+
+/** The element a value is, when the source says which: one the code made, or one a lookup in such an element finds. */
+export function elementIn(v: Value): RenderElement | undefined {
+  return v.k === "el" ? v.el : v.k === "dom" && v.list !== true ? v.is : undefined;
+}
 
 const NOWHERE: Task = { kind: "sync", from: undefined, at: 0, path: [], base: [], sure: true, delay: undefined, after: [] };
 
@@ -213,6 +224,77 @@ export class Presence {
     const result = body();
     this.mode = "off";
     return result;
+  }
+
+  // ── What a lookup in an element finds ──────────────────────────────────────
+
+  /** The lists `queryAll()` gave, by their items: what runs when it did, before anything else, has them as they were. */
+  private readonly answers = new WeakMap<readonly Value[], Task>();
+  lists(items: readonly Value[]): void { this.answers.set(items, this.task); }
+  /** A list gets other items, or another order. */
+  reorders(v: Value): void { for (const a of alternatives(v)) if (a.k === "arr" && a.items !== undefined) this.answers.delete(a.items); }
+  /** Whether a value is what `query()` or `queryAll()` gives, with the elements it found. */
+  isAnswer(v: Value): boolean {
+    const value = v.k === "obj" ? v.props.get("value")?.value : v;
+    return value !== undefined && (value.k === "arr" ? value.items !== undefined && this.answers.has(value.items) : value.k === "dom" && value.is !== undefined);
+  }
+  /** The elements in a list, in order, when it is known to hold these and no others. `written`: it is written where it is used. */
+  each(v: Value, written = false): readonly Value[] | undefined {
+    if (v.k !== "arr" || v.items === undefined || v.items.length > MAX_EACH || !v.items.every((i) => elementIn(i) !== undefined)) return undefined;
+    return written || this.answers.get(v.items) === this.task ? v.items : undefined;
+  }
+
+  /**
+   * What a lookup in `from` finds now, in the order of the page. Undefined
+   * when the source doesn't say: then something in it may be there or not, or
+   * comes from code that isn't followed.
+   */
+  found(from: Value | undefined, text: string | undefined): readonly RenderElement[] | undefined {
+    const { root } = this;
+    const selector = text === undefined ? undefined : parseSelector(text);
+    if (root === undefined || this.mode !== "on" || from === undefined || selector === undefined) return undefined;
+    const top = elementIn(from);
+    const around = top === undefined || this.doubtful.has(top) ? undefined : root.births.get(top);
+    if (around === undefined) return undefined;
+    /** Whether something happened for certain, once, before this. */
+    const isSure = (m: Moment): boolean => m.scope === this.scope && m.path.length <= this.path.length && m.path.every((p, i) => p === this.path[i]);
+    if (around.born.task !== this.task || !isSure(around.born)) return undefined;
+
+    const gone = new Set<Holder>();
+    /** The elements around one, up to `from`; undefined when it isn't in there, or not yet. */
+    const inside = (b: Birth): readonly RenderElement[] | undefined => {
+      const list: RenderElement[] = [];
+      for (let at: Birth | undefined = b; at !== undefined; at = at.parent === undefined ? undefined : root.births.get(at.parent)) {
+        if (at !== b && at.el.kind === "element") list.push(at.el);
+        if (at === around) return at === b ? undefined : list;
+        if (at.done === undefined || at.el.kind !== "element" || gone.has(at.el)) return undefined;
+      }
+      return undefined;
+    };
+    for (const s of root.steps.slice(around.born.i)) {
+      if (s.task !== this.task) {
+        // (what waits for this code to end hasn't run yet)
+        if (s.task.kind === "event" || s.task.kind === "unknown") return undefined;
+        continue;
+      }
+      if (s.does === "mention" || s.does === "look" || s.does === "void") continue;
+      if (s.does !== "remove" || s.el === undefined || this.doubtful.has(s.el) || !isSure(s)) return undefined;
+      gone.add(s.el);
+    }
+    const isSet = (el: RenderElement): boolean => el.open || el.attrs.has("innerhtml");
+    if (isSet(top!)) return undefined;
+    const found: RenderElement[] = [];
+    for (const b of root.births.values()) {
+      if (b.born.i < around.born.i || b.born.task !== this.task || b.el.kind !== "element") continue;
+      const ancestors = inside(b);
+      if (ancestors === undefined) continue;
+      if (isSet(b.el)) return undefined;
+      const is = matches(b.el, ancestors, selector, false);
+      if (is === false) continue;
+      if (is === undefined || !isSure(b.born)) return undefined;
+      found.push(b.el);
+    }
+    return found;
   }
 
   // ── Runs ───────────────────────────────────────────────────────────────────
@@ -396,19 +478,21 @@ export class Presence {
     this.note({ does: "look", node: call, file, from });
   }
   mentions(v: Value, id: TsNode, file: TreeFile, mayDiffer: boolean): void {
-    if (v.k !== "el" && v.k !== "one") return;
     for (const a of alternatives(v)) {
-      if (a.k !== "el") continue;
-      if (mayDiffer) this.doubtful.add(a.el);
-      this.note({ does: "mention", node: id, file, el: a.el });
+      const el = elementIn(a);
+      if (el === undefined) continue;
+      if (mayDiffer) this.doubtful.add(el);
+      this.note({ does: "mention", node: id, file, el });
     }
   }
   /** A variable gets an element. */
   holds(v: Value, decl: TsNode, file: TreeFile): void {
     if (this.mode !== "on") return;
-    for (const a of alternatives(v)) if (a.k === "el") {
-      const names = this.names.get(a.el);
-      if (names === undefined) this.names.set(a.el, new Map([[decl, file]]));
+    for (const a of alternatives(v)) {
+      const el = elementIn(a);
+      if (el === undefined) continue;
+      const names = this.names.get(el);
+      if (names === undefined) this.names.set(el, new Map([[decl, file]]));
       else names.set(decl, file);
     }
   }
@@ -421,10 +505,11 @@ export class Presence {
     const into = (v: Value): void => {
       if (seen.has(v)) return;
       seen.add(v);
-      if (v.k === "el") { els.push(v.el); if (this.doubtful.has(v.el)) unknown = true; }
+      const el = elementIn(v);
+      if (el !== undefined) { els.push(el); if (this.doubtful.has(el)) unknown = true; }
       else if (v.k === "fn") this.handsFunction(v.fn);
       else if (v.k === "one") v.of.forEach(into);
-      else if (v.k === "arr") into(v.item);
+      else if (v.k === "arr") { into(v.item); v.items?.forEach(into); this.reorders(v); }
       else if (v.k === "obj") for (const p of v.props.values()) into(p.value);
     };
     values.forEach(into);
@@ -446,21 +531,24 @@ export class Presence {
       return;
     }
     if (this.mode !== "on") return;
-    const on = receiver?.k === "el" ? receiver.el : undefined;
+    const on = receiver === undefined ? undefined : elementIn(receiver);
+    const [first, second] = args.map(elementIn);
+    if (REBUILDS.test(name)) this.note({ does: "acts", node: call, file, frame });
     if ((name === "remove" && call.arguments.length === 0) || name === "replaceWith") {
       if (on !== undefined) this.removes(on, call, file, frame);
       else if (receiver?.k === "dom" && receiver.from === "query" && receiver.list !== true && receiver.selector !== undefined) this.removes(undefined, call, file, frame, receiver.selector);
       else this.note({ does: "acts", node: call, file, frame });
     } else if (name === "before" || name === "after") this.note({ does: on !== undefined && this.isMade(on) === "yes" ? "void" : "acts", node: call, file, el: on, frame });
-    else if (name === "removeChild" && args[0]?.k === "el") this.removes(args[0].el, call, file, frame);
-    else if (name === "replaceChild" && args[1]?.k === "el") this.removes(args[1].el, call, file, frame);
+    else if (name === "removeChild" && first !== undefined) this.removes(first, call, file, frame);
+    else if (name === "replaceChild" && second !== undefined) this.removes(second, call, file, frame);
     else if (name === "removeChild" || name === "replaceChild") this.note({ does: "acts", node: call, file, frame });
     else if (name === "replaceChildren" && on !== undefined) this.empties(on, call, file);
     if (puts === undefined) return;
     const els: RenderElement[] = [];
     let unknown = false;
     const into = (v: Value): void => {
-      if (v.k === "el") { els.push(v.el); if (this.doubtful.has(v.el)) unknown = true; }
+      const el = elementIn(v);
+      if (el !== undefined) { els.push(el); if (this.doubtful.has(el)) unknown = true; }
       else if (v.k === "one") v.of.forEach(into);
       else if (v.k === "arr") into(v.item);
       else if (v.k !== "lit" && v.k !== "str" && v.k !== "num" && v.k !== "bool") unknown = true;

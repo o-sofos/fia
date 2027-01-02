@@ -45,7 +45,7 @@ export const TITLES: Readonly<Record<CheckCode, string>> = {
   W126: "A fetch() whose failures nothing checks",
   W127: "A lookup when what it looks for isn't on the page",
   W128: "An element removed before it has its place",
-  W129: "A change to an element that was removed",
+  W129: "Something done with an element that was removed",
   W201: "An image with no text alternative",
   W202: "Alt text that is a file name or a placeholder",
   W203: "A button with no accessible name",

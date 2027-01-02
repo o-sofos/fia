@@ -3,7 +3,9 @@
  * renders matches one, as far as the source says.
  */
 
-import { ANY_NUMBER, ANY_TEXT, truthy, type Value } from "./render-tree";
+import { truthy, type Value } from "./render-tree";
+// (not from render-tree.ts, which imports this file in turn)
+import { ANY_NUMBER, ANY_TEXT } from "./unknown-text";
 
 /** What a selector asks about an element: one the source renders, or one in an HTML file. */
 export interface Described {

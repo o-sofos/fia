@@ -1519,7 +1519,7 @@ Some mistakes have the right types and still misbehave, because the problem is *
 | [W126](../errors.md#w126) | \`fetch()\`, which gives a 404 or a 500 as a normal answer |
 | [W127](../errors.md#w127) | \`query()\` or \`queryAll()\` at a time when nothing it looks for is on the page: it was removed before, or isn't there yet |
 | [W128](../errors.md#w128) | \`remove()\` on an element in its own children callback, before it has its place |
-| [W129](../errors.md#w129) | a change to an element that was removed and is never put back |
+| [W129](../errors.md#w129) | anything read from, changed in or listened to on an element that was removed and is never put back |
 | [W201](../errors.md#w201), [W202](../errors.md#w202) | an image, image button, drawing, \`object\` or \`embed\` with no text alternative, or with a file name as one |
 | [W251](../errors.md#w251) | alt text that repeats the link, button or caption it is in |
 | [W249](../errors.md#w249) | words a quick fix wrote for you to replace, such as \`"Say what it does"\` |
@@ -3424,7 +3424,8 @@ installed version of Fia differs from the docs, its type declarations win.
   \`\`class: \`item item-\${i}\` \`\`.
 - An element gets its place when its children callback has ended. Call
   \`remove()\` on it after that: on what the call returns, or in \`onMount\`
-  (\`W128\`). Don't change an element you removed for good (\`W129\`).
+  (\`W128\`). Don't read, change or listen to an element you removed for good
+  (\`W129\`).
 - Handlers go in props (\`onclick: save\`). \`button\`, \`summary\`, \`option\` and
   \`optgroup\` also take a click handler after the text: \`button("Save", save)\`
   or \`button("Save", props, save)\`.
@@ -3693,7 +3694,7 @@ Most of these are compile errors first: the types reject the same code the runti
 | [W126](#w126) | \`fia-analyzer\` | On by default (\`strictErrors: false\` opts out). Disallows \`fetch()\` in favor of \`fetchJson()\` and \`fetchOk()\`, except to hand on a \`Request\` made elsewhere. |
 | [W127](#w127) | \`fia-analyzer\` | When the source shows everything the project renders, and the order of the code is one the browser promises. What a signal shows or hides isn't followed. |
 | [W128](#w128) | \`fia-analyzer\` | In the element's own children callback, also through the functions called there. Code that runs later, such as a microtask, a timer or \`onMount\`, is fine. |
-| [W129](#w129) | \`fia-analyzer\` | When the source shows all that is done with the element, and nothing puts it back, reads it or hands it on. |
+| [W129](#w129) | \`fia-analyzer\` | When the source shows all that is done with the element, and nothing puts it back, copies it or hands it on. |
 | [W201](#w201) | \`fia-analyzer\` | \`img\` without \`alt\` is a compiler error. |
 | [W202](#w202) | \`fia-analyzer\` | For alt text written in the source. The audit reports the rest. |
 | [W203](#w203) | \`fia-analyzer\` | \`button()\` with no arguments is a compiler error. |
@@ -4734,24 +4735,41 @@ To decide whether something is shown, use \`if\`, or [\`Show\`](guide/control-fl
 
 ### W129
 
-**An element changes after it was removed.** Nothing puts it back, so nobody sees the change:
+**An element is used after it was removed.** Nothing puts it back, so it isn't on the page any more: nobody sees a change to it, nobody can click it, and it has no size or place to read:
 
 \`\`\`ts
 const notice = section(() => { h2("Saved"); });
 notice.remove();
 notice.append("Just now"); // ❌ W129: nobody sees what append() changes
+notice.addEventListener("click", () => {}); // ❌ W129: nobody can click it
+const { width } = notice.getBoundingClientRect(); // ❌ W129: always 0
 \`\`\`
 
-Make the change before you remove the element, or put it back on the page. Then the order is right, and nothing is reported:
+Use the element before you remove it, or put it back on the page. Then the order is right, and nothing is reported:
 
 \`\`\`ts
 const notice = section(() => { h2("Saved"); });
+const { width } = notice.getBoundingClientRect();
 notice.remove();
 notice.append("Just now");
 document.body.append(notice); // ✅ shown, with the new text
 \`\`\`
 
-It counts for text, attributes, classes, styles and a second \`remove()\`, in the [order code runs in](#w127). Only an element the source shows all of is reported: one that is returned, kept in a list, read (\`outerHTML\`, \`cloneNode()\`), clicked or given to a library may still matter.
+It counts for everything the element has: its text, attributes, classes, styles, size, listeners, \`focus()\`, \`click()\`, a \`query()\` in it and a second \`remove()\`. That goes for what is in the element too, and in the [order code runs in](#w127). Some of these do give an answer on a removed element, such as \`textContent\`. They are reported all the same: read it before the removal.
+
+What \`query()\` and \`queryAll()\` find in an element you made is followed as well, one by one:
+
+\`\`\`ts
+div({ class: "wrapper" }, (wrapper) => {
+  const first = p("1");
+  p("2");
+  const found = queryAll("p", wrapper);
+  if (found.ok) found.value.forEach((each, i) => { if (i === 0) each.remove(); });
+  first.classList.add("removed"); // ❌ W129: first was removed in the loop
+});
+\`\`\`
+
+Only an element the source shows all of is reported. One that is returned, kept in a list, copied with \`cloneNode()\` or given to a library may still come back, and so may one whose children are moved elsewhere.
 
 ## Performance
 

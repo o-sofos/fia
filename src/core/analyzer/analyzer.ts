@@ -467,7 +467,8 @@ const PROMISE_NAMES = new Set(["Promise", "PromiseLike"]);
  *   isn't on the page yet, through calls, `await`, promises, frames and timers.
  * - **W128**: `remove()` on an element in its own children callback: it gets its
  *   place only once that has ended.
- * - **W129**: a change to an element that was removed and never comes back.
+ * - **W129**: anything done with an element that was removed and never comes
+ *   back: reading it, changing it, listening to it.
  * - **W223**: interactive control nested inside `<a>` or `<button>`, directly
  *   or through helper functions (including across imported files).
  * - **W210** and **W235**: headings that skip a level or come before the

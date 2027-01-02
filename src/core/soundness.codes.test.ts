@@ -80,7 +80,7 @@ const GATES: Readonly<Record<string, Gate>> = {
   W126: { by: "check", note: "On by default (`strictErrors: false` opts out). Disallows `fetch()` in favor of `fetchJson()` and `fetchOk()`, except to hand on a `Request` made elsewhere." },
   W127: { by: "check", note: "When the source shows everything the project renders, and the order of the code is one the browser promises. What a signal shows or hides isn't followed." },
   W128: { by: "check", note: "In the element's own children callback, also through the functions called there. Code that runs later, such as a microtask, a timer or `onMount`, is fine." },
-  W129: { by: "check", note: "When the source shows all that is done with the element, and nothing puts it back, reads it or hands it on." },
+  W129: { by: "check", note: "When the source shows all that is done with the element, and nothing puts it back, copies it or hands it on." },
   W201: { by: "check", note: "`img` without `alt` is a compiler error." },
   W202: { by: "check", note: "For alt text written in the source. The audit reports the rest." },
   W203: { by: "check", note: "`button()` with no arguments is a compiler error." },

@@ -83,7 +83,8 @@ installed version of Fia differs from the docs, its type declarations win.
   ``class: `item item-${i}` ``.
 - An element gets its place when its children callback has ended. Call
   `remove()` on it after that: on what the call returns, or in `onMount`
-  (`W128`). Don't change an element you removed for good (`W129`).
+  (`W128`). Don't read, change or listen to an element you removed for good
+  (`W129`).
 - Handlers go in props (`onclick: save`). `button`, `summary`, `option` and
   `optgroup` also take a click handler after the text: `button("Save", save)`
   or `button("Save", props, save)`.
