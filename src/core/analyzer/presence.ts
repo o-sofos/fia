@@ -9,7 +9,7 @@
  *
  * - W127: a lookup that always runs when nothing it looks for is there
  * - W128: `remove()` on an element that has no place yet, so it does nothing
- * - W129: a change to an element that was removed, and that nothing puts back
+ * - W129: anything done with an element that was removed, and that nothing puts back
  *
  * An element that may be made again, put back, or that code the source doesn't
  * show has, may be there at any time.
@@ -18,8 +18,8 @@
 import type { TsNode } from "./analyzer";
 import { listenersOf, type Place } from "./event-rules";
 import { formatTag } from "./nesting";
-import { PUTS, isFresh, type Birth, type End, type Holder, type Moment, type Path, type Presence, type Root, type Step, type Task } from "./presence-steps";
-import { alternatives, type BinaryNode, type CallNode, type Frame, type Interpreter, type RenderElement, type TreeFile, type Value } from "./render-tree";
+import { PUTS, elementIn, isFresh, type Birth, type End, type Holder, type Moment, type Path, type Presence, type Root, type Step, type Task } from "./presence-steps";
+import { LOOKUPS, alternatives, type BinaryNode, type CallNode, type Frame, type Interpreter, type RenderElement, type TreeFile } from "./render-tree";
 import type { PlacedFinding } from "./tree-rules";
 
 interface AccessNode extends TsNode { readonly expression: TsNode; readonly name: TsNode }
@@ -349,7 +349,8 @@ export class Timeline {
     const from = (look.node as CallNode).arguments[1];
     if (from !== undefined && /^(?:(?:window|globalThis)\.)?document(?:\.(?:body|documentElement))?$/.test(from.getText(look.file.file))) return "page";
     const each = alternatives(look.from);
-    return each.every((a): a is Extract<Value, { k: "el" }> => a.k === "el" && !this.presence.doubtful.has(a.el)) ? each.map((a) => a.el) : undefined;
+    const els = each.map(elementIn);
+    return els.every((el) => el !== undefined && !this.presence.doubtful.has(el)) ? els.map((el) => el!) : undefined;
   }
 
   /** Whether a lookup never runs between an element being made and its removal. */
@@ -376,6 +377,7 @@ export class Timeline {
     for (const s of this.steps) {
       if (s.does !== "void" || s.el?.kind !== "element" || this.presence.doubtful.has(s.el)) continue;
       const { el } = s;
+      if (this.isPutInLoop(s, el)) continue;
       // hide(el) may be right elsewhere: then the call of it in the element's own children is the mistake
       const inPlace = interpreter.isWithin(s.node, el.call) || this.isCallbacksOwn(s);
       let at: { readonly node: TsNode; readonly file: TreeFile } | undefined = inPlace && this.isVoid(s, s.node) ? s : undefined;
@@ -391,6 +393,12 @@ export class Timeline {
       });
     }
     return [...found.values()];
+  }
+
+  /** Whether a step is in a loop, or in other code that runs again, and the element gets a place of its own somewhere: the next round may find it there. */
+  private isPutInLoop(s: Step, el: RenderElement): boolean {
+    const b = this.birthOf(el);
+    return b === undefined || (s.scope !== b.born.scope && (this.isGiven(b) || this.inserts.some((p) => p.unknown === true || p.els!.some((e) => this.isOn(e, b, p.root)))));
   }
 
   /** Whether what a step does is in vain each time `by` runs: the step itself, or a call that leads to it. */
@@ -410,36 +418,52 @@ export class Timeline {
     return decl?.parent !== undefined && interpreter.isFunction(decl.parent) && interpreter.isArgument(decl.parent);
   }
 
-  /** W129: what changes an element after it was removed, when nothing puts it back or looks at it again. */
+  /** W129: what is done with an element after it was removed, by itself or with what it is in, when nothing puts it back. */
   unseen(file: TreeFile): readonly PlacedFinding[] {
     const mentions = Map.groupBy(this.steps.filter((s) => s.does === "mention" && s.file === file), (s) => s.node);
     const found: PlacedFinding[] = [];
     for (const [node, steps] of mentions) {
       const use = this.useOf(node, file);
-      if (use.as !== "change" || this.isLoose(node)) continue;
+      if ((use.as !== "change" && use.as !== "use") || this.isLoose(node)) continue;
       let why: Removal | undefined;
+      let of: Holder | undefined;
       const all = steps.every((s) => {
         const b = this.birthOf(s.el);
-        why = b === undefined ? undefined : this.removals(b).find((r) => r.scope === b.born.scope && precedes(r, s, true));
-        return why !== undefined && this.isForgotten(b!, why);
+        why = b === undefined ? undefined : this.goneBy(b, s);
+        of = b?.el;
+        return why !== undefined;
       });
-      if (!all || why === undefined || why.el.kind !== "element" || why.step.node === use.node) continue;
-      const tag = formatTag(why.el.tag);
+      if (!all || why === undefined || why.el.kind !== "element" || of?.kind !== "element" || why.step.node === use.node) continue;
+      const tag = formatTag(of.tag);
+      const outer = formatTag(why.el.tag);
       found.push({
         code: "W129", node: use.node, fixes: [],
-        message: use.name === "remove" ? `${tag} was removed before this, and nothing puts it back, so remove() has nothing to remove. Leave it out.`
-          : `${tag} was removed before this, and nothing puts it back, so nobody sees what ${use.name} changes. Do it before the element is removed, or put the element back.`,
-        related: [{ spot: { node: why.step.node, file: why.step.file }, says: `${tag} is removed here` }],
+        message: `${tag} was removed before this${why.el === of ? "" : `, with the ${outer} it is in`}, and nothing puts it back, so ${adviceOn(use)}`,
+        related: [{ spot: { node: why.step.node, file: why.step.file }, says: `${outer} is removed here` }],
       });
     }
     return found;
   }
 
-  private readonly forgotten = new Map<Holder, boolean>();
-  /** Whether all that is done with an element once it is removed is to change it. */
+  /** What took an element from the page for good before `s`: it was removed, or what it is in was. */
+  private goneBy(b: Birth, s: Step): Removal | undefined {
+    const around = this.around(b);
+    for (const [i, a] of around.entries()) {
+      // (one made again and again goes with what each round makes)
+      if (a.born.scope !== b.born.scope) return undefined;
+      const r = this.removals(a).find((o) => o.scope === a.born.scope && precedes(o, s, true));
+      if (r !== undefined) return around.slice(0, i + 1).every((o) => this.isForgotten(o, r)) ? r : undefined;
+    }
+    return undefined;
+  }
+
+  private readonly forgotten = new Map<Step, Map<Holder, boolean>>();
+  /** Whether nothing that is done with an element may put it back, or what is in it, where that isn't seen. */
   private isForgotten(b: Birth, r: Removal): boolean {
-    let is = this.forgotten.get(b.el);
-    if (is === undefined) this.forgotten.set(b.el, (is = this.isForgottenAt(b, r)));
+    let known = this.forgotten.get(r.step);
+    if (known === undefined) this.forgotten.set(r.step, (known = new Map()));
+    let is = known.get(b.el);
+    if (is === undefined) known.set(b.el, (is = this.isForgottenAt(b, r)));
     return is;
   }
   private isForgottenAt(b: Birth, r: Removal): boolean {
@@ -465,7 +489,7 @@ export class Timeline {
       const visit = (n: TsNode): void => {
         if (n.kind === K.Identifier && n !== name && !seen.has(n) && n.getText(file.file) === text && !this.isLabel(n) && interpreter.declarationOf(file, n) === decl) {
           const { as } = this.useOf(n, file);
-          if (as !== "change" && as !== "none") hidden = true;
+          if (as !== "change" && as !== "use" && as !== "none") hidden = true;
         }
         n.forEachChild(visit);
       };
@@ -509,29 +533,39 @@ export class Timeline {
   }
 
   /**
-   * What the code does with an element it names: `change` what it shows, `read`
-   * something of it or put it somewhere, `give` it to a variable or a caller,
-   * `none`, or `leak` it to where it isn't followed.
+   * What the code does with an element it names: `change` what it shows, `use`
+   * it in another way, `read` all of it or put it somewhere, `give` it to a
+   * variable or a caller, `none`, or `leak` it to where it isn't followed.
    */
-  private useOf(id: TsNode, file: TreeFile): { readonly as: "change" | "read" | "give" | "none" | "leak"; readonly node: TsNode; readonly name: string } {
+  private useOf(id: TsNode, file: TreeFile): Use {
     const { K } = this.interpreter;
-    const is = (as: "read" | "give" | "none" | "leak"): ReturnType<Timeline["useOf"]> => ({ as, node: id, name: "" });
+    const is = (as: "read" | "give" | "none" | "leak"): Use => ({ as, node: id, name: "" });
+    const use = (node: TsNode, name: string): Use => ({ as: "use", node, name });
     let at = id;
     while (at.parent?.kind === K.ParenthesizedExpression || at.parent?.kind === K.NonNullExpression) at = at.parent;
     const p = at.parent;
     if (p === undefined) return is("leak");
     /** Whether nothing gets what an expression gives. */
     const alone = (n: TsNode): boolean => n.parent?.kind === K.ExpressionStatement || n.parent?.kind === K.VoidExpression || n.parent?.kind === K.ArrowFunction;
-    if (p.kind === K.ExpressionStatement || p.kind === K.TypeOfExpression) return is("none");
+    if (p.kind === K.ExpressionStatement || p.kind === K.VoidExpression || p.kind === K.TypeOfExpression) return is("none");
+    // const { title } = box
+    if (p.kind === K.VariableDeclaration && (p as NamedNode).name?.kind === K.ObjectBindingPattern) return use(id, "this");
     if (p.kind === K.VariableDeclaration || p.kind === K.ReturnStatement || p.kind === K.ArrowFunction) return is("give");
-    if (p.kind === K.IfStatement || p.kind === K.PrefixUnaryExpression) return is("read");
+    if (p.kind === K.IfStatement || p.kind === K.PrefixUnaryExpression) return is("none");
+    if (p.kind === K.BinaryExpression && /^(?:[=!]==?|instanceof)$/.test((p as BinaryNode).operatorToken.getText(file.file))) return is("none");
+    // for (const el of [a, b]), [a, b].forEach(...): the variable that gets it is followed
+    if (p.kind === K.ArrayLiteralExpression && this.isGoneThrough(p, file)) return is("none");
     if (p.kind === K.CallExpression && (p as CallNode).expression !== at) {
       const call = p as CallNode;
       // (a function of the project names it in turn)
       if (file.targets.has(call)) return is("none");
-      if (file.libOf.get(call) === "removeChild") return is("none");
-      return is(file.helperOf.has(call) || PUTS.has(file.libOf.get(call) ?? "") || /^console\b/.test(call.expression.getText(file.file)) ? "read" : "leak");
+      const lib = file.libOf.get(call);
+      const callee = call.expression.getText(file.file);
+      if (lib === "removeChild" || /^console\b/.test(callee)) return is("none");
+      if (LOOKUPS.has(file.helperOf.get(call) ?? "") || lib === "getComputedStyle") return use(call, `${callee}()`);
+      return is(file.helperOf.has(call) || PUTS.has(lib ?? "") ? "read" : "leak");
     }
+    if (p.kind === K.ElementAccessExpression && (p as AccessNode).expression === at) return use(p, "this");
     if (p.kind !== K.PropertyAccessExpression || (p as AccessNode).expression !== at) return is("leak");
     let member = p;
     let path = (p as AccessNode).name.getText(file.file);
@@ -542,12 +576,36 @@ export class Timeline {
     const by = member.parent;
     if (by?.kind === K.CallExpression && (by as CallNode).expression === member) {
       const call = by as CallNode;
+      // (what shows a copy shows what was changed)
+      if (path === "cloneNode") return is("read");
       if (CHANGING.test(path) && alone(call) && (!PUTS.has(path) || path === "replaceWith" || call.arguments.every((a) => this.isOwn(a, file)))) return { as: "change", node: call, name: path === "remove" ? path : `${path}()` };
-    } else if (by?.kind === K.BinaryExpression && (by as BinaryNode).left === member && (by as BinaryNode).operatorToken.kind === K.EqualsToken && CHANGED.test(path) && alone(by)) {
-      return { as: "change", node: by, name: `this ${path.split(".")[0]}` };
+      return use(call, `${path}()`);
     }
-    return is("read");
+    if (by?.kind === K.BinaryExpression && (by as BinaryNode).left === member && (by as BinaryNode).operatorToken.kind === K.EqualsToken) {
+      if (CHANGED.test(path) && alone(by)) return { as: "change", node: by, name: `this ${path.split(".")[0]}` };
+      return use(by, path);
+    }
+    return use(member, path);
   }
+
+  /** Whether a list is written only to go through it. */
+  private isGoneThrough(list: TsNode, file: TreeFile): boolean {
+    const { K } = this.interpreter;
+    const p = list.parent;
+    if (p?.kind === K.ForOfStatement) return true;
+    return p?.kind === K.PropertyAccessExpression && (p as AccessNode).name.getText(file.file) === "forEach" && p.parent?.kind === K.CallExpression && (p.parent as CallNode).expression === p;
+  }
+}
+
+/** What code does with an element: with which expression, and what that is called. */
+interface Use { readonly as: "change" | "use" | "read" | "give" | "none" | "leak"; readonly node: TsNode; readonly name: string }
+
+/** What a use of a removed element comes to, and what to do instead. */
+function adviceOn({ as, name }: Use): string {
+  if (name === "remove") return "remove() has nothing to remove. Leave it out.";
+  if (as === "change") return `nobody sees what ${name} changes. Do it before the element is removed, or put the element back.`;
+  if (name === "addEventListener()" || /^on[a-z]+$/.test(name)) return "nobody can use it, and there is nothing to listen for. Leave this out, or put the element back.";
+  return `${name === "this" ? "this" : name} is about an element that isn't on the page. Do it before the element is removed, leave it out, or put the element back.`;
 }
 
 /** Methods that change what an element shows, and nothing else, */

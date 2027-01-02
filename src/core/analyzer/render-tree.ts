@@ -22,8 +22,9 @@ import type { FileStyles } from "./cascade";
 import { actingGetters, type ActingGetters } from "./getters";
 import { MAX_HOLES, MarkupSpot, buildMarkup, decode, holeAt, parseMarkup, textNode, type MarkupHole } from "./markup";
 import type { QualTag } from "./nesting";
-import { Presence, type Birth, type End, type Root } from "./presence-steps";
+import { elementIn, Presence, type Birth, type End, type Root } from "./presence-steps";
 import type { Spot } from "./tree-rules";
+import { ANY_NUMBER, ANY_TEXT } from "./unknown-text";
 
 // =============================================================================
 // AST shapes (structural, like the ones in analyzer.ts)
@@ -137,8 +138,8 @@ export type Value = Known & (
   | { readonly k: "el"; readonly el: RenderElement }
   /** The event a handler is running with. */
   | { readonly k: "event" }
-  /** An element the DOM gives: the event's target, or what `closest(selector)` or `query(selector)` finds. `at`: which one, in a {@link Scenario}. `list`: its `classList`. */
-  | { readonly k: "dom"; readonly from: "target" | "currentTarget" | "related" | "closest" | "query"; readonly selector: string | undefined; readonly at?: Spotted; readonly list?: boolean }
+  /** An element the DOM gives: the event's target, or what `closest(selector)` or `query(selector)` finds. `at`: which one, in a {@link Scenario}. `list`: its `classList`. `is`: the element it is, when the source says so ({@link Presence.found}). */
+  | { readonly k: "dom"; readonly from: "target" | "currentTarget" | "related" | "closest" | "query"; readonly selector: string | undefined; readonly at?: Spotted; readonly list?: boolean; readonly is?: RenderElement }
   /** A function Fia passes to a callback. */
   | { readonly k: "host"; readonly name: "onMount" }
   /** One of several values. */
@@ -154,10 +155,7 @@ const NUMBER: Value = { k: "num" };
 const BOOLEAN: Value = { k: "bool" };
 export const lit = (v: string | number | boolean | null | undefined): Value => ({ k: "lit", v });
 
-/** In a string's `form` and in a selector, any text; and a number: `item-${i}` is `item-` and {@link ANY_NUMBER}. */
-export const ANY_TEXT = "\uE000";
-/** In a string's `form` and in a selector, a number. */
-export const ANY_NUMBER = "\uE001";
+export { ANY_NUMBER, ANY_TEXT };
 /** A string made of more unknown parts than this has no `form`, so that text a component adds to at each level ends. */
 const MAX_PARTS = 3;
 /** A template of a few known values each is each of the texts, up to this many. */
@@ -815,6 +813,8 @@ const LIBRARY_ACTS = new Set((
 ).split(" "));
 /** Array methods that change the array. */
 export const MUTATORS: ReadonlySet<string> = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin"]);
+/** Methods of a list that call a function with each item and its index, to the last one. */
+const INDEXED: ReadonlySet<string> = new Set(["forEach", "map", "flatMap", "filter"]);
 /** Properties of an element that replace what is in it. */
 const CONTENT_PROPS = new Set(["innerHTML", "outerHTML", "textContent", "innerText", "outerText", "nodeValue"]);
 /** Properties people change by using an element; its attributes stay. */
@@ -1962,6 +1962,16 @@ export class Interpreter {
         let on: readonly Use[] = [];
         if (n.expression !== undefined) {
           const items = this.eval(file, n.expression, env, into);
+          const each = n.kind === K.ForOfStatement ? this.eachOf(file, n, items) : undefined;
+          if (each !== undefined) {
+            const [d] = (n.initializer as ListNode).declarations;
+            for (const item of each) {
+              const round = new Env(env, this.many);
+              this.bind(file, d!, item, round, into);
+              this.runStatements(file, [n.statement], round, into);
+            }
+            continue;
+          }
           on = this.uses(this.reach(items, undefined, n.expression, file), "list", n.expression, file);
           if (n.kind === K.ForOfStatement && /^for\s+await\b/.test(n.getText(file.file))) this.stirs(n, file);
           single = n.kind === K.ForOfStatement && items.k === "arr" && items.single === true;
@@ -2021,6 +2031,20 @@ export class Interpreter {
   hasItems(node: TsNode): boolean {
     const list = this.unwrap(node);
     return list.kind === this.K.ArrayLiteralExpression && (list as ArrayNode).elements.some((e) => e.kind !== this.K.SpreadElement);
+  }
+
+  /** The elements a `for`…`of` goes through, one after another, when the source says which they are and nothing in it leaves a round early. */
+  private eachOf(file: TreeFile, n: LoopNode, items: Value): readonly Value[] | undefined {
+    const { K } = this;
+    if (!this.watched || n.initializer?.kind !== K.VariableDeclarationList || /^for\s+await\b/.test(n.getText(file.file))) return undefined;
+    const each = this.presence.each(items, n.expression !== undefined && this.unwrap(n.expression).kind === K.ArrayLiteralExpression);
+    const leaves = (s: TsNode): boolean => {
+      if (s.kind === K.BreakStatement || s.kind === K.ContinueStatement || s.kind === K.ReturnStatement || s.kind === K.ThrowStatement || s.kind === K.AwaitExpression || /^yield\b/.test(s.getText(file.file))) return true;
+      let found = false;
+      s.forEachChild((c) => { found ||= leaves(c); });
+      return found;
+    };
+    return each === undefined || leaves(n.statement) ? undefined : each;
   }
 
   /** Whether a loop certainly runs once: `for (let i = 0; i < 3; i++)`. */
@@ -2142,7 +2166,7 @@ export class Interpreter {
     if (name === undefined) return;
     if (name.kind === this.K.Identifier) {
       // A signal or function held by `let` is still one; other values may change
-      const kept = value !== undefined && (value.k === "sig" || value.k === "el") ? value : undefined;
+      const kept = value !== undefined && (value.k === "sig" || value.k === "el" || (this.watched && this.presence.isAnswer(value) && !this.assignedIn(file).has(name.getText(file.file)))) ? value : undefined;
       if (kept !== undefined && this.watched) this.presence.holds(kept, d, file);
       env.set(d, (kept !== undefined ? unnamed(kept) : undefined) ?? file.types.get(name) ?? UNKNOWN);
       return;
@@ -2208,7 +2232,7 @@ export class Interpreter {
 
   private evalName(file: TreeFile, id: TsNode, env: Env): Value {
     const v = this.readName(file, id, env);
-    if ((v.k === "el" || v.k === "one") && this.watched) this.presence.mentions(v, id, file, this.assignedIn(file).has(id.getText(file.file)));
+    if ((v.k === "el" || v.k === "one" || v.k === "dom") && this.watched) this.presence.mentions(v, id, file, this.assignedIn(file).has(id.getText(file.file)));
     if (this.tracing !== undefined && isSwitch(v)) this.switches++;
     return v;
   }
@@ -2332,7 +2356,7 @@ export class Interpreter {
         const name = a.name.getText(file.file);
         this.stirsReading(object, name, node, file);
         const v = this.assumed(object, name, file, node) ?? this.access(object, name, this.refine(file, node, this.property(object, name)), node, file);
-        if ((v.k === "el" || v.k === "one") && this.watched) this.presence.mentions(v, node, file, this.assignedProperties().has(name));
+        if ((v.k === "el" || v.k === "one" || v.k === "dom") && this.watched) this.presence.mentions(v, node, file, this.assignedProperties().has(name));
         if (this.tracing !== undefined && object.k !== "event" && object.k !== "dom" && object.k !== "el" && isSwitch(v) && !DOM_STATE.has(name)) this.switches++;
         return v;
       }
@@ -2348,7 +2372,7 @@ export class Interpreter {
         }
         const at = key.k === "lit" && typeof key.v === "number" && object.k === "arr" ? object.items?.[key.v] : undefined;
         const v = at ?? (key.k === "lit" && (typeof key.v === "string" || (typeof key.v === "number" && object.k === "obj")) ? this.property(object, String(key.v)) : object.k === "arr" ? oneOf([object.item, UNDEFINED]) : UNKNOWN);
-        if (this.watched) this.presence.mentions(v, node, file, true);
+        if (this.watched) this.presence.mentions(v, node, file, this.presence.each(object) === undefined);
         return madeFrom(this.access(object, key.k === "lit" ? String(key.v) : undefined, this.refine(file, node, v), node, file), readsOf(key));
       }
       case K.ConditionalExpression: {
@@ -2646,12 +2670,15 @@ export class Interpreter {
     if (styled !== undefined) return this.open(styled, "style", node, file);
     const object = this.eval(file, holder, env, out);
     const prop = left.kind === this.K.PropertyAccessExpression ? (left as AccessNode).name.getText(file.file) : undefined;
-    if (prop !== undefined && CONTENT_PROPS.has(prop) && object.k === "el" && this.watched) {
-      if (prop === "outerHTML" || prop === "outerText") this.presence.removes(object.el, left, file, this.frame);
-      else if (prop !== "nodeValue") this.presence.empties(object.el, left, file);
+    const of = elementIn(object);
+    if (prop !== undefined && CONTENT_PROPS.has(prop) && of !== undefined && this.watched) {
+      if (prop === "outerHTML" || prop === "outerText") this.presence.removes(of, left, file, this.frame);
+      else if (prop !== "nodeValue") this.presence.empties(of, left, file);
     }
     if (prop !== undefined && CONTENT_PROPS.has(prop) && this.tracing === undefined && this.fill(file, left, prop, object, node, value, env, out)) return;
     if (prop === "className") this.noteFoundSet(object, node, value);
+    // found[0] = other; found.length = 0
+    this.presence.reorders(object);
     if (object.k !== "el" || prop === undefined) { this.escape(object); return; }
     const el = object.el as Growing;
     if (this.tracing !== undefined && this.scenario !== undefined) return;
@@ -3277,7 +3304,10 @@ export class Interpreter {
       this.pushBranches(out, branches);
       return oneOf(values);
     }
-    if (v.k === "?") out.push({ kind: "opaque", call, file, frame: this.frame, why: "param" });
+    if (v.k === "?") {
+      out.push({ kind: "opaque", call, file, frame: this.frame, why: "param" });
+      this.stirs(call, file);
+    }
     return UNKNOWN;
   }
 
@@ -4050,7 +4080,8 @@ export class Interpreter {
     if (this.watched) {
       this.presence.calls(call, name, receiver, args, file, this.frame);
       // (what an element listens with runs for its events: presence.ts goes on with it)
-      if (!DEFERRING.has(name) && !ITERATING.has(name) && !(name === "addEventListener" && receiver?.k === "el")) this.presence.hands(args.filter((a) => a.k !== "el"), call, file);
+      if (!DEFERRING.has(name) && !ITERATING.has(name) && !(name === "addEventListener" && receiver !== undefined && elementIn(receiver) !== undefined)) this.presence.hands(args.filter((a) => elementIn(a) === undefined), call, file);
+      if (MUTATORS.has(name) && receiver !== undefined) this.presence.reorders(receiver);
     }
     if (name === "addEventListener" && this.tracing === undefined && args[1] !== undefined && file.globalListeners.some((g) => g.call === call)) {
       const [type, handler] = args;
@@ -4122,6 +4153,12 @@ export class Interpreter {
         const body: RenderNode[] = [];
         const from = name === "from" ? args[0] : receiver;
         const list = from?.k === "sig" ? from.of : from;
+        const each = this.watched && INDEXED.has(name) ? this.presence.each(list ?? UNKNOWN, this.unwrap((this.unwrap(call.expression) as AccessNode).expression).kind === this.K.ArrayLiteralExpression) : undefined;
+        if (each !== undefined) {
+          // Which elements these are is known: each has its turn
+          const results = each.map((item, i) => this.callback(fn, [item, lit(i), list!], call, file, out));
+          return name === "forEach" ? UNDEFINED : { k: "arr", item: name === "filter" ? list!.k === "arr" ? list!.item : UNKNOWN : oneOf(results) };
+        }
         const over = name === "from" && args[0] !== undefined ? this.reach(args[0], undefined, call.arguments[0] ?? call, file) : reads;
         const item = madeFrom(this.itemOf(list, list?.k === "arr" ? list.item : UNKNOWN), over);
         const result = this.often(() => this.within(true, () => this.callback(fn, name.startsWith("reduce") ? [UNKNOWN, item, NUMBER] : [item, NUMBER], call, file, body)));
@@ -4306,7 +4343,14 @@ export class Interpreter {
     const result = (ok: Value, value: Value): Value => ({ k: "obj", open: true, props: new Map([["ok", { value: ok, node: call, file }], ["value", { value, node: call, file }]]) });
     const text = selector.k === "lit" && typeof selector.v === "string" ? selector.v : undefined;
     const found: Value = { k: "dom", from: "query", selector: text };
-    if (name === "queryAll") return result(lit(true), { k: "arr", item: found });
+    const known = this.watched && name !== "closest" ? this.presence.found(from, text) : undefined;
+    if (name === "queryAll") {
+      if (known === undefined) return result(lit(true), { k: "arr", item: found });
+      const items = known.map((is): Value => ({ ...found, is }));
+      this.presence.lists(items);
+      return result(lit(true), { k: "arr", item: found, items });
+    }
+    if (known?.[0] !== undefined) return result(lit(true), { ...found, is: known[0] });
     if (name === "closest" && from?.k === "dom") {
       const answer = this.ask(file, call, "closest", from, selector);
       return answer.k === "dom" ? result(lit(true), answer) : answer.k === "lit" ? result(lit(false), UNDEFINED) : result(BOOLEAN, { ...found, from: "closest" });
@@ -4458,6 +4502,7 @@ export class Interpreter {
     if (tag === undefined) {
       // A factory passed as a value, whose type doesn't fix the tag
       out.push({ kind: "opaque", call, file, frame: this.frame, why: "external" });
+      this.stirs(call, file);
       return UNKNOWN;
     }
     const factory = file.factoryOf.get(call) ?? "";

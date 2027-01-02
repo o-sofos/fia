@@ -655,7 +655,7 @@ body(() => {
   const m = main(() => { h1("Hi", { id: "t" }); });
   m.remove();
   const r = query("#t"); if (r.ok) console.log(r.value); // W127
-  const q = query("h1", m); if (q.ok) console.log(q.value);
+  const q = query("h1", m); if (q.ok) console.log(q.value); // W129
 });
 `,
     "early": `
@@ -828,15 +828,6 @@ body(() => { let m = main(() => { h1("x"); }); const n = main(() => {}); if (con
     "in object": `
 body(() => { const o = { m: main(() => { h1("x"); }) }; o.m.remove(); const q = query("main"); if (q.ok) console.log(q.value); o.m.append("x"); }); // W127
 `,
-    "read later": `
-body(() => { const m = main(() => { h1("x"); }); m.remove(); m.textContent = "a"; console.log(m.outerHTML); });
-`,
-    "moved element in": `
-body(() => { const m = main(() => { h1("x"); }); const s = section(() => { p("a"); }); m.remove(); m.append(s); const q = query("section"); if (q.ok) console.log(q.value); });
-`,
-    "measure offscreen": `
-body(() => { const m = div({ id: "m" }); m.remove(); m.textContent = "abc"; const w = m.offsetWidth; console.log(w); main(() => { h1("x"); }); });
-`,
     "clone": `
 body(() => { const t = div({ id: "m" }); t.remove(); t.textContent = "abc"; main((mm) => { h1("x"); mm.append(t.cloneNode(true)); }); });
 `,
@@ -855,12 +846,6 @@ body(() => { const m = main(() => { h1("x"); }); m.remove(); console.log(queryAl
 `,
     "handlers, no order": `
 body(() => { const m = main(() => { h1("x"); button("a", { type: "button", onclick: () => { m2.remove(); } }); button("b", { type: "button", onclick: () => { const q = query("section"); if (q.ok) console.log(q.value); m2.append("x"); } }); }); const m2 = section(() => { p("s"); }); void m; });
-`,
-    "click before": `
-body(() => { const m = main(() => { h1("x"); }); m.remove(); m.click(); m.append("x"); });
-`,
-    "link removed then clicked": `
-body(() => { main(() => { h1("x"); }); const d = div({}); d.remove(); d.setAttribute("x", "y"); d.click(); });
 `,
     "promise two": `
 body(() => { const m = main(() => { h1("x"); }); void Promise.resolve().then(() => { m.remove(); }); void Promise.resolve().then(() => { const q = query("main"); if (q.ok) console.log(q.value); }); });
@@ -907,6 +892,14 @@ body(() => { const m = main(() => { h1("Hi"); }); m.remove(); const a = query("m
 `,
   },
   W128: {
+    "in a loop that puts it somewhere": `
+body(() => {
+  main((m) => { h1("x");
+    section((s) => { p("a"); for (let i = 0; i < 2; i++) { s.remove(); document.body.prepend(s); } });
+    section((s) => { p("b"); for (let i = 0; i < 2; i++) { s.remove(); } }); // W128
+  });
+});
+`,
     "removed in its own callback, where it has no place yet": `
 body(() => {
   main((el) => { h1("Hi"); el.remove(); // W128
@@ -948,6 +941,145 @@ body(() => { main((m) => { h1("x", (h) => { h.remove(); }); // W128
 `,
   },
   W129: {
+    "nothing may be read, set or listened to": `
+body(() => {
+  const m = main(() => { h1("Hi"); });
+  m.remove();
+  m.getClientRects(); // W129
+  m.addEventListener("click", () => {}); // W129
+  m.onclick = () => {}; // W129
+  m.scrollTop = 4; // W129
+  m.focus(); // W129
+  const { title } = m; console.log(title); // W129
+  console.log(m["lang"]); // W129
+  if (m.isConnected) console.log(getComputedStyle(m).color); // W129 W129
+  console.log(m);
+  if (m !== document.body) console.log("x");
+});
+`,
+    "used before, put back, or what is in it is": `
+body(() => {
+  const a = div({ id: "a" }); a.getClientRects(); a.addEventListener("click", () => {}); a.remove();
+  const b = div({ id: "b" }); b.remove(); b.getClientRects(); b.onclick = () => {}; document.body.append(b);
+  const c = div(() => { p("x"); }); c.remove(); c.title = "x"; document.body.append(...c.childNodes);
+  main(() => { h1("x"); });
+});
+`,
+    "with what it is in": `
+body(() => {
+  main((m) => {
+    const h = h1("Hi");
+    const s = section(() => { p("a"); });
+    setTimeout(() => {
+      m.remove();
+      h.textContent = "x"; // W129
+      document.body.append(s);
+      s.title = "x";
+    }, 10);
+  });
+});
+`,
+    "the first one a loop over queryAll() removes": `
+body(() => {
+  main(() => {
+    h1("x");
+    div({ class: "wrapper" }, (wrapper) => {
+      let p1 = p("1");
+      let p2 = p("2");
+      const ps = queryAll("p", wrapper);
+      if (ps.ok) {
+        ps.value.forEach((each, index) => {
+          if (index === 0) {
+            wrapper.removeChild(each);
+          }
+        });
+      }
+      p1.classList.add("removed"); // W129
+      p2.classList.add("first");
+    });
+  });
+});
+`,
+    "all that a loop removes": `
+body(() => {
+  main((m) => {
+    h1("x");
+    const a = p("1"); const b = p("2"); const c = section(() => { p("3"); });
+    let found = queryAll("p", m);
+    if (found.ok) for (const each of found.value) {
+      each.remove();
+      each.title = "x"; // W129
+    }
+    a.title = "x"; // W129
+    b.title = "x"; // W129
+    c.title = "x";
+    for (const each of [c]) each.remove();
+    c.title = "x"; // W129
+  });
+});
+`,
+    "the one query() finds in an element": `
+body(() => {
+  main((m) => {
+    h1("x");
+    const a = p("1"); const b = p({ class: "two" }); const c = p("3");
+    const found = query(".two", m);
+    if (found.ok) found.value.remove();
+    b.title = "x"; // W129
+    const next = queryAll("p", m);
+    if (next.ok) next.value[1]?.remove();
+    a.title = "x";
+    c.title = "x"; // W129
+  });
+});
+`,
+    "a loop that may remove another one": `
+body(() => {
+  main((m) => {
+    h1("x");
+    const a = p("1"); const b = p("2");
+    if (cond) p("3");
+    const found = queryAll("p", m);
+    if (found.ok) found.value.forEach((each, i) => { if (i === 0) each.remove(); });
+    a.title = "x";
+    section((s) => {
+      const c = div({ id: "c" }); const d = div({ id: "d" });
+      const list = queryAll("div", s);
+      if (list.ok) { list.value.reverse(); list.value.forEach((each, i) => { if (i === 0) each.remove(); }); }
+      c.title = "x"; d.title = "x";
+    });
+    section((s) => {
+      div({ id: "e" }); const d = div({ id: "g" });
+      const list = queryAll("div", s);
+      if (list.ok) for (const each of list.value) { each.remove(); if (cond) break; }
+      d.title = "x";
+    });
+    section((s) => {
+      ext(s);
+      const c = div({ id: "f" });
+      const list = queryAll("div", s);
+      if (list.ok) list.value.forEach((each, i) => { if (i === 0) each.remove(); });
+      c.title = "x";
+    });
+    b.title = "x";
+  });
+});
+`,
+    "read later": `
+body(() => { const m = main(() => { h1("x"); }); m.remove(); m.textContent = "a"; console.log(m.outerHTML); }); // W129 W129
+`,
+    "moved element in": `
+body(() => { const m = main(() => { h1("x"); }); const s = section(() => { p("a"); }); m.remove(); m.append(s); const q = query("section"); if (q.ok) console.log(q.value); }); // W129
+`,
+    "measure offscreen": `
+body(() => { const m = div({ id: "m" }); m.remove(); m.textContent = "abc"; const w = m.offsetWidth; console.log(w); main(() => { h1("x"); }); }); // W129 W129
+`,
+    "click before": `
+body(() => { const m = main(() => { h1("x"); }); m.remove(); m.click(); m.append("x"); }); // W129 W129
+`,
+    "link removed then clicked": `
+body(() => { main(() => { h1("x"); }); const d = div({}); d.remove(); d.setAttribute("x", "y"); d.click(); }); // W129 W129
+`,
     "append after remove": `
 body(() => {
   const m = main(() => { h1("Hi"); });

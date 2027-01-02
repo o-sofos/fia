@@ -10,8 +10,10 @@
  * may go either way. Then:
  *
  * - a lookup that is reported (W127) never found anything
- * - without the calls that are reported (W128, W129) the page looks the same
- *   all along, and every lookup finds the same
+ * - without the calls that are reported as too early (W128) the page looks the
+ *   same all along, and every lookup finds the same
+ * - what is done with a removed element (W129) is done with one that isn't on
+ *   the page then, nor at any time after it
  * - the check isn't vague: of the lookups that never find anything, it reports
  *   a good part
  */
@@ -89,6 +91,7 @@ class Writer {
     const other = r.pick(at.els);
     return r.weighted<() => string>([
       [12, () => `${el}.remove();`],
+      [5, () => `${el}.remove();\n${this.use(el)}`],
       [2, () => `hide(${el});`],
       [1, () => `${el}.replaceChildren();`],
       [1, () => `${el}.textContent = "t${this.count++}";`],
@@ -103,6 +106,10 @@ class Writer {
       [2, () => `${el}.title = "t${this.count++}";`],
       [2, () => `${el}.classList.add("c${this.count++}");`],
       [1, () => `log(${el}.outerHTML);`],
+      [2, () => `log(String(${el}.${r.pick(["title", "isConnected", "children.length", "getClientRects().length"])}));`],
+      [1, () => `${el}.addEventListener("click", () => {});`],
+      [1, () => `${el}.onclick = null;`],
+      [5, () => this.goThrough(el, at)],
       [1, () => `${el}.click();`],
       [1, () => `give(${el});`],
       [1, () => `kept.push(${el});`],
@@ -115,6 +122,44 @@ class Writer {
         return `{ const found = query("#${this.ids.length > 0 ? r.pick(this.ids) : "x"}"); if (found.ok) { hits.add("${key}"); found.value.remove(); } }`;
       }],
     ])();
+  }
+  /** What `query()` or `queryAll()` finds in an element is taken away, changed or put somewhere. */
+  private goThrough(el: string, at: Scope): string {
+    const { r } = this;
+    const [all, x] = [this.name("all"), this.name("x")];
+    const selector = this.ids.length > 0 && r.bool(0.3) ? `#${r.pick(this.ids)}` : r.pick([...TAGS, "section, nav"]);
+    const act = r.weighted<string>([[6, `${x}.remove();`], [1, `${x}.parentElement?.removeChild(${x});`], [1, `${x}.title = "t${this.count++}";`], [1, `document.body.append(${x});`], [1, `${x}.remove();\n${x}.title = "t${this.count++}";`], [1, `${r.pick(at.els)}.append(${x});`]]);
+    if (r.bool(0.25)) return `{ const ${all} = query("${selector}", ${el}); if (${all}.ok) { const ${x} = ${all}.value; ${act} } }`;
+    const before = r.bool(0.15) ? `${all}.value.${r.pick(["reverse", "shift", "pop"])}();` : "";
+    const some = r.bool(0.6) ? `if (i === ${r.int(2)}) { ${act} }` : r.bool(0.15) ? `if (Math.random() < 0.5) { ${act} }` : act;
+    return `{ ${r.pick(["const", "let"])} ${all} = queryAll("${selector}", ${el}); if (${all}.ok) { ${before} ${r.bool(0.75) ? `${all}.value.forEach((${x}, i) => { void i; ${some} });` : `let i = 0; for (const ${x} of ${all}.value) { ${some} i++;${r.bool(0.2) ? ` if (${r.pick(["i === 1", "Math.random() < 0.5"])}) ${r.pick(["break", "continue"])};` : ""} }`} } }`;
+  }
+  /** Something read from an element, changed in it or put in it. */
+  private use(el: string): string {
+    return this.r.pick([`log(${el}.title);`, `${el}.title = "t${this.count++}";`, `${el}.append("t${this.count++}");`, `${el}.addEventListener("click", () => {});`, `log(String(${el}.isConnected));`, `void query("nav", ${el}).ok;`]);
+  }
+  /** An element with a few others in it, some of which a lookup in it finds and takes away, and then all of them are used. */
+  private family(at: Scope): string {
+    const { r } = this;
+    const self = this.name("s");
+    const inner: Scope = { ...at, els: [...at.els, self], depth: at.depth + 1, onMount: undefined, renders: true, inAsync: false, inFn: true };
+    const own: string[] = [];
+    const out: string[] = [];
+    for (let i = 1 + r.int(3); i > 0; i--) {
+      const el = this.name("e");
+      this.ids.push(el);
+      const children = r.bool(0.25) ? `, () => {\n${r.pick(TAGS)}({ id: "${this.name("i")}" });\n}` : "";
+      out.push(`${r.bool(0.12) ? "if (Math.random() < 0.5) " : ""}${r.pick(TAGS)}({ id: "${this.name("i")}" });`, `const ${el} = ${r.pick(TAGS.slice(0, 2))}({ id: "${el}" }${children});`);
+      own.push(el);
+    }
+    const scope: Scope = { ...inner, els: [...inner.els, ...own] };
+    const noise = (): void => { if (r.bool(0.35)) out.push(this.line(scope)[0]); };
+    noise();
+    out.push(this.goThrough(self, scope));
+    noise();
+    if (r.bool(0.45)) out.push(this.goThrough(self, scope));
+    for (const el of own) if (r.bool(0.8)) out.push(r.bool(0.2) ? `setTimeout(() => {\n${this.use(el)}\n}, 10);` : this.use(el));
+    return `${r.pick(TAGS)}({ id: "${this.name("i")}" }, (${self}: HTMLElement) => {\n${out.join("\n")}\n});`;
   }
   private make(at: Scope): [string, Scope] {
     const { r } = this;
@@ -147,6 +192,7 @@ class Writer {
       [7, () => this.make(at)],
       [8, () => same(this.act(at))],
       [7, () => same(this.lookup(at))],
+      [deep ? 0 : 3, () => same(this.family(at))],
       [deep ? 0 : 1, () => same(`if (Math.random() < 0.5) {\n${this.block(at)}\n}${r.bool(0.4) ? ` else {\n${this.block(at)}\n}` : ""}`)],
       [deep ? 0 : 0.7, () => same(`for (let i = 0; i < 2; i++) {\n${this.block(at)}\n}`)],
       [deep ? 0 : 0.5, () => same(`[1, 2].forEach(() => {\n${this.block({ ...at, inAsync: false, inFn: true })}\n});`)],
@@ -203,13 +249,13 @@ class Writer {
 // Running a page
 // =============================================================================
 
-interface Seen { readonly hits: ReadonlySet<string>; /** What the page shows after each step, and what was logged. */ readonly shows: readonly string[]; readonly ran: ReadonlySet<string> }
+interface Seen { readonly hits: ReadonlySet<string>; /** What the page shows after each step, and what was logged. */ readonly shows: readonly string[]; /** The elements a reported line uses that are on the page then, or later. */ readonly back: readonly string[] }
 interface Waiting { readonly kind: "timer" | "frame"; readonly id: number; readonly delay: number; readonly run: () => void }
-type Page = (lib: typeof fia, math: { random(): number }, setTimeout: (run: () => void, delay?: number) => number, clearTimeout: (id: number) => void, requestAnimationFrame: (run: () => void) => number, queueMicrotask: (run: () => void) => void, hits: { add(key: string): void }, log: (text: string) => void, give: (el: HTMLElement) => void) => void;
+type Page = (lib: typeof fia, math: { random(): number }, setTimeout: (run: () => void, delay?: number) => number, clearTimeout: (id: number) => void, requestAnimationFrame: (run: () => void) => number, queueMicrotask: (run: () => void) => void, hits: { add(key: string): void }, gone: (el: Element) => void, log: (text: string) => void, give: (el: HTMLElement) => void) => void;
 
 const compiled = (source: string): Page => {
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(source.replace(/^import .*$/m, "").replace(/^declare .*$/gm, ""));
-  return new Function("fia", "Math", "setTimeout", "clearTimeout", "requestAnimationFrame", "queueMicrotask", "hits", "log", "give", `const { $, $e, Mut, Show, article, aside, body, nav, query, queryAll, section } = fia;\n${js}`) as Page;
+  return new Function("fia", "Math", "setTimeout", "clearTimeout", "requestAnimationFrame", "queueMicrotask", "hits", "gone", "log", "give", `const { $, $e, Mut, Show, article, aside, body, nav, query, queryAll, section } = fia;\n${js}`) as Page;
 };
 /** Call `refused` instead of throwing when the DOM refuses a change: an element can't go inside itself. Gives what undoes this. */
 function watchDom(refused: () => void): () => void {
@@ -242,6 +288,9 @@ async function run(page: Page, seed: number): Promise<Seen | undefined> {
   let count = 0;
   let failed = false;
   const given: HTMLElement[] = [];
+  const gone = new Set<Element>();
+  const back: string[] = [];
+  const look = (): void => { for (const el of gone) if (el.isConnected) back.push(el.outerHTML); };
   const attempt = (body: () => void): void => {
     try { body(); } catch { failed = true; }
   };
@@ -258,9 +307,10 @@ async function run(page: Page, seed: number): Promise<Seen | undefined> {
   try {
     attempt(() => fia.root((end) => {
       dispose = end;
-      page(fia, { random: () => r.next() }, later("timer"), (id) => { waiting = waiting.filter((w) => w.id !== id); }, later("frame"), soon, hits, (text) => shows.push(text), (el) => given.push(el));
+      page(fia, { random: () => r.next() }, later("timer"), (id) => { waiting = waiting.filter((w) => w.id !== id); }, later("frame"), soon, hits, (el) => { gone.add(el); look(); }, (text) => shows.push(text), (el) => given.push(el));
     }));
     await settled();
+    look();
     shows.push(document.body.innerHTML);
     for (let step = 0; step < 40 && !failed; step++) {
       // A timer waits for those started before it with as much time or less, and a frame for the ones before it
@@ -275,6 +325,7 @@ async function run(page: Page, seed: number): Promise<Seen | undefined> {
         attempt(now.run);
       }
       await settled();
+      look();
       shows.push(document.body.innerHTML);
     }
   } finally {
@@ -286,13 +337,13 @@ async function run(page: Page, seed: number): Promise<Seen | undefined> {
     console.warn = warned;
     resetDom();
   }
-  return failed ? undefined : { hits, shows, ran: new Set() };
+  return failed ? undefined : { hits, shows, back };
 }
 
 // =============================================================================
 
 interface Program { readonly name: string; readonly source: string; readonly lookups: readonly string[] }
-interface Said { readonly reported: ReadonlySet<string>; /** The page without the calls that are said to do nothing. */ readonly without: string | undefined; readonly codes: readonly string[] }
+interface Said { readonly reported: ReadonlySet<string>; /** The page, which also says which elements the reported lines use. */ readonly page: string; /** The page without the calls that are said to do nothing. */ readonly without: string | undefined; readonly codes: readonly string[] }
 /** A deep run (`FIA_FUZZ_SCALE`) multiplies fewer: each page runs many times. */
 const RUNS = Number(process.env["FIA_FUZZ_SCALE"] ?? 1) > 10 ? 25 : 80;
 const ORDERS = 24;
@@ -328,12 +379,20 @@ describe("W127, W128 and W129 (property)", () => {
         const { findings } = new Lookups(interpreter, rules, undefined, []).check(tree);
         rules.check(tree);
         const useless = lifeProblems(tree, interpreter);
-        // The key of a lookup is the first one after it
-        const keyAt = (end: number): string => /hits\.add\("(q\d+)"\)/.exec(p.source.slice(end))![1]!;
+        // The key of a lookup is the first one after it, on its line; what goes through the elements it finds has none
+        const keyAt = (end: number): string => /^[^\n]*?hits\.add\("(q\d+)"\)/.exec(p.source.slice(end))?.[1] ?? "";
         let without = p.source;
+        const early = useless.filter((f) => f.code === "W128");
+        const edits = useless.filter((f) => f.code === "W129").flatMap(({ node }) => {
+          const text = node.getText(file);
+          const el = /^query(?:All)?\(.*, (\w+)\)$/.exec(text)?.[1] ?? /^\w+/.exec(text)![0];
+          return [{ at: node.end, text: ")" }, { at: node.getStart(file), text: `(gone(${el}), ` }];
+        });
+        let marked = p.source;
+        for (const { at, text } of edits.sort((a, b) => b.at - a.at)) marked = marked.slice(0, at) + text + marked.slice(at);
         // (a function that does more than what is reported is left in)
-        for (const { node } of [...useless].sort((a, b) => b.node.end - a.node.end)) if (!/^f\d/.test(node.getText(file))) without = `${without.slice(0, node.getStart(file))}void 0${without.slice(node.end)}`;
-        said.set(p.source, { reported: new Set(findings.map((f) => keyAt(f.node.end))), without: useless.length > 0 ? without : undefined, codes: [...findings, ...useless].map((f) => f.code) });
+        for (const { node } of [...early].sort((a, b) => b.node.end - a.node.end)) if (!/^f\d/.test(node.getText(file))) without = `${without.slice(0, node.getStart(file))}void 0${without.slice(node.end)}`;
+        said.set(p.source, { reported: new Set(findings.map((f) => keyAt(f.node.end))), page: marked, without: early.length > 0 ? without : undefined, codes: [...findings, ...useless].map((f) => f.code) });
       }
     } finally {
       await api.close();
@@ -346,12 +405,12 @@ describe("W127, W128 and W129 (property)", () => {
     checkProperty(NAME, { runs: RUNS, generate, check: (p) => { programs.push(p); } });
     const count = { W124: 0, W127: 0, W128: 0, W129: 0, never: 0, ran: 0 };
     for (const p of programs) {
-      const { reported, without, codes } = said.get(p.source)!;
+      const { reported, page: marked, without, codes } = said.get(p.source)!;
       const fail = (what: string): never => {
         throw new Error(`${p.name} (replay: FIA_FUZZ_SEED=${p.name.slice(5)} FIA_FUZZ_RUNS=1 bun test -t "${NAME}")\n${what}\n${p.source}`);
       };
       for (const code of codes) count[code as "W127"]++;
-      const page = compiled(p.source);
+      const page = compiled(marked);
       const less = without === undefined ? undefined : compiled(without);
       const hits = new Set<string>();
       let runs = 0;
@@ -359,6 +418,7 @@ describe("W127, W128 and W129 (property)", () => {
         const seen = await run(page, seed * 7919);
         if (seen === undefined) continue;
         runs++;
+        if (seen.back.length > 0) fail(`what is reported uses an element that is on the page, or comes back to it (order ${seed}): ${seen.back[0]}\n${marked}\n---`);
         for (const key of seen.hits) {
           if (reported.has(key)) fail(`${key} is reported, but it found something (order ${seed})`);
           hits.add(key);
