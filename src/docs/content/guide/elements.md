@@ -33,6 +33,17 @@ h1("Main title", { class: "hero" }, () => {    // text, props, children
 });
 ```
 
+The text can be a signal of a string or a number, and it stays in front of the props. A signal after the props is a compile error, because that is where the children callback goes:
+
+```ts
+const name = $(Mut("Ada")); // @hide
+p(name, { class: "greeting" });                // right
+p({ class: "greeting", textContent: name });   // right, too
+// p({ class: "greeting" }, name);             // doesn't compile
+```
+
+For a signal of anything else, say what people should read: `` p($(() => (online.value ? "Online" : "Offline"))) ``. `p(online)` doesn't compile, as it would show "true".
+
 ### Buttons and click handlers
 
 `button`, `summary`, `option` and `optgroup` add one more shape: text followed by a click handler, with or without props in between.
@@ -135,7 +146,9 @@ input({
 });
 ```
 
-Handlers are typed for the element, so `e.currentTarget` needs no cast. Common events (click, input, keydown, …) are **delegated**: Fia keeps one listener per event type on the document instead of one per element. See [Performance](performance.md#event-delegation).
+Handlers are typed for the element, so `e.currentTarget` needs no cast. A handler is a function, never a signal: `onclick: open` doesn't compile when `open` is a signal. Write what the click does: `onclick: () => (open.value = true)`.
+
+Common events (click, input, keydown, …) are **delegated**: Fia keeps one listener per event type on the document instead of one per element. See [Performance](performance.md#event-delegation).
 
 That has two consequences:
 

@@ -23,6 +23,7 @@ import {
   type MaybeSignal,
   type Bindable,
   isSignal,
+  type NotASignal,
 } from "../reactivity/reactivity";
 import { registerEventHandler } from "../events/events";
 import { hydration, serverRendering } from "../context/context";
@@ -242,7 +243,8 @@ export type Renderable = string | number | boolean | null | undefined;
 
 /**
  * Text content that can be passed as a shorthand first argument.
- * Supports static strings, numbers, or reactive signals.
+ * Supports static strings, numbers, or signals of them. For a signal of
+ * something else, derive what people read: `$(() => (on.value ? "On" : "Off"))`.
  */
 export type TextContent = string | number | Signal<string | number>;
 
@@ -287,6 +289,7 @@ export type OnMountCallback = (cb: () => void | (() => void)) => void;
 /**
  * Callback for creating child elements within a parent.
  * Receives the parent element reference and an onMount helper.
+ * A signal isn't one, though it can be called: pass it as the text, which goes first.
  *
  * @example
  * ```ts
@@ -296,7 +299,7 @@ export type OnMountCallback = (cb: () => void | (() => void)) => void;
  * });
  * ```
  */
-export type ChildrenCallback<E> = (el: E, onMount: OnMountCallback) => void;
+export type ChildrenCallback<E> = ((el: E, onMount: OnMountCallback) => void) & NotASignal;
 
 /**
  * Valid child types for element content.

@@ -188,3 +188,5 @@ input({ ariaLabel: "Name", value: name, oninput: (e) => (name.value = e.currentT
 ```
 
 Pass the signal itself, not `name.value`: `p(name.value)` reads once and renders a constant.
+
+A signal is a value, not a function that renders or handles an event, so it can't stand where one goes: `Show(open, name)` doesn't compile, `Show(open, () => p(name))` does.
